@@ -366,5 +366,77 @@ class TestTaskIdOption(unittest.TestCase):
             self.assertEqual(len(data["receipts"]), 1)
 
 
+# ---------------------------------------------------------------------------
+# Work that is already committed, and brand-new files
+# ---------------------------------------------------------------------------
+
+def _git(*args: str) -> str:
+    import subprocess
+
+    return subprocess.run(
+        ["git", *args], check=True, capture_output=True, text=True,
+    ).stdout.strip()
+
+
+def _repo_with_one_commit() -> str:
+    _git("init", "-q")
+    _git("config", "user.email", "t@example.com")
+    _git("config", "user.name", "T")
+    Path("README.md").write_text("hello\n", encoding="utf-8")
+    _git("add", "README.md")
+    _git("commit", "-q", "-m", "start")
+    return _git("rev-parse", "HEAD")
+
+
+class TestImportClaudeCommittedWork(unittest.TestCase):
+    """Regression: importing after the agent committed reported 0 files changed."""
+
+    def test_base_reports_files_committed_since_it(self):
+        runner = CliRunner()
+        with runner.isolated_filesystem():
+            base = _repo_with_one_commit()
+            Path("app.py").write_text("print(1)\n", encoding="utf-8")
+            Path("README.md").write_text("hello again\n", encoding="utf-8")
+            _git("add", "-A")
+            _git("commit", "-q", "-m", "agent work")
+            result = runner.invoke(cli, ["import", "claude", "--task", "Work", "--base", base])
+            self.assertEqual(result.exit_code, 0, msg=result.output)
+            entry = _load_jsonl(Path(".openshard/runs.jsonl"))[0]
+            paths = {f["path"]: f["change_type"] for f in entry["files_detail"]}
+            self.assertEqual(paths, {"app.py": "create", "README.md": "update"})
+            self.assertEqual(entry["files_base_ref"], base)
+
+    def test_clean_tree_without_base_says_how_to_include_committed_work(self):
+        runner = CliRunner()
+        with runner.isolated_filesystem():
+            _repo_with_one_commit()
+            result = runner.invoke(cli, ["import", "claude", "--task", "Work"])
+            self.assertEqual(result.exit_code, 0, msg=result.output)
+            self.assertIn("--base", result.output)
+            entry = _load_jsonl(Path(".openshard/runs.jsonl"))[0]
+            self.assertEqual(entry["files_detail"], [])  # unknown stays unknown: no guess
+
+    def test_brand_new_untracked_files_are_reported(self):
+        runner = CliRunner()
+        with runner.isolated_filesystem():
+            _repo_with_one_commit()
+            Path("new_module.py").write_text("x = 1\n", encoding="utf-8")
+            result = runner.invoke(cli, ["import", "claude", "--task", "Work"])
+            self.assertEqual(result.exit_code, 0, msg=result.output)
+            entry = _load_jsonl(Path(".openshard/runs.jsonl"))[0]
+            self.assertIn(
+                {"path": "new_module.py", "change_type": "create"},
+                [{k: f[k] for k in ("path", "change_type")} for f in entry["files_detail"]],
+            )
+
+    def test_unknown_base_is_refused_and_writes_nothing(self):
+        runner = CliRunner()
+        with runner.isolated_filesystem():
+            _repo_with_one_commit()
+            result = runner.invoke(cli, ["import", "claude", "--task", "Work", "--base", "nope123"])
+            self.assertNotEqual(result.exit_code, 0)
+            self.assertFalse(Path(".openshard/runs.jsonl").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -21,6 +21,11 @@ All notable changes to OpenShard are documented here.
 
 ### Fixed
 
+- `openshard import claude` no longer reports "0 files changed" when the
+  session already committed its work: `--base <commit>` includes files
+  committed since the session started, and brand-new untracked files are
+  listed as created. Without `--base` on a clean tree the files stay unknown
+  and the command says how to include them.
 - Running the test suite no longer leaves 45 `osn/run-*` branches and git
   worktrees in the repository it is run from: `tests/test_native_executor.py`
   now gives every test a temporary sandbox instead of creating a real one.

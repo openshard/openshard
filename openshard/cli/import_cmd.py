@@ -49,6 +49,15 @@ def import_group() -> None:
         "task. Must be a task id from 'openshard task new'."
     ),
 )
+@click.option(
+    "--base",
+    "base_ref",
+    default=None,
+    help=(
+        "Commit the session started from. Files committed since it are "
+        "included; without it only uncommitted and new files are."
+    ),
+)
 def import_claude(
     task: str,
     model: str | None,
@@ -58,6 +67,7 @@ def import_claude(
     as_json: bool,
     shard_id: str | None,
     task_id: str | None,
+    base_ref: str | None,
 ) -> None:
     """Import a Claude Code session as an OpenShard receipt.
 
@@ -87,6 +97,9 @@ def import_claude(
             "(expected 'task_' + UUIDv7 from 'openshard task new')."
         )
 
+    if base_ref is not None:
+        base_ref = _resolve_commit(cwd, base_ref)
+
     attempt_number = 1
     if shard_id:
         try:
@@ -111,6 +124,7 @@ def import_claude(
         attempt_number=attempt_number,
         run_index=run_index,
         task_id=task_id,
+        base_ref=base_ref,
     )
 
     if dry_run or as_json:
@@ -124,6 +138,29 @@ def import_claude(
     if not as_json:
         click.echo(f"Imported Claude Code receipt. Shard: {entry.get('shard_id')}")
         click.echo("OpenShard did not control this run.")
+        if base_ref is None and not entry.get("files_detail"):
+            click.echo(
+                "No uncommitted or new files found. If the session already committed "
+                "its work, re-run with --base <commit it started from> to include it."
+            )
+
+
+def _resolve_commit(repo: Path, ref: str) -> str:
+    """The full hash of *ref* in *repo*, or a usage error (nothing is written)."""
+    import subprocess
+
+    from openshard.util.git import NO_WINDOW_KW
+
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],
+            cwd=repo, capture_output=True, text=True, timeout=5.0, **NO_WINDOW_KW,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise click.UsageError(f"Could not read git in {repo}: {exc}")
+    if result.returncode != 0 or not result.stdout.strip():
+        raise click.BadParameter(f"{ref!r} is not a commit in this repository.", param_hint="--base")
+    return result.stdout.strip()
 
 
 @import_group.command("claude-transcript")
