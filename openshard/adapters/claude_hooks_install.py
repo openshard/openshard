@@ -584,6 +584,15 @@ def ensure_local_settings_ignored(
 
 
 HISTORY_EXCLUDE_LINES: tuple[str, ...] = (".openshard/*", "!.openshard/config.yml")
+HISTORY_IGNORE_PROBES: tuple[str, ...] = (
+    ".openshard/runs.jsonl",
+    ".openshard/runs.jsonl.lock",
+    ".openshard/learning.dirty",
+    ".openshard/learning-cache/snapshot.json",
+    ".openshard/claude_sessions/session.json",
+    ".openshard/openshard-state",
+)
+"""Representative paths under .openshard/: all must be ignored to skip the rule."""
 
 
 def _unconfirmed(warning: str) -> dict:
@@ -606,19 +615,23 @@ def history_ignore_state(repo_root: Path, *, note: str = "added by openshard set
     .gitignore; nothing written), ``added`` (the rule was appended to
     .git/info/exclude) or ``unconfirmed`` (with the warning). Never raises.
     """
-    probe = ".openshard/runs.jsonl"
+    # Every kind of file .openshard/ holds, not just Receipts: a user's own
+    # .gitignore often covers *.jsonl only, which once left the learning
+    # cache showing in `git status` while setup said "already ignored".
     try:
         check = subprocess.run(
-            ["git", "check-ignore", "-q", probe],
+            ["git", "check-ignore", "--stdin", "--non-matching", "--verbose"],
+            input="\n".join(HISTORY_IGNORE_PROBES) + "\n",
             cwd=str(repo_root), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, timeout=_GIT_TIMEOUT_SECONDS,
         )
     except Exception:
-        return _unconfirmed(f"Could not run git to confirm {probe} is ignored; make sure .openshard/ is not committed.")
-    if check.returncode == 0:
+        return _unconfirmed("Could not run git to confirm .openshard/ is ignored; make sure .openshard/ is not committed.")
+    if check.returncode not in (0, 1):
+        return _unconfirmed("Could not confirm .openshard/ is git-ignored; make sure .openshard/ is not committed.")
+    # --non-matching --verbose prints "::\t<path>" for a path no rule ignores.
+    if not any(line.startswith("::") for line in check.stdout.splitlines()):
         return {"status": "already_ignored", "warning": None}
-    if check.returncode != 1:
-        return _unconfirmed(f"Could not confirm {probe} is git-ignored; make sure .openshard/ is not committed.")
     try:
         where = subprocess.run(
             ["git", "rev-parse", "--git-path", "info/exclude"],

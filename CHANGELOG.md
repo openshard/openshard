@@ -59,6 +59,10 @@ All notable changes to OpenShard are documented here.
   no check now reads "not run" instead of "unknown". Every hook up to the
   seal arrived, so no check was hidden. Dropped or corrupt events and tool
   calls that reached no hook still make it "unknown".
+- `openshard setup` no longer says `.openshard/` is already git-ignored when
+  only Receipts are (for example a `.gitignore` with `.openshard/*.jsonl`):
+  it checks every kind of file the folder holds, so the learning cache no
+  longer shows in `git status`.
 ### Changed
 
 - Work an agent leaves uncommitted is now verified by default. When a
