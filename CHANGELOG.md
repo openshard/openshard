@@ -76,6 +76,11 @@ All notable changes to OpenShard are documented here.
   reporter error is never hidden. An unhandled error reads "failed". Script
   runs such as `pnpm test | tail` stay unknown, because they may print
   several summaries. The outcome is still the agent's own report.
+- `openshard ingest sources` names the folder it searched and, when nothing
+  belongs to this repository, says why (app and cloud sessions keep their
+  history elsewhere) and what to do: point `CLAUDE_CONFIG_DIR` or
+  `CODEX_HOME` at a copied or synced folder, or install capture before a
+  cloud session starts.
 ### Added
 
 - The merge gate now posts its summary as one pull request comment, edited
