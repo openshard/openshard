@@ -90,11 +90,31 @@ def ingest_sources(repo_path: str | None, allow_home_repo: bool, as_json: bool) 
     rows = discover_sources(root)
     lines = []
     for r in rows:
+        where = f" in {_home_relative(r['looked_in'])}" if r.get("looked_in") else ""
         if not r["available"]:
-            lines.append(f"{r['label']}: no local history found")
+            lines.append(f"{r['label']}: no history found{where}")
+        elif r["sessions"] and not r["in_this_repo"]:
+            lines.append(f"{r['label']}: {r['sessions']} session(s){where}, none in this repository")
         else:
             lines.append(f"{r['label']}: {r['sessions']} session(s), {r['in_this_repo']} in this repository")
+    if not any(r["in_this_repo"] for r in rows):
+        lines.append(_NO_HISTORY_HINT)
     _emit({"sources": rows}, as_json, "\n".join(lines))
+
+
+_NO_HISTORY_HINT = (
+    "Nothing to import for this repository. Claude Code and Codex save chat history only on "
+    "the computer they run on; a session in the Claude app or a cloud environment keeps its "
+    "history elsewhere, so it cannot be imported from here. If a copy of the .claude or "
+    ".codex folder is somewhere else (another computer's, or a synced Drive or Dropbox "
+    "folder), point CLAUDE_CONFIG_DIR or CODEX_HOME at it. To capture a cloud session as it happens, "
+    "install capture before it starts: see docs/remote-capture.md."
+)
+
+
+def _home_relative(path: str) -> str:
+    home = str(Path.home())
+    return "~" + path[len(home):] if path.startswith(home + "/") or path == home else path
 
 
 @ingest_group.command("scan")
