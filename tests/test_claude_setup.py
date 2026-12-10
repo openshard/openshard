@@ -565,6 +565,27 @@ class TestHistoryStateIgnored(unittest.TestCase):
         exclude = root / ".git" / "info" / "exclude"
         self.assertNotIn(".openshard/*", exclude.read_text(encoding="utf-8") if exclude.exists() else "")
 
+    def test_a_narrower_gitignore_rule_still_gets_the_whole_directory_excluded(self):
+        # Regression: a repo ignoring only `.openshard/*.jsonl` (Receipts) passed the
+        # runs.jsonl probe, so setup reported "already ignored" while the learning
+        # cache and its dirty marker showed up in `git status`.
+        from openshard.adapters.claude_hooks_install import history_ignore_state
+
+        root = self._repo()
+        (root / ".gitignore").write_text(".openshard/*.jsonl\n.openshard/*.lock\n", encoding="utf-8")
+        (root / ".openshard" / "learning-cache").mkdir(parents=True)
+        (root / ".openshard" / "learning-cache" / "learning-snapshot.json").write_text("{}", encoding="utf-8")
+        (root / ".openshard" / "learning.dirty").write_text("", encoding="utf-8")
+        (root / ".openshard" / "runs.jsonl").write_text("{}\n", encoding="utf-8")
+
+        self.assertEqual(history_ignore_state(root)["status"], "added")
+        status = subprocess.run(
+            ["git", "status", "--porcelain", "-uall"], cwd=root, capture_output=True, text=True,
+        ).stdout
+        self.assertNotIn(".openshard/learning", status)
+        self.assertFalse(self._ignored(root, ".openshard/config.yml"))
+        self.assertEqual(history_ignore_state(root)["status"], "already_ignored")
+
     def test_setup_adds_the_rule_and_surfaces_a_warning(self):
         # The harness routes every git call through a fake, so prove the
         # wiring: setup calls the helper for the repository root and shows
