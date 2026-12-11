@@ -20,6 +20,7 @@ All notable changes to OpenShard are documented here.
   layer for AI coding agents.
 
 ### Fixed
+- **Receipts on a temporary cloud machine now come with a warning.** On Claude Code on the web, Replicas or E2B, with no remote capture or Platform connection set up, `openshard history`, `last`, `setup` and `import claude` now say (on stderr) that the Receipts are only saved on that machine and will be lost when it is deleted, and how to keep them. Nothing is claimed about delivery: only whether a link is configured is checked.
 
 - Running the test suite no longer leaves 45 `osn/run-*` branches and git
   worktrees in the repository it is run from: `tests/test_native_executor.py`

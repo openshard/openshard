@@ -2206,6 +2206,9 @@ def last(more: bool, full: bool, as_json: bool):
         from openshard.verification.post_session import display_heading, display_line
 
         click.echo(f"\n{display_heading(_post_verification)}: {display_line(_post_verification)}")
+    from openshard.adapters.temporary_machine import echo_warning
+
+    echo_warning(click.echo)
 
 
 def _echo_verification_view(entry: dict, index: int | None, post: dict | None) -> None:
@@ -2543,6 +2546,9 @@ def history_cmd(limit: int, repo_filter: str | None, as_json: bool) -> None:
         return
     for line in render_history(page, loc):
         click.echo(line)
+    from openshard.adapters.temporary_machine import echo_warning
+
+    echo_warning(click.echo)
 
 
 @cli.command("context")
