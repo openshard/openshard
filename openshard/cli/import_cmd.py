@@ -124,6 +124,9 @@ def import_claude(
     if not as_json:
         click.echo(f"Imported Claude Code receipt. Shard: {entry.get('shard_id')}")
         click.echo("OpenShard did not control this run.")
+        from openshard.adapters.temporary_machine import echo_warning
+
+        echo_warning(click.echo)
 
 
 @import_group.command("claude-transcript")

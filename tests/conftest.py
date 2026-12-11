@@ -205,7 +205,7 @@ def _isolate_capture_service(tmp_path_factory, monkeypatch):
     # lookup must never call a real ``gh``; tests that need it opt back in.
     for var in ("CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
                 "ANTHROPIC_BASE_URL", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CONFIG_DIR",
-                "CLAUDE_CODE_REMOTE", "CLAUDE_CODE_REMOTE_SESSION_ID",
+                "CLAUDE_CODE_REMOTE", "CLAUDE_CODE_REMOTE_SESSION_ID", "REPLICAS_WORKSPACE_ID", "E2B_SANDBOX",
                 # billing basis (adapters/billing_basis.py) reads presence of these
                 "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_PROFILE",
                 "ANTHROPIC_FEDERATION_RULE_ID", "ANTHROPIC_ORGANIZATION_ID", "OPENAI_API_KEY", "CODEX_API_KEY",
