@@ -591,6 +591,28 @@ class TestHistoryStateIgnored(unittest.TestCase):
         self.assertEqual(history_ignore_state(other)["status"], "already_ignored")
         self.assertFalse((root / ".gitignore").exists())  # still never a committed file
 
+    def test_a_gitignore_covering_only_receipts_still_gets_the_rule(self):
+        # Regression: a .gitignore with `.openshard/*.jsonl` made setup say
+        # "already ignored" while learning-cache/ and learning.dirty showed in
+        # `git status`, one `git add .` away from being committed.
+        import subprocess
+
+        from openshard.adapters.claude_hooks_install import history_ignore_state
+
+        root = self._repo()
+        (root / ".gitignore").write_text(
+            ".openshard/*.jsonl\n.openshard/*.lock\n.openshard/claude_sessions/\n", encoding="utf-8",
+        )
+        self.assertEqual(history_ignore_state(root)["status"], "added")
+        (root / ".openshard" / "learning-cache").mkdir(parents=True)
+        (root / ".openshard" / "learning-cache" / "snapshot.json").write_text("{}", encoding="utf-8")
+        (root / ".openshard" / "learning.dirty").write_text("", encoding="utf-8")
+        status = subprocess.run(
+            ["git", "status", "--porcelain", "--untracked-files=all"],
+            cwd=root, capture_output=True, text=True, check=True,
+        ).stdout
+        self.assertNotIn(".openshard", status.replace(".gitignore", ""))
+
     def test_setup_output_reports_the_git_ignore_rule(self):
         from openshard.cli.main import _render_setup_components
 
