@@ -65,6 +65,9 @@ def render_components(result, link: PlatformLinkStatus | None = None) -> None:
 
         click.echo(f"  Capture:       {setup_service_line(result.capture_service)}")
     click.echo(f"  Platform:      {link.text}")
+    from openshard.adapters.temporary_machine import echo_warning
+
+    echo_warning(click.echo)
     ignore_status = (getattr(result, "history_ignore", None) or {}).get("status")
     if ignore_status in ("added", "already_ignored"):
         where = "added to .git/info/exclude" if ignore_status == "added" else "already ignored"
