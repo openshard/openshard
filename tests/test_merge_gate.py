@@ -24,6 +24,8 @@ OIDC_URL = "https://token.actions.example/token?api-version=2.0"
 
 def _verdict(status: str, *, sha: str = SHA, policy: str = "agent_prs", receipts: list | None = None,
              merge_group: dict | None = None, reason: str | None = None) -> dict:
+    if status == "verified" and receipts is None:
+        receipts = [FULL_RECEIPT]
     return {"schema": gp.SCHEMA, "sha": sha, "repository": "o/r", "status": status,
             "policy": {"require_receipt": policy}, "receipts": receipts or [], "merge_group": merge_group,
             "reason": reason, "checked_at": "2026-10-21T10:00:00Z"}
@@ -59,6 +61,12 @@ class TestDecision:
     def test_verified_passes(self):
         r = decide(SHA, _verdict("verified"))
         assert (r.status, r.exit_code, r.verdict) == ("pass", 0, "verified")
+
+    @pytest.mark.parametrize("receipts", [[], [None], [{}], [{"receipt_id": " "}]])
+    def test_verified_without_a_receipt_fails(self, receipts):
+        result = decide(SHA, _verdict("verified", receipts=receipts), local_verdict="verified")
+        assert (result.status, result.exit_code, result.verdict) == ("fail", 1, gp.ERROR_BAD_RESPONSE)
+        assert "no identifiable Receipt" in result.summary_markdown
 
     def test_failed_fails(self):
         r = decide(SHA, _verdict("failed"))
