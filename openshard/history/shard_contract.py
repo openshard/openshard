@@ -13,7 +13,7 @@ from openshard.history.capture_completeness import (
 from openshard.history.merge_check import merge_check_block
 from openshard.history.receipt_evidence import project_entry_evidence, recorded_line_counts
 from openshard.history.receipt_identity import stored_receipt_id
-from openshard.history.run_cost import run_total_cost
+from openshard.history.run_cost import estimated_cost_label, run_total_cost
 from openshard.history.shard import (
     Shard,
     build_shard,
@@ -1185,15 +1185,7 @@ def build_shard_receipt(
     if cost_raw is None:
         cost_display = "Not recorded"
     elif cost_provenance:
-        # Provider/agent-reported figures (Claude Code's own status-line cost,
-        # OpenTelemetry cost metrics, ...) are all documented as approximate,
-        # never billing truth -- labelled "est." rather than shown as fact.
-        if 0 < cost_raw < 0.0001:
-            cost_display = "<$0.0001 est."
-        elif 0 < cost_raw < 0.01:
-            cost_display = f"${cost_raw:.4f} est."
-        else:
-            cost_display = f"${cost_raw:.2f} est."
+        cost_display = estimated_cost_label(cost_raw)
     else:
         cost_display = f"${cost_raw:.4f}"
 
