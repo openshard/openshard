@@ -270,6 +270,14 @@ def _read_transcript_increment(state: dict, files: list[Path]) -> bool:
                 mid in (other or {}).get("recent", {}) for k, other in state["files"].items() if k != key
             )):
                 continue  # already counted (earlier in this file, or in another transcript)
+            # Some records have the breakdown without its total. Require the
+            # exact two buckets so an additional duration cannot be dropped.
+            split = usage.get("cache_creation")
+            if "cache_creation_input_tokens" not in usage and isinstance(split, dict) and (
+                split.keys() == {"ephemeral_5m_input_tokens", "ephemeral_1h_input_tokens"}
+                and all(type(n) is int and n >= 0 for n in split.values())
+            ):
+                usage = {**usage, "cache_creation_input_tokens": sum(split.values())}
             # Missing or malformed counters are not zero usage. Keep any older
             # observed lower bound, but withhold completeness and pricing until
             # a valid later record for this exact message resolves it.
