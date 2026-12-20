@@ -129,6 +129,7 @@ from openshard.adapters.claude_hooks import (
     sessions_dir,
 )
 from openshard.adapters.claude_queue_lines import decode_queue_text, is_stop, plan_losses
+from openshard.adapters.claude_queue_writer import QueueWriter
 from openshard.history.capture_completeness import REASON_CORRUPT_QUEUED_EVENT
 from openshard.history.correlation import correlation_block, parse_correlation
 from openshard.history.task_identity import is_task_id
@@ -307,6 +308,7 @@ class CaptureRecorder:
         self._seq = 0
         self._seq_lock = threading.Lock()
         self._locks_guard = threading.Lock()
+        self._writer = QueueWriter()
         self._session_locks: dict[str, threading.Lock] = {}
         self._root_cache: dict[tuple[str | None, str | None, str], Path | None] = {}
         self._workspace = claude_workspace.WorkspaceRouter(state_path=state_path)
@@ -754,17 +756,8 @@ class CaptureRecorder:
 
     def _queue_line(self, root: Path, queue_key: str, line: dict) -> None:
         path = sessions_dir(root) / f"{queue_key}{QUEUE_SUFFIX}"
-        blob = (json.dumps(line, separators=(",", ":")) + "\n").encode("utf-8")
         with self._session_lock(f"{root}|{queue_key}"):
-            try:
-                fh = open(path, "ab")
-            except FileNotFoundError:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                fh = open(path, "ab")
-            with fh:
-                fh.write(blob)
-                fh.flush()
-                os.fsync(fh.fileno())
+            self._writer.append(path, queue_key, line)
 
     # -- state file --------------------------------------------------------
 
@@ -899,11 +892,7 @@ class CaptureRecorder:
         live = directory / f"{session_id}{QUEUE_SUFFIX}"
         with self._session_lock(f"{root}|{session_id}"):
             try:
-                if live.exists() and live.stat().st_size > 0:
-                    rotated = directory / f"{session_id}.queue.{time.time_ns()}.jsonl"
-                    os.replace(live, rotated)
-                elif live.exists():
-                    live.unlink()
+                self._writer.rotate(live, session_id)
             except OSError:
                 pass
         try:
@@ -934,6 +923,9 @@ class CaptureRecorder:
                     needs_retry = True
             else:
                 needs_retry = True
+            if needs_retry:
+                # Later batches could evict the IDs needed for this retry.
+                break
         if needs_retry:
             self._schedule_retry(root, session_id)
 
