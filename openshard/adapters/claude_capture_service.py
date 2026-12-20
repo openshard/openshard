@@ -110,6 +110,7 @@ from openshard.adapters.claude_capture_routing import (
     event_file_paths,
 )
 from openshard.adapters.claude_hooks import (
+    _PERSISTED_APPLIED_IDS,
     EVENT_MODEL_INVOCATION,
     EVENT_SESSION_START,
     EVENT_USER_PROMPT_SUBMIT,
@@ -307,6 +308,7 @@ class CaptureRecorder:
         self._seq = 0
         self._seq_lock = threading.Lock()
         self._locks_guard = threading.Lock()
+        self._queue_sizes: dict[Path, int] = {}
         self._session_locks: dict[str, threading.Lock] = {}
         self._root_cache: dict[tuple[str | None, str | None, str], Path | None] = {}
         self._workspace = claude_workspace.WorkspaceRouter(state_path=state_path)
@@ -756,6 +758,12 @@ class CaptureRecorder:
         path = sessions_dir(root) / f"{queue_key}{QUEUE_SUFFIX}"
         blob = (json.dumps(line, separators=(",", ":")) + "\n").encode("utf-8")
         with self._session_lock(f"{root}|{queue_key}"):
+            # A crash can replay the entire current file. Keep it within the
+            # event IDs persisted by claude_hooks, even across restarts.
+            size = self._queue_sizes.get(path)
+            if size is None or size >= _PERSISTED_APPLIED_IDS:
+                self._rotate_queue(path, queue_key)
+                size = 0
             try:
                 fh = open(path, "ab")
             except FileNotFoundError:
@@ -765,6 +773,19 @@ class CaptureRecorder:
                 fh.write(blob)
                 fh.flush()
                 os.fsync(fh.fileno())
+            self._queue_sizes[path] = size + 1
+
+    def _rotate_queue(self, live: Path, session_id: str) -> None:
+        # Caller holds the session lock. Seal any pre-restart backlog before
+        # appending so a new process cannot extend an existing replay batch.
+        try:
+            if live.stat().st_size:
+                os.replace(live, live.with_name(f"{session_id}.queue.{time.time_ns()}.jsonl"))
+            else:
+                live.unlink()
+        except FileNotFoundError:
+            pass
+        self._queue_sizes.pop(live, None)
 
     # -- state file --------------------------------------------------------
 
@@ -899,11 +920,7 @@ class CaptureRecorder:
         live = directory / f"{session_id}{QUEUE_SUFFIX}"
         with self._session_lock(f"{root}|{session_id}"):
             try:
-                if live.exists() and live.stat().st_size > 0:
-                    rotated = directory / f"{session_id}.queue.{time.time_ns()}.jsonl"
-                    os.replace(live, rotated)
-                elif live.exists():
-                    live.unlink()
+                self._rotate_queue(live, session_id)
             except OSError:
                 pass
         try:
@@ -934,6 +951,9 @@ class CaptureRecorder:
                     needs_retry = True
             else:
                 needs_retry = True
+            if needs_retry:
+                # Later batches could evict the IDs needed for this retry.
+                break
         if needs_retry:
             self._schedule_retry(root, session_id)
 

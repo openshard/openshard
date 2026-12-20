@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -593,7 +594,9 @@ class TestBenchmarkPipeline:
             if r.arm == "A":
                 assert r.openshard["history_present"] is False and not (Path(r.workspace) / ".openshard").exists()
                 assert r.openshard["mcp_server_kind"] == "placebo"
-                assert '"matches": []' in answer and "No relevant prior OpenShard history" in answer
+                # The excerpt is bounded and may end mid-JSON. Either compact or spaced JSON is valid.
+                assert re.search(r'"matches"\s*:\s*\[\s*\]', answer)
+                assert "No relevant prior OpenShard history" in answer
                 assert burn_shard not in answer
                 assert r.openshard["burn_in_shard_surfaced_in_tool_results"] is False
             else:
