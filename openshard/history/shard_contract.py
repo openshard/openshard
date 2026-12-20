@@ -1188,7 +1188,12 @@ def build_shard_receipt(
         # Provider/agent-reported figures (Claude Code's own status-line cost,
         # OpenTelemetry cost metrics, ...) are all documented as approximate,
         # never billing truth -- labelled "est." rather than shown as fact.
-        cost_display = f"${cost_raw:.2f} est."
+        if 0 < cost_raw < 0.0001:
+            cost_display = "<$0.0001 est."
+        elif 0 < cost_raw < 0.01:
+            cost_display = f"${cost_raw:.4f} est."
+        else:
+            cost_display = f"${cost_raw:.2f} est."
     else:
         cost_display = f"${cost_raw:.4f}"
 
