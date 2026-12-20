@@ -110,7 +110,6 @@ from openshard.adapters.claude_capture_routing import (
     event_file_paths,
 )
 from openshard.adapters.claude_hooks import (
-    _PERSISTED_APPLIED_IDS,
     EVENT_MODEL_INVOCATION,
     EVENT_SESSION_START,
     EVENT_USER_PROMPT_SUBMIT,
@@ -130,6 +129,7 @@ from openshard.adapters.claude_hooks import (
     sessions_dir,
 )
 from openshard.adapters.claude_queue_lines import decode_queue_text, is_stop, plan_losses
+from openshard.adapters.claude_queue_writer import QueueWriter
 from openshard.history.capture_completeness import REASON_CORRUPT_QUEUED_EVENT
 from openshard.history.correlation import correlation_block, parse_correlation
 from openshard.history.task_identity import is_task_id
@@ -308,7 +308,7 @@ class CaptureRecorder:
         self._seq = 0
         self._seq_lock = threading.Lock()
         self._locks_guard = threading.Lock()
-        self._queue_sizes: dict[Path, int] = {}
+        self._writer = QueueWriter()
         self._session_locks: dict[str, threading.Lock] = {}
         self._root_cache: dict[tuple[str | None, str | None, str], Path | None] = {}
         self._workspace = claude_workspace.WorkspaceRouter(state_path=state_path)
@@ -756,36 +756,8 @@ class CaptureRecorder:
 
     def _queue_line(self, root: Path, queue_key: str, line: dict) -> None:
         path = sessions_dir(root) / f"{queue_key}{QUEUE_SUFFIX}"
-        blob = (json.dumps(line, separators=(",", ":")) + "\n").encode("utf-8")
         with self._session_lock(f"{root}|{queue_key}"):
-            # A crash can replay the entire current file. Keep it within the
-            # event IDs persisted by claude_hooks, even across restarts.
-            size = self._queue_sizes.get(path)
-            if size is None or size >= _PERSISTED_APPLIED_IDS:
-                self._rotate_queue(path, queue_key)
-                size = 0
-            try:
-                fh = open(path, "ab")
-            except FileNotFoundError:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                fh = open(path, "ab")
-            with fh:
-                fh.write(blob)
-                fh.flush()
-                os.fsync(fh.fileno())
-            self._queue_sizes[path] = size + 1
-
-    def _rotate_queue(self, live: Path, session_id: str) -> None:
-        # Caller holds the session lock. Seal any pre-restart backlog before
-        # appending so a new process cannot extend an existing replay batch.
-        try:
-            if live.stat().st_size:
-                os.replace(live, live.with_name(f"{session_id}.queue.{time.time_ns()}.jsonl"))
-            else:
-                live.unlink()
-        except FileNotFoundError:
-            pass
-        self._queue_sizes.pop(live, None)
+            self._writer.append(path, queue_key, line)
 
     # -- state file --------------------------------------------------------
 
@@ -920,7 +892,7 @@ class CaptureRecorder:
         live = directory / f"{session_id}{QUEUE_SUFFIX}"
         with self._session_lock(f"{root}|{session_id}"):
             try:
-                self._rotate_queue(live, session_id)
+                self._writer.rotate(live, session_id)
             except OSError:
                 pass
         try:
