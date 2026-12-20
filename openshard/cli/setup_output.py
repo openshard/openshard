@@ -152,7 +152,7 @@ def _render_readiness(result, link: PlatformLinkStatus) -> None:
     if result.readiness == "ready" and confirmed:
         click.echo(f"Openshard is ready. {use_line}")
     elif result.readiness == "ready":
-        click.echo(f"Local capture is configured for {agents}.")
+        click.echo(f"Local capture is configured. {use_line}")
     else:
         click.echo(f"Local capture is configured for {agents} with limitations (see below).")
     for line in [*_platform_lines(link), *filter(None, [_checks_line(result)])]:

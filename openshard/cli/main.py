@@ -526,14 +526,10 @@ def env_cmd() -> None:
 def setup_cmd(as_agent: bool, as_json: bool, assume_yes: bool, repo_path: Path | None,
               repo_level: bool, dry_run: bool, agents: str | None, no_commit_trailers: bool = False,
               include: tuple[str, ...] = ()) -> None:
-    """Set up OpenShard for this repository: the one command a new user needs.
+    """Configure local capture for detected agents in this repository.
 
-    Detects the environment, configures Claude Code capture for this
-    repository (MCP server, auto-capture hooks, and status-line receipt
-    enrichment where safe -- reusing the same installers as `openshard mcp
-    install claude`), and reports whether it is ready to use. Safe to re-run:
-    already-configured components are left untouched. Use --agent for a
-    read-only status snapshot with no side effects (CI/agent discovery).
+    Repeat --include to add agents without a shell command. Existing
+    settings are preserved. Use --agent for a read-only status snapshot.
     """
     from openshard.config import onboarding as ob
 

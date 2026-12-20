@@ -326,7 +326,7 @@ class TestSetupCli(_RepoCase):
             result = runner.invoke(cli, ["setup", "--repo-path", str(self.root), "--yes"])
         self.assertEqual(result.exit_code, 0, result.output)
         # No Platform link here: capture works, but "ready" waits for a delivered Receipt.
-        self.assertIn("Local capture is configured for Claude Code.", result.output)
+        self.assertIn("Local capture is configured. Use Claude Code normally.", result.output)
         self.assertIn("Receipts stay on this machine", result.output)
         self.assertIn("openshard login", result.output)
         self.assertNotIn("is capturing", result.output)
