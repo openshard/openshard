@@ -104,7 +104,7 @@ def _platform_lines(link: PlatformLinkStatus) -> list[str]:
         return ["Receipts stay on this machine: not linked to the Openshard Platform.",
                 "To see them on the Platform, run `openshard login`."]
     return ["Linked to the Openshard Platform, but no Receipt has reached it yet.",
-            "Your first finished task confirms it; check with `openshard sync status`."]
+            "After a task, check delivery with `openshard sync status`."]
 
 
 def _checks_line(result) -> str | None:
@@ -139,10 +139,8 @@ def _render_readiness(result, link: PlatformLinkStatus) -> None:
 
     agent_names = configured_agent_names(result)
     use_line = f"Use {', '.join(agent_names)} normally." if agent_names else "Use your coding agent normally."
-    open_line = (
-        f"Open {' or '.join(agent_names)} in this repository." if agent_names
-        else "Open your coding agent in this repository."
-    )
+    agents = ", ".join(agent_names) or "your coding agent"
+    open_line = "Open one of the configured agents" if len(agent_names) > 1 else f"Open {agents}"
     click.echo("")
     if result.readiness == "not_ready":
         click.echo("Openshard setup is incomplete.")
@@ -154,14 +152,13 @@ def _render_readiness(result, link: PlatformLinkStatus) -> None:
     if result.readiness == "ready" and confirmed:
         click.echo(f"Openshard is ready. {use_line}")
     elif result.readiness == "ready":
-        click.echo(f"Openshard is capturing on this machine. {use_line}")
+        click.echo(f"Local capture is configured. {use_line}")
     else:
-        click.echo("Openshard is capturing on this machine, with limitations (see below).")
-        click.echo(f"{use_line} Shards and receipts are still recorded.")
+        click.echo(f"Local capture is configured for {agents} with limitations (see below).")
     for line in [*_platform_lines(link), *filter(None, [_checks_line(result)])]:
         click.echo(line)
     click.echo("\nNext steps:")
-    click.echo(f"  1. {open_line}")
+    click.echo(f"  1. {open_line} in this repository.")
     click.echo("  2. Complete a normal coding task.")
     click.echo("  3. Run `openshard last` to see the captured Receipt.")
     for step in [note for note in (_restart_note(result),) if note] + display_next_steps(result):
