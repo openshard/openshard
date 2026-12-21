@@ -187,6 +187,7 @@ def test_unattributed_receipt_needs_explicit_dispatch_and_clears_usage(event, re
     command = f'''set -euo pipefail
 GITHUB_EVENT_NAME={event}
 GITHUB_SHA={head}
+GITHUB_REF=refs/heads/topic
 OPENSHARD_CAPTURE_UNATTRIBUTED={requested}
 GITHUB_STEP_SUMMARY=/dev/null
 sha={"a" * 40}
@@ -229,5 +230,29 @@ deliver_receipt() {{ local rc=${{results[$calls]}}; calls=$((calls + 1)); return
 printf '%s %s %s' "$delivery_rc" "$session_wait_attempts" "$calls"
 '''
     assert BASH is not None, "CI requires Git Bash; workflow shell checks must execute"
+    result = subprocess.run([str(BASH), "-c", command], text=True, capture_output=True, check=True)
+    assert result.stdout.splitlines()[-1] == expected
+
+@pytest.mark.skipif(not SHELL_REQUIRED and (BASH is None or not shutil.which("jq")), reason="requires Bash and jq")
+@pytest.mark.parametrize("branch,merged,matching,agent,expected", [
+    ("main", True, True, "", "true cleared"),
+    ("topic", True, True, "", "false reported"),
+    ("main", False, True, "", "false reported"),
+    ("main", True, False, "", "false reported"),
+    ("main", True, True, "Codex", "false reported"),
+])
+def test_merge_fallback_requires_matching_main_pr(branch, merged, matching, agent, expected):
+    workflow = yaml.safe_load((Path(__file__).parents[1] / ".github/workflows/openshard-cloud-receipts.yml").read_text())
+    script = next(s["run"] for s in workflow["jobs"]["capture"]["steps"] if s.get("name") == "Verify and create hosted Receipts")
+    block = re.search(r"^  record_merge=false.*?^  fi$", script, re.S | re.M)
+    assert block is not None
+    prs = [{"merged_at": "now" if merged else None, "merge_commit_sha": "a" if matching else "b", "base": {"ref": "main"}}]
+    command = f'''set -euo pipefail
+GITHUB_EVENT_NAME=push GITHUB_SHA=a GITHUB_REF=refs/heads/{branch}
+sha=a agent="{agent}" claude_session="" agent_account="" model=reported prs='{json.dumps(prs)}'
+{block.group(0)}
+echo "$record_merge ${{model:-cleared}}"
+'''
+    assert BASH is not None
     result = subprocess.run([str(BASH), "-c", command], text=True, capture_output=True, check=True)
     assert result.stdout.splitlines()[-1] == expected

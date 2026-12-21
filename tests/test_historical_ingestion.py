@@ -863,6 +863,27 @@ class TestCli:
         result = CliRunner().invoke(cli, ["ingest", *args], catch_exceptions=False)
         return result
 
+    def test_sources_says_where_it_looked_and_what_to_do_when_empty(self, homes, hist_repo, tmp_path,
+                                                                    monkeypatch):
+        # Regression: a cloud session got only "no local history found" and no way forward.
+        monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "nowhere"))
+        out = self._invoke("sources", "--repo-path", str(hist_repo["repo"])).output
+        assert f"Claude Code: no history found in {tmp_path / 'nowhere' / 'projects'}" in out
+        assert "Claude app or a cloud environment" in out
+        assert "CLAUDE_CONFIG_DIR" in out
+        data = json.loads(self._invoke("sources", "--repo-path", str(hist_repo["repo"]), "--json").output)
+        by = {s["source"]: s for s in data["sources"]}
+        assert by["claude-code"]["looked_in"] == str(tmp_path / "nowhere" / "projects")
+
+    def test_sources_with_history_elsewhere_says_none_is_for_this_repo(self, homes, hist_repo):
+        write_claude(homes, hist_repo)
+        other = hist_repo["repo"].parent / "other"
+        other.mkdir()
+        _git(other, "init", "-q")
+        out = self._invoke("sources", "--repo-path", str(other)).output
+        assert "1 session(s) in" in out and "none in this repository" in out
+        assert "Nothing to import for this repository" in out
+
     def test_sources_scan_run_status_list(self, homes, hist_repo):
         write_claude(homes, hist_repo)
         write_codex(homes, hist_repo)

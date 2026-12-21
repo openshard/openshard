@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -170,7 +171,8 @@ def test_committed_repo_hooks_that_can_run_are_used_instead(tmp_path):
     _commit_repo_hooks(repo)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    exe = bin_dir / "openshard"
+    # shutil.which uses PATHEXT on Windows. Only discovery is under test.
+    exe = bin_dir / ("openshard.exe" if os.name == "nt" else "openshard")
     exe.write_text("#!/bin/sh\n", encoding="utf-8")
     exe.chmod(0o755)
     env = {"PATH": str(bin_dir), "HOME": str(tmp_path / "nohome"), "CLAUDE_PROJECT_DIR": str(repo)}
@@ -404,3 +406,27 @@ def test_cli_hook_with_user_scope_outside_a_repository_records_nothing(tmp_path,
     assert result.exit_code == 0
     assert result.output == ""
     assert not (folder / ".openshard").exists()
+
+
+def test_held_prompts_survive_a_failed_delivery(scratch, tmp_path, monkeypatch):
+    """The first edit binds the session; if that delivery fails, the retry still carries the prompt."""
+    from openshard.adapters import claude_capture_client as client
+
+    folder, env = scratch[0], scratch[1]
+    repo = _git_repo(tmp_path / "work")
+    sent: list[str] = []
+    failing = True
+
+    def deliver(stream, **_kwargs):
+        if failing:
+            return "error"
+        sent.append(json.loads(stream.read())["hook_event_name"])
+        return "forwarded"
+
+    monkeypatch.setattr(client, "run_hook_via_service", deliver)
+    edit = _event("PostToolUse", folder, tool_name="Edit", tool_input={"file_path": str(repo / "a.py")})
+    _move(env, _event("SessionStart", folder), _event("UserPromptSubmit", folder, prompt="fix it"))
+    assert _move(env, edit) == ["followed: error"]
+    failing = False
+    _move(env, edit)
+    assert sent == ["SessionStart", "UserPromptSubmit", "PostToolUse"]

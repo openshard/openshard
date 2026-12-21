@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import click
@@ -68,3 +69,18 @@ def plugin_claude(output: Path, token_file: Path | None, organisation_id: str | 
     else:
         click.echo("  It holds a connected-capture credential the agent in each session can read.")
         click.echo("  That credential can only add capture evidence; revoke it on the Platform if it leaks.")
+
+
+@click.command("claude-spool")
+@click.argument("spool", type=click.Path(path_type=Path))
+def hooks_claude_spool(spool: Path) -> None:
+    """Deliver the events the Claude plugin wrote to SPOOL, in order.
+
+    An event is removed only once capture has accepted it. Never prints to
+    stdout; always exits 0.
+    """
+    from openshard.adapters.claude_plugin_spool import run
+
+    outcome = run(spool, os.environ)
+    if os.environ.get("OPENSHARD_HOOK_DEBUG"):
+        click.echo(f"openshard: plugin spool: {outcome}", err=True)

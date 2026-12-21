@@ -29,7 +29,7 @@ def everywhere_options(fn):
         click.option("--token-file", type=click.Path(exists=True, dir_okay=False, path_type=Path), default=None,
                      help="With --everywhere: a file holding a connected-capture credential (osc_...)."),
         click.option("--plugin-path", type=click.Path(dir_okay=False, path_type=Path), default=None,
-                     help="With --everywhere: where to write openshard.plugin (default: Desktop, else here)."),
+                     help="With --everywhere: where to write openshard.plugin (default: Desktop, else home)."),
         click.option("--install-spec", default=None,
                      help="With --everywhere: what the plugin installs on a new cloud machine."),
         click.option("--no-cloud", is_flag=True, default=False, help="With --everywhere: skip the Claude chats plugin."),
@@ -43,7 +43,7 @@ def run_from_setup(ctx: click.Context, *, conflicting: bool, token_file: Path | 
                    install_spec: str | None, no_cloud: bool) -> None:
     """``setup --everywhere``, as the ``setup`` command calls it."""
     if conflicting:
-        raise click.UsageError("--everywhere cannot be combined with --agent, --json or --repo.")
+        raise click.UsageError("--everywhere cannot be combined with local, repository or output options.")
     run(ctx, token_file=token_file, plugin_path=plugin_path, install_spec=install_spec, skip_cloud=no_cloud)
 
 
@@ -62,7 +62,7 @@ def agents_page(endpoint: str) -> str | None:
 
 def default_plugin_path() -> Path:
     desktop = Path.home() / "Desktop"
-    return (desktop if desktop.is_dir() else Path.cwd()) / "openshard.plugin"
+    return (desktop if desktop.is_dir() else Path.home()) / "openshard.plugin"
 
 
 def _interactive() -> bool:
@@ -123,6 +123,8 @@ def run(ctx: click.Context, *, token_file: Path | None, plugin_path: Path | None
             click.echo("   Not done: no credential given.")
             todo.append("Run `openshard plugin claude --token-file <file>` to cover Claude chats.")
         else:
+            if not token.startswith("osc_"):
+                raise click.UsageError("Not done: credential is not valid. Use an osc_ credential from Settings -> Agents.")
             out = plugin_path or default_plugin_path()
             try:
                 build_plugin(out, version=__version__, install_spec=install_spec or DEFAULT_INSTALL_SPEC,
@@ -134,7 +136,7 @@ def run(ctx: click.Context, *, token_file: Path | None, plugin_path: Path | None
             else:
                 click.echo(f"   Wrote {out}")
                 todo.append(f"Add {out.name} to your Claude account once: Customize -> Plugins "
-                            "(or share it in a chat and accept it).")
+                            "(keep the file private, it contains your capture credential).")
 
     click.echo("")
     if todo:

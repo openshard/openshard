@@ -196,8 +196,11 @@ plus `github` counts: `review_comments` (inline, by people), `review_rerequests`
 (a bot is not a person), and `commit_after_review` (this commit followed a
 review: the follow-up push). Each commit's Receipt carries the input after the
 previous commit of the PR and up to this one, by committer date (GitHub does
-not record when a commit was pushed); input after the last commit is on no
-Receipt until a commit follows. Pending and dismissed reviews, PR comments not
+not record when a commit was pushed). A separate merge or squash commit
+covers only feedback after the final branch commit through the merge time.
+GitHub must confirm the merge SHA and PR tip. Missing or inconsistent dates
+leave the window unknown. Timing alone cannot show whether an agent acted
+on feedback. Pending and dismissed reviews, PR comments not
 addressed to an agent, and comments by bots are not steering. The text is
 classified inside the CI job and dropped; no comment text and no login is in
 the block. It goes to the Platform as an optional `steering` key on the

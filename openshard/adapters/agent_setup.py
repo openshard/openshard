@@ -910,18 +910,18 @@ def uninstall_agent(agent: str, *, repo_root: Path | None) -> AgentSetupResult:
     )
 
 
-def setup_detected_agents(*, repo_root: Path, port: int | None = None) -> dict[str, AgentSetupResult]:
-    """Configure every supported agent whose CLI is on PATH; skip the rest.
+def setup_detected_agents(
+    *, repo_root: Path, port: int | None = None, include: tuple[str, ...] = (),
+) -> dict[str, AgentSetupResult]:
+    """Configure detected agents and explicitly requested project integrations.
 
-    Only *installed* agents are configured: writing a Codex hooks file or
-    an OpenCode plugin into a repository whose developer has neither tool
-    would be clutter, not capture. Returns one result per supported agent
-    (``status="skipped"`` when the CLI is absent).
+    User-global hooks still require their own installer. Returns one result per supported agent
+    (``status="skipped"`` when the CLI is absent and the agent was not requested).
     """
     results: dict[str, AgentSetupResult] = {}
     for agent in SUPPORTED_AGENTS:
         available, path = detect_agent_cli(agent)
-        if not available:
+        if not available and agent not in include:
             message = _SKIPPED_MESSAGES.get(agent) or (
                 f"{agent_label(agent)} CLI not found on PATH; skipped (install it, e.g. "
                 f"`{_INSTALL_GUIDANCE[agent]}`, then re-run `openshard setup`)."
@@ -930,7 +930,7 @@ def setup_detected_agents(*, repo_root: Path, port: int | None = None) -> dict[s
             continue
         if agent in EXPLICIT_INSTALL_ONLY:
             results[agent] = AgentSetupResult(
-                agent, True, path, "skipped_optin", _OPT_IN_MESSAGES[agent],
+                agent, available, path, "skipped_optin", _OPT_IN_MESSAGES[agent],
                 next_steps=[_OPT_IN_MESSAGES[agent]],
             )
             continue

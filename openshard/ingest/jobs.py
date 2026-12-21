@@ -349,6 +349,9 @@ def discover_sources(repo_path: Path, *, env: Mapping[str, str] | None = None) -
         access = connector.check_access()
         row: dict[str, Any] = {"source": name, "label": SOURCES[name].label, "available": access.ok,
                                "sessions": 0, "in_this_repo": 0}
+        root = getattr(connector, "root", None)
+        if root is not None:
+            row["looked_in"] = str(root)
         if access.ok:
             parser = PARSERS.get(getattr(connector, "parser_hint", ""), None)
             for obj in connector.discover():

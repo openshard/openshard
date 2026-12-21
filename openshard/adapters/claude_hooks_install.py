@@ -584,6 +584,16 @@ def ensure_local_settings_ignored(
 
 
 HISTORY_EXCLUDE_LINES: tuple[str, ...] = (".openshard/*", "!.openshard/config.yml")
+HISTORY_IGNORE_PROBES: tuple[str, ...] = (
+    ".openshard/runs.jsonl",
+    ".openshard/learning.dirty",
+    ".openshard/learning-cache/learning-snapshot.json",
+    # A name no release writes: a rule that only lists today's files misses tomorrow's.
+    ".openshard/future-state.probe",
+)
+"""Paths that must all be ignored before setup trusts a user's own rule. A rule
+covering only Receipts (``.openshard/*.jsonl``) left the learning cache in
+``git status``."""
 
 
 def _unconfirmed(warning: str) -> dict:
@@ -606,19 +616,19 @@ def history_ignore_state(repo_root: Path, *, note: str = "added by openshard set
     .gitignore; nothing written), ``added`` (the rule was appended to
     .git/info/exclude) or ``unconfirmed`` (with the warning). Never raises.
     """
-    probe = ".openshard/runs.jsonl"
     try:
         check = subprocess.run(
-            ["git", "check-ignore", "-q", probe],
+            ["git", "check-ignore", *HISTORY_IGNORE_PROBES],
             cwd=str(repo_root), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, timeout=_GIT_TIMEOUT_SECONDS,
         )
     except Exception:
-        return _unconfirmed(f"Could not run git to confirm {probe} is ignored; make sure .openshard/ is not committed.")
-    if check.returncode == 0:
+        return _unconfirmed("Could not run git to confirm .openshard/ is ignored; make sure .openshard/ is not committed.")
+    if check.returncode not in (0, 1):
+        return _unconfirmed("Could not confirm .openshard/ is git-ignored; make sure .openshard/ is not committed.")
+    ignored = {line.strip() for line in check.stdout.splitlines()}
+    if ignored >= set(HISTORY_IGNORE_PROBES):
         return {"status": "already_ignored", "warning": None}
-    if check.returncode != 1:
-        return _unconfirmed(f"Could not confirm {probe} is git-ignored; make sure .openshard/ is not committed.")
     try:
         where = subprocess.run(
             ["git", "rev-parse", "--git-path", "info/exclude"],

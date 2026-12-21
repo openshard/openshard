@@ -816,6 +816,10 @@ openshard verify --ci [--receipt ID] [--dry-run] [--json] [--strict]
 | CI cancelled or stale | recorded as `unknown` + `ci_cancelled`; changes nothing |
 | No runs, all skipped, only other commits' runs, `gh` missing or without access | nothing recorded (`ci_unavailable`) |
 
+The merge gate's own run is never counted. Runs named under `ci:
+ignore_checks:` in the default branch's Openshard config are left out too, and
+named in the output; the list in the change being checked is never used.
+
 Only run names and conclusions are stored: no logs, no URLs, no token. The
 hook Receipt itself records HEAD at session *start*, never an end commit,
 which is why the artifact commit must come from a clean tree OpenShard saw.

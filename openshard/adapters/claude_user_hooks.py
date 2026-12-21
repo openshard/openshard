@@ -439,6 +439,32 @@ def _session_started_in_a_repo(raw: bytes, env: Mapping[str, str]) -> bool:
         return False
 
 
+def _binding_file(raw: bytes, env: Mapping[str, str]) -> Path | None:
+    from openshard.adapters.claude_hooks import parse_hook_payload
+
+    session_id = (parse_hook_payload(raw) or {}).get("session_id")
+    return _state_path(env, session_id.strip()) if isinstance(session_id, str) and session_id.strip() else None
+
+
+def _read_or_none(path: Path | None) -> bytes | None:
+    try:
+        return path.read_bytes() if path is not None else None
+    except OSError:
+        return None
+
+
+def _restore(path: Path | None, content: bytes | None) -> None:
+    if path is None:
+        return
+    try:
+        if content is None:
+            path.unlink(missing_ok=True)
+        else:
+            path.write_bytes(content)
+    except OSError:
+        pass
+
+
 def run_user_scope_hook(
     stream: object, *, env: Mapping[str, str] | None = None, event_override: str | None = None
 ) -> str:
@@ -452,6 +478,8 @@ def run_user_scope_hook(
         if reason is not None:
             return f"skipped: {reason}"
         return run_hook_via_service(io.BytesIO(raw), env=dict(env), event_override=event_override)
+    binding = _binding_file(raw, env)
+    before = _read_or_none(binding)
     deliveries, note = follow_session(raw, env)
     if not deliveries:
         return f"skipped: {note}"
@@ -460,6 +488,10 @@ def run_user_scope_hook(
         # The repository this event belongs to, exactly as a hook started there would name it.
         outcomes.append(run_hook_via_service(io.BytesIO(payload), env={**env, "CLAUDE_PROJECT_DIR": str(repo)},
                                              event_override=event_override))
+        if outcomes[-1] == "error":
+            # Held prompts leave the binding only once delivered, so put it back for the next try.
+            _restore(binding, before)
+            break
     return f"followed: {', '.join(outcomes)}"
 
 

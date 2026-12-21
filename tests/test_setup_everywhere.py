@@ -82,3 +82,20 @@ def test_the_agents_page_is_named_only_when_it_can_be_told(endpoint, page):
 
 def test_setup_help_lists_everywhere():
     assert "--everywhere" in CliRunner().invoke(cli, ["setup", "--help"]).output
+
+
+@pytest.mark.parametrize("args", [["--dry-run"], ["--include", "codex"], ["--repo"], ["--agent"]])
+def test_incompatible_options_do_not_install_hooks(claude_dir, args):
+    result = CliRunner().invoke(cli, ["setup", "--everywhere", *args])
+    assert result.exit_code == 2
+    assert not (claude_dir / "settings.json").exists()
+
+
+def test_account_key_is_never_packaged(claude_dir, linked, tmp_path):
+    token = tmp_path / "key"
+    key = "osk_" + "k" * 32
+    token.write_text(key)
+    out = tmp_path / "openshard.plugin"
+    result = CliRunner().invoke(cli, ["setup", "--everywhere", "--token-file", str(token), "--plugin-path", str(out)])
+    assert result.exit_code == 2 and key not in result.output
+    assert not out.exists()

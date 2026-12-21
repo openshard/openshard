@@ -341,7 +341,7 @@ def _claude_install_step(claude_avail: ClaudeCliAvailability) -> str:
     return step
 
 
-def run_setup(*, repo_path: Path | None = None) -> SetupResult:
+def run_setup(*, repo_path: Path | None = None, include: tuple[str, ...] = ()) -> SetupResult:
     """Configure capture for every supported agent installed on this machine.
 
     Claude Code (MCP + hooks + status line, exactly as `mcp install claude`
@@ -381,7 +381,7 @@ def run_setup(*, repo_path: Path | None = None) -> SetupResult:
     other_agents_present = [
         a for a in ("codex", "opencode", "cursor", "antigravity", "hermes", "grok_build") if detect_agent_cli(a)[0]
     ]
-    if not claude_avail.available and not other_agents_present:
+    if not claude_avail.available and not other_agents_present and not include:
         return SetupResult(
             repo_root=root, is_git=True, claude_cli=claude_avail,
             history_path=history_path, history_writable=writable,
@@ -444,7 +444,7 @@ def run_setup(*, repo_path: Path | None = None) -> SetupResult:
             + _claude_install_step(claude_avail).rstrip(".") + ")."
         )
 
-    agents = setup_detected_agents(repo_root=root, port=port)
+    agents = setup_detected_agents(repo_root=root, port=port, include=include)
     agents_ok: list[str] = []
     agents_limited = False
     for key, result in agents.items():

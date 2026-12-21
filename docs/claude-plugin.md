@@ -46,7 +46,9 @@ on the Platform a few minutes after the session ends.
 - **A new cloud machine has no Openshard.** The plugin keeps the first events
   (at most 200) in `~/.openshard/plugin-spool/`, installs Openshard in the
   background (about a minute), and delivers the kept events, in order, with
-  the first event after the install. They are the session's real events,
+  the first event after the install. An event stays on disk until capture has
+  accepted it; one that fails five times is moved to
+  `~/.openshard/plugin-spool-failed/`. They are the session's real events,
   delivered late: timings start when Openshard first saw them.
 - **A chat does not start inside a repository.** The session is followed into
   the repositories it works in: the first file it edits there, or the first
