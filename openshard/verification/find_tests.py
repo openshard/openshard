@@ -19,6 +19,8 @@ import re
 from collections.abc import Callable, Iterable
 from pathlib import Path, PurePosixPath
 
+from openshard.analysis.repo import is_placeholder
+
 _SKIP_PARTS = frozenset({
     "node_modules", ".git", ".openshard", "dist", "build", ".venv", "venv", "env", "site-packages", ".tox", "__pycache__",
 })
@@ -27,7 +29,6 @@ _IMPORTS_UNITTEST = re.compile(r"^\s*(?:import unittest\b|from unittest\b)", re.
 _NAMES_PYTEST = re.compile(r"\bpytest\b")
 # A project that says where or how its tests are named may hold tests these names miss.
 _CUSTOM_DISCOVERY = re.compile(r"\b(?:python_files|testpaths)\b")
-_PLACEHOLDER_SCRIPT = "no test specified"
 
 # The check scripts to look for, in order: the usual name, then the other common spellings of it.
 _SCRIPT_NAMES: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -84,11 +85,6 @@ def has_python_tests(root: Path) -> bool:
     except OSError:
         return False
     return False
-
-
-def is_placeholder(script: str | None) -> bool:
-    """npm's own ``echo "Error: no test specified" && exit 1``: it is not a test and always fails."""
-    return bool(script) and _PLACEHOLDER_SCRIPT in str(script)
 
 
 def check_scripts(scripts: dict[str, str]) -> list[tuple[str, str]]:

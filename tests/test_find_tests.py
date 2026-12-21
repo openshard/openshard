@@ -150,3 +150,8 @@ def test_setup_sees_tests_without_configuration(tmp_path):
     _write(tmp_path, {"shop.py": SHOP, "tests/test_shop.py": PASSING})
     [check] = ps.plan_checks(tmp_path, {}, None)
     assert check.argv == ["python", "-m", "pytest"] and check.safety == "safe"
+
+
+
+def test_real_script_mentioning_placeholder_still_runs():
+    assert ft.check_scripts({"test": 'echo "no test specified" && vitest run'}) == [("test", "test")]
