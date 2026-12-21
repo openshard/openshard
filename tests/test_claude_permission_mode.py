@@ -115,7 +115,7 @@ class TestReceipt:
         from unittest.mock import patch
 
         with patch.object(Path, "cwd", return_value=repo):
-            result = CliRunner().invoke(cli, ["last"])
+            result = CliRunner().invoke(cli, ["last", "--more"])
         assert result.exit_code == 0, result.output
         assert (
             "Permissions default → bypassPermissions (Claude Code's own permission mode, agent-reported; "

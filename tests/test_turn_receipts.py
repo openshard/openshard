@@ -390,9 +390,12 @@ class TestRendering:
         _write(repo, "a.py")  # no Stop yet: the turn is still running
         monkeypatch.chdir(repo)
         running = CliRunner().invoke(cli, ["last"]).output
-        assert "\nIn progress\n" in running and "\nDone\n" not in running
+        assert "IN PROGRESS" in running and "NEEDS REVIEW" not in running
+        more = CliRunner().invoke(cli, ["last", "--more"]).output
+        assert "\nIn progress\n" in more and "\nDone\n" not in more
         _hook(repo, "Stop")
-        assert "\nDone\n" in CliRunner().invoke(cli, ["last"]).output
+        assert "IN PROGRESS" not in CliRunner().invoke(cli, ["last"]).output
+        assert "\nDone\n" in CliRunner().invoke(cli, ["last", "--more"]).output
 
     def test_session_receipts_render_without_a_turn_row(self, repo, flag_off):
         from openshard.history.receipt_render import render_compact_shard_receipt

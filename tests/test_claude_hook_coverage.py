@@ -186,7 +186,7 @@ def test_gap_reaches_openshard_last_and_history_json(repo, monkeypatch):
     _run(repo, "Stop", stop_hook_active=False)
     monkeypatch.chdir(repo)
     runner = CliRunner()
-    last = runner.invoke(cli, ["last"])
+    last = runner.invoke(cli, ["last", "--more"])
     assert last.exit_code == 0, last.output
     gaps = [ln for ln in last.output.splitlines() if ln.strip().startswith("Gaps")]
     assert gaps and "1 tool call in the transcript reached no hook" in gaps[0]

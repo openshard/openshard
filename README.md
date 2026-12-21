@@ -59,7 +59,7 @@ Stuck? `openshard doctor` shows what's working, agent by agent.
 
 ## What you get
 
-Here is a real receipt for a Claude Code change (trimmed to the key rows). First, what the agent claimed:
+Here is a real receipt for a Claude Code change (the key rows of `openshard last --more`). First, what the agent claimed:
 
 ```text
   Task        Round prorated seat charges down so nobody is overcharged

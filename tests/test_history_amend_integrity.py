@@ -71,7 +71,7 @@ def _last_json(runner: CliRunner) -> dict:
 
 
 def _last_human(runner: CliRunner) -> str:
-    result = runner.invoke(cli, ["last"])
+    result = runner.invoke(cli, ["last", "--more"])
     assert result.exit_code == 0, result.output
     return result.output
 

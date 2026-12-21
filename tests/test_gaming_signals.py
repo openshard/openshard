@@ -383,7 +383,7 @@ def test_watch_rows_on_the_receipt_and_history_json(repo, monkeypatch):
     assert set(shard["gaming_signals"][0]) == {"kind", "message", "paths", "counts"}
 
     last = CliRunner().invoke(cli, ["last"])
-    assert "Watch" in last.output and "evals/grader.py" in last.output
+    assert "LOOK AT" in last.output and "evals/grader.py" in last.output
 
 
 def test_signals_never_change_the_verdict_and_never_sync(repo):

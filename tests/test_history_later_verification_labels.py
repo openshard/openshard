@@ -50,7 +50,7 @@ class TestWithoutLaterEvidence:
         receipt = _receipt(repo)
         assert status_label(receipt) == "Turn completed (unverified)"
         assert checks_label(receipt) == "not run"
-        out = _ok(_invoke(["last"], repo))
+        out = _ok(_invoke(["last", "--more"], repo))
         assert "Status      Turn completed (unverified)" in out
         assert "Verified    Not run (no check observed)" in out
 
@@ -68,7 +68,7 @@ class TestAfterOpenShardReRun:
         assert "Turn completed (verified later: passed, OpenShard re-run)" in out
         assert "checks: 1/1 passed (OpenShard re-run @ 59f31c55f399)" in out
         assert "(unverified)" not in out and "agent-reported" not in out
-        out = _ok(_invoke(["last"], repo))
+        out = _ok(_invoke(["last", "--more"], repo))
         assert "Status      Turn completed (verified later: passed, OpenShard re-run)" in out
         assert "Verified    Passed (OpenShard re-ran the check(s): 1/1 passed @ 59f31c55f399)" in out
         assert "(unverified)" not in out
@@ -115,7 +115,7 @@ class TestCaptureAndChecksRowsBesideAReRun:
 
     def test_without_rerun_capture_still_says_not_verified(self, tmp_path: Path):
         repo = _repo(tmp_path, [ATTEMPTED])
-        for args in (["last"], ["last", "--full"]):
+        for args in (["last", "--more"], ["last", "--full"]):
             out = _ok(_invoke(args, repo))
             assert "OpenShard did not execute or verify this run" in out
             assert "Agent's run: attempted, outcome not captured" in out
@@ -124,7 +124,7 @@ class TestCaptureAndChecksRowsBesideAReRun:
     def test_rerun_capture_says_not_executed_and_checks_names_the_agent(self, tmp_path: Path):
         repo = _repo(tmp_path, [ATTEMPTED])
         _attest(repo, ATTEMPTED, "passed")
-        for args in (["last"], ["last", "--full"]):
+        for args in (["last", "--more"], ["last", "--full"]):
             out = _ok(_invoke(args, repo))
             assert "Passed (OpenShard re-ran the check(s): 1/1 passed @ 59f31c55f399)" in out
             assert "OpenShard did not execute this run" in out

@@ -99,7 +99,8 @@ class TestStopFailure:
         _failed_turn(repo)
         monkeypatch.chdir(repo)
         out = CliRunner().invoke(cli, ["last"], catch_exceptions=False).output
-        assert "Claude Code reported the turn stopped: rate_limit" in out
+        assert "The agent stopped on an error before it finished" in out and "IN PROGRESS" not in out
+        assert "Claude Code reported the turn stopped: rate_limit" in " ".join(out.split())
 
     def test_claude_installs_the_stop_failure_hook_over_http(self):
         assert {s.event: s for s in HOOK_SPECS}["StopFailure"].transport == TRANSPORT_HTTP

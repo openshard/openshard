@@ -251,7 +251,7 @@ class TestCliSurfaces(unittest.TestCase):
         runner = CliRunner()
         with runner.isolated_filesystem():
             _write_runs([_keyword_entry()])
-            result = runner.invoke(cli, ["last"])
+            result = runner.invoke(cli, ["last", "--more"])
             self.assertEqual(result.exit_code, 0)
             self.assertIn("advisory only", result.output)
             self.assertIn("not dispatched", result.output)

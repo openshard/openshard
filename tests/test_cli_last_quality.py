@@ -131,14 +131,14 @@ class TestLastJsonContentHash(unittest.TestCase):
 
 class TestLastHumanProofLine(unittest.TestCase):
     def test_proof_line_shown(self):
-        result = _invoke(["last"], runs=[_STRONG_ENTRY])
+        result = _invoke(["last", "--more"], runs=[_STRONG_ENTRY])
         self.assertEqual(result.exit_code, 0, msg=result.output)
         self.assertIn("Proof: strong", result.output)
         # No unsafe findings, so that line is suppressed.
         self.assertNotIn("Unsafe findings:", result.output)
 
     def test_unsafe_findings_line_shown_only_when_unsafe(self):
-        result = _invoke(["last"], runs=[_UNSAFE_ENTRY])
+        result = _invoke(["last", "--more"], runs=[_UNSAFE_ENTRY])
         self.assertEqual(result.exit_code, 0, msg=result.output)
         self.assertIn("Proof: unsafe", result.output)
         self.assertIn("Unsafe findings:", result.output)
