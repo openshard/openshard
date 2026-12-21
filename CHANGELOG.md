@@ -62,6 +62,11 @@ All notable changes to OpenShard are documented here.
   always fails; neither says anything about the change, so neither is run.
 - **Receipts on a temporary cloud machine now come with a warning.** On Claude Code on the web, Replicas or E2B, with no remote capture or Platform connection set up, `openshard history`, `last`, `setup` and `import claude` now say (on stderr) that the Receipts are only saved on that machine and will be lost when it is deleted, and how to keep them. Nothing is claimed about delivery: only whether a link is configured is checked.
 
+- `openshard import claude` no longer reports "0 files changed" when the
+  session already committed its work: `--base <commit>` includes files
+  committed since the session started, and brand-new untracked files are
+  listed as created. Without `--base` on a clean tree the files stay unknown
+  and the command says how to include them.
 - Running the test suite no longer leaves 45 `osn/run-*` branches and git
   worktrees in the repository it is run from: `tests/test_native_executor.py`
   now gives every test a temporary sandbox instead of creating a real one.

@@ -322,8 +322,13 @@ def build_claude_code_import_entry(
     attempt_number: int = 1,
     run_index: int | None = None,
     task_id: str | None = None,
+    base_ref: str | None = None,
 ) -> dict:
     """Build a coerced Shard entry for a Claude Code session import.
+
+    ``base_ref``, when given, is the commit the session started from (already
+    validated by the caller): files committed since it are reported too, not
+    only uncommitted ones. Brand-new untracked files are always reported.
 
     Never raises.  Never invents verification, cost, model identity, or
     approval.  All free text is scrubbed before use.  The returned dict
@@ -352,7 +357,9 @@ def build_claude_code_import_entry(
     safe_task = _sanitize_task(task)
     safe_model = _sanitize_model(model)
     git_info = collect_git_info(repo_path)
-    changed_files, files_source = _parse_git_changed_files(repo_path)
+    changed_files, files_source = _parse_git_changed_files(
+        repo_path, base_ref=base_ref or "HEAD", include_untracked=True,
+    )
 
     summary = ""
     if notes_file is not None:
@@ -379,6 +386,7 @@ def build_claude_code_import_entry(
             "Model, cost, and verification not recorded by OpenShard."
         ),
         "files_source": files_source,
+        **({"files_base_ref": base_ref} if base_ref else {}),
         "verification_attempted": False,
         "verification_passed": None,
         # The booleans above are kept for older readers; they never meant

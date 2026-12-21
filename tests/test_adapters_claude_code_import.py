@@ -537,10 +537,14 @@ class TestEmbeddedEvents(unittest.TestCase):
         self.assertEqual(file_events, [])
 
     def test_file_events_created_from_files_detail(self):
-        mock_result = MagicMock()
-        mock_result.returncode = 0
-        mock_result.stdout = "M\tsrc/foo.py\nA\tsrc/bar.py\n"
-        with patch("subprocess.run", return_value=mock_result):
+        def git(args, **kwargs):
+            # `git diff` reports the changes; `git ls-files --others` (new,
+            # untracked files, now also listed) reports none here.
+            out = MagicMock(returncode=0)
+            out.stdout = "" if "ls-files" in args else "M\tsrc/foo.py\nA\tsrc/bar.py\n"
+            return out
+
+        with patch("subprocess.run", side_effect=git):
             entry = _make_entry(self.repo)
         file_events = [e for e in entry["events"] if e["event_type"] == EVENT_FILE_CHANGED]
         self.assertEqual(len(file_events), 2)
