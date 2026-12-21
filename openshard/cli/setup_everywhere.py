@@ -102,7 +102,7 @@ def run(ctx: click.Context, *, token_file: Path | None, plugin_path: Path | None
         build_plugin,
     )
     from openshard.adapters.claude_user_hooks import install_user_hooks
-    from openshard.sync.config import load_link
+    from openshard.sync.config import resolve_link
 
     todo: list[str] = []
     click.echo("1. This computer (Claude Code in a terminal or the desktop app's Code tab)")
@@ -115,12 +115,12 @@ def run(ctx: click.Context, *, token_file: Path | None, plugin_path: Path | None
         click.echo("   Open Claude Code sessions pick this up when they restart.")
 
     click.echo("\n2. The Platform (so Receipts leave this computer)")
-    link = load_link()
+    link = resolve_link()
     if link is None and _interactive():
         from openshard.cli.login_cmd import login_cmd
 
         ctx.invoke(login_cmd, endpoint=None, no_browser=False, repo_path=None, as_json=False)
-        link = load_link()
+        link = resolve_link()
     if link is None:
         click.echo("   Not done: this computer is not linked.")
         todo.append("Run `openshard login` to link this computer to the Platform.")
@@ -168,4 +168,5 @@ def run(ctx: click.Context, *, token_file: Path | None, plugin_path: Path | None
         click.echo("Still to do:")
         for item in todo:
             click.echo(f"  - {item}")
-    click.echo("Then do one small coding task; its Receipt shows on the Platform a few minutes after it ends.")
+    if link is not None and hooks.status != "error":
+        click.echo("Run a small Claude Code task, then check the Platform for its Receipt.")

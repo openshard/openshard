@@ -41,11 +41,11 @@ def plugin_claude(output: Path, token_file: Path | None, organisation_id: str | 
         PluginError,
         build_plugin,
     )
-    from openshard.sync.config import load_link
+    from openshard.sync.config import resolve_link
 
     connection = None
     if token_file is not None:
-        link = load_link()
+        link = resolve_link()
         endpoint = endpoint or (link.endpoint if link else None)
         organisation_id = organisation_id or (link.organisation_id if link else None)
         if not endpoint or not organisation_id:

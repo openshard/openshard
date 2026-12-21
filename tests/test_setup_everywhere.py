@@ -37,6 +37,7 @@ def test_unlinked_it_installs_the_hooks_and_says_what_is_left(claude_dir, monkey
     assert "Not done: this computer is not linked." in result.output
     assert "Run `openshard login`" in result.output
     assert "Not done: needs the Platform link from step 2." in result.output
+    assert "on the Platform" not in result.output
 
 
 def test_linked_with_a_credential_it_writes_a_connected_plugin(claude_dir, linked, tmp_path):
@@ -114,3 +115,22 @@ def test_invalid_token_encoding_is_reported(claude_dir, linked, tmp_path):
     result = CliRunner().invoke(cli, ["setup", "--everywhere", "--token-file", str(token)])
     assert result.exit_code == 1 and "Cannot read" in result.output
     assert "secret" not in result.output
+
+
+def test_environment_link_works_without_a_saved_login(claude_dir, tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENSHARD_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv(sync_config.ENDPOINT_ENV, "https://api.example.invalid")
+    monkeypatch.setenv(sync_config.ORG_ENV, ORG)
+    account_key = "osk_" + "x" * 32
+    monkeypatch.setenv(sync_config.API_KEY_ENV, account_key)
+    token = tmp_path / "credential"
+    token.write_text("osc_" + "t" * 32)
+    out = tmp_path / "openshard.plugin"
+    for args in (["setup", "--everywhere", "--plugin-path"], ["plugin", "claude", "--output"]):
+        result = CliRunner().invoke(cli, [*args, str(out), "--token-file", str(token)])
+        assert result.exit_code == 0, result.output
+        with zipfile.ZipFile(out) as archive:
+            env = archive.read(cp.CONNECTION_FILE).decode()
+        assert "https://api.example.invalid" in env
+        assert account_key not in env and account_key not in result.output
+        out.unlink()
