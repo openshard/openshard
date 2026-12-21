@@ -328,3 +328,36 @@ def test_the_time_limit_leaves_the_rest_waiting(spool):
 
     done, left = sp.drain(spool, {}, seconds=0.08, deliver=deliver)
     assert 0 < done < 5 and done + left == 5
+
+
+def test_plugin_builder_rejects_full_account_key(tmp_path):
+    connection = cp.Connection(CONN.endpoint, CONN.organisation_id, "osk_" + "a" * 32)
+    with pytest.raises(cp.PluginError, match="credential"):
+        cp.build_plugin(tmp_path / "test.plugin", version="1", connection=connection)
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permissions and symlinks")
+def test_plugin_replaces_link_without_writing_to_target(tmp_path):
+    target = tmp_path / "original"
+    target.write_text("unchanged")
+    output = tmp_path / "openshard.plugin"
+    output.symlink_to(target)
+    cp.build_plugin(output, version="1", connection=CONN)
+    assert target.read_text() == "unchanged"
+    assert not output.is_symlink()
+    assert stat.S_IMODE(output.stat().st_mode) == 0o600
+
+
+def test_failed_replacement_preserves_previous_plugin(tmp_path, monkeypatch):
+    output = tmp_path / "openshard.plugin"
+    output.write_bytes(b"previous")
+
+    def fail(*args):
+        raise PermissionError()
+
+    monkeypatch.setattr(Path, "replace", fail)
+    with pytest.raises(cp.PluginError, match="cannot write"):
+        cp.build_plugin(output, version="1", connection=CONN)
+    assert output.read_bytes() == b"previous"
+    assert list(tmp_path.iterdir()) == [output]

@@ -20,9 +20,30 @@ from urllib.parse import urlsplit, urlunsplit
 import click
 
 
-def everywhere_options(fn):
-    """The ``setup --everywhere`` options, and the click context they need."""
+def setup_options(fn):
+    """Register local, repository and Claude setup options together."""
     options = [
+        click.option("--include", multiple=True, type=click.Choice(["codex", "opencode", "cursor", "antigravity", "grok-build"]),
+                      help="Also configure a local agent even when its CLI is missing. Repeat for multiple agents."),
+        click.option("--agent", "as_agent", is_flag=True, default=False,
+                      help="Read-only machine-readable status; makes no changes (for agent/CI use)."),
+        click.option("--json", "as_json", is_flag=True, default=False,
+                      help="Run setup and print the result as JSON (implied by --agent)."),
+        click.option("--yes", "-y", "assume_yes", is_flag=True, default=False,
+                      help="Non-interactive: skip the provider onboarding wizard even in a TTY."),
+        click.option(
+            "--repo-path",
+            "repo_path",
+            type=click.Path(exists=True, file_okay=False, path_type=Path),
+            default=None,
+            help="Repository to configure Claude Code for (default: current directory).",
+        ),
+        click.option("--repo", "repo_level", is_flag=True, default=False,
+                      help="Only write committable repository config so cloud agents pick OpenShard up (no credentials)."),
+        click.option("--dry-run", is_flag=True, default=False, help="With --repo: print what would change; write nothing."),
+        click.option("--agents", default=None, help="With --repo: claude,cursor,copilot,openhands,devcontainer (default) "
+                      "or devin,amp,replicas,boat (printed snippets)."),
+        click.option("--no-commit-trailers", is_flag=True, help="Don't mark agent commits (docs/commit-trailers.md)."),
         click.option("--everywhere", is_flag=True, default=False,
                      help="Set up capture for every place you use Claude: this computer, the Platform link, "
                           "and a plugin for Claude chats that write code (docs/claude-plugin.md)."),
@@ -44,6 +65,8 @@ def run_from_setup(ctx: click.Context, *, conflicting: bool, token_file: Path | 
     """``setup --everywhere``, as the ``setup`` command calls it."""
     if conflicting:
         raise click.UsageError("--everywhere cannot be combined with local, repository or output options.")
+    if no_cloud and (token_file is not None or plugin_path is not None or install_spec is not None):
+        raise click.UsageError("--no-cloud cannot be combined with plugin options.")
     run(ctx, token_file=token_file, plugin_path=plugin_path, install_spec=install_spec, skip_cloud=no_cloud)
 
 
@@ -110,7 +133,10 @@ def run(ctx: click.Context, *, token_file: Path | None, plugin_path: Path | None
     elif link is None:
         click.echo("   Not done: needs the Platform link from step 2.")
     else:
-        token = token_file.read_text(encoding="utf-8").strip() if token_file is not None else ""
+        try:
+            token = token_file.read_text(encoding="utf-8").strip() if token_file is not None else ""
+        except (OSError, UnicodeError) as exc:
+            raise click.ClickException("Cannot read the capture credential as UTF-8.") from exc
         if not token and _interactive():
             page = agents_page(link.endpoint)
             click.echo("   Chats run on a fresh cloud machine each time; a plugin for your Claude account")
@@ -131,8 +157,7 @@ def run(ctx: click.Context, *, token_file: Path | None, plugin_path: Path | None
                              connection=Connection(endpoint=link.endpoint, organisation_id=link.organisation_id,
                                                    token=token))
             except PluginError as exc:
-                click.echo(f"   Not done: {exc}.")
-                todo.append("Check the credential and run this again.")
+                raise click.ClickException(f"Plugin not written: {exc}.") from exc
             else:
                 click.echo(f"   Wrote {out}")
                 todo.append(f"Add {out.name} to your Claude account once: Customize -> Plugins "

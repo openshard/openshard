@@ -99,3 +99,18 @@ def test_account_key_is_never_packaged(claude_dir, linked, tmp_path):
     result = CliRunner().invoke(cli, ["setup", "--everywhere", "--token-file", str(token), "--plugin-path", str(out)])
     assert result.exit_code == 2 and key not in result.output
     assert not out.exists()
+
+
+@pytest.mark.parametrize("option", ["--plugin-path", "--install-spec"])
+def test_no_cloud_rejects_plugin_options_before_install(claude_dir, option):
+    result = CliRunner().invoke(cli, ["setup", "--everywhere", "--no-cloud", option, "unused"])
+    assert result.exit_code == 2
+    assert not (claude_dir / "settings.json").exists()
+
+
+def test_invalid_token_encoding_is_reported(claude_dir, linked, tmp_path):
+    token = tmp_path / "credential"
+    token.write_bytes(b"\xffsecret")
+    result = CliRunner().invoke(cli, ["setup", "--everywhere", "--token-file", str(token)])
+    assert result.exit_code == 1 and "Cannot read" in result.output
+    assert "secret" not in result.output
