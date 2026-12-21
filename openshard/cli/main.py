@@ -3315,21 +3315,6 @@ def hooks_claude(event_override: str | None, scope: str) -> None:
     run_hook_via_service(sys.stdin, env=os.environ, event_override=event_override)
 
 
-@hooks_group.command("claude-spool")
-@click.argument("spool", type=click.Path(path_type=Path))
-def hooks_claude_spool(spool: Path) -> None:
-    """Deliver the events the Claude plugin wrote to SPOOL, in order.
-
-    An event is removed only once capture has accepted it. Never prints to
-    stdout; always exits 0.
-    """
-    from openshard.adapters.claude_plugin_spool import run
-
-    outcome = run(spool, os.environ)
-    if os.environ.get("OPENSHARD_HOOK_DEBUG"):
-        click.echo(f"openshard: plugin spool: {outcome}", err=True)
-
-
 @hooks_group.command("codex")
 @click.option(
     "--event",
@@ -8450,12 +8435,13 @@ cli.add_command(usage_group)
 cli.add_command(login_cmd)
 
 from openshard.cli.ci_commands import register_ci_commands  # noqa: E402
-from openshard.cli.plugin_cmd import plugin_group  # noqa: E402
+from openshard.cli.plugin_cmd import hooks_claude_spool, plugin_group  # noqa: E402
 from openshard.cli.signing_cmd import keys_group  # noqa: E402
 from openshard.cli.verdict_cmd import verdict_cmd  # noqa: E402
 from openshard.cli.workflow_cmd import workflow_group  # noqa: E402
 
 cli.add_command(plugin_group)
+hooks_group.add_command(hooks_claude_spool)
 cli.add_command(workflow_group)
 cli.add_command(keys_group)
 cli.add_command(verdict_cmd)
