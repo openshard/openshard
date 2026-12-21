@@ -16,12 +16,13 @@ which:
    organisation and a connected-capture credential), if the plugin was built
    with one, so a cloud machine's Receipts reach the Platform before it is
    destroyed;
-3. hands the event to ``openshard hooks claude --scope user``, which follows the
-   session into the repositories it works in (``claude_user_hooks``);
-4. when ``openshard`` is not installed yet (every new cloud machine), keeps the
-   event in a small spool, installs Openshard once in the background, and
-   delivers the spooled events, in order, with the first event after the install
-   finishes. Events are delivered late, never invented.
+3. writes the event to a small spool on disk, then runs ``openshard hooks
+   claude-spool``, which delivers what is waiting, in order, following the
+   session into the repositories it works in (``claude_user_hooks``). An event
+   leaves the spool only once capture has accepted it (``claude_plugin_spool``);
+4. when ``openshard`` is not installed yet (every new cloud machine), installs
+   it once in the background. The events wait in the spool and go with the first
+   event after the install finishes. They are delivered late, never invented.
 
 Truth rules: the plugin observes what the hooks deliver, exactly as the
 user-level hooks do. A credential written into ``connection.env`` sits in a file
@@ -98,30 +99,30 @@ if [ -f "$ROOT/{CONNECTION_FILE}" ]; then
 fi
 OSH="${{OPENSHARD_HOME:-$HOME/.openshard}}"
 SPOOL="$OSH/plugin-spool"
-OS=$(command -v openshard 2>/dev/null)
-[ -n "$OS" ] || OS="$HOME/.local/bin/openshard"
-if [ -x "$OS" ] && "$OS" --version >/dev/null 2>&1; then
-  if [ -d "$SPOOL" ] && mkdir "$SPOOL.lock" 2>/dev/null; then
-    for f in $(ls "$SPOOL" 2>/dev/null | sort); do
-      "$OS" hooks claude --scope user < "$SPOOL/$f" >/dev/null 2>&1
-      rm -f "$SPOOL/$f"
-    done
-    rmdir "$SPOOL" "$SPOOL.lock" 2>/dev/null
-  fi
-  "$OS" hooks claude --scope user >/dev/null 2>&1
-  exit 0
-fi
-# Not installed yet (a new cloud machine): keep this event, install once in the background.
+# Every event goes to disk first and is removed only once capture has accepted it.
 mkdir -p "$SPOOL" 2>/dev/null || exit 0
 count=$(ls "$SPOOL" 2>/dev/null | wc -l)
 if [ "$count" -lt {MAX_SPOOLED} ]; then
-  cat > "$SPOOL/$(date +%s)-$(printf '%06d' "$count")-$$" 2>/dev/null
+  now=$(date +%s%N)
+  case "$now" in *N) now="${{now%N}}000000000" ;; esac
+  name="$now-$(printf '%06d' "$count")-$$"
+  (umask 077; cat > "$SPOOL/.$name") 2>/dev/null && mv "$SPOOL/.$name" "$SPOOL/$name" 2>/dev/null
 fi
-if mkdir "$OSH/plugin-install.lock" 2>/dev/null; then
+OS=$(command -v openshard 2>/dev/null)
+[ -n "$OS" ] || OS="$HOME/.local/bin/openshard"
+if [ -x "$OS" ] && "$OS" --version >/dev/null 2>&1; then
+  "$OS" hooks claude-spool "$SPOOL" </dev/null >/dev/null 2>&1
+  exit 0
+fi
+# Not installed yet (a new cloud machine): install once in the background. A lock older
+# than ten minutes belongs to an install that was killed.
+LOCK="$OSH/plugin-install.lock"
+[ -z "$(find "$LOCK" -maxdepth 0 -mmin +10 2>/dev/null)" ] || rmdir "$LOCK" 2>/dev/null
+if mkdir "$LOCK" 2>/dev/null; then
   ( ( pipx install "{spec}" || python3 -m pip install --quiet "{spec}" \\
     || python3 -m pip install --quiet --user "{spec}" \\
     || python3 -m pip install --quiet --user --break-system-packages "{spec}" ) </dev/null >/dev/null 2>&1
-    rmdir "$OSH/plugin-install.lock" 2>/dev/null ) &
+    rmdir "$LOCK" 2>/dev/null ) &
 fi
 exit 0
 """

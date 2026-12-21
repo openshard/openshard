@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import signal
 import stat
 import subprocess
 import sys
+import time
 import zipfile
 from pathlib import Path
 
@@ -14,11 +17,14 @@ import pytest
 from click.testing import CliRunner
 
 from openshard.adapters import claude_plugin as cp
+from openshard.adapters import claude_plugin_spool as sp
 from openshard.adapters.claude_hooks_install import HOOK_EVENTS, TOOL_MATCHER
 from openshard.cli.main import cli
 
 CONN = cp.Connection(endpoint="https://api.openshard.dev", organisation_id="01ae53cd-d297-4be1-b30a-73f5dce72ff9",
                      token="osc_" + "a" * 32)
+
+REPO = Path(__file__).resolve().parents[1]
 
 needs_sh = pytest.mark.skipif(sys.platform == "win32" or shutil.which("sh") is None, reason="POSIX sh")
 
@@ -133,8 +139,10 @@ def _hook(plugin: Path, env: dict[str, str], payload: str) -> subprocess.Complet
 
 
 def _fake_openshard(bin_dir: Path, log: Path) -> None:
+    """Stands in for ``openshard hooks claude-spool DIR``: log each waiting event, then remove it."""
     script = bin_dir / "openshard"
-    script.write_text(f'#!/bin/sh\n[ "$1" = "--version" ] && exit 0\ncat >> "{log}"\necho >> "{log}"\n',
+    script.write_text(f'#!/bin/sh\n[ "$1" = "--version" ] && exit 0\n'
+                      f'for f in "$3"/*; do [ -f "$f" ] || continue; cat "$f" >> "{log}"; echo >> "{log}"; rm "$f"; done\n',
                       encoding="utf-8")
     script.chmod(0o755)
 
@@ -152,7 +160,7 @@ def test_events_before_install_are_kept_then_delivered_in_order(machine, tmp_pat
     assert _hook(plugin, env, json.dumps({"n": 3})).returncode == 0
     delivered = [json.loads(line)["n"] for line in log.read_text(encoding="utf-8").splitlines() if line]
     assert delivered == [0, 1, 2, 3]
-    assert not spool.exists()
+    assert list(spool.iterdir()) == []
 
 
 @needs_sh
@@ -194,3 +202,129 @@ def test_the_connection_reaches_openshard(machine, tmp_path):
     assert "OPENSHARD_CONNECTED_ENDPOINT=https://api.openshard.dev" in lines
     assert "OPENSHARD_CONNECTED_SURFACE=claude-chat" in lines
 
+
+
+@needs_sh
+def test_an_install_that_was_killed_is_tried_again(machine):
+    plugin, home, _bin, env = machine
+    lock = home / ".openshard" / "plugin-install.lock"
+    old = time.time() - 3600
+    os.utime(lock, (old, old))
+    _hook(plugin, env, "{}")
+    assert not lock.exists() or lock.stat().st_mtime > old + 60
+
+
+@needs_sh
+def test_a_killed_hook_does_not_strand_the_events_behind_it(machine, tmp_path):
+    """The real command, killed mid-delivery: the next event still delivers everything, in order."""
+    plugin, home, bin_dir, env = machine
+    log = tmp_path / "delivered.log"
+    runner = tmp_path / "runner.py"
+    runner.write_text(f"""
+import os, sys, time
+from pathlib import Path
+sys.path.insert(0, {str(REPO)!r})
+if sys.argv[1] == "--version":
+    raise SystemExit(0)
+from openshard.adapters import claude_plugin_spool as sp
+def deliver(raw, env):
+    if Path({str(tmp_path / "hang")!r}).exists():
+        time.sleep(60)
+    with open({str(log)!r}, "ab") as fh:
+        fh.write(raw + b"\\n")
+    return "forwarded"
+sp.drain(Path(sys.argv[3]), os.environ, seconds=30, deliver=deliver)
+""", encoding="utf-8")
+    script = bin_dir / "openshard"
+    script.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{runner}" "$@"\n', encoding="utf-8")
+    spool = home / ".openshard" / "plugin-spool"
+    for i in range(20):
+        _hook(plugin, env, json.dumps({"n": i}))  # not installed yet: kept
+    script.chmod(0o755)
+    (tmp_path / "hang").touch()
+    hook = subprocess.Popen(["sh", str(plugin / "hooks" / "capture.sh")], stdin=subprocess.PIPE, env=env,
+                            start_new_session=True)
+    assert hook.stdin is not None
+    hook.stdin.write(json.dumps({"n": 20}).encode())
+    hook.stdin.close()
+    time.sleep(3)
+    os.killpg(hook.pid, signal.SIGKILL)
+    hook.wait()
+    assert len(list(spool.glob("[0-9]*"))) == 21
+    (tmp_path / "hang").unlink()
+    _hook(plugin, env, json.dumps({"n": 21}))
+    assert [json.loads(line)["n"] for line in log.read_text(encoding="utf-8").splitlines()] == list(range(22))
+
+
+# --- delivering the spool ------------------------------------------------------------
+
+
+@pytest.fixture
+def spool(tmp_path):
+    folder = tmp_path / "plugin-spool"
+    folder.mkdir()
+    for i in range(5):
+        (folder / f"{i:03d}").write_text(str(i), encoding="utf-8")
+    return folder
+
+
+def test_a_failed_delivery_keeps_the_event_and_the_order(spool):
+    seen: list[bytes] = []
+    broken = True
+
+    def deliver(raw, _env):
+        if raw == b"2" and broken:
+            return "followed: forwarded, error"
+        seen.append(raw)
+        return "forwarded"
+
+    assert sp.drain(spool, {}, deliver=deliver) == (2, 3)
+    broken = False
+    assert sp.drain(spool, {}, deliver=deliver) == (3, 0)
+    assert seen == [b"0", b"1", b"2", b"3", b"4"]
+
+
+def test_an_exception_keeps_the_event(spool):
+    def deliver(_raw, _env):
+        raise RuntimeError("disk full")
+
+    assert sp.drain(spool, {}, deliver=deliver) == (0, 5)
+
+
+def test_an_event_that_never_delivers_is_set_aside_not_deleted(spool):
+    def deliver(raw, _env):
+        return "error" if raw == b"0" else "forwarded"
+
+    for _ in range(sp.MAX_ATTEMPTS):
+        assert sp.drain(spool, {}, deliver=deliver)[0] == 0
+    assert sp.drain(spool, {}, deliver=deliver) == (4, 0)
+    assert (spool.with_name("plugin-spool-failed") / "000").read_text(encoding="utf-8") == "0"
+
+
+def test_events_that_belong_nowhere_are_done_not_retried(spool):
+    assert sp.drain(spool, {}, deliver=lambda *_: "skipped: not inside a git repository") == (5, 0)
+
+
+def test_a_half_written_event_waits(spool):
+    (spool / ".009").write_text("{", encoding="utf-8")
+    assert sp.drain(spool, {}, deliver=lambda *_: "forwarded") == (5, 0)
+    assert (spool / ".009").exists()
+
+
+def test_a_pass_stops_at_its_time_limit_and_continues_detached(spool, monkeypatch):
+    started: list[Path] = []
+    monkeypatch.setattr(sp, "continue_detached", lambda path, _env: started.append(path))
+    monkeypatch.setattr(sp, "drain", lambda *_a, **_k: (2, 3))
+    assert sp.run(spool, {}) == "delivered 2, waiting 3" and started == [spool]
+    monkeypatch.setattr(sp, "drain", lambda *_a, **_k: (0, 3))  # no progress: do not spin
+    sp.run(spool, {})
+    assert started == [spool]
+
+
+def test_the_time_limit_leaves_the_rest_waiting(spool):
+    def deliver(_raw, _env):
+        time.sleep(0.05)
+        return "forwarded"
+
+    done, left = sp.drain(spool, {}, seconds=0.08, deliver=deliver)
+    assert 0 < done < 5 and done + left == 5

@@ -3315,6 +3315,21 @@ def hooks_claude(event_override: str | None, scope: str) -> None:
     run_hook_via_service(sys.stdin, env=os.environ, event_override=event_override)
 
 
+@hooks_group.command("claude-spool")
+@click.argument("spool", type=click.Path(path_type=Path))
+def hooks_claude_spool(spool: Path) -> None:
+    """Deliver the events the Claude plugin wrote to SPOOL, in order.
+
+    An event is removed only once capture has accepted it. Never prints to
+    stdout; always exits 0.
+    """
+    from openshard.adapters.claude_plugin_spool import run
+
+    outcome = run(spool, os.environ)
+    if os.environ.get("OPENSHARD_HOOK_DEBUG"):
+        click.echo(f"openshard: plugin spool: {outcome}", err=True)
+
+
 @hooks_group.command("codex")
 @click.option(
     "--event",

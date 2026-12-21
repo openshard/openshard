@@ -23,7 +23,9 @@ All notable changes to OpenShard are documented here.
 - `openshard plugin claude` writes a Claude plugin that brings capture to every
   Claude session, including chats on desktop, web and phone, which run on a
   fresh cloud machine each time. On a new machine it keeps the first events,
-  installs Openshard in the background and delivers them in order; built with
+  installs Openshard in the background and delivers them in order. An event is
+  kept on disk until capture accepts it, so a hook that times out or a failed
+  delivery loses nothing. Built with
   `--token-file`, it sends Receipts to the Platform before the machine is
   deleted. It stands aside where `capture install claude --global` already
   runs. See docs/claude-plugin.md.
