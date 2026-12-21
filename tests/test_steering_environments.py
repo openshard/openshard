@@ -394,6 +394,17 @@ class TestGitHubSteering:
         errors = list(jsonschema.Draft202012Validator(STEERING_SCHEMA).iter_errors(payload))
         assert not errors, [e.message for e in errors[:3]]
 
+    def test_agent_disclosure_from_personal_account_is_not_human_feedback(self):
+        footer = "<sub>Written by Sam's agent running Example Model</sub>"
+        review = _pr_fixture()["reviews"][0]
+        activity = gh.reduce_activity(
+            reviews=[dict(review, body="Fix this.\n\n" + footer), dict(review, body="I disagree.\n> " + footer)],
+            issue_comments=[], review_comments=[],
+        )
+        assert len(activity.bot_comment_times) == 1
+        assert [item.intent for item in activity.inputs] == ["correction"]
+        assert "Sam" not in repr(activity)
+
     def test_squash_counts_only_feedback_between_tip_and_merge(self, tmp_path, monkeypatch):
         pr = _pr_fixture()
         sha = "9" * 40

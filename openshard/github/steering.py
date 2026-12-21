@@ -124,6 +124,14 @@ def _classified(text: str, via: str, at: datetime) -> Input:
                  chars=len(text))
 
 
+# A personal GitHub account can post an explicitly agent-authored review.
+# Match only a complete attribution footer, never a mention or a quotation.
+_AGENT_FOOTER = re.compile(
+    r"(?:^|\n)<sub>Written by [^<>\r\n]{1,100}['’]s agent running [^<>\r\n]{1,100}</sub>\s*\Z",
+    re.IGNORECASE,
+)
+
+
 def _authored(items: Iterable[object], time_key: str) -> Iterator[tuple[Mapping[str, Any], datetime, bool]]:
     """``(item, at, by_bot)`` for each item with a time and an author; no author (a deleted account) is skipped:
     not provably a person, not a bot either."""
@@ -131,7 +139,9 @@ def _authored(items: Iterable[object], time_key: str) -> Iterator[tuple[Mapping[
         if isinstance(item, Mapping) and isinstance(item.get("user"), Mapping):
             at = _parse(item.get(time_key))
             if at is not None:
-                yield item, at, _is_bot(item["user"])
+                body = item.get("body")
+                disclosed = isinstance(body, str) and _AGENT_FOOTER.search(body) is not None
+                yield item, at, _is_bot(item["user"]) or disclosed
 
 
 def _review_input(review: Mapping[str, Any], at: datetime, first_inline: Mapping[int, str]) -> Input | None:
