@@ -146,7 +146,10 @@ jobs:
             [[ "${GITHUB_REPOSITORY_ID:-}" =~ ^[0-9]+$ ]] || return 1
             expected_id="rcpt_$(printf 'github-cloud:\0%s\0%s' "$GITHUB_REPOSITORY_ID" "$sha" | sha256sum | cut -c1-32)"
             response_file=$(mktemp) || return 1
+            # Retry the same body and commit ID if the acknowledgement is lost.
+            # Keep HTTP errors visible to the status-specific checks below (no --fail).
             if ! http_status=$(curl -sS --connect-timeout 10 --max-time 30 \
+              --retry 2 --retry-max-time 40 --retry-all-errors \
               -o "$response_file" -w '%{http_code}' \
               -X POST "${OPENSHARD_API_BASE}/v1/cloud/github/receipts" \
               -H "Authorization: Bearer ${oidc_token}" \
