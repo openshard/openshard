@@ -19,8 +19,9 @@ Which commit. The cloud-receipts workflow creates one Receipt per commit, so
 each commit carries the steering it answered: the person's input after the
 previous commit of the pull request and up to this one. Times are the
 commits' committer dates (GitHub records when a commit was made, not when it
-was pushed). Input after the last commit is on no Receipt until a commit
-follows it.
+was pushed). For a separate merge commit, count only input after the PR tip and
+through the recorded merge time. This records timing, not whether the agent
+acted on a comment.
 
 Privacy. Comment and review text is classified here, in the CI job, and dropped
 at once: :func:`reduce_activity` returns only kinds, intents, rule ids, lengths
@@ -123,6 +124,14 @@ def _classified(text: str, via: str, at: datetime) -> Input:
                  chars=len(text))
 
 
+# A personal GitHub account can post an explicitly agent-authored review.
+# Match only a complete attribution footer, never a mention or a quotation.
+_AGENT_FOOTER = re.compile(
+    r"(?:^|\n)<sub>Written by [^<>\r\n]{1,100}['’]s agent running [^<>\r\n]{1,100}</sub>\s*\Z",
+    re.IGNORECASE,
+)
+
+
 def _authored(items: Iterable[object], time_key: str) -> Iterator[tuple[Mapping[str, Any], datetime, bool]]:
     """``(item, at, by_bot)`` for each item with a time and an author; no author (a deleted account) is skipped:
     not provably a person, not a bot either."""
@@ -130,7 +139,9 @@ def _authored(items: Iterable[object], time_key: str) -> Iterator[tuple[Mapping[
         if isinstance(item, Mapping) and isinstance(item.get("user"), Mapping):
             at = _parse(item.get(time_key))
             if at is not None:
-                yield item, at, _is_bot(item["user"])
+                body = item.get("body")
+                disclosed = isinstance(body, str) and _AGENT_FOOTER.search(body) is not None
+                yield item, at, _is_bot(item["user"]) or disclosed
 
 
 def _review_input(review: Mapping[str, Any], at: datetime, first_inline: Mapping[int, str]) -> Input | None:
@@ -315,6 +326,28 @@ def _pr_for_commit(repo_root: Path, sha: str, runner: Runner) -> int | None:
     return number if isinstance(number, int) and number > 0 else None
 
 
+def _merge_window(
+    repo_root: Path, number: int, sha: str, commits: list[dict], runner: Runner,
+) -> tuple[datetime, datetime] | None:
+    """A squash or merge SHA is absent from pulls/N/commits. Never replay the whole PR."""
+    if not commits:
+        return None
+    prs, _ = _gh_list(repo_root, f"commits/{sha}/pulls", runner)
+    for pr in prs or []:
+        if pr.get("number") != number or pr.get("merge_commit_sha") != sha:
+            continue
+        head = (pr.get("head") or {}).get("sha")
+        merged = _parse(pr.get("merged_at"))
+        if not merged or not head or commits[-1].get("sha") != head:
+            return None
+        # A truncated list or a clock reversal could double count earlier feedback.
+        times = [_parse(c["commit"]["committer"]["date"]) for c in commits]
+        known = [at for at in times if at is not None]
+        if len(known) == len(times) and known == sorted(known) and known[-1] <= merged:
+            return known[-1], merged
+    return None
+
+
 def steering_for_commit(
     repo_root: Path, sha: str, *, pr: int | None = None, runner: Runner | None = None,
     handles: Iterable[str] = AGENT_HANDLES,
@@ -337,7 +370,10 @@ def steering_for_commit(
         )}
         if any(items is None for name, (items, _) in reads.items() if name != "timeline"):
             return None, "GitHub did not return the pull request's reviews and comments"
-        window = commit_window(reads["commits"][0] or [], sha)
+        commits, truncated = reads["commits"]
+        window = commit_window(commits or [], sha)
+        if window is None and not truncated:
+            window = _merge_window(repo_root, number, sha, commits or [], runner)
         if window is None:
             return None, "the commit is not one of the pull request's commits"
         activity = reduce_activity(

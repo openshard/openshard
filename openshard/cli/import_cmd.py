@@ -138,6 +138,9 @@ def import_claude(
     if not as_json:
         click.echo(f"Imported Claude Code receipt. Shard: {entry.get('shard_id')}")
         click.echo("OpenShard did not control this run.")
+        from openshard.adapters.temporary_machine import echo_warning
+
+        echo_warning(click.echo)
         if base_ref is None and not entry.get("files_detail"):
             click.echo(
                 "No uncommitted or new files found. If the session already committed "
@@ -153,7 +156,7 @@ def _resolve_commit(repo: Path, ref: str) -> str:
 
     try:
         result = subprocess.run(
-            ["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],
+            ["git", "rev-parse", "--verify", "--quiet", "--end-of-options", f"{ref}^{{commit}}"],
             cwd=repo, capture_output=True, text=True, timeout=5.0, **NO_WINDOW_KW,
         )
     except (OSError, subprocess.SubprocessError) as exc:

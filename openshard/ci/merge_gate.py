@@ -8,7 +8,7 @@ fail plus the markdown for the job summary. There is no third outcome.
 
 Decision (docs/merge-gate.md):
 
-* Platform ``verified`` -> pass; ``failed`` -> fail.
+* Platform ``verified`` with a Receipt ID -> pass; ``failed`` -> fail.
 * ``pending`` never reaches here: the caller polls, and a timeout is an
   error.
 * ``none`` (no Receipt for the commit):
@@ -36,7 +36,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from openshard.ci.gate_platform import PlatformError
+from openshard.ci.gate_platform import ERROR_BAD_RESPONSE, PlatformError
 
 STATUS_PASS = "pass"
 STATUS_FAIL = "fail"
@@ -401,7 +401,6 @@ def decide(
     ``platform`` answer for the agent's last commit. It is used only when the
     Platform has no Receipt for *sha* itself.
     """
-    receipts: list[dict] = []
     answer = platform.last if isinstance(platform, PlatformError) else platform
     carried_outcome = _carried_outcome(carried)
     if isinstance(platform, PlatformError):
@@ -409,7 +408,6 @@ def decide(
         headline = f"Failed: {platform.message}"
     else:
         verdict = str(platform.get("status"))
-        receipts = [r for r in platform.get("receipts") or [] if isinstance(r, dict)]
         policy = (platform.get("policy") or {}).get("require_receipt")
         if verdict == "verified":
             status, headline = STATUS_PASS, "Verified: the Platform's evidence for this commit says its checks passed."
@@ -428,6 +426,13 @@ def decide(
         else:
             status, headline = _no_receipt_outcome(agent_marks, waited_minutes, policy)
 
+    receipts = [r for r in (answer or {}).get("receipts") or [] if isinstance(r, dict)]
+    if verdict == "verified" and not any(
+        isinstance(rid := r.get("receipt_id"), str) and rid.strip() for r in receipts
+    ):
+        verdict, status = ERROR_BAD_RESPONSE, STATUS_FAIL
+        headline = "Failed: the Platform reported verification but returned no identifiable Receipt."
+
     title = "Passed" if status == STATUS_PASS else "Failed"
     # The heading already says Failed; the reason is not prefixed with it again.
     reason = headline[len("Failed: "):] if headline.startswith("Failed: ") else headline
@@ -437,7 +442,6 @@ def decide(
         meta += [f"Platform answer {_cell(answer.get('status'))}", f"checked {_cell(answer.get('checked_at'))}"]
     lines += ["", " · ".join(meta)]
     if isinstance(answer, dict):
-        receipts = [r for r in answer.get("receipts") or [] if isinstance(r, dict)]
         group = answer.get("merge_group")
         if isinstance(group, dict):
             lines += ["", f"Merge queue: PR \\#{_cell(group.get('pull_request'))} head `{_short(group.get('head_sha'))}` "

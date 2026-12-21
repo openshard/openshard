@@ -97,7 +97,8 @@ def _readiness(result, link, monkeypatch) -> str:
 def test_ready_is_said_only_on_a_delivered_receipt(link, ready, monkeypatch):
     out = _readiness(_result(), link, monkeypatch)
     assert ("Openshard is ready." in out) is ready
-    assert ("capturing on this machine" in out) is not ready
+    assert ("Local capture is configured" in out) is not ready
+    assert "is capturing" not in out
     assert "OpenShard" not in out
     if link.kind == pl.KIND_NONE:
         assert "openshard login" in out

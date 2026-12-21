@@ -294,6 +294,31 @@ class TestHistoryWritable(unittest.TestCase):
 # ---------------------------------------------------------------------------
 
 class TestSetupCli(_RepoCase):
+    def test_include_local_agents_without_shell_commands(self):
+        names = ("cursor", "antigravity", "codex", "opencode", "grok-build")
+        args = ["setup", "--yes", "--json", *(arg for name in names for arg in ("--include", name))]
+        with patch(f"{_MCP_MODULE}.shutil.which", return_value=None), patch(
+            "openshard.adapters.claude_setup.ensure_capture_service", return_value={"state": "running"}
+        ):
+            for status in ("installed", "already_installed"):
+                result = CliRunner().invoke(cli, args)
+                self.assertEqual(result.exit_code, 0, result.output)
+                data = json.loads(result.output)
+                for agent in names:
+                    name = agent.replace("-", "_")
+                    self.assertEqual(data["agents"][name]["status"], status)
+                    self.assertFalse(data["agents"][name]["cli_available"])
+                self.assertEqual(data["agents"]["hermes"]["status"], "skipped")
+        self.assertTrue((self.root / ".cursor/hooks.json").is_file())
+        self.assertTrue((self.root / ".agents/hooks.json").is_file())
+
+    def test_include_rejects_global_and_incompatible_modes_before_writes(self):
+        for flags in (["--include", "hermes"], ["--include", "cursor", "--agent"],
+                      ["--include", "cursor", "--repo"], ["--include", "cursor", "--dry-run"]):
+            result = CliRunner().invoke(cli, ["setup", "--yes", *flags])
+            self.assertEqual(result.exit_code, 2, result.output)
+            self.assertFalse((self.root / ".cursor").exists())
+
     def test_fresh_setup_human_output(self):
         runner = CliRunner()
         with patch(f"{_MCP_MODULE}.shutil.which", side_effect=_which), \
@@ -301,9 +326,10 @@ class TestSetupCli(_RepoCase):
             result = runner.invoke(cli, ["setup", "--repo-path", str(self.root), "--yes"])
         self.assertEqual(result.exit_code, 0, result.output)
         # No Platform link here: capture works, but "ready" waits for a delivered Receipt.
-        self.assertIn("Openshard is capturing on this machine. Use Claude Code normally.", result.output)
+        self.assertIn("Local capture is configured. Use Claude Code normally.", result.output)
         self.assertIn("Receipts stay on this machine", result.output)
         self.assertIn("openshard login", result.output)
+        self.assertNotIn("is capturing", result.output)
         self.assertNotIn("is ready", result.output)
         self.assertNotIn("OpenShard", result.output)
         self.assertIn("openshard last", result.output)
@@ -564,6 +590,27 @@ class TestHistoryStateIgnored(unittest.TestCase):
         self.assertIsNone(ensure_history_state_ignored(root))
         exclude = root / ".git" / "info" / "exclude"
         self.assertNotIn(".openshard/*", exclude.read_text(encoding="utf-8") if exclude.exists() else "")
+
+    def test_a_narrower_gitignore_rule_still_gets_the_whole_directory_excluded(self):
+        # Regression: a repo ignoring only `.openshard/*.jsonl` (Receipts) passed the
+        # runs.jsonl probe, so setup reported "already ignored" while the learning
+        # cache and its dirty marker showed up in `git status`.
+        from openshard.adapters.claude_hooks_install import history_ignore_state
+
+        root = self._repo()
+        (root / ".gitignore").write_text(".openshard/*.jsonl\n.openshard/*.lock\n", encoding="utf-8")
+        (root / ".openshard" / "learning-cache").mkdir(parents=True)
+        (root / ".openshard" / "learning-cache" / "learning-snapshot.json").write_text("{}", encoding="utf-8")
+        (root / ".openshard" / "learning.dirty").write_text("", encoding="utf-8")
+        (root / ".openshard" / "runs.jsonl").write_text("{}\n", encoding="utf-8")
+
+        self.assertEqual(history_ignore_state(root)["status"], "added")
+        status = subprocess.run(
+            ["git", "status", "--porcelain", "-uall"], cwd=root, capture_output=True, text=True,
+        ).stdout
+        self.assertNotIn(".openshard/learning", status)
+        self.assertFalse(self._ignored(root, ".openshard/config.yml"))
+        self.assertEqual(history_ignore_state(root)["status"], "already_ignored")
 
     def test_setup_adds_the_rule_and_surfaces_a_warning(self):
         # The harness routes every git call through a fake, so prove the

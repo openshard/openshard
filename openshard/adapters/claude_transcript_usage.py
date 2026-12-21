@@ -114,6 +114,18 @@ def _count(value: object) -> int:
     return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
 
 
+def _with_cache_total(usage: dict) -> dict:
+    # Some records have the breakdown without its total. Require the
+    # exact two buckets so an additional duration cannot be dropped.
+    split = usage.get("cache_creation")
+    if "cache_creation_input_tokens" not in usage and isinstance(split, dict) and (
+        split.keys() == {"ephemeral_5m_input_tokens", "ephemeral_1h_input_tokens"}
+        and all(type(n) is int and n >= 0 for n in split.values())
+    ):
+        return {**usage, "cache_creation_input_tokens": sum(split.values())}
+    return usage
+
+
 def _usage_row(usage: Mapping[str, Any]) -> list[int]:
     """One API message's usage as ``_USAGE_FIELDS`` (the 5m/1h cache-write split when reported)."""
     creation = _count(usage.get("cache_creation_input_tokens"))
@@ -270,6 +282,7 @@ def _read_transcript_increment(state: dict, files: list[Path]) -> bool:
                 mid in (other or {}).get("recent", {}) for k, other in state["files"].items() if k != key
             )):
                 continue  # already counted (earlier in this file, or in another transcript)
+            usage = _with_cache_total(usage)
             # Missing or malformed counters are not zero usage. Keep any older
             # observed lower bound, but withhold completeness and pricing until
             # a valid later record for this exact message resolves it.

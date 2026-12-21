@@ -752,6 +752,7 @@ class TestCliFlow:
     def _patch_ci(self, monkeypatch, runs: list | None, error: str = "", pr_head: str | None = None) -> None:
         monkeypatch.setattr(ci, "fetch_github_check_runs", lambda root, sha, **k: (runs, error))
         monkeypatch.setattr(ci, "fetch_github_pr_head", lambda root, **k: pr_head)
+        monkeypatch.setattr(ci, "fetch_ignored_check_names", lambda root, **k: [])
 
     def test_external_agent_run_goes_green_then_ci_verified_without_rewriting_the_receipt(self, session, monkeypatch):
         repo, head = session, self._head(session)
@@ -802,6 +803,57 @@ class TestCliFlow:
         assert result.exit_code == 1 and "Failed: job-1" in result.output
         truth = self._last()["verification_truth"]
         assert (truth["state"], truth["authority"]) == ("verified_failed", "independently_verified")
+
+    def test_the_gates_own_failure_and_ignored_checks_are_not_evidence(self, session, monkeypatch):
+        """The gate reads this verdict, so its own red check must not feed back into it (a loop)."""
+        head = self._head(session)
+        runs = _ci_runs(head, "success", "success")
+        runs += [{"name": n, "head_sha": head, "status": "completed", "conclusion": "failure",
+                  "started_at": "2026-09-30T11:09:00Z"} for n in ("Openshard gate", "pr hygiene")]
+        self._patch_ci(monkeypatch, runs)
+        monkeypatch.setattr(ci, "fetch_ignored_check_names", lambda root, **k: ["PR Hygiene"])
+        result = CliRunner().invoke(cli, ["verify", "--ci", "--strict"])
+        assert result.exit_code == 0, result.output
+        assert "2 passed, 0 failed" in result.output
+        assert ("Not counted: Openshard gate (the merge gate's own verdict); "
+                "pr hygiene (ignored in the default branch's Openshard config).") in result.output
+        att = [json.loads(line) for line in (session / ".openshard" / ps.ATTESTATIONS_FILENAME)
+               .read_text(encoding="utf-8").splitlines()][-1]
+        assert att["ci"]["outcome"] == "passed" and att["ci"]["runs_total"] == 2
+        assert att["ci"]["excluded_checks"] == [
+            {"name": "Openshard gate", "reason": ci.EXCLUDE_GATE},
+            {"name": "pr hygiene", "reason": ci.EXCLUDE_CONFIGURED},
+        ]
+        assert [c["name"] for c in att["verification"]["checks"]] == ["job-0", "job-1"]
+        truth = self._last()["verification_truth"]
+        assert (truth["state"], truth["authority"]) == ("verified_passed", "independently_verified")
+
+    def test_a_change_cannot_ignore_its_own_failing_check(self, session, monkeypatch):
+        """The branch's own config names the failing check; only the default branch's list may."""
+        import yaml
+
+        cfg = session / ".openshard" / "config.yml"
+        data = yaml.safe_load(cfg.read_text(encoding="utf-8"))
+        text = yaml.safe_dump({**data, "ci": {"ignore_checks": ["job-1"]}})
+        cfg.write_text(text, encoding="utf-8")
+        (session / "config.yml").write_text(text, encoding="utf-8")
+        subprocess.run(["git", "add", "config.yml"], cwd=session, check=True, capture_output=True)
+        subprocess.run(["git", "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "-m", "cfg"],
+                       cwd=session, check=True, capture_output=True)
+        head = self._head(session)
+        self._patch_ci(monkeypatch, _ci_runs(head, "success", "failure"))
+        result = CliRunner().invoke(cli, ["verify", "--ci", "--strict"])
+        assert result.exit_code == 1 and "Failed: job-1" in result.output
+
+    def test_only_excluded_runs_records_nothing(self, session, monkeypatch):
+        head = self._head(session)
+        self._patch_ci(monkeypatch, [{"name": "Openshard gate", "head_sha": head, "status": "completed",
+                                      "conclusion": "failure", "started_at": "2026-09-30T11:00:00Z"}])
+        result = CliRunner().invoke(cli, ["verify", "--ci", "--json"])
+        payload = json.loads(result.output)
+        assert payload["status"] == "ci_unavailable"
+        assert payload["excluded"] == [{"name": "Openshard gate", "reason": ci.EXCLUDE_GATE}]
+        assert not (session / ".openshard" / ps.ATTESTATIONS_FILENAME).exists()
 
     def test_ci_from_a_different_commit_is_not_attached(self, session, monkeypatch):
         self._patch_ci(monkeypatch, _ci_runs(SHA_B, "success", "success"))
@@ -860,3 +912,63 @@ class TestCliFlow:
         (failed,) = last["verification_view"]["verification"]["failed_checks"]
         assert failed.startswith("python -m pytest -q") and str(session) not in failed  # path-free label
         assert CliRunner().invoke(cli, ["ci", "check", "--json"]).exit_code == 1
+
+
+class TestIgnoredCheckNames:
+    @staticmethod
+    def _gh(files: dict[str, str], *, error: str = "gh: Not Found (HTTP 404)"):
+        calls: list[str] = []
+
+        def run(cmd, **_kwargs):
+            calls.append(cmd[-1])
+            path = cmd[-1].split("/contents/", 1)[1]
+            if path in files:
+                return subprocess.CompletedProcess(cmd, 0, stdout=files[path], stderr="")
+            return subprocess.CompletedProcess(cmd, 1, stdout="", stderr=error)
+
+        return run, calls
+
+    @pytest.mark.parametrize("text", [
+        "", "not: [valid", "ci: 3", "ci:\n  ignore_checks: PR Hygiene", "- a list\n",
+    ])
+    def test_malformed_config_ignores_nothing(self, tmp_path, text):
+        run, _ = self._gh({".openshard/config.yml": text})
+        assert ci.fetch_ignored_check_names(tmp_path, runner=run) == []
+
+    def test_names_come_from_the_default_branch_not_the_working_tree(self, tmp_path):
+        (tmp_path / "config.yml").write_text("ci:\n  ignore_checks: [Tests]\n", encoding="utf-8")
+        run, calls = self._gh({"config.yml": "ci:\n  ignore_checks: [' PR Hygiene ', '', 7, Labels]\n"})
+        assert ci.fetch_ignored_check_names(tmp_path, runner=run) == ["PR Hygiene", "Labels"]
+        assert calls == ["repos/{owner}/{repo}/contents/.openshard/config.yml",
+                         "repos/{owner}/{repo}/contents/config.yml"]  # no ref: GitHub's default branch
+
+    def test_the_hidden_config_wins(self, tmp_path):
+        run, _ = self._gh({".openshard/config.yml": "model_tiers: []\n",
+                           "config.yml": "ci:\n  ignore_checks: [PR Hygiene]\n"})
+        assert ci.fetch_ignored_check_names(tmp_path, runner=run) == []
+
+    def test_a_failed_lookup_ignores_nothing(self, tmp_path):
+        run, calls = self._gh({"config.yml": "ci:\n  ignore_checks: [Tests]\n"}, error="gh: Server Error (HTTP 502)")
+        assert ci.fetch_ignored_check_names(tmp_path, runner=run) == []
+        assert len(calls) == 1
+
+        def broken(*_a, **_k):
+            raise OSError("no gh")
+
+        assert ci.fetch_ignored_check_names(tmp_path, runner=broken) == []
+
+    def test_gate_run_is_never_counted_even_without_config(self):
+        runs = _ci_runs(SHA_A, "success") + [{"name": "OPENSHARD GATE", "head_sha": SHA_A, "status": "completed",
+                                              "conclusion": "failure", "started_at": "2026-09-30T11:05:00Z"}]
+        result = ci.classify_check_runs(runs, SHA_A)
+        assert result.outcome == ci.OUTCOME_PASSED
+        assert result.excluded == [("OPENSHARD GATE", ci.EXCLUDE_GATE)]
+
+    def test_a_pending_gate_does_not_hold_the_verdict_back(self):
+        runs = _ci_runs(SHA_A, "success") + [{"name": "Openshard gate", "head_sha": SHA_A, "status": "in_progress",
+                                              "conclusion": None, "started_at": "2026-09-30T11:05:00Z"}]
+        assert ci.classify_check_runs(runs, SHA_A).outcome == ci.OUTCOME_PASSED
+
+    def test_a_real_failure_still_fails(self):
+        runs = _ci_runs(SHA_A, "success", "failure")
+        assert ci.classify_check_runs(runs, SHA_A, ignore=["PR Hygiene"]).outcome == ci.OUTCOME_FAILED

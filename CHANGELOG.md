@@ -10,8 +10,25 @@ All notable changes to OpenShard are documented here.
   every git repository at once, with no per-repository setup: it writes
   Openshard's hooks into Claude Code's user settings. Repositories with their
   own Openshard hooks keep using them, so nothing is recorded twice; a session
-  in a folder that is not a git repository records nothing. `capture
+  in a folder that is not a git repository is followed into the repositories it
+  edits (see below). `capture
   uninstall claude --global` removes only these hooks.
+- Capture follows a Claude Code session into the repositories it works in when
+  it started somewhere else (a folder holding several repositories, a home
+  folder, a cloud chat's scratch folder). The first file it edits in a
+  repository, or the first shell command that `cd`s or `git -C`s into one,
+  starts that repository's Receipt; the session start and earlier prompts are
+  held and delivered then, in order. A file only read starts nothing. Before,
+  such sessions recorded nothing.
+- `openshard plugin claude` writes a Claude plugin that brings capture to every
+  Claude session, including chats on desktop, web and phone, which run on a
+  fresh cloud machine each time. On a new machine it keeps the first events,
+  installs Openshard in the background and delivers them in order. An event is
+  kept on disk until capture accepts it, so a hook that times out or a failed
+  delivery loses nothing. Built with
+  `--token-file`, it sends Receipts to the Platform before the machine is
+  deleted. It stands aside where `capture install claude --global` already
+  runs. See docs/claude-plugin.md.
 
 ### Changed
 
@@ -20,6 +37,7 @@ All notable changes to OpenShard are documented here.
   layer for AI coding agents.
 
 ### Fixed
+- **Receipts on a temporary cloud machine now come with a warning.** On Claude Code on the web, Replicas or E2B, with no remote capture or Platform connection set up, `openshard history`, `last`, `setup` and `import claude` now say (on stderr) that the Receipts are only saved on that machine and will be lost when it is deleted, and how to keep them. Nothing is claimed about delivery: only whether a link is configured is checked.
 
 - `openshard import claude` no longer reports "0 files changed" when the
   session already committed its work: `--base <commit>` includes files
@@ -64,6 +82,13 @@ All notable changes to OpenShard are documented here.
   no check now reads "not run" instead of "unknown". Every hook up to the
   seal arrived, so no check was hidden. Dropped or corrupt events and tool
   calls that reached no hook still make it "unknown".
+- A Receipt's CI verdict (`openshard verify --ci`) no longer counts the merge
+  gate's own check run. The gate reads that verdict, so counting it made a loop:
+  a gate that failed for "no Receipt" made the Receipt fail, which failed the
+  gate again. Runs that say nothing about the code (a PR description lint) can
+  be left out too, under `ci: ignore_checks:` in the Openshard config on the
+  default branch; a change cannot ignore its own failing checks. Every run left out is named in the output and in the attestation
+  (`ci.excluded_checks`), never dropped silently.
 ### Changed
 
 - Work an agent leaves uncommitted is now verified by default. When a
@@ -81,6 +106,11 @@ All notable changes to OpenShard are documented here.
   reporter error is never hidden. An unhandled error reads "failed". Script
   runs such as `pnpm test | tail` stay unknown, because they may print
   several summaries. The outcome is still the agent's own report.
+- `openshard ingest sources` names the folder it searched and, when nothing
+  belongs to this repository, says why (app and cloud sessions keep their
+  history elsewhere) and what to do: point `CLAUDE_CONFIG_DIR` or
+  `CODEX_HOME` at a copied or synced folder, or install capture before a
+  cloud session starts.
 ### Added
 
 - The merge gate now posts its summary as one pull request comment, edited
