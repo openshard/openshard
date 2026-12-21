@@ -7,6 +7,7 @@ Colour only on a terminal that wants it: plain text when output is piped,
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 from typing import TYPE_CHECKING
 
@@ -17,7 +18,9 @@ from openshard.history.receipt_card import _ASCII, Line, build_card
 if TYPE_CHECKING:
     from openshard.history.shard_contract import ShardReceipt
 
-_COLOURS = {"good": "green", "warn": "yellow", "bad": "red", "link": "blue"}
+# Plain blue and dark red are close to invisible on black in Mac Terminal, iTerm2 and
+# Windows Terminal, so red is the bright one and no words depend on blue.
+_COLOURS = {"good": "green", "warn": "yellow", "bad": "bright_red", "info": "cyan"}
 
 
 def _wants_colour() -> bool:
@@ -43,8 +46,9 @@ def echo_card(entry: dict, receipt: ShardReceipt, *, signature: str | None = Non
 
     unsafe = build_shard_quality_summary(entry, receipt, post_session_verification=post)["unsafe_findings_count"]
     colour = _wants_colour()
+    columns = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
     click.echo()
-    for line in build_card(receipt, signature=signature, unsafe_findings=unsafe, checking=checking):
+    for line in build_card(receipt, signature=signature, unsafe_findings=unsafe, checking=checking, columns=columns):
         text = _paint(line) if colour else "".join(part for part, _tone in line).rstrip()
         click.echo(text if _UNICODE_OK else text.translate(_ASCII), color=colour)
 

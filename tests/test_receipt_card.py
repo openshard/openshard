@@ -144,6 +144,14 @@ class TestRows:
         receipt = _receipt(long, branch="feature/" + "y" * 90, owner="z" * 80)
         assert max(len(line) for line in _text(receipt).splitlines()) <= rc.WIDTH
 
+    @pytest.mark.parametrize("columns", [40, 47, 60, 200])
+    def test_the_card_fits_the_window(self, columns):
+        receipt = _receipt(_entry(verification=_block("passed")), _rerun("failed"), branch="feature/" + "y" * 90)
+        text = _text(receipt, columns=columns)
+        widest = max(len(line) for line in text.splitlines())
+        assert widest == min(columns, rc.WIDTH)
+        assert "FAILED" in text and "Checked by" in text and "Rollback" in text
+
     def test_an_estimate_is_marked_and_a_bill_is_not(self):
         usage = {"cost": {"usd": 6.56, "status": "estimated"}, "tokens": {"input": 188, "output": 81_000, "cache_read": 12_300_000}}
         receipt = _receipt(usage=usage)
@@ -206,6 +214,15 @@ class TestCommand:
         assert painter._wants_colour()
         monkeypatch.setenv("NO_COLOR", "1")
         assert not painter._wants_colour()
+
+    def test_no_words_are_printed_in_plain_blue_or_dark_red(self):
+        """Both are close to invisible on black in the default Mac, iTerm2 and Windows colours."""
+        from openshard.cli import receipt_card as painter
+
+        receipt = _receipt(_entry(verification=_block("failed")))
+        receipt.recorded_evidence["pr_url"] = "https://github.com/a/b/pull/1"
+        painted = "\n".join(painter._paint(line) for line in rc.build_card(receipt))
+        assert "\x1b[34m" not in painted and "\x1b[31m" not in painted and "\x1b[91m" in painted
 
     def test_a_terminal_without_unicode_gets_plain_ascii(self):
         assert rc.plain_text(rc.build_card(_receipt()), unicode_ok=False).isascii()

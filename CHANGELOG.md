@@ -43,6 +43,8 @@ All notable changes to OpenShard are documented here.
 - `openshard last` no longer waits ten minutes for the tests. For work that
   was not committed, it starts the re-run capture had already scheduled and
   says `CHECKING NOW` until the result is in.
+  The card narrows to fit a small window, and no words are printed in plain
+  blue or dark red, which are hard to read on a black background.
 - The package page links to openshard.dev, the docs and the changelog, and
   lists keywords for what Openshard is: an audit trail, merge gate and policy
   layer for AI coding agents.
