@@ -394,6 +394,26 @@ class TestGitHubSteering:
         errors = list(jsonschema.Draft202012Validator(STEERING_SCHEMA).iter_errors(payload))
         assert not errors, [e.message for e in errors[:3]]
 
+    def test_squash_counts_only_feedback_between_tip_and_merge(self, tmp_path, monkeypatch):
+        pr = _pr_fixture()
+        sha = "9" * 40
+        merged = {"number": 7, "merge_commit_sha": sha, "merged_at": _at(6), "head": {"sha": "3" * 40}}
+        routes = {f"commits/{sha}/pulls": [merged], "pulls/7/commits": pr["commits"],
+                  "pulls/7/reviews": [dict(pr["reviews"][0], submitted_at=_at(i)) for i in (1, 4, 5, 7)]}
+        monkeypatch.setattr(gh, "_gh_list", lambda _, path, runner: (routes.get(path.split("?")[0], []), False))
+
+        def read():
+            return gh.steering_for_commit(tmp_path, sha, pr=7, runner=lambda *args: None)[0]
+
+        block = read()
+        assert block is not None
+        assert [(e["at"], e["intent"]) for e in block["events"]] == [(_at(5), "correction")]
+        assert SECRET not in json.dumps(block)
+        for key, wrong in [("number", 8), ("merge_commit_sha", "8" * 40), ("merged_at", None),
+                           ("head", {"sha": "2" * 40}), ("merged_at", _at(3))]:
+            routes[f"commits/{sha}/pulls"] = [{**merged, key: wrong}]
+            assert read() is None
+
     def test_steering_for_commit_reads_github_with_get_only_calls(self, tmp_path):
         pr = _pr_fixture()
         calls: list[list[str]] = []
