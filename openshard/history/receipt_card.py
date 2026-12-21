@@ -44,6 +44,7 @@ if TYPE_CHECKING:
     from openshard.history.shard_contract import ShardReceipt
 
 WIDTH = 60
+MIN_WIDTH = 40  # below this a terminal wraps the lines; the words still all print
 
 KIND_PROOF = "proof"
 KIND_CONTROL = "control"
@@ -64,9 +65,9 @@ _VERDICT_STYLE: dict[str, tuple[str, str]] = {
     BLOCKED: ("✕", "bad"),
     AWAITING_APPROVAL: ("◷", "warn"),
     IN_PROGRESS: ("◷", "warn"),
-    CHECKING: ("◷", "link"),
+    CHECKING: ("◷", ""),
 }
-_KIND_TONE = {KIND_PROOF: "good", KIND_CONTROL: "warn", KIND_ROUTING: "link"}
+_KIND_TONE = {KIND_PROOF: "good", KIND_CONTROL: "warn", KIND_ROUTING: "info"}
 _RECORDED_WORDS = {
     "openshard_routed": "Run by Openshard",
     "external_observed": "Live",
@@ -89,34 +90,35 @@ class Verdict:
 
 @dataclass
 class _Card:
+    width: int = WIDTH
     lines: list[Line] = field(default_factory=list)
 
     def add(self, *spans: Span) -> None:
         self.lines.append(list(spans))
 
     def rule(self, char: str = "─", tone: str = "muted") -> None:
-        self.add((char * WIDTH, tone))
+        self.add((char * self.width, tone))
 
     def row(self, label: str, value: str, tone: str = "", sub: str | None = None) -> None:
         """Label on the left, value on the right; a value too long for the line goes under its label."""
-        value = _fit(value, WIDTH)
-        gap = WIDTH - len(label) - len(value)
+        value = _fit(value, self.width)
+        gap = self.width - len(label) - len(value)
         if gap >= 2:
             self.add((label, "muted"), (" " * gap, ""), (value, tone))
         else:
             self.add((label, "muted"))
-            self.add((value.rjust(WIDTH), tone))
+            self.add((value.rjust(self.width), tone))
         if sub:
-            self.add((_fit(sub, WIDTH).rjust(WIDTH), "muted"))
+            self.add((_fit(sub, self.width).rjust(self.width), "muted"))
 
     def section(self, label: str, quiet: str | None = None) -> None:
         self.rule()
-        gap = WIDTH - len(label) - len(quiet or "")
+        gap = self.width - len(label) - len(quiet or "")
         self.add((label, "head"), (" " * max(gap, 1), ""), (quiet or "", "muted"))
 
     def centre(self, text: str, tone: str) -> None:
-        for part in textwrap.wrap(text, WIDTH) or [""]:
-            self.add((part.center(WIDTH).rstrip(), tone))
+        for part in textwrap.wrap(text, self.width) or [""]:
+            self.add((part.center(self.width).rstrip(), tone))
 
 
 # ---------------------------------------------------------------------------
@@ -327,7 +329,7 @@ def card_kind(receipt: ShardReceipt) -> str:
 def _header(card: _Card, receipt: ShardReceipt, kind: str) -> None:
     title = f"{kind.upper()} RECEIPT"
     card.rule("━", _KIND_TONE[kind])
-    card.add(("OPENSHARD", "head"), (" " * (WIDTH - 9 - len(title)), ""), (title, "head"))
+    card.add(("OPENSHARD", "head"), (" " * (card.width - 9 - len(title)), ""), (title, "head"))
     card.add((f"Receipt {_receipt_number(receipt)}", "strong"))
     card.add((_when(receipt.created_at), "muted"))
     session = _dict(_dict(receipt.recorded_evidence).get("session"))
@@ -338,7 +340,7 @@ def _header(card: _Card, receipt: ShardReceipt, kind: str) -> None:
 
 def _identity(card: _Card, receipt: ShardReceipt, kind: str) -> None:
     card.rule()
-    for part in textwrap.wrap(receipt.task_title or receipt.task_short or "Task not recorded", WIDTH)[:2]:
+    for part in textwrap.wrap(receipt.task_title or receipt.task_short or "Task not recorded", card.width)[:2]:
         card.add((part, "strong"))
     card.row("Agent", _agent_name(receipt))
     names = _model_names(receipt)
@@ -381,7 +383,7 @@ def _work(card: _Card, receipt: ShardReceipt) -> None:
     if paths and not unknown:
         shown = [PurePosixPath(p.replace("\\", "/")).name for p in paths[:3]]
         more = max(receipt.files_changed - len(shown), 0)
-        card.add((_fit("↳ " + " · ".join(shown) + (f" · +{more}" if more else ""), WIDTH), "muted"))
+        card.add((_fit("↳ " + " · ".join(shown) + (f" · +{more}" if more else ""), card.width), "muted"))
     known = receipt.diff_added is not None and receipt.diff_removed is not None
     card.row("Lines changed", lines_changed_display(receipt), "" if known else "muted")
     if receipt.duration_seconds:
@@ -390,7 +392,7 @@ def _work(card: _Card, receipt: ShardReceipt) -> None:
     url, commit = evidence.get("pr_url"), evidence.get("commit")
     if isinstance(url, str) and url:
         card.row("PR", f"#{url.rstrip('/').rsplit('/', 1)[-1]}")
-        card.add((_fit(url.removeprefix("https://"), WIDTH).rjust(WIDTH), "link"))
+        card.add((_fit(url.removeprefix("https://"), card.width).rjust(card.width), ""))
     else:
         card.row("PR", "Not opened", "muted", sub=f"Commit {commit[:7]}" if isinstance(commit, str) and commit else "no commit yet")
 
@@ -505,7 +507,7 @@ def _look_at(card: _Card, receipt: ShardReceipt, unsafe_findings: int) -> None:
         return
     card.section("LOOK AT")
     for item in items:
-        wrapped = textwrap.wrap(item, WIDTH - 2)[:3]
+        wrapped = textwrap.wrap(item, card.width - 2)[:3]
         for i, part in enumerate(wrapped):
             card.add(("- " if i == 0 else "  ", "warn"), (part, ""))
 
@@ -521,15 +523,15 @@ def _footer(card: _Card, receipt: ShardReceipt, checking: bool) -> None:
     glyph, tone = _VERDICT_STYLE[verdict.label]
     card.rule("━", "muted")
     card.centre(f"{glyph} {verdict.label}", f"{tone} strong")
-    card.centre(verdict.reason, "muted")
+    card.centre(verdict.reason, "")
     card.centre(_barcode(receipt.receipt_id or receipt.shard_id), "muted")
-    card.centre("More detail: openshard last --more", "link")
+    card.centre("More detail: openshard last --more", "")
 
 
 def build_card(receipt: ShardReceipt, *, signature: str | None = None, unsafe_findings: int = 0,
-               checking: bool = False) -> list[Line]:
+               checking: bool = False, columns: int | None = None) -> list[Line]:
     """The card for *receipt* as styled lines, in the order Receipt v2 gives each kind."""
-    card = _Card()
+    card = _Card(width=WIDTH if columns is None else max(MIN_WIDTH, min(WIDTH, columns)))
     kind = card_kind(receipt)
     _header(card, receipt, kind)
     _identity(card, receipt, kind)
