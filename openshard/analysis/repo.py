@@ -106,11 +106,16 @@ def _detect_framework(path: Path, package_files: list[str]) -> str | None:
     return None
 
 
+def is_placeholder(script: str | None) -> bool:
+    """Match the default npm test script without skipping real commands that mention it."""
+    return isinstance(script, str) and script.strip() == 'echo "Error: no test specified" && exit 1'
+
+
 def _detect_test_command(path: Path, package_files: list[str]) -> str | None:
     if "package.json" in package_files:
         try:
             pkg = json.loads((path / "package.json").read_text(encoding="utf-8"))
-            if "test" in pkg.get("scripts", {}):
+            if "test" in pkg.get("scripts", {}) and not is_placeholder(pkg["scripts"]["test"]):
                 return "npm test"
         except Exception:
             pass
