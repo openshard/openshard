@@ -40,9 +40,10 @@ failed for "no Receipt" would make the Receipt's CI verdict fail, which
 would fail the gate again. The gate's run (``Openshard gate``, the job name
 docs/merge-gate.md tells teams to keep stable) is therefore never counted.
 A repository can name other runs that say nothing about the code (a PR
-description lint, a label check) under ``ci: ignore_checks:`` in
-the repository's Openshard config (``.openshard/config.yml``, else
-``config.yml``, the same file ``load_config`` would pick). Every run left out is named in the attestation
+description lint, a label check) under ``ci: ignore_checks:`` in the
+Openshard config on its default branch (``.openshard/config.yml``, else
+``config.yml``). The copy in the change being judged is never read, so a
+change cannot ignore its own failing checks. Every run left out is named in the attestation
 (``ci.excluded_checks``) and in the command output, never dropped silently.
 
 The Receipt is never modified. This is evidence, not policy.
@@ -244,28 +245,6 @@ def _run_state(run: dict) -> str:
     return "unknown"  # ``stale`` or a conclusion this version does not know
 
 
-def ignored_check_names(repo_root: Path) -> list[str]:
-    """Check-run names the repository's config says are not evidence about the code. Never raises.
-
-    ``ci: ignore_checks: [PR Hygiene, ...]`` in ``.openshard/config.yml``, or in ``config.yml`` when
-    that file is absent (the order ``load_config`` uses). Anything unreadable or malformed gives
-    ``[]``: an unreadable list never widens what is left out.
-    """
-    hidden = repo_root / ".openshard" / "config.yml"
-    path = hidden if hidden.is_file() else repo_root / "config.yml"
-    try:
-        import yaml
-
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except Exception:  # noqa: BLE001 - optional file; any failure means "nothing ignored"
-        return []
-    ci_cfg = data.get("ci") if isinstance(data, dict) else None
-    names = ci_cfg.get("ignore_checks") if isinstance(ci_cfg, dict) else None
-    if not isinstance(names, list):
-        return []
-    return [n.strip() for n in names[:_MAX_IGNORED] if isinstance(n, str) and n.strip()]
-
-
 def classify_check_runs(check_runs: object, sha: str, *, ignore: list[str] | tuple[str, ...] = ()) -> CIResult:
     """Turn a forge's check-run list into a verdict for *sha*. Pure; never raises.
 
@@ -304,7 +283,7 @@ def classify_check_runs(check_runs: object, sha: str, *, ignore: list[str] | tup
     result = CIResult(outcome=OUTCOME_UNAVAILABLE, sha=sha, runs=runs, excluded=sorted(excluded))
     if not runs:
         result.detail = (
-            "every check run for this commit is the merge gate's or is ignored in the repository's Openshard config"
+            "every check run for this commit is the merge gate's or is ignored in the default branch's Openshard config"
             if excluded else
             "the forge reported check runs only for other commits" if foreign
             else "no check run is reported for this commit"
@@ -356,6 +335,52 @@ def fetch_github_check_runs(repo_root: Path, sha: str, *, runner: Runner | None 
     if not isinstance(runs, list):
         return None, "GitHub returned an unreadable response"
     return runs, ""
+
+
+_CONFIG_PATHS = (".openshard/config.yml", "config.yml")
+
+
+def _config_ignore_list(text: str) -> list[str]:
+    try:
+        import yaml
+
+        data = yaml.safe_load(text)
+    except Exception:  # noqa: BLE001 - malformed config ignores nothing
+        return []
+    ci_cfg = data.get("ci") if isinstance(data, dict) else None
+    names = ci_cfg.get("ignore_checks") if isinstance(ci_cfg, dict) else None
+    if not isinstance(names, list):
+        return []
+    return [n.strip() for n in names[:_MAX_IGNORED] if isinstance(n, str) and n.strip()]
+
+
+def fetch_ignored_check_names(repo_root: Path, *, runner: Runner | None = None) -> list[str]:
+    """Check-run names the default branch's config says are not evidence about the code. Never raises.
+
+    Read from GitHub's default branch, never from the working tree or the
+    commit being judged: a change must not be able to ignore its own failing
+    checks. ``.openshard/config.yml`` wins over ``config.yml``, the order
+    ``load_config`` uses. Anything missing, unreadable or malformed gives
+    ``[]``, so a failed lookup never widens what is left out.
+    """
+    exe = shutil.which("gh") if runner is None else "gh"
+    if exe is None:
+        return []
+    run = runner or subprocess.run
+    for path in _CONFIG_PATHS:
+        try:
+            proc = run(
+                [exe, "api", "-H", "Accept: application/vnd.github.raw+json",
+                 f"repos/{{owner}}/{{repo}}/contents/{path}"],
+                cwd=repo_root, capture_output=True, text=True, timeout=30, check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return []
+        if getattr(proc, "returncode", 1) == 0:
+            return _config_ignore_list(getattr(proc, "stdout", "") or "")
+        if "HTTP 404" not in (getattr(proc, "stderr", "") or ""):
+            return []
+    return []
 
 
 def fetch_github_pr_head(repo_root: Path, *, runner: Runner | None = None) -> str | None:
@@ -472,7 +497,7 @@ __all__ = [
     "classify_check_runs",
     "fetch_github_check_runs",
     "fetch_github_pr_head",
+    "fetch_ignored_check_names",
     "git_is_ancestor",
-    "ignored_check_names",
     "resolve_ci_target",
 ]

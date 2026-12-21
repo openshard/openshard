@@ -63,8 +63,8 @@ All notable changes to OpenShard are documented here.
   gate's own check run. The gate reads that verdict, so counting it made a loop:
   a gate that failed for "no Receipt" made the Receipt fail, which failed the
   gate again. Runs that say nothing about the code (a PR description lint) can
-  be left out too, under `ci: ignore_checks:` in the repository's Openshard
-  config. Every run left out is named in the output and in the attestation
+  be left out too, under `ci: ignore_checks:` in the Openshard config on the
+  default branch; a change cannot ignore its own failing checks. Every run left out is named in the output and in the attestation
   (`ci.excluded_checks`), never dropped silently.
 ### Changed
 

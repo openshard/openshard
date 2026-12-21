@@ -59,8 +59,8 @@ def run_verify_from_ci(entry: dict, loc, receipt_label, *, as_json: bool, strict
         finish("ci_unavailable", f"CI unavailable for commit {target.sha[:12]}: {error}. Nothing recorded.{note}",
                2, commit=target.sha, outcome=ci.OUTCOME_UNAVAILABLE)
         return
-    result = ci.classify_check_runs(runs, target.sha, ignore=ci.ignored_check_names(repo_root))
-    why = {ci.EXCLUDE_GATE: "the merge gate's own verdict", ci.EXCLUDE_CONFIGURED: "ignored in the repository's Openshard config"}
+    result = ci.classify_check_runs(runs, target.sha, ignore=ci.fetch_ignored_check_names(repo_root))
+    why = {ci.EXCLUDE_GATE: "the merge gate's own verdict", ci.EXCLUDE_CONFIGURED: "ignored in the default branch's Openshard config"}
     excluded_note = ("Not counted: " + "; ".join(f"{n} ({why.get(r, r)})" for n, r in result.excluded[:5]) + "."
                      if result.excluded else "")
     counts = {state: result.count(state) for state in ("passed", "failed", "pending", "cancelled", "skipped")}
