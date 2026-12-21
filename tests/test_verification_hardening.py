@@ -790,7 +790,7 @@ class TestCliFlow:
         assert (stored_block["status"], stored_block["source"]) == ("failed", "agent_reported")
         assert truth["session_status"] == "failed" and truth["claim_source"] == "agent_reported"
 
-        human = CliRunner().invoke(cli, ["last"]).output
+        human = CliRunner().invoke(cli, ["last", "--more"]).output
         assert "Verification  VERIFIED (2/2 passed)" in human
         assert f"Evidence      Independent CI, commit {head[:12]}" in human
         assert "Original      Failed (agent reported: 0 passed, 1 failed)" in human

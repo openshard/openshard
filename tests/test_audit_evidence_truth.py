@@ -114,7 +114,7 @@ def audit_repo(tmp_path: Path, monkeypatch) -> Path:
 
 def _surfaces(runner: CliRunner) -> dict:
     """One dict of what each surface currently claims."""
-    last = runner.invoke(cli, ["last"], catch_exceptions=False)
+    last = runner.invoke(cli, ["last", "--more"], catch_exceptions=False)
     last_json = json.loads(runner.invoke(cli, ["last", "--json"], catch_exceptions=False).output)
     proof = runner.invoke(cli, ["proof", "last"], catch_exceptions=False)
     proof_json_res = runner.invoke(cli, ["proof", "last", "--json"], catch_exceptions=False)
@@ -543,7 +543,7 @@ class TestHistoricalReceiptIntegrityIsNeverManufactured:
         (repo / ".openshard" / "runs.jsonl").write_text(json.dumps(self.ENTRY) + "\n", encoding="utf-8")
         monkeypatch.chdir(repo)
         runner = CliRunner()
-        last = runner.invoke(cli, ["last"], catch_exceptions=False).output
+        last = runner.invoke(cli, ["last", "--more"], catch_exceptions=False).output
         assert "Integrity   Not recorded" in last and "Checksum" not in last
         last_json = json.loads(runner.invoke(cli, ["last", "--json"], catch_exceptions=False).output)
         assert last_json["content_hash_status"] == "missing" and last_json["content_hash"] is None

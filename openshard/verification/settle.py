@@ -150,6 +150,20 @@ def run_due(repo_root: Path, *, now: float | None = None, spawner: Any = None) -
     return started
 
 
+def start_now(repo_root: Path, receipt_ref: str, *, spawner: Any = None) -> bool:
+    """Start *receipt_ref*'s pending re-run without waiting out the quiet period (``openshard last`` asked for it)."""
+    try:
+        paths = sorted((repo_root / ".openshard" / _DIR).glob(f"{_PENDING}*.json"))
+    except OSError:
+        return False
+    for path in paths:
+        pending = _read(path)
+        if pending is not None and pending["receipt_ref"] == receipt_ref and not _turn_open(repo_root, pending):
+            _unlink(path)
+            return _start(repo_root, pending, spawner)
+    return False
+
+
 def run_due_all(repos: Any) -> int:
     """``run_due`` for every repository *repos()* names (the capture service's known ones). Never raises."""
     started = 0
@@ -208,4 +222,5 @@ def _head_attested(repo_root: Path, head: str | None) -> bool:
 
 __all__ = [
     "DEFAULT_SETTLE_MINUTES", "SETTLE_MINUTES_KEY", "note_sealed_turn", "run_due", "run_due_all", "settle_seconds",
+    "start_now",
 ]

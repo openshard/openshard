@@ -138,13 +138,13 @@ def nested(repo: Path) -> Path:
 class TestLast:
     def test_from_repo_root(self, repo: Path):
         out = _ok(_invoke(["last"], repo))
-        assert "RECEIPT" in out
-        assert "investigate slow query" in out
+        assert "PROOF RECEIPT" in out and "NEEDS REVIEW" not in out  # the turn is still running
+        assert "Investigate slow query" in out
         assert "History read from the repository root" not in out
 
     def test_from_nested_subdirectory_reads_same_history(self, repo: Path, nested: Path):
         out = _ok(_invoke(["last"], nested))
-        assert "investigate slow query" in out
+        assert "Investigate slow query" in out
         assert "History read from the repository root (widget)." in out
 
     def test_json_from_nested_has_repo_block_without_absolute_path(self, repo: Path, nested: Path):
@@ -158,7 +158,9 @@ class TestLast:
         assert str(repo) not in out and str(nested) not in out
 
     def test_unknown_model_and_missing_cost_are_said_plainly(self, repo: Path):
-        out = _ok(_invoke(["last"], repo))
+        card = _ok(_invoke(["last"], repo))
+        assert "IN PROGRESS" in card and "Not recorded" in card and "$0" not in card
+        out = _ok(_invoke(["last", "--more"], repo))
         assert "Unknown" in out          # model unknown, never guessed
         assert "Not recorded" in out     # cost not recorded
         assert "partial" in out          # capture depth
@@ -166,7 +168,7 @@ class TestLast:
 
     def test_full_capture_receipt_shows_tokens_est_cost_and_evidence(self, tmp_path: Path):
         repo = _repo(tmp_path, [HOOKS_FULL])
-        out = _ok(_invoke(["last"], repo))
+        out = _ok(_invoke(["last", "--more"], repo))
         assert "$0.42 est." in out
         assert "14k input / 2.5k output" in out
         assert "Turn completed (unverified)" in out
@@ -187,7 +189,7 @@ class TestLast:
     def test_existing_default_and_more_views_still_render(self, tmp_path: Path):
         repo = _repo(tmp_path, [NATIVE_PASSED])
         out = _ok(_invoke(["last"], repo))
-        assert "Proof:" in out and "Time:" in out and "Cost:" in out
+        assert "OPENSHARD" in out and "openshard last --more" in out
         more = _ok(_invoke(["last", "--more"], repo))
         assert "SHARD" in more and "shard-native-1" in more
 
@@ -474,7 +476,7 @@ class TestRepoIsolation:
         stray = repo / "pkg"
         (stray / ".openshard").mkdir(parents=True)
         out = _ok(_invoke(["last"], stray))
-        assert "investigate slow query" in out
+        assert "Investigate slow query" in out
         assert "History read from the repository root (widget)." in out
 
 

@@ -81,8 +81,8 @@ openshard run --workflow native "Fix this bug"     # Run using the native workfl
 Inspect what Openshard captured (local, offline, works from any subdirectory of the repo):
 
 ```bash
-openshard last                                     # Show the latest run summary
-openshard last --more                              # Show the expanded receipt
+openshard last                                     # The latest Receipt: one short card, the verdict last
+openshard last --more                              # The same Receipt with every recorded detail
 openshard last --full                              # Show full stored/debug details
 openshard verify                                   # Re-run approved checks for the latest receipt (OpenShard-observed evidence)
 openshard verify --dry-run                         # Show which checks would run, and their safety class

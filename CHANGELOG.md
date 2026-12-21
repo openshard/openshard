@@ -32,6 +32,17 @@ All notable changes to OpenShard are documented here.
 
 ### Changed
 
+- `openshard last` prints one short Receipt with the same rows, words, order
+  and verdict as the dashboard, instead of about 50 lines from several blocks.
+  The verdict comes last with its reason: `VERIFIED` only when an Openshard
+  re-run or CI passed on the commit this Receipt recorded, otherwise `NEEDS
+  REVIEW`, `FAILED`, `BLOCKED`, `AWAITING APPROVAL` or `IN PROGRESS`. Failed
+  checks, findings, gaming signs and lost evidence get a `LOOK AT` section
+  when there are any. Everything the old view showed is in `openshard last
+  --more`. `last --json`, stored Receipts and sync are unchanged.
+- `openshard last` no longer waits ten minutes for the tests. For work that
+  was not committed, it starts the re-run capture had already scheduled and
+  says `CHECKING NOW` until the result is in.
 - The package page links to openshard.dev, the docs and the changelog, and
   lists keywords for what Openshard is: an audit trail, merge gate and policy
   layer for AI coding agents.

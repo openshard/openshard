@@ -621,5 +621,5 @@ class TestVerifyCommand:
     def test_human_output_shows_the_rerun_on_last(self, captured):
         self._config(captured, [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "test_ok.py"])
         assert CliRunner().invoke(cli, ["verify"]).exit_code == 0
-        out = CliRunner().invoke(cli, ["last"]).output
+        out = CliRunner().invoke(cli, ["last", "--more"]).output
         assert "Re-verified: 1/1 passed @" in out and "(OpenShard re-run)" in out

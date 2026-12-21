@@ -145,7 +145,7 @@ BROAD_EXCEPT_BUDGETS = {
     "openshard/run/pipeline.py": 27,
     "openshard/adapters/claude_capture_client.py": 19,
     "openshard/run/_pipeline_helpers.py": 17,
-    "openshard/cli/main.py": 15,
+    "openshard/cli/main.py": 14,
     "openshard/history/event.py": 15,
     "openshard/sync/client.py": 13,
     "openshard/adapters/claude_capture_service.py": 11,

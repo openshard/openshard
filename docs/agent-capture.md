@@ -692,7 +692,7 @@ external agent completes
 * **Never written into a receipt.** Receipts are content-hashed, and a hook
   session's line is rewritten on every fold, so the re-run lives in the
   sidecar and names the receipt (`receipt_id`, else `run_id`).
-  `openshard last` shows `Re-verified: 1/1 passed @ <sha> (OpenShard re-run)`
+  `openshard last --more` shows `Re-verified: 1/1 passed @ <sha> (OpenShard re-run)`
   and `last --json` carries `post_session_verification`. The receipt's own
   session evidence is left as it was, and every surface reads the
   attestation through the shared interpretation above, so a failed re-run
@@ -748,7 +748,7 @@ T2  re-run      OpenShard        passed   8/8 passed @ 1a2b3c4d5e6f
 T3  CI          GitHub checks    passed   5/5 passed @ 1a2b3c4d5e6f
 ```
 
-`openshard last` shows the current state and what it replaced as four
+`openshard last --more` shows the current state and what it replaced as four
 separate facts (`last --json`: `verification_view`), for an externally
 captured session and for any Receipt with later evidence:
 

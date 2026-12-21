@@ -2029,18 +2029,9 @@ def _render_log_entry(
         )
         click.echo("")
         click.echo(_rr.with_signature_row(_rr.render_compact_shard_receipt(_shard), signature))
+    from openshard.cli.receipt_card import echo_proof_line
 
-        # One compact proof-quality line, derived from the Shard Proof Contract.
-        from openshard.history.shard_quality import build_shard_quality_summary
-        _quality = build_shard_quality_summary(
-            entry, _shard, post_session_verification=post_session_verification,
-        )
-        click.echo(f"Proof: {_quality['status']}")
-        if _quality["unsafe_findings_count"] > 0:
-            click.echo(f"Unsafe findings: {_quality['unsafe_findings_count']}")
-        if _shard.integrity_status == "mismatch":
-            from openshard.history.verification_truth import INTEGRITY_MISMATCH_NOTICE
-            click.echo(f"Integrity: {INTEGRITY_MISMATCH_NOTICE}")
+    echo_proof_line(entry, _shard, post_session_verification)
 
     click.echo(f"\nTime: {duration:.1f}s   Cost: {cost_str}")
 
@@ -2116,9 +2107,10 @@ def _locate_history():
 def last(more: bool, full: bool, as_json: bool):
     """Show what just happened: the most recent Shard receipt for this repository.
 
-    Works from the repository root or any subdirectory. Nothing is rerun and
-    nothing is guessed: unknown model/cost/tokens render as unknown or not
-    recorded, and costs are always labelled as estimates.
+    Works from the repository root or any subdirectory. Only a check that
+    capture already scheduled for this Receipt is started, and nothing is guessed: unknown model/cost/tokens render as unknown or not
+    recorded, and costs are always labelled as estimates. The default is the
+    same short card as the dashboard; --more and --full show the rest.
     """
     from openshard.cli.visibility import no_history_lines, repo_note_lines
     from openshard.remote.witness import witness_for_entry, witness_line  # never stored
@@ -2193,47 +2185,36 @@ def last(more: bool, full: bool, as_json: bool):
     for line in repo_note_lines(loc):
         click.echo(line)
     _post_verification = _post_session_verification_for(entries[-1], log_path)
+    from openshard.adapters.temporary_machine import echo_warning
+    from openshard.cli.receipt_card import echo_card, echo_verification_view
     from openshard.history.receipt_signing import signature_label, signature_status
 
+    _usage_atts = _usage_attestations_for(entries[-1], log_path)
+    _signature = signature_label(signature_status(log_path, entries[-1], len(entries) - 1))
+    if detail == "default":
+        from openshard.history.shard_contract import build_shard_receipt
+        from openshard.verification.live import check_in_progress, start_waiting_check
+
+        _repo_root = log_path.parent.parent
+        _checking = start_waiting_check(_repo_root, entries[-1]) or check_in_progress(_repo_root, entries[-1])
+        echo_card(entries[-1], build_shard_receipt(
+            entries[-1], index=len(entries) - 1, post_session_verification=_post_verification,
+            usage_attestations=_usage_atts,
+        ), signature=_signature, post=_post_verification, checking=_checking)
+        echo_warning(click.echo)
+        return
     _render_log_entry(
         entries[-1], detail, index=len(entries) - 1, post_session_verification=_post_verification,
-        usage_attestations=_usage_attestations_for(entries[-1], log_path),
-        signature=signature_label(signature_status(log_path, entries[-1], len(entries) - 1)),
+        usage_attestations=_usage_atts, signature=_signature,
     )
-    _echo_verification_view(entries[-1], len(entries) - 1, _post_verification)
+    echo_verification_view(entries[-1], len(entries) - 1, _post_verification)
     if full:
         click.echo(f"\nCapture witness: {witness_line(witness_for_entry(entries[-1]))}")
     if _post_verification is not None and _post_verification.get("verification") is not None:
         from openshard.verification.post_session import display_heading, display_line
 
         click.echo(f"\n{display_heading(_post_verification)}: {display_line(_post_verification)}")
-    from openshard.adapters.temporary_machine import echo_warning
-
     echo_warning(click.echo)
-
-
-def _echo_verification_view(entry: dict, index: int | None, post: dict | None) -> None:
-    """Work / verification / evidence / capture as separate facts, with the evidence history.
-
-    Shown for an externally captured session and for any Receipt that later
-    evidence (an ``openshard verify`` re-run, CI) was attached to; a native
-    run with neither already states all of this in its receipt.
-    """
-    try:
-        from openshard.history.shard_contract import build_shard_receipt
-        from openshard.history.verification_view import (
-            build_verification_view,
-            render_verification_view,
-        )
-
-        view = build_verification_view(build_shard_receipt(entry, index, post_session_verification=post))
-        if view.get("work") is None and post is None:
-            return
-        click.echo("")
-        for line in render_verification_view(view):
-            click.echo(line)
-    except Exception:
-        return
 
 
 def _post_session_verification_for(entry: dict, log_path: Path) -> dict | None:

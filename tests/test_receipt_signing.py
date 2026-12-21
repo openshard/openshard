@@ -574,7 +574,7 @@ def test_last_command_prints_the_signature_row(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     runs = Path(".openshard") / "runs.jsonl"
     append_jsonl(runs, _record())
-    result = CliRunner().invoke(cli, ["last"])
+    result = CliRunner().invoke(cli, ["last", "--more"])
     assert result.exit_code == 0, result.output
     assert any(ln.split()[:3] == ["Signature", "Signed", "·"] for ln in result.output.splitlines())
 
