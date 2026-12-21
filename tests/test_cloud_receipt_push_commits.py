@@ -12,7 +12,7 @@ from tests.test_cloud_receipt_failure_capture import BASH, SHELL_REQUIRED
 
 
 @pytest.mark.skipif(not SHELL_REQUIRED and (BASH is None or not shutil.which("jq")), reason="requires workflow Bash and jq")
-@pytest.mark.parametrize("case", ["missing", "empty", "explicit", "new_branch", "missing_before", "unknown_before", "force_push"])
+@pytest.mark.parametrize("case", ["missing", "empty", "explicit", "multiple", "truncated", "dispatch", "new_branch", "missing_before", "unknown_before", "force_push"])
 def test_push_commit_discovery(tmp_path, case):
     def git(*args):
         return subprocess.check_output(["git", *args], cwd=tmp_path, text=True).strip()
@@ -27,12 +27,18 @@ def test_push_commit_discovery(tmp_path, case):
     git("commit", "--allow-empty", "-m", "second")
     head = git("rev-parse", "HEAD")
     event = {"before": base}
-    expected = [first, head]
+    expected = [head, first]
     if case == "empty":
         event["commits"] = []
     elif case == "explicit":
         event["commits"] = [{"id": head}]
         expected = [head]
+    elif case == "multiple":
+        event["commits"] = [{"id": first}, {"id": head}]
+    elif case == "truncated":
+        event["commits"] = [{"id": first}]
+    elif case == "dispatch":
+        expected = [first]
     elif case == "new_branch":
         event["before"] = "0" * 40
         expected = [head]
@@ -52,7 +58,8 @@ def test_push_commit_discovery(tmp_path, case):
     result = subprocess.run(
         [str(BASH), "-e", "-c", discovery + '\nprintf "%s\\n" "$shas"'],
         cwd=tmp_path, text=True, capture_output=True,
-        env={**os.environ, "GITHUB_EVENT_NAME": "push", "GITHUB_EVENT_PATH": str(event_path), "GITHUB_SHA": head},
+        env={**os.environ, "GITHUB_EVENT_NAME": "workflow_dispatch" if case == "dispatch" else "push",
+             "OPENSHARD_CAPTURE_COMMIT_SHA": first, "GITHUB_EVENT_PATH": str(event_path), "GITHUB_SHA": head},
     )
     if case in {"missing_before", "unknown_before"}:
         assert result.returncode != 0
