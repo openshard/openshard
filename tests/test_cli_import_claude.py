@@ -429,6 +429,14 @@ class TestImportClaudeCommittedWork(unittest.TestCase):
                 [{k: f[k] for k in ("path", "change_type")} for f in entry["files_detail"]],
             )
 
+    def test_unavailable_git_does_not_claim_the_tree_is_clean(self):
+        runner = CliRunner()
+        with runner.isolated_filesystem():
+            result = runner.invoke(cli, ["import", "claude", "--task", "Work"])
+            self.assertEqual(result.exit_code, 0, msg=result.output)
+            self.assertIn("changed file count is unknown", result.output)
+            self.assertNotIn("No uncommitted or new files", result.output)
+
     def test_unknown_base_is_refused_and_writes_nothing(self):
         runner = CliRunner()
         with runner.isolated_filesystem():

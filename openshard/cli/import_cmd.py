@@ -141,7 +141,9 @@ def import_claude(
         from openshard.adapters.temporary_machine import echo_warning
 
         echo_warning(click.echo)
-        if base_ref is None and not entry.get("files_detail"):
+        if entry.get("files_source") == "not_available":
+            click.echo("Git changes could not be read. The changed file count is unknown.")
+        elif base_ref is None and not entry.get("files_detail"):
             click.echo(
                 "No uncommitted or new files found. If the session already committed "
                 "its work, re-run with --base <commit it started from> to include it."
