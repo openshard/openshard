@@ -83,6 +83,10 @@ jobs:
                 exit 1
               fi
             fi
+            # The PR gate waits for the pushed head. A branch update can
+            # also bring in many older commits, each with its own full suite.
+            # Keep those checks in order after the head, even on truncated pushes.
+            shas=$(jq -ce --arg head "$GITHUB_SHA" '[$head] + map(select(. != $head))' <<<"$shas") || exit 1
           fi
 
           pr_body_for_sha() {
