@@ -129,12 +129,12 @@ def test_setup_says_which_check_it_will_rerun_or_how_to_name_one(tmp_path: Path)
     bare.mkdir()
     (bare / "calc.py").write_text("def add(a, b):\n    return a + b\n", encoding="utf-8")
     line = setup_output._checks_line(SimpleNamespace(repo_root=bare))
-    assert "No check command found" in line and "verification_commands" in line
+    assert "No tests found yet" in line and "verification_commands" in line
 
     py = tmp_path / "py"
     (py / "tests").mkdir(parents=True)
     (py / "pyproject.toml").write_text("[project]\nname = 'x'\n[tool.pytest.ini_options]\n", encoding="utf-8")
-    assert setup_output._checks_line(SimpleNamespace(repo_root=py)) == "After each commit, Openshard re-runs: python -m pytest."
+    assert setup_output._checks_line(SimpleNamespace(repo_root=py)) == "When your agent finishes, Openshard re-runs: python -m pytest."
 
     (bare / ".openshard").mkdir()
     (bare / ".openshard" / "config.yml").write_text('verification_commands: ["python -m pytest -q"]\n', encoding="utf-8")

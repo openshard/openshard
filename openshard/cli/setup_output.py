@@ -110,8 +110,9 @@ def _platform_lines(link: PlatformLinkStatus) -> list[str]:
 def _checks_line(result) -> str | None:
     """Which checks Openshard will re-run after a commit (``post_session.plan_checks``), or that it found none.
 
-    With none, a Receipt reads "not verified" after every session, so
-    setup says how to name one. Never raises; None when it cannot tell.
+    With none, a Receipt reads "needs review" after every session, so setup
+    says that it looks again each time (tests an agent adds later are found)
+    and how to name a command. Never raises; None when it cannot tell.
     """
     from pathlib import Path
 
@@ -127,10 +128,10 @@ def _checks_line(result) -> str | None:
     except Exception:
         return None
     if not planned:
-        return ("No check command found, so Receipts will read \"not verified\". To have Openshard re-run one "
-                "after each commit, add `verification_commands: [\"<your test command>\"]` to .openshard/config.yml.")
+        return ("No tests found yet. Openshard looks again each time your agent finishes. If your tests need their "
+                "own command, add `verification_commands: [\"<your test command>\"]` to .openshard/config.yml.")
     names = [p.name + ("" if p.safety == "safe" else f" ({p.safety.replace('_', ' ')})") for p in planned]
-    return f"After each commit, Openshard re-runs: {', '.join(names)}."
+    return f"When your agent finishes, Openshard re-runs: {', '.join(names)}."
 
 
 def _render_readiness(result, link: PlatformLinkStatus) -> None:

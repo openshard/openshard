@@ -37,6 +37,16 @@ All notable changes to OpenShard are documented here.
   layer for AI coding agents.
 
 ### Fixed
+
+- Openshard finds and re-runs a Python project's tests without any
+  configuration: `test_*.py` and `*_test.py` files are enough. Plain
+  `unittest` tests run with unittest, so nothing has to be installed. Before,
+  these projects read "no approved check to run". In a `package.json`,
+  `test:unit`, `type-check` and `check-types` are found when the usual names
+  are missing.
+- A project with no tests is no longer recorded as a failed check. `pytest`
+  exits with an error on an empty suite and npm's placeholder `test` script
+  always fails; neither says anything about the change, so neither is run.
 - **Receipts on a temporary cloud machine now come with a warning.** On Claude Code on the web, Replicas or E2B, with no remote capture or Platform connection set up, `openshard history`, `last`, `setup` and `import claude` now say (on stderr) that the Receipts are only saved on that machine and will be lost when it is deleted, and how to keep them. Nothing is claimed about delivery: only whether a link is configured is checked.
 
 - Running the test suite no longer leaves 45 `osn/run-*` branches and git

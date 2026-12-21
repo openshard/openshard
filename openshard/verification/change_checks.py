@@ -13,7 +13,10 @@ selects checks from what the change touched:
   module (``tests/**/test_<module>*.py``) plus changed test files, run with
   pytest; and ``ruff check`` on the changed files when the project configures
   ruff. A Python change with no related test falls back to the project's
-  whole test command so a change is never "verified" by nothing.
+  whole test command so a change is never "verified" by nothing. A project
+  with test files but no configuration is run the same way (plain ``unittest``
+  tests with unittest, so nothing needs installing); one with no tests at all
+  plans none (``find_tests``).
 
 Every planned check records *why* it was selected. Selection never runs
 anything and never reads file contents beyond manifests.
@@ -34,10 +37,15 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
+from openshard.verification.find_tests import (
+    check_scripts,
+    has_custom_discovery,
+    is_python_test,
+    python_runner,
+    tested_name,
+)
 from openshard.verification.plan import CommandSafety
 
-CHECK_SCRIPTS: tuple[str, ...] = ("typecheck", "lint", "test")
-_SCRIPT_KIND = {"typecheck": "typecheck", "lint": "lint", "test": "test"}
 MAX_TEST_FILES = 40
 MAX_LINT_FILES = 60
 _PY_PROJECT_FILES = ("pyproject.toml", "pytest.ini", "setup.cfg", "tox.ini")
@@ -129,9 +137,7 @@ def _js_checks(
             if manifest is None:
                 continue
             scripts = _scripts(manifest)
-            for script in CHECK_SCRIPTS:
-                if script not in scripts:
-                    continue
+            for script, kind in check_scripts(scripts):
                 cwd = "" if rel == PurePosixPath(".") else rel.as_posix()
                 if (cwd, script) in seen:
                     continue
@@ -147,7 +153,7 @@ def _js_checks(
                     override = CommandSafety.needs_approval.value
                     why_override = f"the '{script}' script (or its pre/post script) was changed by this work"
                 out.append(SelectedCheck(
-                    argv=(*pm, "run", script), cwd=cwd, kind=_SCRIPT_KIND[script],
+                    argv=(*pm, "run", script), cwd=cwd, kind=kind,
                     label=f"{pm[0]} run {script}" + (f" ({cwd})" if cwd else ""),
                     why=f"{path.as_posix()} changed; {where} defines '{script}'",
                     safety_override=override, override_reason=why_override,
@@ -195,13 +201,22 @@ def _is_python_project(root: Path, git_show: GitShow, commit: str) -> str | None
     return None
 
 
+def suite_exists(root: Path, commit: str) -> bool:
+    """Whether pytest would find anything at *commit*. True when git cannot tell, so a check is never dropped on a guess."""
+    from openshard.util.git import run_git
+
+    listed = run_git(root, ["ls-tree", "-r", "--name-only", "-z", commit])
+    if listed is None or any(is_python_test(f) for f in listed.split("\0") if f):
+        return True
+    return has_custom_discovery(_is_python_project(root, _git_show_factory(root), commit))
+
+
 def _related_tests(stems: set[str], test_files: Iterable[str]) -> list[str]:
     out: list[str] = []
     for test in test_files:
-        name = PurePosixPath(test).name
-        if not (name.startswith("test_") and name.endswith(".py")):
+        if not is_python_test(test):
             continue
-        body = name[len("test_"):-len(".py")]
+        body = tested_name(test)
         if any(body == stem or body.startswith(stem + "_") for stem in stems):
             out.append(test)
     return out
@@ -214,26 +229,35 @@ def _python_checks(
     py = [p for p in changed if p.suffix == ".py" and not (set(p.parts) & _SKIP_PARTS)]
     if not py:
         return []
-    project = _is_python_project(root, git_show, commit)
-    if project is None:
+    config = _is_python_project(root, git_show, commit)
+    project = config or ""
+    existing = set(list_files(commit))
+    all_tests = sorted(f for f in existing if is_python_test(f))
+    if config is None and not all_tests:
         return []
     exe = python_executable(root)
     out: list[SelectedCheck] = []
-    existing = set(list_files(commit))
-    changed_tests = sorted(p.as_posix() for p in py if p.name.startswith("test_") and p.as_posix() in existing)
-    stems = {p.stem for p in py if not p.name.startswith("test_") and p.stem not in ("__init__", "__main__", "conftest")}
+    changed_tests = [p.as_posix() for p in py if is_python_test(p.as_posix()) and p.as_posix() in existing]
+    stems = {p.stem for p in py if not is_python_test(p.as_posix()) and p.stem not in ("__init__", "__main__", "conftest")}
     tests = sorted(set(changed_tests) | set(_related_tests(stems, (f for f in existing if f.endswith(".py")))))
     if tests:
         shown = tests[:MAX_TEST_FILES]
+        runner = python_runner(shown, lambda path: git_show(commit, path), configured=config is not None)
         out.append(SelectedCheck(
-            argv=(exe, "-m", "pytest", "-q", *shown), cwd="", kind="test",
-            label=f"pytest ({len(shown)} related test file{'s' if len(shown) != 1 else ''})",
+            argv=(exe, "-m", runner, "-q", *shown), cwd="", kind="test",
+            label=f"{runner} ({len(shown)} related test file{'s' if len(shown) != 1 else ''})",
             why="tests named after the changed modules, and changed tests"
                 + (f"; first {MAX_TEST_FILES} of {len(tests)}" if len(tests) > MAX_TEST_FILES else ""),
         ))
-    else:
+    elif all_tests or has_custom_discovery(config):
+        # A project with no test file at all plans no test check: pytest exits 5 on
+        # an empty suite, which would read as a failure of the change.
+        few = all_tests[:MAX_TEST_FILES + 1]
+        plain = len(few) <= MAX_TEST_FILES and python_runner(few, lambda path: git_show(commit, path),
+                                                            configured=config is not None) == "unittest"
         out.append(SelectedCheck(
-            argv=(exe, "-m", "pytest", "-q"), cwd="", kind="test", label="pytest (whole suite)",
+            argv=(exe, "-m", "unittest", "-q", *few) if plain else (exe, "-m", "pytest", "-q"), cwd="", kind="test",
+            label="unittest (whole suite)" if plain else "pytest (whole suite)",
             why="no test file names a changed module, so the whole suite runs",
         ))
     uses_ruff = "[tool.ruff" in project or git_show(commit, "ruff.toml") is not None or git_show(commit, ".ruff.toml") is not None
@@ -350,4 +374,4 @@ def is_sha(value: object) -> bool:
     return isinstance(value, str) and bool(_SHA_RE.match(value))
 
 
-__all__ = ["SelectedCheck", "changed_paths", "docs_only", "is_sha", "python_executable", "select_checks"]
+__all__ = ["SelectedCheck", "changed_paths", "docs_only", "is_sha", "python_executable", "select_checks", "suite_exists"]

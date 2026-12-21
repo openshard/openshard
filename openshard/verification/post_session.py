@@ -298,8 +298,11 @@ def plan_checks(
     if not planned:
         try:
             from openshard.analysis.repo import analyze_repo
+            from openshard.verification.find_tests import has_python_tests
 
             detected = analyze_repo(repo_root).test_command
+            if detected is None and has_python_tests(repo_root):
+                detected = "python -m pytest"
         except Exception:
             detected = None
         if detected:
@@ -359,7 +362,7 @@ def plan_commit(
         return plan_checks(repo_root, config, entry), len(_contract_argvs(config)) > MAX_PLANNED_CHECKS
     if docs_only_commit(repo_root, config, commit, base):
         return [], False
-    from openshard.verification.change_checks import select_checks
+    from openshard.verification.change_checks import select_checks, suite_exists
 
     try:
         selected = select_checks(repo_root, commit, base)
@@ -383,7 +386,12 @@ def plan_commit(
             name=check.label, argv=argv, kind=check.kind, origin=ORIGIN_CHANGE, safety=safety,
             reason=reason, cwd=check.cwd, why=check.why,
         ))
-    return (planned, truncated) if planned else (plan_checks(repo_root, {}, entry), False)
+    if planned:
+        return planned, truncated
+    fallback = plan_checks(repo_root, {}, entry)
+    if any(c.argv[1:3] == ["-m", "pytest"] for c in fallback) and not suite_exists(repo_root, commit):
+        return [], False  # pytest on an empty suite exits 5; that is not a failure of the change
+    return fallback, False
 
 
 # ---------------------------------------------------------------------------
@@ -451,6 +459,9 @@ def check_environment(extra: dict[str, str] | None = None) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items()
            if k != "__PYVENV_LAUNCHER__" and k not in _SESSION_ENV and not k.startswith(_SESSION_ENV_PREFIXES)}
     env["OPENSHARD_NO_AUTO_VERIFY"] = "1"
+    # Bytecode a repository tracks by accident would change as the check runs,
+    # and a passing run would no longer be tied to its commit.
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
     env.update(extra or {})
     return env
 
