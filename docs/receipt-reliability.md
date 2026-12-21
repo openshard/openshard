@@ -30,4 +30,11 @@ Stop rollout on lost acknowledged evidence, cross-organisation access, inflated 
 
 A single cloud delivery call allows two retries within a 40-second retry window. The final attempt may finish after the window, subject to its 30-second timeout. The separate session-corroboration loop can make additional calls. Authentication errors need a working identity. Do not retry them as transient server failures.
 
-The design follows Martin Kleppmann's *Designing Data-Intensive Applications* (2017), especially chapters 1, 4, 7, 8, 11 and 12 on workload, compatibility, concurrent writes, partial failures, replay and end-to-end correctness.
+## Applying the second edition
+
+Use [Designing Data-Intensive Applications, second edition](https://martin.kleppmann.com/2026/03/24/designing-data-intensive-applications-2e.html) by Martin Kleppmann and Chris Riccomini (March 2026) as the primary design reference. Chapters 1 and 2 cover derived data and measurable requirements. Apply the [scalability guidance](https://www.scylladb.com/2026/08/04/ddia-2nd-edition-excerpt-on-scalability/) to the workload below.
+
+- Measure capture separately from delivery. Start with a known list of eligible tasks and record which produced local evidence. A healthy upload service can still miss an entire agent.
+- For each test window, count distinct expected receipt IDs visible with matching evidence in both the app and MCP within the chosen deadline, divided by all expected IDs. Start the clock at task completion. Include missing IDs as failures, report empty windows as unavailable and break results down by agent. Record capture, ingestion and read times separately so a delayed upload cannot make old work look new.
+- Vary receipt size, writes per second and the busiest organisation's share independently. Run a large Insights query during ingestion. Record the first load at which the deadline is missed and the effect on smaller organisations before adding infrastructure.
+- Rebuild Insights from the same evidence twice. Compare verified task counts, costs and correction counts. Preserve unknown usage and separate estimates from measured values. If a model generates a summary or embedding, track its version and enforce the source organisation's access rules. Never use model output as proof of verification.

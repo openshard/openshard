@@ -21,6 +21,8 @@ cannot reproduce that.
 
 ## Releasing a version
 
+For changes to capture, sync, storage or receipt readers, run the [receipt delivery and recovery checks](receipt-reliability.md) before tagging. Record the tested revisions, freshness deadline, missing IDs and recovery results in the release notes. Flag untested paths explicitly.
+
 On a branch, in one pull request to `main`:
 
 - [ ] Bump `version` in `pyproject.toml`.
