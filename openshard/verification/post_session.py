@@ -115,6 +115,7 @@ ORIGIN_CONTRACT = "contract"  # the repository's configured verification contrac
 ORIGIN_DETECTED = "detected"  # the test command OpenShard detects for the repository
 ORIGIN_OBSERVED = "observed"  # a check command the agent was observed running (opt-in)
 ORIGIN_CHANGE = "change"  # selected from what the verified commit changed (verification/change_checks.py)
+ORIGIN_GUARD = "guard"  # a team guard whose scope the change touched (openshard/guards/)
 
 # Read-only checkers a contract may name without extra approval. The shared
 # plan.py allowlist is left untouched (it also governs native runs); these
@@ -156,7 +157,8 @@ class PlannedCheck:
     safety: str  # safe | needs_approval | blocked
     reason: str
     cwd: str = ""  # repo-relative directory the check runs in ("" = root)
-    why: str = ""  # why change-aware selection chose it (ORIGIN_CHANGE only)
+    why: str = ""  # why change-aware selection chose it
+    timeout_s: float | None = None
 
 
 @dataclass
@@ -358,10 +360,12 @@ def plan_commit(
     then typecheck, build and lint, so a cap can never leave a change
     "verified" by lint alone; the caller records the run as incomplete.
     """
+    guards, guards_incomplete = _guard_checks(repo_root, commit, base)
     if _contract_argvs(config):
-        return plan_checks(repo_root, config, entry), len(_contract_argvs(config)) > MAX_PLANNED_CHECKS
+        return (plan_checks(repo_root, config, entry) + guards,
+                len(_contract_argvs(config)) > MAX_PLANNED_CHECKS or guards_incomplete)
     if docs_only_commit(repo_root, config, commit, base):
-        return [], False
+        return guards, guards_incomplete
     from openshard.verification.change_checks import select_checks, suite_exists
 
     try:
@@ -386,12 +390,29 @@ def plan_commit(
             name=check.label, argv=argv, kind=check.kind, origin=ORIGIN_CHANGE, safety=safety,
             reason=reason, cwd=check.cwd, why=check.why,
         ))
-    if planned:
-        return planned, truncated
-    fallback = plan_checks(repo_root, {}, entry)
-    if any(c.argv[1:3] == ["-m", "pytest"] for c in fallback) and not suite_exists(repo_root, commit):
-        return [], False  # pytest on an empty suite exits 5; that is not a failure of the change
-    return fallback, False
+    if not planned:
+        planned = plan_checks(repo_root, {}, entry)
+        if any(c.argv[1:3] == ["-m", "pytest"] for c in planned) and not suite_exists(repo_root, commit):
+            planned = []
+    return planned + guards, truncated or guards_incomplete
+
+
+def _guard_checks(repo_root: Path, commit: str, base: str | None) -> tuple[list[PlannedCheck], bool]:
+    """The team guards *commit* calls for (``openshard/guards``), and whether that list is incomplete.
+
+    Guards run in addition to the contract or change-selected checks, never
+    instead of them. When guards exist but could not all be planned, the run
+    is recorded as incomplete rather than verified without them.
+    """
+    from openshard.guards.plan import plan_guard_checks
+    from openshard.verification.change_checks import changed_paths
+
+    try:
+        changed = changed_paths(repo_root, base, commit)
+    except Exception:
+        changed = None
+    plan = plan_guard_checks(repo_root, commit, base, changed)
+    return plan.checks, plan.truncated or plan.failed or bool(plan.errors)
 
 
 # ---------------------------------------------------------------------------
@@ -635,6 +656,10 @@ def run_checks(
             results.append(CheckRun(check, CHECK_UNKNOWN, note="executable not found; not run"))
             continue
         cwd = repo_root / check.cwd if check.cwd else repo_root
+        limit = min(timeout, check.timeout_s) if check.timeout_s is not None else timeout
+        if check.origin == ORIGIN_GUARD and not cwd.resolve().is_relative_to(repo_root.resolve()):
+            results.append(CheckRun(check, CHECK_SKIPPED, note="guard directory outside repository"))
+            continue
         if not cwd.is_dir():
             results.append(CheckRun(check, CHECK_UNKNOWN, note="its directory does not exist at this commit"))
             continue
@@ -650,10 +675,10 @@ def run_checks(
         digest = OutputDigest()
         try:
             if runner is None:
-                proc, output = run_check_process(argv, cwd=cwd, timeout=timeout, echo=stream, env=io["env"],
+                proc, output = run_check_process(argv, cwd=cwd, timeout=limit, echo=stream, env=io["env"],
                                                  digest=digest)
             else:
-                proc = runner(argv, cwd=cwd, timeout=timeout, check=False, **io)
+                proc = runner(argv, cwd=cwd, timeout=limit, check=False, **io)
                 raw_out = getattr(proc, "stdout", None)
                 output = raw_out if isinstance(raw_out, str) else None
                 if output is not None:
@@ -662,7 +687,7 @@ def run_checks(
         except subprocess.TimeoutExpired:
             results.append(CheckRun(
                 check, CHECK_UNKNOWN, duration_seconds=round(time.monotonic() - started, 2),
-                note=f"timed out after {timeout:g}s; no exit code", started_at=started_at,
+                note=f"timed out after {limit:g}s; no exit code", started_at=started_at,
             ))
             continue
         except OSError as exc:
