@@ -175,7 +175,13 @@ def test_usage_reason_constants_agree():
     assert ch.USAGE_ELSEWHERE_REASON == ws.USAGE_ELSEWHERE_REASON
 
 
-def test_multi_repository_cloud_session_produces_receipts_in_the_touched_checkouts(workspace):
+def test_multi_repository_cloud_session_produces_receipts_in_the_touched_checkouts(workspace, monkeypatch):
+    from openshard.connected.transport import ConnectedCaptureClient
+    from openshard.sync.transport import KIND_UNAVAILABLE, SendResult
+
+    # A proxy or slow DNS lookup can leave the background flush holding
+    # the queue lock during the retry. Model the outage at the transport.
+    monkeypatch.setattr(ConnectedCaptureClient, "send_events", lambda self, batch: SendResult(KIND_UNAVAILABLE, None))
     service = _Service({**os.environ})
     try:
         ws.install_workspace(workspace, port=service.port)
