@@ -21,8 +21,9 @@ FINDING = {"kind": "grader_touched", "detail": "the change edits what checks it 
 
 
 def _verdict(status: str, sha: str) -> dict:
+    receipts = [{"receipt_id": "rcpt_1", "status": "verified"}] if status == "verified" else []
     return {"schema": gp.SCHEMA, "sha": sha, "repository": "o/r", "status": status,
-            "policy": {"require_receipt": "agent_prs"}, "receipts": [], "merge_group": None, "reason": None,
+            "policy": {"require_receipt": "agent_prs"}, "receipts": receipts, "merge_group": None, "reason": None,
             "checked_at": "2026-10-22T10:00:00Z"}
 
 

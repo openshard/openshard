@@ -584,6 +584,29 @@ class TestReplayRetryNeverLosesEvidence:
 
 
 class TestRecovery:
+    def test_restart_during_large_backlog_counts_each_call_once(self, capture_env, repo, monkeypatch):
+        recorder = svc.CaptureRecorder(instance_id="before")
+        for i in range(516):
+            line = _queue_line(str(i), "PostToolUse", tool_name="Bash")
+            recorder._queue_line(repo, SID, json.loads(line))
+
+        original = svc.apply_reduced_hook
+
+        def interrupt(payload, root, **kwargs):
+            if kwargs["dedup_id"] == "513":
+                raise InterruptedError
+            return original(payload, root, **kwargs)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(svc, "apply_reduced_hook", interrupt)
+            with pytest.raises(InterruptedError):
+                recorder._drain_session(repo, SID)
+
+        svc.CaptureRecorder(instance_id="after")._drain_session(repo, SID)
+        state = json.loads((_session_dir(repo) / f"{SID}.json").read_text(encoding="utf-8"))
+        assert state["tool_call_count"] == 516
+        assert not list(_session_dir(repo).glob("*.queue*.jsonl"))
+
     def test_duplicate_ids_are_applied_once(self, service, repo):
         directory = _session_dir(repo)
         directory.mkdir(parents=True)

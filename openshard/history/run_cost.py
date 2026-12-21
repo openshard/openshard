@@ -148,3 +148,12 @@ def run_total_from_usage(
 def run_cost_usd(entry: dict) -> float | None:
     """The run's cost for summaries: the true total when complete, else the recorded first attempt."""
     return run_total_cost(entry)[0]
+
+
+def estimated_cost_label(amount: float) -> str:
+    """Retain sub-cent estimates without implying the provider billed this amount."""
+    if 0 < amount < 0.0001:
+        return "<$0.0001 est."
+    if 0 < amount < 0.01:
+        return f"${amount:.4f} est."
+    return f"${amount:.2f} est."
