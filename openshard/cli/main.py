@@ -55,6 +55,8 @@ from openshard.cli.run_output import (
 from openshard.cli.run_output import (
     _Spinner as _Spinner,
 )
+from openshard.cli.setup_everywhere import run_from_setup as run_everywhere
+from openshard.cli.setup_everywhere import setup_options
 from openshard.cli.setup_output import configured_agent_names as _configured_agent_names
 from openshard.cli.setup_output import render_components as _render_setup_components
 from openshard.cli.signing_cmd import signature_mode as _signature_mode
@@ -501,31 +503,11 @@ def env_cmd() -> None:
 
 
 @cli.command("setup")
-@click.option("--include", multiple=True, type=click.Choice(["codex", "opencode", "cursor", "antigravity", "grok-build"]),
-              help="Also configure a local agent even when its CLI is missing. Repeat for multiple agents.")
-@click.option("--agent", "as_agent", is_flag=True, default=False,
-              help="Read-only machine-readable status; makes no changes (for agent/CI use).")
-@click.option("--json", "as_json", is_flag=True, default=False,
-              help="Run setup and print the result as JSON (implied by --agent).")
-@click.option("--yes", "-y", "assume_yes", is_flag=True, default=False,
-              help="Non-interactive: skip the provider onboarding wizard even in a TTY.")
-@click.option(
-    "--repo-path",
-    "repo_path",
-    type=click.Path(exists=True, file_okay=False, path_type=Path),
-    default=None,
-    help="Repository to configure Claude Code for (default: current directory).",
-)
-@click.option("--repo", "repo_level", is_flag=True, default=False,
-              help="Only write committable repository config so cloud agents pick OpenShard up (no credentials).")
-@click.option("--dry-run", is_flag=True, default=False, help="With --repo: print what would change; write nothing.")
-@click.option("--agents", default=None, help="With --repo: claude,cursor,copilot,openhands,devcontainer (default) "
-              "or devin,amp,replicas,boat (printed snippets).")
-@click.option("--no-commit-trailers", is_flag=True, help="Don't mark agent commits (docs/commit-trailers.md).")
+@setup_options
 @_telemetry_command("setup")
-def setup_cmd(as_agent: bool, as_json: bool, assume_yes: bool, repo_path: Path | None,
+def setup_cmd(ctx: click.Context, as_agent: bool, as_json: bool, assume_yes: bool, repo_path: Path | None,
               repo_level: bool, dry_run: bool, agents: str | None, no_commit_trailers: bool = False,
-              include: tuple[str, ...] = ()) -> None:
+              include: tuple[str, ...] = (), **everywhere) -> None:
     """Configure local capture for detected agents in this repository.
 
     Repeat --include to add agents without a shell command. Existing
@@ -533,6 +515,12 @@ def setup_cmd(as_agent: bool, as_json: bool, assume_yes: bool, repo_path: Path |
     """
     from openshard.config import onboarding as ob
 
+    if everywhere.pop("everywhere", False):
+        conflicting = bool(as_agent or as_json or repo_level or dry_run or include or agents or
+                           no_commit_trailers or repo_path or assume_yes)
+        return run_everywhere(ctx, conflicting=conflicting, **everywhere)
+    if any(everywhere.values()):
+        raise click.UsageError("Plugin options require --everywhere.")
     if include and (repo_level or as_agent or dry_run):
         raise click.UsageError("--include requires local setup and cannot be combined with --repo, --agent or --dry-run.")
     if repo_level:

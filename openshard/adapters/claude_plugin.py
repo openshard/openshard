@@ -34,6 +34,7 @@ import io
 import json
 import re
 import stat
+import tempfile
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -47,7 +48,7 @@ DEFAULT_INSTALL_SPEC = "openshard"
 MAX_SPOOLED = 200
 
 _SAFE_VALUE = re.compile(r"^[A-Za-z0-9_.:/@+=,#-]{1,300}$")
-_TOKEN = re.compile(r"^os[ck]_[A-Za-z0-9_-]{8,200}$")
+_TOKEN = re.compile(r"^osc_[A-Za-z0-9_-]{8,200}$")
 _ENDPOINT = re.compile(r"^https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?/?$")
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
 
@@ -208,10 +209,20 @@ def build_plugin(
             info.external_attr = (stat.S_IFREG | mode) << 16
             info.compress_type = zipfile.ZIP_DEFLATED
             archive.writestr(info, files[name])
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_bytes(buffer.getvalue())
-    if connection is not None:
-        output.chmod(0o600)
+    # Create privately before writing any credential. Replacing the directory
+    # entry also avoids following an existing link or truncating a good plugin.
+    try:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=output.parent, delete=False) as handle:
+            temporary = Path(handle.name)
+            try:
+                handle.write(buffer.getvalue())
+                handle.close()
+                temporary.replace(output)
+            finally:
+                temporary.unlink(missing_ok=True)
+    except OSError as exc:
+        raise PluginError("cannot write plugin at the selected path") from exc
     return output
 
 
