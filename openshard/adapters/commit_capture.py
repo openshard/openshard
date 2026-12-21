@@ -290,7 +290,16 @@ def _already_recorded(repo_path: Path, receipt_id: str) -> bool:
     path = repo_path / ".openshard" / "runs.jsonl"
     try:
         with path.open(encoding="utf-8", errors="replace") as fh:
-            return any(receipt_id in line for line in fh)
+            for line in fh:
+                if receipt_id not in line:
+                    continue
+                try:
+                    record = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(record, dict) and record.get("receipt_id") == receipt_id:
+                    return True
+            return False
     except OSError:
         return False
 

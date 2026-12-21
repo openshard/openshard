@@ -248,3 +248,14 @@ def test_cancelled_capture_ignores_next_commit(setup, monkeypatch):
 
 def test_events_in_previous_commit_second_are_not_counted_twice():
     assert not cc._in_window("2026-11-01T10:00:00.500Z", "2026-11-01T10:00:00Z", "2026-11-01T10:01:00Z")
+
+
+def test_only_a_stored_receipt_id_blocks_recovery(tmp_path):
+    path = tmp_path / ".openshard" / "runs.jsonl"
+    path.parent.mkdir()
+    rid = cc.receipt_id_for_commit(SID, "a" * 40)
+    path.write_text(json.dumps({"task": rid}) + "\n" + '{"receipt_id":"' + rid + '"\n', encoding="utf-8")
+    assert not cc._already_recorded(tmp_path, rid)
+    with path.open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps({"receipt_id": rid}) + "\n")
+    assert cc._already_recorded(tmp_path, rid)
