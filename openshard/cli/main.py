@@ -501,6 +501,8 @@ def env_cmd() -> None:
 
 
 @cli.command("setup")
+@click.option("--include", multiple=True, type=click.Choice(["codex", "opencode", "cursor", "antigravity", "grok-build"]),
+              help="Also configure a local agent even when its CLI is missing. Repeat for multiple agents.")
 @click.option("--agent", "as_agent", is_flag=True, default=False,
               help="Read-only machine-readable status; makes no changes (for agent/CI use).")
 @click.option("--json", "as_json", is_flag=True, default=False,
@@ -522,18 +524,17 @@ def env_cmd() -> None:
 @click.option("--no-commit-trailers", is_flag=True, help="Don't mark agent commits (docs/commit-trailers.md).")
 @_telemetry_command("setup")
 def setup_cmd(as_agent: bool, as_json: bool, assume_yes: bool, repo_path: Path | None,
-              repo_level: bool, dry_run: bool, agents: str | None, no_commit_trailers: bool = False) -> None:
-    """Set up OpenShard for this repository: the one command a new user needs.
+              repo_level: bool, dry_run: bool, agents: str | None, no_commit_trailers: bool = False,
+              include: tuple[str, ...] = ()) -> None:
+    """Configure local capture for detected agents in this repository.
 
-    Detects the environment, configures Claude Code capture for this
-    repository (MCP server, auto-capture hooks, and status-line receipt
-    enrichment where safe -- reusing the same installers as `openshard mcp
-    install claude`), and reports whether it is ready to use. Safe to re-run:
-    already-configured components are left untouched. Use --agent for a
-    read-only status snapshot with no side effects (CI/agent discovery).
+    Repeat --include to add agents without a shell command. Existing
+    settings are preserved. Use --agent for a read-only status snapshot.
     """
     from openshard.config import onboarding as ob
 
+    if include and (repo_level or as_agent or dry_run):
+        raise click.UsageError("--include requires local setup and cannot be combined with --repo, --agent or --dry-run.")
     if repo_level:
         from openshard.adapters.repo_setup import run_cli
         raise SystemExit(run_cli(repo_path, agents, dry_run, click.echo))
@@ -607,7 +608,7 @@ def setup_cmd(as_agent: bool, as_json: bool, assume_yes: bool, repo_path: Path |
 
     from openshard.adapters.claude_setup import run_setup
 
-    result = run_setup(repo_path=repo_path)
+    result = run_setup(repo_path=repo_path, include=tuple(name.replace("-", "_") for name in include))
     _commit_trailers.opt_out_from_setup(result, no_commit_trailers)
     _after_setup(result)
 
@@ -2206,6 +2207,9 @@ def last(more: bool, full: bool, as_json: bool):
         from openshard.verification.post_session import display_heading, display_line
 
         click.echo(f"\n{display_heading(_post_verification)}: {display_line(_post_verification)}")
+    from openshard.adapters.temporary_machine import echo_warning
+
+    echo_warning(click.echo)
 
 
 def _echo_verification_view(entry: dict, index: int | None, post: dict | None) -> None:
@@ -2543,6 +2547,9 @@ def history_cmd(limit: int, repo_filter: str | None, as_json: bool) -> None:
         return
     for line in render_history(page, loc):
         click.echo(line)
+    from openshard.adapters.temporary_machine import echo_warning
+
+    echo_warning(click.echo)
 
 
 @cli.command("context")
@@ -3286,7 +3293,15 @@ def hooks_group() -> None:
     default=None,
     help="Hook event name to assume when the payload carries no hook_event_name.",
 )
-def hooks_claude(event_override: str | None) -> None:
+@click.option(
+    "--scope",
+    type=click.Choice(["repo", "user"]),
+    default="repo",
+    show_default=True,
+    help="user: the hook comes from Claude Code's user settings (`capture install claude --global`); "
+         "events outside a git repository, or in a repository with its own Openshard hooks, are not delivered.",
+)
+def hooks_claude(event_override: str | None, scope: str) -> None:
     """Claude Code hook entrypoint: read one hook payload (JSON) from stdin and record it.
 
     Observational only. Never prompts, never blocks Claude Code, never
@@ -3295,6 +3310,13 @@ def hooks_claude(event_override: str | None) -> None:
     Evidence lands in this repository's .openshard/runs.jsonl as normal
     Shard records readable via `openshard last`, `openshard mcp serve`, etc.
     """
+    if scope == "user":
+        from openshard.adapters.claude_user_hooks import run_user_scope_hook
+
+        outcome = run_user_scope_hook(sys.stdin, env=os.environ, event_override=event_override)
+        if os.environ.get("OPENSHARD_HOOK_DEBUG"):
+            click.echo(f"openshard: user-level hook: {outcome}", err=True)
+        return
     from openshard.adapters.claude_capture_client import run_hook_via_service
 
     run_hook_via_service(sys.stdin, env=os.environ, event_override=event_override)
@@ -3674,8 +3696,12 @@ def _render_agent_result(result, *, verb: str) -> None:
 @click.option("--learn", "learn", is_flag=True, default=False,
               help="claude/codex: also install the hosted prompt-learning hook (`openshard learn hook <agent> --hosted`), "
                    "so each prompt receives bounded verified check history for this repository before the agent starts.")
+@click.option("--global", "global_scope", is_flag=True, default=False,
+              help="claude only: install once in Claude Code's user settings, so every git repository Claude Code "
+                   "works in is captured with no per-repository setup.")
 def capture_install(
     agent: str, repo_path: Path | None, as_json: bool, defer_service: bool, workspace: Path | None, learn: bool,
+    global_scope: bool,
 ) -> None:
     """Configure passive capture without requiring the agent CLI on PATH.
 
@@ -3710,6 +3736,16 @@ def capture_install(
 
     if learn and agent.lower() not in ("claude", "codex"):
         raise click.ClickException("--learn is supported for claude and codex only.")
+
+    if global_scope:
+        if agent.lower() != "claude":
+            raise click.ClickException("--global is supported for claude only.")
+        if workspace is not None or repo_path is not None or learn:
+            raise click.ClickException("--global cannot be combined with --workspace, --repo-path or --learn.")
+        from openshard.cli.capture_global import run as capture_global
+
+        capture_global(install=True, as_json=as_json)
+        return
 
     if workspace is not None:
         if agent.lower() != "claude":
@@ -3799,7 +3835,9 @@ def _render_hosted_learning(learning: dict | None) -> None:
     help="Repository to remove the configuration from (default: current directory).",
 )
 @click.option("--json", "as_json", is_flag=True, default=False, help="Machine-readable output.")
-def capture_uninstall(agent: str, repo_path: Path | None, as_json: bool) -> None:
+@click.option("--global", "global_scope", is_flag=True, default=False,
+              help="claude only: remove the hooks `capture install claude --global` put in Claude Code's user settings.")
+def capture_uninstall(agent: str, repo_path: Path | None, as_json: bool, global_scope: bool) -> None:
     """Remove OpenShard's Claude, Codex, OpenCode, Cursor, Antigravity, Hermes or Grok Build capture integration.
 
     Only OpenShard's own entries/files are removed; unrelated hooks, plugins
@@ -3811,6 +3849,15 @@ def capture_uninstall(agent: str, repo_path: Path | None, as_json: bool) -> None
     from openshard.adapters.agent_setup import uninstall_agent
     from openshard.adapters.claude_mcp_install import find_repo_root
 
+    if global_scope:
+        if agent.lower() != "claude":
+            raise click.ClickException("--global is supported for claude only.")
+        if repo_path is not None:
+            raise click.ClickException("--global cannot be combined with --repo-path.")
+        from openshard.cli.capture_global import run as capture_global
+
+        capture_global(install=False, as_json=as_json)
+        return
     root = find_repo_root(repo_path)
     if root is None and agent.lower() != "hermes":
         raise click.ClickException("Not inside a git repository. Run this from within a repository.")
@@ -8395,10 +8442,13 @@ cli.add_command(usage_group)
 cli.add_command(login_cmd)
 
 from openshard.cli.ci_commands import register_ci_commands  # noqa: E402
+from openshard.cli.plugin_cmd import hooks_claude_spool, plugin_group  # noqa: E402
 from openshard.cli.signing_cmd import keys_group  # noqa: E402
 from openshard.cli.verdict_cmd import verdict_cmd  # noqa: E402
 from openshard.cli.workflow_cmd import workflow_group  # noqa: E402
 
+cli.add_command(plugin_group)
+hooks_group.add_command(hooks_claude_spool)
 cli.add_command(workflow_group)
 cli.add_command(keys_group)
 cli.add_command(verdict_cmd)

@@ -175,7 +175,7 @@ def test_a_prompt_in_the_starting_second_is_inside_the_window(setup) -> None:
 def test_after_commit_records_the_commit_that_landed_on_the_old_head(setup) -> None:
     repo, transcript = setup
     old = _git(repo, "rev-parse", "HEAD")
-    sha = _commit(repo, "parser.py", "a = 1\n", "2026-11-01T10:01:00Z", "Add the parser")
+    sha = _commit(repo, "parser.py", "a = 1\n", "2026-11-01T10:01:00Z", "Add the parser\n\nOpenshard-Agent: Claude Code")
     import os
     os.environ.pop("CLAUDE_CODE_SESSION_ID", None)
     # the transcript is found by session id under ~/.claude/projects: point the roots at the fixture
@@ -183,7 +183,7 @@ def test_after_commit_records_the_commit_that_landed_on_the_old_head(setup) -> N
     original = cut._transcript_roots
     cut._transcript_roots = lambda: [transcript.parent.parent]
     try:
-        rid = cc.run_after_commit(repo, old, SID, wait=1, sync=False)
+        rid = cc.run_after_commit(repo, old, SID, _git(repo, "write-tree"), wait=1, sync=False)
     finally:
         cut._transcript_roots = original
     assert rid == cc.receipt_id_for_commit(SID, sha)
@@ -193,7 +193,7 @@ def test_after_commit_records_the_commit_that_landed_on_the_old_head(setup) -> N
 def test_after_commit_records_nothing_when_the_commit_never_landed(setup) -> None:
     repo, _ = setup
     old = _git(repo, "rev-parse", "HEAD")
-    assert cc.run_after_commit(repo, old, SID, wait=0.6, sync=False) is None
+    assert cc.run_after_commit(repo, old, SID, _git(repo, "write-tree"), wait=0.6, sync=False) is None
     assert not (repo / ".openshard" / "runs.jsonl").exists()
 
 
@@ -210,7 +210,7 @@ def test_the_commit_hook_marks_and_schedules_only_unobserved_sessions_with_a_tra
     env = {"CLAUDE_CODE_SESSION_ID": SID, "PATH": __import__("os").environ["PATH"]}
     assert act.schedule_commit_capture(msg, repo, env) is True
     assert "Openshard-Agent: Claude Code" in msg.read_text()
-    assert started and started[0][-4:-2] == ["claude-commit-capture", str(repo)] and started[0][-1] == SID
+    assert started and started[0][-5:-3] == ["claude-commit-capture", str(repo)] and started[0][-2] == SID
     # opted out, or no transcript for the session: nothing
     assert act.schedule_commit_capture(msg, repo, {**env, "OPENSHARD_COMMIT_CAPTURE": "off"}) is False
     assert act.schedule_commit_capture(msg, repo, {**env, "CLAUDE_CODE_SESSION_ID": "deadbeef-0000"}) is False
@@ -230,3 +230,21 @@ def test_a_scheduled_capture_adds_no_usage_trailers_to_the_message(setup, monkey
                                   "PATH": __import__("os").environ["PATH"]})
     text = msg.read_text()
     assert "Openshard-Agent: Claude Code" in text and "Openshard-Tokens" not in text
+
+
+
+def test_cancelled_capture_ignores_next_commit(setup, monkeypatch):
+    import openshard.adapters.commit_usage_trailers as cut
+
+    repo, transcript = setup
+    monkeypatch.setattr(cut, "_transcript_roots", lambda: [transcript.parent.parent])
+    old = _git(repo, "rev-parse", "HEAD")
+    tree = _git(repo, "write-tree")
+    _commit(repo, "different.py", "x = 1", "2026-11-01T10:01:00Z", "Other work")
+    for expected in (tree, _git(repo, "write-tree")):
+        assert cc.run_after_commit(repo, old, SID, expected, wait=1, sync=False) is None
+    assert not (repo / ".openshard" / "runs.jsonl").exists()
+
+
+def test_events_in_previous_commit_second_are_not_counted_twice():
+    assert not cc._in_window("2026-11-01T10:00:00.500Z", "2026-11-01T10:00:00Z", "2026-11-01T10:01:00Z")

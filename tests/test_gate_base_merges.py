@@ -118,6 +118,8 @@ class TestBaseMerges:
 
 
 def _answer(status: str, sha: str, receipts: list | None = None) -> dict:
+    if status == "verified" and receipts is None:
+        receipts = [{"receipt_id": "rcpt_agent", "status": "verified"}]
     return {"schema": gp.SCHEMA, "sha": sha, "repository": "o/r", "status": status,
             "policy": {"require_receipt": "agent_prs"}, "receipts": receipts or [], "merge_group": None,
             "reason": None, "checked_at": "2026-10-25T10:00:00Z"}
@@ -128,6 +130,12 @@ class TestDecide:
 
     def _carried(self, status: str) -> dict:
         return {"agent_commit": self.AGENT, "merges": [self.HEAD], "platform": _answer(status, self.AGENT)}
+
+    def test_verified_agent_commit_without_a_receipt_fails(self):
+        carried = self._carried("verified")
+        carried["platform"]["receipts"] = []
+        result = decide(self.HEAD, _answer("none", self.HEAD), carried=carried)
+        assert result.status == STATUS_FAIL and result.verdict == gp.ERROR_BAD_RESPONSE
 
     def test_verified_agent_commit_passes_and_says_why(self):
         r = decide(self.HEAD, _answer("none", self.HEAD), agent_marks=["Openshard-Agent"],

@@ -138,6 +138,35 @@ Or run the TUI:
 openshard tui
 ```
 
+## Capture every repository at once (Claude Code)
+
+To have every Claude Code session get Receipts, in whichever repository it
+works in, with no per-repository setup, install once for your user account:
+
+```sh
+openshard capture install claude --global
+openshard login        # once, so Receipts from every repository reach the Platform
+```
+
+This writes Openshard's hooks into Claude Code's user settings
+(`~/.claude/settings.json`, or `$CLAUDE_CONFIG_DIR/settings.json`), which
+Claude Code loads for every session wherever it starts. Your other settings
+and hooks are left as they were. Restart open Claude Code sessions to pick it
+up. What it records, and what it leaves alone:
+
+| Where the session starts | What happens |
+| --- | --- |
+| Inside any git repository, set up or not | Receipts are recorded in that repository's `.openshard/`. |
+| A repository with its own Openshard hooks (`openshard setup`, `setup --repo`) | Its own hooks capture it; the user-level hook stands aside, so nothing is recorded twice. If those hooks cannot find `openshard`, the user-level hook captures instead. |
+| A folder that is not a git repository (a folder holding several repositories, a scratch folder) | The session is followed into the repositories it works in: the first file it edits there, or the first shell command that `cd`s (or `git -C`s) into one, starts a Receipt in that repository. The session start and earlier prompts are held briefly and delivered then. A file it only reads starts nothing. A session that never works in a repository records nothing, and no `.openshard/` is created outside a repository. |
+| Your home directory | Never captured, even if it is a git repository. |
+
+`openshard capture uninstall claude --global` removes only these hooks;
+recorded history is never deleted. Cloud sessions (Claude chats that write
+code, Claude Code on the web) do not read your computer's user settings: add
+the Openshard plugin to your Claude account ([claude-plugin.md](claude-plugin.md)),
+or see [claude-cloud-prelaunch.md](claude-cloud-prelaunch.md).
+
 ## Upgrade
 
 ```sh

@@ -495,12 +495,17 @@ def schedule_commit_capture(msg_file: Path, repo: Path | None = None, env: Mappi
             session_transcript(session_id, None)
         except UsageUnavailable:
             return False
+        tree = (run_git(repo, ["write-tree"]) or "").strip()
+        if not tree:
+            return False
         if not _TRAILER_RE.search(msg_file.read_text(encoding="utf-8", errors="replace")):
-            subprocess.run(
+            result = subprocess.run(
                 ["git", "interpret-trailers", "--in-place", "--if-exists", "doNothing", "--trailer",
                  f"{TRAILER_KEY}: Claude Code", str(msg_file)],
                 cwd=str(repo), capture_output=True, text=True, timeout=10,
             )
+            if result.returncode:
+                return False
         old_head = (run_git(repo, ["rev-parse", "--verify", "--quiet", "HEAD"]) or "").strip() or "-"
         import sys
 
@@ -511,7 +516,7 @@ def schedule_commit_capture(msg_file: Path, repo: Path | None = None, env: Mappi
         else:
             kwargs["start_new_session"] = True
         _spawn([sys.executable, "-m", "openshard.cli.entrypoint", "hooks", "claude-commit-capture",
-                str(repo), old_head, session_id], kwargs)
+                str(repo), old_head, session_id, tree], kwargs)
         return True
     except (OSError, ValueError, subprocess.SubprocessError, ImportError, RuntimeError):
         return False

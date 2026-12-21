@@ -7,7 +7,7 @@ container nobody ran ``openshard setup`` in -- leaves Openshard nothing but
 the commit GitHub sees, so its Receipt has no usage, tool calls or timings.
 
 The agent still keeps its own transcript on the machine it runs on. At commit
-time, ``openshard capture commit`` reads the part of that transcript since
+time, ``openshard import claude-commit`` reads the part of that transcript since
 the session's previous captured commit and writes one Receipt for this
 commit: the agent, model, owner, prompts, tool calls (each failed one
 counted), the tokens and their list-rate cost, when the work started and the
@@ -110,7 +110,7 @@ class CommitFacts:
 
 
 def read_commit(repo: Path, rev: str = "HEAD") -> CommitFacts:
-    sha = _git(repo, "rev-parse", "--verify", f"{rev}^{{commit}}")
+    sha = _git(repo, "rev-parse", "--verify", "--end-of-options", f"{rev}^{{commit}}")
     if not sha or len(sha) != _SHA_LEN:
         raise CaptureUnavailable(f"{rev} is not a commit in {repo}.")
     stamp = _git(repo, "log", "-1", "--format=%cI", sha)
@@ -181,14 +181,14 @@ def _instant(value: str) -> datetime:
 
 
 def _in_window(stamp: object, since: str | None, until: str) -> bool:
-    """Exact instants: (since, until + 1s). The commit time has whole seconds, the transcript milliseconds."""
+    """Whole commit seconds: [since + 1s, until + 1s). The commit time has whole seconds, the transcript milliseconds."""
     if not isinstance(stamp, str):
         return False
     try:
         at = _instant(stamp)
     except ValueError:
         return False
-    return (since is None or at > _instant(since)) and at < _instant(_bump(until))
+    return (since is None or at >= _instant(_bump(since))) and at < _instant(_bump(until))
 
 
 def read_window(path: Path, *, repo_path: Path, since: str | None, until: str) -> TranscriptFacts | None:
@@ -349,7 +349,7 @@ def _log(line: str) -> None:
         pass
 
 
-def run_after_commit(repo: Path, old_head: str, session_id: str, *, wait: float = WAIT_SECONDS,
+def run_after_commit(repo: Path, old_head: str, session_id: str, expected_tree: str, *, wait: float = WAIT_SECONDS,
                      sync: bool = True) -> str | None:
     """Wait for the commit the hook saw being made to land, then record and sync its Receipt.
 
@@ -367,6 +367,12 @@ def run_after_commit(repo: Path, old_head: str, session_id: str, *, wait: float 
         while time.monotonic() < deadline:
             head = _git(repo, "rev-parse", "--verify", "--quiet", "HEAD")
             if head and head != old_head:
+                # A cancelled commit can leave the watcher alive for the next commit.
+                if _git(repo, "rev-parse", f"{head}^{{tree}}") != expected_tree:
+                    return None
+                agent = _git(repo, "log", "-1", "--format=%(trailers:key=Openshard-Agent,valueonly)", head)
+                if agent != "Claude Code":
+                    return None
                 parent = _git(repo, "rev-parse", "--verify", "--quiet", f"{head}^")
                 if (old_head == "-" and not parent) or parent == old_head:
                     sha = head

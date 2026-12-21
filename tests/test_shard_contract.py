@@ -85,6 +85,18 @@ def _render_last(entry: dict, detail: str = "default") -> str:
 class TestBuildShardReceiptMinimal(unittest.TestCase):
     """Test 1: Minimal entry produces a valid ShardReceipt without crashing."""
 
+    def test_small_estimates_remain_distinct_from_zero(self):
+        for amount, label in (
+            (0, "$0.00 est."),
+            (0.000001, "<$0.0001 est."),
+            (0.003, "$0.0030 est."),
+            (0.01, "$0.01 est."),
+        ):
+            with self.subTest(amount=amount):
+                entry = {**_minimal_entry(), "estimated_cost": amount, "cost_provenance": "agent_reported"}
+                receipt = build_shard_receipt(entry)
+                self.assertEqual(receipt.cost_display, label)
+
     def test_produces_shard_receipt(self):
         receipt = build_shard_receipt(_minimal_entry())
         self.assertIsInstance(receipt, ShardReceipt)

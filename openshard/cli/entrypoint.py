@@ -268,14 +268,14 @@ def _try_git_hook(argv: list[str]) -> bool:
 
 
 def _try_commit_capture(argv: list[str]) -> bool:
-    """``hooks claude-commit-capture <repo> <old head> <session>``: the detached step the commit hook starts."""
-    if argv[:2] != ["hooks", "claude-commit-capture"] or len(argv) != 5:
+    """``hooks claude-commit-capture <repo> <old head> <session> <tree>``: the detached step the commit hook starts."""
+    if argv[:2] != ["hooks", "claude-commit-capture"] or len(argv) != 6:
         return False
     from pathlib import Path
 
     from openshard.adapters.commit_capture import run_after_commit
 
-    run_after_commit(Path(argv[2]), argv[3], argv[4])
+    run_after_commit(Path(argv[2]), argv[3], argv[4], argv[5])
     return True
 
 
