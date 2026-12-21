@@ -501,6 +501,8 @@ def env_cmd() -> None:
 
 
 @cli.command("setup")
+@click.option("--include", multiple=True, type=click.Choice(["codex", "opencode", "cursor", "antigravity", "grok-build"]),
+              help="Also configure a local agent even when its CLI is missing. Repeat for multiple agents.")
 @click.option("--agent", "as_agent", is_flag=True, default=False,
               help="Read-only machine-readable status; makes no changes (for agent/CI use).")
 @click.option("--json", "as_json", is_flag=True, default=False,
@@ -522,18 +524,17 @@ def env_cmd() -> None:
 @click.option("--no-commit-trailers", is_flag=True, help="Don't mark agent commits (docs/commit-trailers.md).")
 @_telemetry_command("setup")
 def setup_cmd(as_agent: bool, as_json: bool, assume_yes: bool, repo_path: Path | None,
-              repo_level: bool, dry_run: bool, agents: str | None, no_commit_trailers: bool = False) -> None:
-    """Set up OpenShard for this repository: the one command a new user needs.
+              repo_level: bool, dry_run: bool, agents: str | None, no_commit_trailers: bool = False,
+              include: tuple[str, ...] = ()) -> None:
+    """Configure local capture for detected agents in this repository.
 
-    Detects the environment, configures Claude Code capture for this
-    repository (MCP server, auto-capture hooks, and status-line receipt
-    enrichment where safe -- reusing the same installers as `openshard mcp
-    install claude`), and reports whether it is ready to use. Safe to re-run:
-    already-configured components are left untouched. Use --agent for a
-    read-only status snapshot with no side effects (CI/agent discovery).
+    Repeat --include to add agents without a shell command. Existing
+    settings are preserved. Use --agent for a read-only status snapshot.
     """
     from openshard.config import onboarding as ob
 
+    if include and (repo_level or as_agent or dry_run):
+        raise click.UsageError("--include requires local setup and cannot be combined with --repo, --agent or --dry-run.")
     if repo_level:
         from openshard.adapters.repo_setup import run_cli
         raise SystemExit(run_cli(repo_path, agents, dry_run, click.echo))
@@ -607,7 +608,7 @@ def setup_cmd(as_agent: bool, as_json: bool, assume_yes: bool, repo_path: Path |
 
     from openshard.adapters.claude_setup import run_setup
 
-    result = run_setup(repo_path=repo_path)
+    result = run_setup(repo_path=repo_path, include=tuple(name.replace("-", "_") for name in include))
     _commit_trailers.opt_out_from_setup(result, no_commit_trailers)
     _after_setup(result)
 
@@ -2206,6 +2207,9 @@ def last(more: bool, full: bool, as_json: bool):
         from openshard.verification.post_session import display_heading, display_line
 
         click.echo(f"\n{display_heading(_post_verification)}: {display_line(_post_verification)}")
+    from openshard.adapters.temporary_machine import echo_warning
+
+    echo_warning(click.echo)
 
 
 def _echo_verification_view(entry: dict, index: int | None, post: dict | None) -> None:
@@ -2543,6 +2547,9 @@ def history_cmd(limit: int, repo_filter: str | None, as_json: bool) -> None:
         return
     for line in render_history(page, loc):
         click.echo(line)
+    from openshard.adapters.temporary_machine import echo_warning
+
+    echo_warning(click.echo)
 
 
 @cli.command("context")

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -170,7 +171,8 @@ def test_committed_repo_hooks_that_can_run_are_used_instead(tmp_path):
     _commit_repo_hooks(repo)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    exe = bin_dir / "openshard"
+    # shutil.which uses PATHEXT on Windows. Only discovery is under test.
+    exe = bin_dir / ("openshard.exe" if os.name == "nt" else "openshard")
     exe.write_text("#!/bin/sh\n", encoding="utf-8")
     exe.chmod(0o755)
     env = {"PATH": str(bin_dir), "HOME": str(tmp_path / "nohome"), "CLAUDE_PROJECT_DIR": str(repo)}

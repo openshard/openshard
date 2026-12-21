@@ -196,6 +196,24 @@ def _api_key(env_name: str) -> str:
     return key
 
 
+@usage_reconcile_group.command("codex")
+@click.option("--receipt", "receipt_ref", default=None, metavar="ID", help="Default: latest Receipt.")
+@click.option("--json", "as_json", is_flag=True, default=False)
+@click.pass_context
+def reconcile_codex(ctx: click.Context, receipt_ref: str | None, as_json: bool) -> None:
+    """Read an estimate for one exact Codex hook thread. Never use account totals."""
+    from openshard.adapters.codex_thread_usage import reconcile_thread
+
+    root, entries = _history()
+    picked = _select(entries, receipt_ref)
+    if picked is None:
+        raise click.ClickException("no matching Receipt in this repository's history")
+    result = reconcile_thread(root, entries, picked[1])
+    if not as_json and result.outcome in ("unavailable", "no_match", "ambiguous"):
+        raise click.ClickException(result.detail)
+    _finish(ctx, result, as_json, product="estimated Codex thread")
+
+
 @usage_reconcile_group.command("codex-app-server")
 @click.option("--from-file", "from_file", required=True, metavar="PATH",
               help="Saved thread/tokenUsage/updated JSON notification ('-' for stdin).")

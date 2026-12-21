@@ -146,7 +146,10 @@ jobs:
             [[ "${GITHUB_REPOSITORY_ID:-}" =~ ^[0-9]+$ ]] || return 1
             expected_id="rcpt_$(printf 'github-cloud:\0%s\0%s' "$GITHUB_REPOSITORY_ID" "$sha" | sha256sum | cut -c1-32)"
             response_file=$(mktemp) || return 1
+            # Retry the same body and commit ID if the acknowledgement is lost.
+            # Keep HTTP errors visible to the status-specific checks below (no --fail).
             if ! http_status=$(curl -sS --connect-timeout 10 --max-time 30 \
+              --retry 2 --retry-max-time 40 --retry-all-errors \
               -o "$response_file" -w '%{http_code}' \
               -X POST "${OPENSHARD_API_BASE}/v1/cloud/github/receipts" \
               -H "Authorization: Bearer ${oidc_token}" \
@@ -188,7 +191,7 @@ jobs:
             if [[ "$http_status" == 200 ]] && \
               jq -e --arg sha "$sha" '.outcome == "no_bound_receipt" and .head_sha == $sha' <<<"$response" >/dev/null; then
               delivery_outcome=no_bound_receipt
-              echo "No captured Receipt is bound to $sha; its CI verdict was not recorded."
+              echo "::warning::No captured Receipt is bound to $sha; its CI verdict was not recorded."
               return 0
             fi
             if [[ "$http_status" == 409 ]] && \
@@ -291,6 +294,15 @@ jobs:
                 echo "::notice::$sha names Claude cloud session $claude_session; asking OpenShard to corroborate it with a captured Receipt."
               fi
             fi
+            record_merge=false
+            if [[ -z "$agent" && -z "$claude_session" && "$GITHUB_EVENT_NAME" == push &&
+                  "${GITHUB_REF:-}" == refs/heads/main && "$sha" == "$GITHUB_SHA" ]] &&
+               jq -e --arg sha "$sha" 'any(.[]; .merged_at != null and .merge_commit_sha == $sha and .base.ref == "main")' <<<"$prs" >/dev/null; then
+              record_merge=true
+              unattributed=true
+              model="" provider="" surface="" cost="" tokens_in="" tokens_out="" tokens_cache_read="" tokens_cache_creation=""
+              echo "::notice::Recording merge evidence for $sha without guessing the agent or usage."
+            fi
             if [[ -z "$agent" && "$unattributed" != true && -z "$claude_session" && "$GITHUB_EVENT_NAME" == "push" && "$sha" == "${GITHUB_SHA:-}" ]]; then
               # No agent metadata, but an observed session (Claude Code cloud
               # hooks) may already hold this commit's Receipt: the verdict goes
@@ -303,7 +315,7 @@ jobs:
               echo "::warning::No Receipt created for $sha: missing Openshard-Agent evidence."
               echo "| $sha | Skipped: missing agent evidence |" >> "$GITHUB_STEP_SUMMARY"
               skipped=$((skipped + 1))
-              if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then overall_failed=1; fi
+              if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" || ( "${GITHUB_REF:-}" == refs/heads/main && "$sha" == "$GITHUB_SHA" ) ]]; then overall_failed=1; fi
               echo "::endgroup::"
               continue
             fi
@@ -423,6 +435,10 @@ jobs:
                 diff_removed: $diff_removed
               } + (if $attach_only then {attach_only: true} else {} end) + (if $claude_session == "" then {} else {claude_session_id: $claude_session} end) + (if $change_findings == null then {} else {change_findings: $change_findings} end) + (if $steering == null then {} else {steering: $steering} end)')
 
+            if [[ "$record_merge" == true ]]; then
+              payload=$(jq -c '.record_merge = true' <<<"$payload")
+            fi
+
             # A cloud session's Receipt is sealed when its turn ends, which can
             # be shortly after the push. Wait a bounded time, once per run.
             delivery_rc=0
@@ -442,7 +458,7 @@ jobs:
               echo "::warning::No Receipt created for $sha: Claude cloud session $claude_session was not observed by OpenShard capture in this repository. Enable Claude cloud capture, then rerun this workflow."
               echo "| $sha | Skipped: Claude-Session $claude_session not observed by OpenShard capture |" >> "$GITHUB_STEP_SUMMARY"
               skipped=$((skipped + 1))
-              if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then overall_failed=1; fi
+              if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" || ( "${GITHUB_REF:-}" == refs/heads/main && "$sha" == "$GITHUB_SHA" ) ]]; then overall_failed=1; fi
             elif [[ "$delivery_rc" -ne 0 ]]; then
               echo "| $sha | Delivery failed |" >> "$GITHUB_STEP_SUMMARY"
               if jq -e --arg sha "$sha" 'index($sha) != null' <<<"$required_shas" >/dev/null; then
@@ -452,6 +468,7 @@ jobs:
               fi
             else
               if [[ "$delivery_outcome" == no_bound_receipt ]]; then
+                if [[ "${GITHUB_REF:-}" == refs/heads/main ]]; then overall_failed=1; fi
                 echo "| $sha | Skipped: no agent metadata and no captured session Receipt |" >> "$GITHUB_STEP_SUMMARY"
                 skipped=$((skipped + 1))
               elif [[ "$unattributed" == true ]]; then
