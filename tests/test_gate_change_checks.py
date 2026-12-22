@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 import httpx
@@ -155,3 +156,66 @@ def test_protect_tests_allows_unchanged_tests_and_blocks_missing_history(repo, m
     missing, summary = _gate(repo, monkeypatch, tmp_path, "a" * 40, head, "--protect-tests")
     assert missing.exit_code == 1
     assert "common ancestor" in summary
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="runs pytest in temporary Git worktrees")
+def test_billing_regression_demo(repo, monkeypatch, tmp_path):
+    """Exercise the real gate and Guard CLI. Only the hosted verdict and token are simulated."""
+
+    def commit(message):
+        _git(repo, "add", ".")
+        _git(repo, "commit", "-qm", message)
+        return _git(repo, "rev-parse", "HEAD")
+
+    def check():
+        result = subprocess.run([sys.executable, "-m", "pytest", "-q", "tests/test_a.py"],
+                                cwd=repo, text=True, capture_output=True, timeout=45)
+        assert result.returncode == 0, result.stdout + result.stderr
+        print(result.stdout.strip().splitlines()[-1])
+
+    bill = repo / "billing.py"
+    tests = repo / "tests/test_a.py"
+    correct = "def charge(pence):\n    return pence // 2\n"
+    broken = "def charge(pence):\n    return round(pence / 2)\n"
+    common = "from billing import charge\n\n\ndef test_even():\n    assert charge(8) == 4\n"
+    edge = "\n\ndef test_odd():\n    assert charge(7) == 3\n"
+    (repo / ".gitignore").write_text("__pycache__/\n.pytest_cache/\n", encoding="utf-8")
+    bill.write_text(correct, encoding="utf-8")
+    tests.write_text(common + edge, encoding="utf-8")
+    base = commit("Round down fractional pennies")
+    check()
+    bill.write_text(broken, encoding="utf-8")
+    tests.write_text(common, encoding="utf-8")
+    bad = commit("Change rounding and remove the odd-penny case")
+    check()
+    with monkeypatch.context() as first:
+        _serve(first, "verified", bad)
+        result, _ = _gate(repo, first, tmp_path, base, bad, "--protect-tests", "--json")
+    assert result.exit_code == 1, result.output
+    assert json.loads(result.output)["verdict"] == "test_review_required", result.output
+    print("Merge Gate blocked the change despite a simulated verified verdict.")
+    bill.write_text(correct, encoding="utf-8")
+    tests.write_text(common + edge, encoding="utf-8")
+    good = commit("Restore rounding and coverage")
+    _serve(monkeypatch, "verified", good)
+    result, _ = _gate(repo, monkeypatch, tmp_path, base, good, "--protect-tests", "--json")
+    assert result.exit_code == 0, result.output
+    print("Restored coverage cleared the gate.")
+    folder = repo / ".openshard/guards"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "rounding.yml").write_text(
+        'id: rounding\nversion: 1\nstatus: proposed\nkind: test\ntitle: Round down fractional pennies\n'
+        'scope:\n  paths: ["billing.py"]\ncheck:\n  command: "python -m pytest tests/test_a.py -q"\n',
+        encoding="utf-8")
+    runner = CliRunner()
+    proof = runner.invoke(cli, ["guard", "qualify", "rounding", "--bad", bad, "--good", good, "--activate"])
+    assert proof.exit_code == 0, proof.output
+    print(proof.output)
+    commit("Adopt the proven rounding Guard")
+    for change, code, expected in [(broken, 1, "failed"), (correct + "\n", 0, "passed")]:
+        bill.write_text(change, encoding="utf-8")
+        run = runner.invoke(cli, ["guard", "run", "--json"])
+        assert run.exit_code == code, run.output
+        rows = json.loads(run.output)["results"]
+        assert [(row["guard"], row["status"]) for row in rows] == [("rounding", expected)]
+        print("Rounding Guard", expected)
