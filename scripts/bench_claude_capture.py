@@ -319,7 +319,7 @@ def bench_service(iterations: int, budget: _Budget) -> tuple[list[Sample], dict]
 
             def post(name: str, raw: str) -> float:
                 t0 = time.perf_counter()
-                ok = client.post_hook(port, raw.encode("utf-8"), project_dir=pd)
+                ok = client.post_hook(port, raw.encode("utf-8"), project_dir=pd, env=service.env)
                 dt = time.perf_counter() - t0
                 if not ok:
                     raise RuntimeError(f"service rejected {name}")
@@ -380,11 +380,14 @@ def bench_service(iterations: int, budget: _Budget) -> tuple[list[Sample], dict]
                     s.partial = True
                     fold.partial = True
                     break
+                # Claude writes a Receipt per turn. Time a distinct prompt and Stop
+                # pair so earlier Receipts cannot satisfy the wait.
+                turn_sid = _sid(10000 + i)
+                post("UserPromptSubmit", _payload("UserPromptSubmit", repo, turn_sid, prompt=f"turn {i}"))
                 service.server.recorder.wait_idle(20)
-                before = (_record(repo, sid) or {}).get("capture", {}).get("turn_count", 0)
-                s.seconds.append(post("Stop", _payload("Stop", repo, sid)))
+                s.seconds.append(post("Stop", _payload("Stop", repo, turn_sid)))
                 fold.seconds.append(_wait_for(
-                    lambda: ((_record(repo, sid) or {}).get("capture", {}).get("turn_count", 0)) > before))
+                    lambda: ((_record(repo, turn_sid) or {}).get("capture", {}).get("turn_count", 0)) > 0))
             samples.append(s)
             samples.append(fold)
 
@@ -394,7 +397,9 @@ def bench_service(iterations: int, budget: _Budget) -> tuple[list[Sample], dict]
                     s.partial = True
                     break
                 t0 = time.perf_counter()
-                client.post_status(port, _status_payload(repo, sid, 1000 + i).encode("utf-8"), project_dir=pd)
+                raw = _status_payload(repo, sid, 1000 + i).encode("utf-8")
+                if not client.post_status(port, raw, project_dir=pd, env=service.env):
+                    raise RuntimeError("service rejected status line")
                 s.seconds.append(time.perf_counter() - t0)
             samples.append(s)
 
@@ -409,16 +414,21 @@ def bench_service(iterations: int, budget: _Budget) -> tuple[list[Sample], dict]
                     s.partial = True
                     break
                 sid = _sid(500 + i)
-                client.post_hook(port, _payload("UserPromptSubmit", repo, sid, prompt="t").encode(), project_dir=pd)
+                post("UserPromptSubmit", _payload("UserPromptSubmit", repo, sid, prompt="t"))
                 service.server.recorder.wait_idle(20)
-                t0 = time.perf_counter()
-                client.post_hook(port, _payload("SessionEnd", repo, sid, reason="other").encode(), project_dir=pd)
-                s.seconds.append(time.perf_counter() - t0)
+                s.seconds.append(post("SessionEnd", _payload("SessionEnd", repo, sid, reason="other")))
             samples.append(s)
 
             node = shutil.which("node")
             if node and not budget.exceeded():
                 s = Sample("service: POST Stop via node fetch (Claude Code's HTTP client stand-in)")
+                from openshard.adapters import capture_auth
+                from openshard.adapters.capture_agents import AGENT_CLAUDE_CODE
+
+                token = capture_auth.load_token(service.env)
+                if not token:
+                    raise RuntimeError("missing benchmark capture token")
+                capability = capture_auth.repo_capability(token, repo, AGENT_CLAUDE_CODE)
                 script = f"""
 const body = {json.dumps(_payload("Stop", repo, sid))};
 (async () => {{
@@ -426,7 +436,8 @@ const body = {json.dumps(_payload("Stop", repo, sid))};
   for (let i = 0; i < {iterations}; i++) {{
     const t0 = process.hrtime.bigint();
     const r = await fetch("http://127.0.0.1:{port}{client.HOOK_PATH}", {{
-      method: "POST", headers: {{"content-type": "application/json", "{client.PROJECT_DIR_HEADER}": {json.dumps(pd)}}}, body }});
+      method: "POST", headers: {{"{capture_auth.TOKEN_HEADER}": process.env.BENCH_CAPABILITY, "content-type": "application/json", "{client.PROJECT_DIR_HEADER}": {json.dumps(pd)}}}, body }});
+    if (r.status !== 200) throw new Error("capture returned " + r.status);
     await r.text();
     out.push(Number(process.hrtime.bigint() - t0) / 1e9);
   }}
@@ -436,6 +447,7 @@ const body = {json.dumps(_payload("Stop", repo, sid))};
                 try:
                     result = subprocess.run(
                         [node, "-e", script], capture_output=True, text=True,
+                        check=True, env={**service.env, "BENCH_CAPABILITY": capability},
                         timeout=min(60.0, max(5.0, budget.remaining())),
                     )
                     s.seconds = json.loads(result.stdout.strip())
