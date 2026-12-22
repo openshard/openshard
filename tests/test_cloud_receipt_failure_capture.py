@@ -46,7 +46,7 @@ echo "$checks"
 
 
 @pytest.mark.skipif(not SHELL_REQUIRED and (BASH is None or not shutil.which("jq")), reason="requires workflow Bash and jq")
-@pytest.mark.parametrize("case", ["created", "duplicate", "attached", "attached_duplicate", "attached_wrong_sha", "attached_empty", "no_bound", "no_bound_wrong_sha", "session_not_corroborated", "session_wrong_sha", "existing", "wrong_id", "wrong_error", "unauthorized", "server_error", "malformed", "bad_success", "transport"])
+@pytest.mark.parametrize("case", ["created", "duplicate", "attached", "attached_duplicate", "attached_wrong_sha", "attached_empty", "no_bound", "no_bound_wrong_sha", "branch_no_bound", "branch_session", "session_not_corroborated", "session_wrong_sha", "existing", "wrong_id", "wrong_error", "unauthorized", "server_error", "malformed", "bad_success", "transport"])
 def test_delivery_retains_existing_receipt_and_rejects_other_errors(case):
     import hashlib
     import shlex
@@ -69,15 +69,15 @@ def test_delivery_retains_existing_receipt_and_rejects_other_errors(case):
                 {"receipt_id": "rcpt_existing", "outcome": "recorded", "state_applied": True}
             ],
         }
-    elif case in ("no_bound", "no_bound_wrong_sha"):
+    elif case in ("no_bound", "no_bound_wrong_sha", "branch_no_bound"):
         http = "200"
-        body = {"outcome": "no_bound_receipt", "head_sha": sha if case == "no_bound" else "b" * 40,
+        body = {"outcome": "no_bound_receipt", "head_sha": sha if case != "no_bound_wrong_sha" else "b" * 40,
                 "receipt_id": None, "attached": []}
-    elif case in ("session_not_corroborated", "session_wrong_sha"):
+    elif case in ("session_not_corroborated", "session_wrong_sha", "branch_session"):
         http = "200"
         body = {
             "outcome": "session_not_corroborated",
-            "head_sha": sha if case == "session_not_corroborated" else "b" * 40,
+            "head_sha": sha if case != "session_wrong_sha" else "b" * 40,
             "receipt_id": None,
         }
     elif case in ("existing", "wrong_id", "wrong_error"):
@@ -100,6 +100,8 @@ def test_delivery_retains_existing_receipt_and_rejects_other_errors(case):
     function = re.search(r"^deliver_receipt\(\) \{.*?^\}", script, re.S | re.M)
     assert function is not None
     command = "set -euo pipefail\n" + function.group(0) + f'''
+attach_only={str(case.startswith("no_bound")).lower()}
+record_branch={str(case.startswith("branch_")).lower()}
 GITHUB_REPOSITORY_ID=42
 sha={sha}
 OPENSHARD_API_BASE=https://example.invalid
@@ -157,8 +159,8 @@ SESSION_TRAILER = "Fix it\n\nClaude-Session: https://claude.ai/code/session_01HS
 @pytest.mark.parametrize("event,requested,agent,head,message,expected", [
     # An untagged commit that is not the head of the push is skipped.
     ("push", "true", "", "b" * 40, "", "skipped false claude-opus-5-5 0 1 false -"),
-    # The untagged head of a push goes as attach-only CI evidence, usage cleared.
-    ("push", "false", "", "a" * 40, "", "delivered false none 0 0 true -"),
+    # The untagged branch head requests CI evidence, with usage cleared.
+    ("push", "false", "", "a" * 40, "", "delivered true none 0 0 false -"),
     ("workflow_dispatch", "false", "", "a" * 40, "", "skipped false claude-opus-5-5 1 1 false -"),
     ("workflow_dispatch", "true", "", "a" * 40, "", "delivered true none 0 0 false -"),
     ("workflow_dispatch", "true", "Claude Code", "a" * 40, "", "delivered false claude-opus-5-5 0 0 false -"),
@@ -174,7 +176,7 @@ SESSION_TRAILER = "Fix it\n\nClaude-Session: https://claude.ai/code/session_01HS
     ("push", "false", "", "b" * 40, "Mentions Claude-Session: https://claude.ai/code/session_01HSAXkLPtdu65CqEWgJgAUF\n",
      "skipped false claude-opus-5-5 0 1 false -"),
 ])
-def test_unattributed_receipt_needs_explicit_dispatch_and_clears_usage(event, requested, agent, head, message, expected):
+def test_capture_mode_and_usage_for_push_and_dispatch(event, requested, agent, head, message, expected):
     import shlex
 
     workflow = yaml.safe_load((Path(__file__).parents[1] / ".github/workflows/openshard-cloud-receipts.yml").read_text())
@@ -256,3 +258,34 @@ echo "$record_merge ${{model:-cleared}}"
     assert BASH is not None
     result = subprocess.run([str(BASH), "-c", command], text=True, capture_output=True, check=True)
     assert result.stdout.splitlines()[-1] == expected
+
+
+@pytest.mark.skipif(not SHELL_REQUIRED and (BASH is None or not shutil.which("jq")), reason="requires Bash and jq")
+@pytest.mark.parametrize("ref,expected", [
+    ("refs/heads/guards/run-checks", {"record_branch": True}),
+    ("refs/heads/main", {"attach_only": True}),
+    ("refs/tags/v1", {"attach_only": True}),
+])
+def test_untagged_push_payload_before_pr_creation(ref, expected):
+    path = Path(__file__).parents[1] / ".github/workflows/openshard-cloud-receipts.yml"
+    job = yaml.safe_load(path.read_text())["jobs"]["capture"]
+    assert job["if"] == "github.event.deleted != true"
+    script = job["steps"][-1]["run"]
+    choose = script[script.index("  unattributed=false"):script.index('  cost_provenance=""')]
+    build = script[script.index("  payload=$(jq -cn"):script.index("  # A cloud session's Receipt")]
+    command = f'''set -euo pipefail
+GITHUB_EVENT_NAME=push GITHUB_SHA={"a"*40} GITHUB_REF={ref} GITHUB_REF_NAME={ref.split("/", 2)[2]}
+sha=$GITHUB_SHA prs='[]' message= agent= model=x provider=x surface=x tokens_in=4 tokens_out=2
+tokens_cache_read=3 tokens_cache_creation=4 cost=1 cost_is_estimate=false cost_provenance=unknown
+parent= created_at= task_title=test owner= pr_url= verify_started= verify_completed= verification_status=failed
+duration=1 checks='[]' files='[]' files_truncated=false added=0 removed=0
+{choose}
+{build}
+echo "$payload"
+'''
+    result = subprocess.run([str(BASH), "-c", command], text=True, capture_output=True, check=True)
+    payload = json.loads(result.stdout.splitlines()[-1])
+    assert {k: payload[k] for k in ("record_branch", "record_merge", "attach_only") if k in payload} == expected
+    assert payload["verification"]["status"] == "failed"
+    assert all(payload[k] is None for k in ("agent", "model", "provider", "surface", "cost_usd",
+                                             "tokens_input", "tokens_output", "tokens_cache_read", "tokens_cache_creation"))
