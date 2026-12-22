@@ -148,6 +148,15 @@ def _tokens(value: object) -> int:
     return value
 
 
+def within_short_context(rate: OfficialRate, uncached: object, cached: object) -> bool:
+    """An aggregate within the limit rules out any individual long request."""
+    return (
+        rate.provider == "openai" and rate.long_context_threshold is not None
+        and type(uncached) is int and uncached >= 0 and type(cached) is int and cached >= 0
+        and uncached + cached <= rate.long_context_threshold
+    )
+
+
 def estimate_usage_cost(
     model_id: str | None,
     *,

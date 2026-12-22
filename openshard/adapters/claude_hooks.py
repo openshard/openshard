@@ -1012,7 +1012,7 @@ def _transcript_cost(usage: Mapping[str, Any]) -> float | None:
     some cache writes carry no TTL split (their rate is unknown), or when
     the usage itself is incomplete.
     """
-    from openshard.models.pricing import estimate_usage_cost, official_rate
+    from openshard.models.pricing import estimate_usage_cost, official_rate, within_short_context
 
     if not usage.get("complete") or usage.get("surcharged"):
         return None
@@ -1025,11 +1025,7 @@ def _transcript_cost(usage: Mapping[str, Any]) -> float | None:
         buckets: list[tuple[Mapping, bool | None]] = [(row, None)]
         if rate and rate.long_context_threshold is not None:
             long = row.get("long_context")
-            # A complete nonnegative session below the limit cannot contain
-            # a long request. A larger aggregate alone proves neither tier.
-            if (long is None and rate.provider == "openai"
-                    and all(type(row.get(k)) is int and row[k] >= 0 for k in ("input", "cache_read"))
-                    and row["input"] + row["cache_read"] <= rate.long_context_threshold):
+            if long is None and within_short_context(rate, row.get("input"), row.get("cache_read")):
                 long = {}
             if not isinstance(long, Mapping):
                 return None
@@ -3102,6 +3098,17 @@ def _stamp_reported_counts(entry: dict, buf: dict, model_roles: dict[str, str] |
         entry["capture"]["permission_denied_count"] = permission_denied_count
 
 
+def _record_effort(capture: dict, agent: str, buf: dict, transcript_usage: Mapping | None) -> None:
+    if (agent == AGENT_CODEX and transcript_usage
+            and _effort_level(transcript_usage.get("effort"))):
+        capture["effort_level"] = transcript_usage["effort"]
+        capture["effort_source"] = "codex_transcript"
+    elif agent == AGENT_CLAUDE_CODE and _effort_level(buf.get("effort_level")):
+        capture["effort_level"] = buf["effort_level"]
+        capture["effort_source"] = "claude_hook"
+        capture["effort_levels_seen"] = list(buf.get("effort_levels_seen", []))
+
+
 def build_hook_entry(buf: dict, repo_root: Path) -> dict:
     """Build the coerced runs.jsonl record for a session's current state.
 
@@ -3437,14 +3444,7 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
         entry["capture"]["agent_host"] = buf["agent_host"]  # where it ran and in which app (agent_env.claude_host)
     if billing_basis_or_none(buf.get("billing_basis")):
         entry["capture"]["billing_basis"] = buf["billing_basis"]
-    if (profile.key == AGENT_CODEX and transcript_usage and tokens_source
-            and _effort_level(transcript_usage.get("effort"))):
-        entry["capture"]["effort_level"] = transcript_usage["effort"]
-        entry["capture"]["effort_source"] = "codex_transcript"
-    elif profile.key == AGENT_CLAUDE_CODE and _effort_level(buf.get("effort_level")):
-        entry["capture"]["effort_level"] = buf["effort_level"]
-        entry["capture"]["effort_source"] = "claude_hook"
-        entry["capture"]["effort_levels_seen"] = list(buf.get("effort_levels_seen", []))
+    _record_effort(entry["capture"], profile.key, buf, transcript_usage if tokens_source else None)
     if _permission_mode(buf.get("permission_mode")):
         # The permission regime Claude Code itself reported running under,
         # last seen and every distinct one in order: observed, never enforced.
@@ -3583,6 +3583,21 @@ class HookOutcome:
     warnings: list[str] = field(default_factory=list)
 
 
+def _record_codex_baseline(payload: ReducedHookPayload, buf: dict) -> None:
+    if (payload.agent == AGENT_CODEX and buf.get("codex_usage_baseline_required")
+            and not buf.get("codex_usage_baseline_attempted")):
+        # Read cumulative counters before the resumed segment does any work.
+        # A late tool hook cannot establish an opening baseline.
+        buf["codex_usage_baseline_attempted"] = True
+        if payload.event in (EVENT_SESSION_START, EVENT_USER_PROMPT_SUBMIT) and payload.transcript_path:
+            from openshard.adapters.codex_transcript import read_codex_transcript_usage
+
+            baseline = read_codex_transcript_usage(Path(payload.transcript_path), payload.session_id)
+            if baseline is not None and baseline.get("complete") is True:
+                buf["codex_usage_baseline"] = baseline.get("totals")
+                buf["codex_baseline_turns"] = baseline.get("turn_count", 0)
+
+
 def _apply(payload: ReducedHookPayload, buf: dict, repo_root: Path, *, now: str) -> tuple[str, bool, bool]:
     """Mutate *buf* for one hook. Returns ``(detail, should_fold, should_delete_buffer)``.
 
@@ -3603,18 +3618,7 @@ def _apply(payload: ReducedHookPayload, buf: dict, repo_root: Path, *, now: str)
         elif bound != declared:
             buf["correlation_conflicts"] = _stored_count(buf.get("correlation_conflicts")) + 1
     note_usage_owner(buf, payload)
-    if (payload.agent == AGENT_CODEX and buf.get("codex_usage_baseline_required")
-            and not buf.get("codex_usage_baseline_attempted")):
-        # Read cumulative counters before the resumed segment does any work.
-        # A late tool hook cannot establish an opening baseline.
-        buf["codex_usage_baseline_attempted"] = True
-        if event in (EVENT_SESSION_START, EVENT_USER_PROMPT_SUBMIT) and payload.transcript_path:
-            from openshard.adapters.codex_transcript import read_codex_transcript_usage
-
-            baseline = read_codex_transcript_usage(Path(payload.transcript_path), payload.session_id)
-            if baseline is not None and baseline.get("complete") is True:
-                buf["codex_usage_baseline"] = baseline.get("totals")
-                buf["codex_baseline_turns"] = baseline.get("turn_count", 0)
+    _record_codex_baseline(payload, buf)
     note_agent_env(buf, payload)
     for key in ("herdr_delegated", "herdr_terminals"):
         if getattr(payload, key):
