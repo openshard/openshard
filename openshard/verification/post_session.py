@@ -92,6 +92,7 @@ from openshard.verification.plan import (
     safe_check_label,
 )
 from openshard.verification.setup_failure import REPORTED_RUNNERS, ReportedTests, blocked_step
+from openshard.verification.weakened_tests import KIND_EDITED, KIND_WEAKENED
 
 ATTESTATIONS_FILENAME = "verifications.jsonl"
 ATTESTATION_VERSION = 1
@@ -109,6 +110,10 @@ REASON_VERIFIER_SETUP_FAILED = "verifier_setup_failed"
 # The commit changed documentation only, so no check applies and none ran. The
 # status stays ``not_run`` (never passed or verified); this token says why.
 REASON_NO_CHECKS_APPLICABLE = "no_checks_applicable"
+# A test command exited 0 but its own summary shows no test passed, or some failed (``tests_ran``).
+REASON_HOLLOW_PASS = "hollow_pass"
+# The change weakened the tests it was checked by, and nobody accepted that (``weakened_tests``).
+REASON_TESTS_WEAKENED = "tests_weakened"
 NO_CHECKS_DOCS_ONLY = "No checks needed: documentation-only change"
 
 ORIGIN_CONTRACT = "contract"  # the repository's configured verification contract
@@ -166,6 +171,7 @@ class CheckRun:
     exit_code: int | None = None
     duration_seconds: float | None = None
     note: str = ""
+    hollow: bool = False  # exited 0 but the runner's own summary shows no pass; ``note`` says why
     setup_failed: bool = False  # the project could not be set up to run it; ``note`` says why
     # With ``setup_failed``: what the runner's own summary reported before setup failed (all passing).
     reported: ReportedTests | None = None
@@ -622,6 +628,8 @@ def run_checks(
     """
     from openshard.verification.commit_checkout import resolve_tool
     from openshard.verification.setup_failure import rerun_setup_failure
+    from openshard.verification.tests_ran import not_a_pass
+
     results: list[CheckRun] = []
     for check in planned:
         if check.safety == CommandSafety.blocked.value:
@@ -680,6 +688,11 @@ def run_checks(
             # The project could not be set up to run it: no verdict on the change.
             results.append(_setup_failed_run(check, code, duration, setup, output, started_at=started_at))
             continue
+        hollow = not_a_pass(output) if code == 0 and check.kind == "test" else None
+        if hollow is not None:
+            results.append(CheckRun(check, CHECK_UNKNOWN, exit_code=code, duration_seconds=duration, note=hollow,
+                                    started_at=started_at, hollow=True))
+            continue
         results.append(CheckRun(
             check, CHECK_PASSED if code == 0 else CHECK_FAILED, exit_code=code, duration_seconds=duration,
             started_at=started_at, output_sha256=digest.hexdigest(),
@@ -697,6 +710,27 @@ def _now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _optional(key: str, value: dict | None) -> dict:
+    return {key: value} if value else {}
+
+
+def _earned(status: str, results: list[CheckRun], test_changes: dict | None, incomplete: list[str]) -> str:
+    """*status*, held back when no test really passed or the change weakened its own tests unaccepted."""
+    if any(r.hollow for r in results):
+        incomplete.append(REASON_HOLLOW_PASS)
+    changes = test_changes or {}
+    if status != STATUS_PASSED or changes.get("kind") != KIND_WEAKENED or changes.get("accepted"):
+        return status
+    incomplete.append(REASON_TESTS_WEAKENED)
+    return STATUS_PARTIAL
+
+
+def _weakened_reason(reason: str, incomplete: list[str], test_changes: dict | None) -> str:
+    if REASON_TESTS_WEAKENED not in incomplete:
+        return reason
+    return f"This change weakened its own tests: {(test_changes or {}).get('message')}. {reason}"
+
+
 def build_attestation(
     entry: dict | None,
     results: list[CheckRun],
@@ -710,6 +744,7 @@ def build_attestation(
     truncated: bool = False,
     snapshot: dict | None = None,
     no_checks_applicable: bool = False,
+    test_changes: dict | None = None,
 ) -> dict:
     """One ``verifications.jsonl`` line: what OpenShard ran, saw, and against which tree.
 
@@ -720,7 +755,9 @@ def build_attestation(
     merges a snapshot. Its ``tree`` and ``base`` are recorded as they are.
     *no_checks_applicable* (a documentation-only commit, nothing planned)
     records ``not_run`` with ``no_checks_applicable``: nothing ran, so nothing
-    is bound or verified.
+    is bound or verified. *test_changes* (``weakened_tests``, plus whether a
+    person ``accepted`` it) keeps a would-be pass ``partial`` when the tests
+    got weaker, until it is accepted, and stays on the record either way.
     """
     checks = [_attested_check(r) for r in results]
     incomplete: list[str] = []
@@ -747,10 +784,12 @@ def build_attestation(
         incomplete.append(REASON_VERIFIER_SETUP_FAILED)
     status = _commit_verdict(aggregate_status(checks) if checks else STATUS_NOT_RUN, results,
                              commit=commit, truncated=truncated, incomplete=incomplete)
+    status = _earned(status, results, test_changes, incomplete)
     durations = [r.duration_seconds for r in results if r.duration_seconds is not None]
     ran = [r for r in results if r.status != CHECK_SKIPPED]
     reason = _attestation_reason(results, bound, before, snapshot=snapshot is not None,
                                  no_checks_applicable=no_checks_applicable)
+    reason = _weakened_reason(reason, incomplete, test_changes)
     block = build_verification(
         source=SOURCE_DIRECTLY_OBSERVED,
         observation_mode=MODE_OPENSHARD_EXECUTED,
@@ -784,6 +823,7 @@ def build_attestation(
         **({"tree_oid": before.tree} if bound and before.tree else {}),
         **({"checkout": checkout} if checkout else {}),
         **_snapshot_fields(snapshot),
+        **_optional("test_changes", test_changes),
         "raw_output_stored": False,
         "verification": block,
     }
@@ -1011,12 +1051,25 @@ def summarize_attestation(item: dict) -> dict:
         reported = _reported_tests(item)
         if reported is not None:
             summary["reported_tests"] = reported
+    if kind == KIND_POST_SESSION and isinstance(item.get("test_changes"), dict):
+        summary["test_changes"] = _test_changes_summary(item["test_changes"])
     return summary
+
+
+def _test_changes_summary(raw: dict) -> dict:
+    """The recorded ``test_changes`` with its text and paths re-checked on read."""
+    from openshard.history.receipt_evidence import unsafe_text
+
+    message = raw.get("message")
+    safe = isinstance(message, str) and not unsafe_text(message)
+    return {"kind": KIND_EDITED if raw.get("kind") == KIND_EDITED else KIND_WEAKENED,
+            "message": message[:300] if safe and isinstance(message, str) else "the tests changed",
+            "accepted": raw.get("accepted") is True}
 
 
 def result_detail(result: CheckRun) -> str:
     """The CLI's parenthetical for one check: its exit code, else its note; both when setup failed."""
-    if result.setup_failed:
+    if result.setup_failed or result.hollow:
         return result.note + (f"; exit {result.exit_code}" if result.exit_code is not None else "")
     return f"exit {result.exit_code}" if result.exit_code is not None else result.note
 
@@ -1066,8 +1119,12 @@ def display_line(summary: dict) -> str:
         text = _setup_failed_text(summary.get("reported_tests"), v.get("reason"))
     elif status in ("passed", "failed", "partial") and attempted:
         text = f"{passed}/{attempted} passed"
-        if status == "partial":
+        if status == "partial" and REASON_TESTS_WEAKENED in (v.get("incomplete_reasons") or []):
+            text += ", but the change weakened its own tests"
+        elif status == "partial":
             text += ", rest not completed"
+    elif REASON_HOLLOW_PASS in (v.get("incomplete_reasons") or []):
+        text = "The test command proved nothing"
     else:
         text = "Outcome unknown"
     sha = v.get("artifact_sha")
@@ -1084,6 +1141,8 @@ __all__ = [
     "PlannedCheck",
     "NO_CHECKS_DOCS_ONLY",
     "REASON_NO_CHECKS_APPLICABLE",
+    "REASON_HOLLOW_PASS",
+    "REASON_TESTS_WEAKENED",
     "REASON_VERIFIER_SETUP_FAILED",
     "TreeState",
     "attestations_path",

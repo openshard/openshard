@@ -44,6 +44,7 @@ from openshard.verification.commit_run import (
     _now,
     _run_in,
     _runnable,
+    test_changes,
 )
 from openshard.verification.post_session import (
     KIND_POST_SESSION,
@@ -191,7 +192,8 @@ def _execute_snapshot(repo_root: Path, snap: Snapshot, entry: dict, planned: lis
             where["problem"] = checkout.problem[:200]
     attestation = build_attestation(entry, results, before=before, after=after, started_at=started_at,
                                     completed_at=_now(), checkout=where, truncated=truncated,
-                                    snapshot={"tree": snap.tree, "base": snap.base})
+                                    snapshot={"tree": snap.tree, "base": snap.base},
+                                    test_changes=test_changes(repo_root, snap.base, snap.commit, accepted=False))
     record_attestation(repo_root, attestation)
     return CommitRun(STATUS_OK, planned, results, attestation)
 

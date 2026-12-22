@@ -103,9 +103,17 @@ def _run_in(path: Path, planned: list[PlannedCheck], runnable: list[PlannedCheck
     ]
 
 
+def test_changes(repo_root: Path, base: str | None, target: str, *, accepted: bool) -> dict | None:
+    """The attestation's ``test_changes`` entry; *accepted* when a person ran this with ``--approve``."""
+    from openshard.verification.weakened_tests import weakened_by
+
+    found = weakened_by(repo_root, base, target)
+    return {**found.to_dict(), "accepted": accepted} if found else None
+
+
 def _execute(repo_root: Path, sha: str, entry: dict, planned: list[PlannedCheck], *, approve: bool,
              timeout: float, stream: bool, on_start: Callable[[PlannedCheck], None] | None,
-             truncated: bool, isolate: bool) -> CommitRun:
+             truncated: bool, isolate: bool, base: str | None) -> CommitRun:
     runnable = _runnable(planned, approve)
     started_at = _now()
     prepare_js = any(c.argv and c.argv[0] in _JS_TOOLS for c in runnable)
@@ -122,7 +130,8 @@ def _execute(repo_root: Path, sha: str, entry: dict, planned: list[PlannedCheck]
         if checkout.problem:
             where["problem"] = checkout.problem[:200]
     attestation = build_attestation(entry, results, before=before, after=after, started_at=started_at,
-                                    completed_at=_now(), commit=sha, checkout=where, truncated=truncated)
+                                    completed_at=_now(), commit=sha, checkout=where, truncated=truncated,
+                                    test_changes=test_changes(repo_root, base, sha, accepted=approve))
     record_attestation(repo_root, attestation)
     return CommitRun(STATUS_OK, planned, results, attestation)
 
@@ -173,7 +182,8 @@ def verify_commit(
             return _record_no_checks(repo_root, sha, entry)
         # Unattended runs never share the live checkout with the session's next turn.
         return _execute(repo_root, sha, entry, planned, approve=approve and not unattended, timeout=timeout,
-                        stream=stream, on_start=on_start, truncated=truncated, isolate=unattended)
+                        stream=stream, on_start=on_start, truncated=truncated, isolate=unattended,
+                        base=base if base != sha else None)
 
 
 def session_commits(entry: dict) -> set[str]:

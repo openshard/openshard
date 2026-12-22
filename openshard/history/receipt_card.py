@@ -280,6 +280,9 @@ def _settled_verdict(receipt: ShardReceipt) -> Verdict:
         return Verdict(IN_PROGRESS, "The agent has not finished this turn")
     if truth.state == STATE_VERIFIED_PASSED:
         return _passed_verdict(receipt, truth)
+    unproven = _unproven_reason(receipt, truth)
+    if unproven:
+        return Verdict(NEEDS_REVIEW, unproven)
     if truth.state == STATE_AGENT_REPORTED_PASSED:
         return Verdict(NEEDS_REVIEW, "Only the agent says the checks passed")
     if truth.checks_attempted and truth.checks_passed is None:
@@ -287,6 +290,26 @@ def _settled_verdict(receipt: ShardReceipt) -> Verdict:
     if truth.checks_attempted:
         return Verdict(NEEDS_REVIEW, "Some check results were not captured")
     return Verdict(NEEDS_REVIEW, "No checks recorded")
+
+
+def _rerun_reasons(receipt: ShardReceipt) -> list[str]:
+    return _dict(_dict(receipt.post_session_verification).get("verification")).get("incomplete_reasons") or []
+
+
+def _hollow(receipt: ShardReceipt, truth: VerificationTruth) -> bool:
+    """OpenShard re-ran the tests and none passed, whatever the agent's own run said."""
+    return truth.basis != BASIS_CI and "hollow_pass" in _rerun_reasons(receipt)
+
+
+def _unproven_reason(receipt: ShardReceipt, truth: VerificationTruth) -> str | None:
+    """Why OpenShard's own re-run exited 0 and still proves nothing, or None. CI evidence stands on its own."""
+    if truth.basis == BASIS_CI:
+        return None
+    if "tests_weakened" in _rerun_reasons(receipt):
+        return "Checks passed · but this change weakened its own tests"
+    if _hollow(receipt, truth):
+        return "The test command finished, but no test passed"
+    return None
 
 
 def _passed_verdict(receipt: ShardReceipt, truth: VerificationTruth) -> Verdict:
@@ -361,6 +384,8 @@ def _identity(card: _Card, receipt: ShardReceipt, kind: str) -> None:
 
 def _tests(receipt: ShardReceipt) -> tuple[str, str]:
     truth = interpret_receipt(receipt)
+    if _hollow(receipt, truth):
+        return "None passed on re-run", "warn"
     passed, attempted = truth.checks_passed, truth.checks_attempted
     if not attempted:
         return "None recorded", "muted"
@@ -401,7 +426,7 @@ def _checked_by(receipt: ShardReceipt) -> tuple[str, str]:
     truth = interpret_receipt(receipt)
     if truth.basis == BASIS_CI:
         return "CI", ""
-    if truth.basis == BASIS_POST_SESSION:
+    if truth.basis == BASIS_POST_SESSION or _hollow(receipt, truth):
         return "Openshard re-run", ""
     if not truth.checks_attempted:
         return "Nobody · no checks recorded", "muted"
@@ -477,6 +502,17 @@ def _cost(card: _Card, receipt: ShardReceipt, kind: str) -> None:
     card.add((tokens or "tokens not recorded", "muted"))
 
 
+def _test_change_lines(receipt: ShardReceipt) -> list[str]:
+    """What the change did to its own tests; still said once somebody accepted it."""
+    changes = _dict(_dict(receipt.post_session_verification).get("test_changes"))
+    message = changes.get("message")
+    if not isinstance(message, str):
+        return []
+    if changes.get("kind") == "edited":
+        return [f"Tests edited: {message}"]
+    return [f"Tests weakened: {message}{' (accepted with --approve)' if changes.get('accepted') is True else ''}"]
+
+
 def _warnings(receipt: ShardReceipt, unsafe_findings: int) -> list[str]:
     """What a person should not miss, one line each. Empty for an ordinary Receipt."""
     evidence = _dict(receipt.recorded_evidence)
@@ -484,7 +520,11 @@ def _warnings(receipt: ShardReceipt, unsafe_findings: int) -> list[str]:
     out = [f"Failed: {name}" for name in truth.failed_checks]
     if truth.state == STATE_VERIFIED_FAILED and truth.claim_status == "passed":
         out.append("The agent said the checks passed")
-    out += [s["message"] for s in evidence.get("gaming_signals") or [] if isinstance(s, dict) and isinstance(s.get("message"), str)]
+    changes = _test_change_lines(receipt)
+    out += changes
+    # The re-run compared the tests themselves; the session's own note about them would say it twice.
+    out += [s["message"] for s in evidence.get("gaming_signals") or [] if isinstance(s, dict) and isinstance(s.get("message"), str)
+            and not (changes and s.get("kind") == "test_files_weakened")]
     out += [f"{f.severity}: {f.message}" for f in receipt.findings if f.severity in ("Critical", "High")][:5]
     secrets = sum(1 for c in receipt.evidence_capsules if c.kind == "secret_scan")
     if secrets:
