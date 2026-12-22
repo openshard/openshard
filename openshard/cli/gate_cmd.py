@@ -183,6 +183,7 @@ def _post_pr_comment(markdown: str, event: dict, env: dict) -> None:
 @click.command("gate")
 @click.option("--commit", "commit_ref", required=True, metavar="SHA",
               help="The commit to gate: for a pull request, its head commit.")
+@click.option("--protect-tests", is_flag=True, help="Fail if the change weakens tests or cannot be compared.")
 @click.option("--base", "base_ref", default=None, metavar="SHA",
               help="Where the change starts (default: from the GitHub event). Its commits are checked for agent marks.")
 @click.option("--api", default=None, metavar="URL",
@@ -202,7 +203,7 @@ def _post_pr_comment(markdown: str, event: dict, env: dict) -> None:
               help="Also post the summary as one pull request comment, updated in place on every run "
                    "(uses $GITHUB_TOKEN; the job needs `pull-requests: write`). Never changes pass or fail.")
 def ci_gate(commit_ref: str, base_ref: str | None, api: str | None, wait_minutes: float, poll_seconds: float,
-            strict: bool, as_json: bool, step_summary: bool, github_output: bool, pr_comment: bool) -> None:
+            protect_tests: bool, strict: bool, as_json: bool, step_summary: bool, github_output: bool, pr_comment: bool) -> None:
     """Gate a merge on the commit's Receipt in the Openshard Platform: pass or fail, nothing in between.
 
     Pass when the Platform says the commit was verified, or when it has no
@@ -236,6 +237,7 @@ def ci_gate(commit_ref: str, base_ref: str | None, api: str | None, wait_minutes
     api_base = (api or env.get("OPENSHARD_GATE_API") or gp.DEFAULT_API).strip()
 
     sha = _resolve(root, commit_ref)
+    test_issue = None
     findings: list[dict] | None = None
     marks: list[str] | None = None
     local: str | None = None
@@ -254,6 +256,10 @@ def ci_gate(commit_ref: str, base_ref: str | None, api: str | None, wait_minutes
         # one this runner's own evidence decides, is decided at once.
         local_now = _local_verdict(sha)
         base = base_ref or _event_base(event)
+        if protect_tests:
+            from openshard.verification.weakened_tests import gate_test_issue
+
+            test_issue = gate_test_issue(root, base, sha)
         pr = event.get("pull_request")
         findings = _change_findings(root, base, sha, pr)
         marks_now, agent = _commit_marks(root, sha, base, pr.get("body") if isinstance(pr, dict) else None)
@@ -276,7 +282,7 @@ def ci_gate(commit_ref: str, base_ref: str | None, api: str | None, wait_minutes
 
     result = decide(sha or commit_ref, platform, local_verdict=local, agent_marks=marks,
                     waited_minutes=wait_minutes if wait_on_none else None, change_findings=findings,
-                    carried=carried)
+                    carried=carried, test_issue=test_issue)
     if progress is not None:
         progress.close("passed" if result.exit_code == 0 else "failed", result.verdict)
 

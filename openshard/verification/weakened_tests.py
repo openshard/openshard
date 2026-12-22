@@ -209,6 +209,25 @@ def _had_tests(repo_root: Path, base: str) -> bool:
     return listed is None or any(is_test_path(p) for p in listed.split("\0") if p)
 
 
+def gate_test_issue(root: Path, base: str | None, head: str) -> str | None:
+    """Compare the whole PR to its fork point. A missing comparison cannot clear the gate."""
+    from openshard.util.git import run_git
+
+    if not base or not re.fullmatch(r"[a-fA-F0-9]{40,64}", base):
+        return "Test protection needs the base commit."
+    common = run_git(root, ["merge-base", base, head])
+    if not common:
+        return "Cannot find the common ancestor. Fetch the full branch history."
+    diff = run_git(root, ["diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv",
+                          "--no-renames", common.strip(), head, "--"])
+    if diff is None or len(diff) > _MAX_DIFF_CHARS:
+        return "Cannot check the test changes. The diff is unavailable or too large."
+    finding = weakening(parse_diff(diff))
+    if finding and finding.kind == KIND_WEAKENED:
+        return "Tests weakened. Restore the checks or provide equivalent coverage."
+    return None
+
+
 def weakened_by(repo_root: Path, base: str | None, target: str) -> Weakened | None:
     """How *target* (a commit or tree) weakened the tests *base* had, or ``None``. Never raises."""
     from openshard.util.git import run_git

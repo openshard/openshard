@@ -9,6 +9,10 @@ branding:
   color: gray-dark
 
 inputs:
+  protect-tests:
+    description: "Block changes that weaken tests or cannot be compared with the base."
+    required: false
+    default: "false"
   wait-minutes:
     description: "How long to wait while verification is pending, or while an agent change has no Receipt yet, before failing. Keep the job's timeout-minutes at least 5 above it."
     required: false
@@ -83,6 +87,7 @@ runs:
         INPUT_COMMENT: ${{ inputs.comment }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
         INPUT_STRICT: ${{ inputs.strict }}
+        INPUT_PROTECT_TESTS: ${{ inputs.protect-tests }}
         INPUT_WAIT: ${{ inputs.wait-minutes }}
         OPENSHARD_GATE_API: ${{ inputs.api }}
         OPENSHARD_GATE_API_KEY: ${{ inputs.api-key }}
@@ -99,6 +104,11 @@ runs:
         commit="${INPUT_COMMIT:-${PR_HEAD_SHA:-$GITHUB_SHA}}"
         comment=()
         [[ "$INPUT_COMMENT" == true ]] && comment=(--github-pr-comment)
+        case "${INPUT_PROTECT_TESTS:-false}" in
+          true) comment+=(--protect-tests) ;;
+          false) ;;
+          *) echo "::error::protect-tests must be true or false"; exit 1 ;;
+        esac
         rc=0
         out=$("$bin" ci gate --commit "$commit" --wait-minutes "$INPUT_WAIT" --github-step-summary --github-output ${comment[@]+"${comment[@]}"}) || rc=$?
         printf '%s\n' "$out"

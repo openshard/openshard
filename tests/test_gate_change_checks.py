@@ -130,3 +130,28 @@ def test_rendering_states_unchecked_and_empty_plainly_and_escapes_text():
     assert "Nothing found." in render_findings([])
     rows = "\n".join(render_findings([{**FINDING, "detail": "<script>|x"}]))
     assert "<script>" not in rows and "&lt;script&gt;\\|x" in rows
+
+
+@pytest.mark.parametrize("status", ["verified", "none"])
+def test_protect_tests_blocks_earlier_weakening_even_after_clean_followup(repo, monkeypatch, tmp_path, status):
+    base = _git(repo, "rev-parse", "HEAD")
+    _weaken(repo)
+    _git(repo, "commit", "--allow-empty", "-m", "follow-up")
+    head = _git(repo, "rev-parse", "HEAD")
+    _serve(monkeypatch, status, head)
+    result, summary = _gate(repo, monkeypatch, tmp_path, base, head, "--protect-tests", "--json")
+    assert result.exit_code == 1
+    assert json.loads(result.output)["verdict"] == "test_review_required"
+    assert "Tests weakened" in summary
+
+
+def test_protect_tests_allows_unchanged_tests_and_blocks_missing_history(repo, monkeypatch, tmp_path):
+    base = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "commit", "--allow-empty", "-m", "docs")
+    head = _git(repo, "rev-parse", "HEAD")
+    _serve(monkeypatch, "verified", head)
+    result, _ = _gate(repo, monkeypatch, tmp_path, base, head, "--protect-tests")
+    assert result.exit_code == 0, result.output
+    missing, summary = _gate(repo, monkeypatch, tmp_path, "a" * 40, head, "--protect-tests")
+    assert missing.exit_code == 1
+    assert "common ancestor" in summary
