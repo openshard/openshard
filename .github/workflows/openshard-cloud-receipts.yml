@@ -25,6 +25,7 @@ env:
 
 jobs:
   capture:
+    if: github.event.deleted != true
     name: Verify and capture cloud-agent commits
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -66,8 +67,8 @@ jobs:
             shas=$(jq -cn --arg sha "$capture_sha" '[$sha]')
           else
             # A commit may carry explicit Openshard metadata either in its own
-            # trailers or in the associated PR body. Inspect every pushed commit
-            # and fail closed later when neither source names an agent.
+            # trailers or in the associated PR body. Inspect every pushed commit.
+            # A branch head can also carry checks without naming an agent.
             shas=$(jq -c '[.commits[]?.id]' "$GITHUB_EVENT_PATH")
             # Actions push payloads can omit the commits array. Recover the
             # pushed range from the full checkout instead of silently skipping.
@@ -187,12 +188,12 @@ jobs:
               echo "Attached independent CI verification for $sha ($verification_status)"
               return 0
             fi
-            if [[ "$http_status" == 200 ]] && \
+            if [[ "$http_status" == 200 && "${record_branch:-false}" != true ]] && \
               jq -e --arg sha "$sha" '.outcome == "session_not_corroborated" and .head_sha == $sha and .receipt_id == null' <<<"$response" >/dev/null; then
               echo "No OpenShard-captured Receipt declares the Claude cloud session named by $sha yet."
               return 3
             fi
-            if [[ "$http_status" == 200 ]] && \
+            if [[ "$http_status" == 200 && "${attach_only:-false}" == true ]] && \
               jq -e --arg sha "$sha" '.outcome == "no_bound_receipt" and .head_sha == $sha' <<<"$response" >/dev/null; then
               delivery_outcome=no_bound_receipt
               echo "::warning::No captured Receipt is bound to $sha; its CI verdict was not recorded."
@@ -307,13 +308,19 @@ jobs:
               model="" provider="" surface="" cost="" tokens_in="" tokens_out="" tokens_cache_read="" tokens_cache_creation=""
               echo "::notice::Recording merge evidence for $sha without guessing the agent or usage."
             fi
-            if [[ -z "$agent" && "$unattributed" != true && -z "$claude_session" && "$GITHUB_EVENT_NAME" == "push" && "$sha" == "${GITHUB_SHA:-}" ]]; then
-              # No agent metadata, but an observed session (Claude Code cloud
-              # hooks) may already hold this commit's Receipt: the verdict goes
-              # only to a Receipt bound to it, and nothing is created otherwise.
-              attach_only=true
+            record_branch=false
+            if [[ -z "$agent" && "$unattributed" != true && -z "$claude_session" &&
+                  "$GITHUB_EVENT_NAME" == push && "$sha" == "${GITHUB_SHA:-}" ]]; then
               model="" provider="" surface="" cost="" tokens_in="" tokens_out="" tokens_cache_read="" tokens_cache_creation=""
-              echo "::notice::No agent metadata on $sha; its CI verdict goes only to a captured Receipt bound to it."
+              if [[ "${GITHUB_REF:-}" == refs/heads/?* && "$GITHUB_REF" != refs/heads/main ]]; then
+                # The API attaches checks to existing sessions first. A push can
+                # precede its PR, so only the signed branch and commit are required.
+                record_branch=true
+                unattributed=true
+                echo "::notice::Recording branch checks for $sha without inferring an agent or usage."
+              else
+                attach_only=true
+              fi
             fi
             if [[ -z "$agent" && "$unattributed" != true && "$attach_only" != true && -z "$claude_session" ]]; then
               echo "::warning::No Receipt created for $sha: missing Openshard-Agent evidence."
@@ -441,6 +448,8 @@ jobs:
 
             if [[ "$record_merge" == true ]]; then
               payload=$(jq -c '.record_merge = true' <<<"$payload")
+            elif [[ "$record_branch" == true ]]; then
+              payload=$(jq -c '.record_branch = true' <<<"$payload")
             fi
 
             # A cloud session's Receipt is sealed when its turn ends, which can
@@ -477,7 +486,7 @@ jobs:
                 skipped=$((skipped + 1))
               elif [[ "$unattributed" == true ]]; then
                 delivered=$((delivered + 1))
-                echo "| $sha | Unattributed CI/commit Receipt acknowledged |" >> "$GITHUB_STEP_SUMMARY"
+                echo "| $sha | CI evidence recorded or attached to a matching Receipt |" >> "$GITHUB_STEP_SUMMARY"
               elif [[ -n "$claude_session" ]]; then
                 echo "| $sha | Claude cloud session corroborated by OpenShard capture; API acknowledged |" >> "$GITHUB_STEP_SUMMARY"
               else
