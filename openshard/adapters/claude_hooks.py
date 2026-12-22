@@ -950,6 +950,8 @@ def _transcript_usage(buf: dict) -> dict | None:
             usage = dict(usage, totals=delta, by_model={
                 model: {**delta, "messages": 1} for model in usage.get("by_model", {})
             })
+            if usage.get("turn_count", 0) <= buf.get("codex_baseline_turns", 0):
+                usage.pop("effort", None)
         buf["codex_transcript_marker"] = marker
         buf["transcript_usage"] = usage
         return usage
@@ -1023,6 +1025,12 @@ def _transcript_cost(usage: Mapping[str, Any]) -> float | None:
         buckets: list[tuple[Mapping, bool | None]] = [(row, None)]
         if rate and rate.long_context_threshold is not None:
             long = row.get("long_context")
+            # A complete nonnegative session below the limit cannot contain
+            # a long request. A larger aggregate alone proves neither tier.
+            if (long is None and rate.provider == "openai"
+                    and all(type(row.get(k)) is int and row[k] >= 0 for k in ("input", "cache_read"))
+                    and row["input"] + row["cache_read"] <= rate.long_context_threshold):
+                long = {}
             if not isinstance(long, Mapping):
                 return None
             short = {k: int(row.get(k) or 0) - int(long.get(k) or 0) for k in fields}
@@ -3429,7 +3437,11 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
         entry["capture"]["agent_host"] = buf["agent_host"]  # where it ran and in which app (agent_env.claude_host)
     if billing_basis_or_none(buf.get("billing_basis")):
         entry["capture"]["billing_basis"] = buf["billing_basis"]
-    if _effort_level(buf.get("effort_level")):
+    if (profile.key == AGENT_CODEX and transcript_usage and tokens_source
+            and _effort_level(transcript_usage.get("effort"))):
+        entry["capture"]["effort_level"] = transcript_usage["effort"]
+        entry["capture"]["effort_source"] = "codex_transcript"
+    elif profile.key == AGENT_CLAUDE_CODE and _effort_level(buf.get("effort_level")):
         entry["capture"]["effort_level"] = buf["effort_level"]
         entry["capture"]["effort_source"] = "claude_hook"
         entry["capture"]["effort_levels_seen"] = list(buf.get("effort_levels_seen", []))
@@ -3602,6 +3614,7 @@ def _apply(payload: ReducedHookPayload, buf: dict, repo_root: Path, *, now: str)
             baseline = read_codex_transcript_usage(Path(payload.transcript_path), payload.session_id)
             if baseline is not None and baseline.get("complete") is True:
                 buf["codex_usage_baseline"] = baseline.get("totals")
+                buf["codex_baseline_turns"] = baseline.get("turn_count", 0)
     note_agent_env(buf, payload)
     for key in ("herdr_delegated", "herdr_terminals"):
         if getattr(payload, key):

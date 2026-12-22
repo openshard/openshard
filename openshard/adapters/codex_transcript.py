@@ -2,7 +2,7 @@
 
 Codex hooks expose ``transcript_path`` but not token counts directly. The
 runtime transcript contains cumulative ``token_count`` records. This module
-reads only the identity, model/provider identifiers and numeric usage fields
+reads only the identity, model/provider identifiers, fixed effort levels and numeric usage fields
 needed for a Receipt. Prompt/assistant/tool content is never retained.
 
 The transcript format is explicitly not a stable hook API, so parsing is
@@ -84,6 +84,8 @@ def read_codex_transcript_usage(path: Path, session_id: str) -> dict[str, Any] |
 
     session_seen = False
     models: list[str] = []
+    efforts: set[str | None] = set()
+    turns = 0
     provider: str | None = None
     latest: dict[str, int | None] | None = None
     complete = True
@@ -112,6 +114,9 @@ def read_codex_transcript_usage(path: Path, session_id: str) -> dict[str, Any] |
                     session_seen = True
                     provider = _safe_identifier(payload.get("model_provider"), _PROVIDER_RE)
                 elif kind == "turn_context":
+                    turns += 1
+                    effort = payload.get("effort", payload.get("reasoning_effort"))
+                    efforts.add(effort if effort in ("low", "medium", "high", "xhigh", "max") else None)
                     model = _safe_identifier(payload.get("model"), _MODEL_RE)
                     if model and model not in models:
                         models.append(model)
@@ -156,6 +161,9 @@ def read_codex_transcript_usage(path: Path, session_id: str) -> dict[str, Any] |
         **({"incomplete_reason": "malformed_runtime_counter"} if not complete else {}),
         "provider": provider,
         "models": models[:5],
+        "turn_count": turns,
+        # A cumulative session with mixed or missing settings has no single effort.
+        **({"effort": next(iter(efforts))} if len(efforts) == 1 and None not in efforts else {}),
     }
 
 

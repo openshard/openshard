@@ -77,6 +77,19 @@ _MOONSHOT = "https://platform.kimi.ai/docs/pricing/chat"
 _ZAI = "https://docs.z.ai/guides/overview/pricing"
 
 _RATES: tuple[OfficialRate, ...] = (
+    # Standard API rates. Codex does not expose a cache-write lifetime.
+    OfficialRate("openai", "gpt-6.3-astra", 8, 40, 0.4, source=_OPENAI, as_of="2026-12-22",
+                 aliases=("openai/gpt-6.3-astra", "GPT-6.3 Astra"), long_context_threshold=272_000,
+                 long_context_input_per_mtok=16, long_context_output_per_mtok=60, long_context_cached_input_per_mtok=0.8),
+    OfficialRate("openai", "gpt-6.2-sol", 2, 10, 0.1, source=_OPENAI, as_of="2026-12-22",
+                 aliases=("openai/gpt-6.2-sol", "GPT-6.2 Sol"), long_context_threshold=272_000,
+                 long_context_input_per_mtok=4, long_context_output_per_mtok=15, long_context_cached_input_per_mtok=0.2),
+    OfficialRate("anthropic", "claude-opus-5-6", 4, 20, 0.2, 5, _ANTHROPIC, as_of="2026-12-22",
+                 aliases=("anthropic/claude-opus-5-6", "anthropic/claude-opus-5.6", "claude-opus-5.6", "Claude Opus 5.6"),
+                 cache_write_1h_per_mtok=8),
+    OfficialRate("anthropic", "claude-sonnet-5-6", 2, 10, 0.1, 2.5, _ANTHROPIC, as_of="2026-12-22",
+                 aliases=("anthropic/claude-sonnet-5-6", "anthropic/claude-sonnet-5.6", "claude-sonnet-5.6", "Claude Sonnet 5.6"),
+                 cache_write_1h_per_mtok=4),
     OfficialRate("openai", "gpt-6-astra", 10.0, 50.0, 1.0, 12.50, _OPENAI, aliases=("openai/gpt-6-astra",)),
     OfficialRate("openai", "gpt-6.1-sol", 2.0, 10.0, 0.10, 2.50, _OPENAI, aliases=("openai/gpt-6.1-sol",)),
     OfficialRate("openai", "gpt-6-sol", 2.0, 10.0, 0.20, 2.50, _OPENAI, aliases=("openai/gpt-6-sol",)),

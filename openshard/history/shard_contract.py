@@ -96,6 +96,12 @@ _MODEL_FRIENDLY_NAMES: dict[str, str] = {
     # slug formatter would render "claude-opus-5-5" as "Claude Opus 5 5".
     "claude-fable-5-1": "Claude Fable 5.1",
     "claude-fable-5.1": "Claude Fable 5.1",
+    "gpt-6.3-astra": "GPT-6.3 Astra",
+    "gpt-6.2-sol": "GPT-6.2 Sol",
+    "claude-opus-5-6": "Claude Opus 5.6",
+    "claude-opus-5.6": "Claude Opus 5.6",
+    "claude-sonnet-5-6": "Claude Sonnet 5.6",
+    "claude-sonnet-5.6": "Claude Sonnet 5.6",
     "claude-opus-5-5": "Claude Opus 5.5",
     "claude-opus-5.5": "Claude Opus 5.5",
     "claude-sonnet-5-5": "Claude Sonnet 5.5",
