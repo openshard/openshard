@@ -396,7 +396,7 @@ jobs:
 
             run_check "Ruff" "lint" python -m ruff check .
             run_check "mypy" "typecheck" python -m mypy openshard/ --ignore-missing-imports
-            run_check "pytest" "test" python -m pytest -n auto --durations=15
+            run_check "pytest" "test" python -m pytest -p openshard.ci.pytest_evidence -n auto --durations=15
 
             verify_completed=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
             duration=$(( $(date +%s) - start_epoch ))

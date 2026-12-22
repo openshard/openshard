@@ -112,7 +112,7 @@ REASON_VERIFIER_SETUP_FAILED = "verifier_setup_failed"
 REASON_NO_CHECKS_APPLICABLE = "no_checks_applicable"
 # A test command exited 0 but its own summary shows no test passed, or some failed (``tests_ran``).
 REASON_HOLLOW_PASS = "hollow_pass"
-# The change weakened the tests it was checked by, and nobody accepted that (``weakened_tests``).
+# The change weakened the tests it was checked by, independent of permission to run commands (``weakened_tests``).
 REASON_TESTS_WEAKENED = "tests_weakened"
 NO_CHECKS_DOCS_ONLY = "No checks needed: documentation-only change"
 
@@ -715,11 +715,11 @@ def _optional(key: str, value: dict | None) -> dict:
 
 
 def _earned(status: str, results: list[CheckRun], test_changes: dict | None, incomplete: list[str]) -> str:
-    """*status*, held back when no test really passed or the change weakened its own tests unaccepted."""
+    """*status*, held back when no test really passed or the change weakened its own tests."""
     if any(r.hollow for r in results):
         incomplete.append(REASON_HOLLOW_PASS)
     changes = test_changes or {}
-    if status != STATUS_PASSED or changes.get("kind") != KIND_WEAKENED or changes.get("accepted"):
+    if status != STATUS_PASSED or changes.get("kind") != KIND_WEAKENED:
         return status
     incomplete.append(REASON_TESTS_WEAKENED)
     return STATUS_PARTIAL
@@ -755,9 +755,8 @@ def build_attestation(
     merges a snapshot. Its ``tree`` and ``base`` are recorded as they are.
     *no_checks_applicable* (a documentation-only commit, nothing planned)
     records ``not_run`` with ``no_checks_applicable``: nothing ran, so nothing
-    is bound or verified. *test_changes* (``weakened_tests``, plus whether a
-    person ``accepted`` it) keeps a would-be pass ``partial`` when the tests
-    got weaker, until it is accepted, and stays on the record either way.
+    is bound or verified. *test_changes* keeps a would-be pass
+    ``partial`` when the change weakened its own tests.
     """
     checks = [_attested_check(r) for r in results]
     incomplete: list[str] = []
@@ -1063,8 +1062,7 @@ def _test_changes_summary(raw: dict) -> dict:
     message = raw.get("message")
     safe = isinstance(message, str) and not unsafe_text(message)
     return {"kind": KIND_EDITED if raw.get("kind") == KIND_EDITED else KIND_WEAKENED,
-            "message": message[:300] if safe and isinstance(message, str) else "the tests changed",
-            "accepted": raw.get("accepted") is True}
+            "message": message[:300] if safe and isinstance(message, str) else "the tests changed"}
 
 
 def result_detail(result: CheckRun) -> str:

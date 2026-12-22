@@ -503,14 +503,14 @@ def _cost(card: _Card, receipt: ShardReceipt, kind: str) -> None:
 
 
 def _test_change_lines(receipt: ShardReceipt) -> list[str]:
-    """What the change did to its own tests; still said once somebody accepted it."""
+    """What the change did to its own tests."""
     changes = _dict(_dict(receipt.post_session_verification).get("test_changes"))
     message = changes.get("message")
     if not isinstance(message, str):
         return []
     if changes.get("kind") == "edited":
         return [f"Tests edited: {message}"]
-    return [f"Tests weakened: {message}{' (accepted with --approve)' if changes.get('accepted') is True else ''}"]
+    return [f"Tests weakened: {message}"]
 
 
 def _warnings(receipt: ShardReceipt, unsafe_findings: int) -> list[str]:

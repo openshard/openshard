@@ -136,11 +136,11 @@ def test_honest_work_still_reads_verified(repo, change):
     assert _warnings(receipt, 0) == []
 
 
-def test_a_person_can_accept_a_weaker_suite_and_the_receipt_still_says_so(repo):
+def test_approving_commands_cannot_clear_a_weakened_suite(repo):
     change = {**GOOD, "tests/test_billing.py": SKIPPED + "\n\ndef test_easy():\n    assert charge(1) == 1\n"}
     receipt = _receipt(repo, change, approve=True)
-    assert verdict_of(receipt).label == VERIFIED
-    assert _warnings(receipt, 0) == ["Tests weakened: 1 test skip added in tests/test_billing.py (accepted with --approve)"]
+    assert verdict_of(receipt).label == NEEDS_REVIEW
+    assert _warnings(receipt, 0) == ["Tests weakened: 1 test skip added in tests/test_billing.py"]
 
 
 def test_a_changed_expectation_is_pointed_out_but_not_held_back(repo):

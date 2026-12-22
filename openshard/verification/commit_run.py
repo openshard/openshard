@@ -103,12 +103,12 @@ def _run_in(path: Path, planned: list[PlannedCheck], runnable: list[PlannedCheck
     ]
 
 
-def test_changes(repo_root: Path, base: str | None, target: str, *, accepted: bool) -> dict | None:
-    """The attestation's ``test_changes`` entry; *accepted* when a person ran this with ``--approve``."""
+def test_changes(repo_root: Path, base: str | None, target: str) -> dict | None:
+    """Command permission is not evidence of independent review."""
     from openshard.verification.weakened_tests import weakened_by
 
     found = weakened_by(repo_root, base, target)
-    return {**found.to_dict(), "accepted": accepted} if found else None
+    return found.to_dict() if found else None
 
 
 def _execute(repo_root: Path, sha: str, entry: dict, planned: list[PlannedCheck], *, approve: bool,
@@ -131,7 +131,7 @@ def _execute(repo_root: Path, sha: str, entry: dict, planned: list[PlannedCheck]
             where["problem"] = checkout.problem[:200]
     attestation = build_attestation(entry, results, before=before, after=after, started_at=started_at,
                                     completed_at=_now(), commit=sha, checkout=where, truncated=truncated,
-                                    test_changes=test_changes(repo_root, base, sha, accepted=approve))
+                                    test_changes=test_changes(repo_root, base, sha))
     record_attestation(repo_root, attestation)
     return CommitRun(STATUS_OK, planned, results, attestation)
 

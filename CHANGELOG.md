@@ -10,8 +10,8 @@ All notable changes to OpenShard are documented here.
   that finishes cleanly without one passing test (all skipped, none collected,
   or failures hidden behind a success code) no longer counts as a pass, and a
   change that skips, deletes or empties its own tests, or tells the runner to
-  ignore them, reads NEEDS REVIEW and says what it did. A person accepts it with
-  `openshard verify --commit <sha> --approve`, and the Receipt still says so. A
+  ignore them, reads NEEDS REVIEW and says what it did. The `--approve` flag only
+  permits commands to run. A
   test edited to expect something else is pointed out without changing the
   verdict.
 - `openshard import claude-commit [REV]` writes a full Receipt for one commit

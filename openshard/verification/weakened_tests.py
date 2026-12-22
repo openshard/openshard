@@ -4,8 +4,8 @@ An agent can turn a failing check green without fixing anything: skip the
 test, delete it, take the assertion out, or tell the runner to ignore it. The
 exit code is then a true record of a check that no longer checks much. This
 compares the tests before and after the change and says when they got weaker.
-The caller stops such a pass from counting as verified until a person accepts
-it (``openshard verify --commit <sha> --approve``).
+The caller stops such a pass from counting as verified even when the caller
+approved executing the commands.
 
 Ordinary work is not flagged: new tests, changed assertions, and assertions
 moved to another file (the same line reappears elsewhere in the change) all
