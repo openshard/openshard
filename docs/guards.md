@@ -45,6 +45,20 @@ check:
 - `openshard guard list` shows the guards, and any file that is not a valid
   guard and why.
 
+## Finding corrections
+
+```
+openshard guard suggest
+```
+
+lists recent unmarked commits that changed or removed lines an agent commit
+wrote shortly before (14 days by default). Each is a candidate guard: the
+agent's commit is the `--bad` side and the correction the `--good` side of
+`guard qualify`. Agent commits are the ones marked in git: an
+`Openshard-Agent`, `Claude-Session` or agent `Co-Authored-By` trailer.
+These markers cannot prove authorship. A squash merge can drop them.
+Review each suggestion before writing a guard.
+
 ## Proving a guard works
 
 A guard that passes on the code it was written against proves nothing. Before
