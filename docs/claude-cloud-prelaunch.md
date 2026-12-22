@@ -22,7 +22,7 @@ This configures every checkout directly under the directory (for sessions that s
 - a turn that touches no checkout is not attributed to any repository;
 - the turn's transcript usage is counted once, on the first checkout it touched; the others record `workspace_usage_attributed_to_other_repository` instead of tokens and cost.
 
-Agent identity comes from Claude Code's own hooks reaching the capture service with the workspace capability, not from commit trailers. A pushed commit without `Openshard-Agent` metadata still receives its GitHub CI verdict when such a Receipt recorded that exact commit (`attach_only`); otherwise nothing is recorded for it.
+Agent identity comes from Claude Code's own hooks reaching the capture service with the workspace capability, not from commit trailers. GitHub checks attach to matching session Receipts for the exact repository and commit. For a non-main branch head without agent metadata or a session claim, `record_branch` requests a partial CI Receipt if no match exists. It records no agent identity or usage. A human push can also produce this evidence.
 
 ## Guidance before the task starts
 
