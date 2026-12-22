@@ -2,7 +2,7 @@
 
 All notable changes to OpenShard are documented here.
 
-## 0.6.0 - 2026-12-21
+## 0.6.0 - 2026-12-22
 
 <!-- release-title: Openshard v0.6.0 - Capture and recover coding sessions -->
 
@@ -14,8 +14,8 @@ stay unknown when evidence is unavailable.
 
 ### Added
 
-- `openshard import claude-commit [REV] --write` saves a Receipt for one commit
-  from the Claude Code session that made it, for sessions that ran without
+- `openshard import claude-commit [REV]` writes a full Receipt for one commit
+  only when you add `--write`. It uses the original Claude Code session for work that ran without
   Openshard's hooks (Claude Code on the web, a cloud container): agent, model,
   owner, prompts, tool calls, tokens and list-rate cost for the work since the
   session's previous captured commit, and the commit, files and line counts
