@@ -1,4 +1,4 @@
-"""Explicit, thread-scoped estimates from a signed-in Codex App Server."""
+"""Thread-scoped usage from a signed-in Codex App Server."""
 from __future__ import annotations
 
 import json
@@ -21,13 +21,19 @@ from openshard.adapters.openai_usage import (
     receipt_thread_id,
 )
 from openshard.history.usage_evidence import (
+    SOURCE_OPENSHARD,
+    SOURCE_RUNTIME,
     SOURCE_VENDOR_TELEMETRY,
     STATUS_ESTIMATED,
+    STATUS_RECONCILED,
     SURFACE_OPENAI_CODEX_APP_SERVER,
     effective_usage,
     empty_cost,
+    empty_tokens,
     load_usage_attestations,
     make_tokens,
+    model_id,
+    rate_snapshot,
     record_usage_attestation,
 )
 
@@ -84,16 +90,38 @@ def _number(value: object) -> int:
     return value
 
 
+def _group_model(groups: list[dict]) -> dict[str, Any]:
+    """Preserve bounded names. A missing or mixed group prevents a single claim."""
+    ids = list(dict.fromkeys(model_id(g.get("model")) for g in groups))
+    names = [m for m in ids if m]
+    result: dict[str, Any] = {
+        "id": ids[0] if len(ids) == 1 else None,
+        "models": names[:5],
+        "source": SOURCE_VENDOR_TELEMETRY if names else None,
+    }
+    effort = groups[0].get("reasoningEffort")
+    if (result["id"] and effort in ("low", "medium", "high", "xhigh", "max")
+            and all(g.get("reasoningEffort") == effort for g in groups)):
+        result["effort"] = effort
+    return result
+
+
 def _estimate(raw: dict, thread: str) -> dict[str, Any]:
     if raw.get("threadId") != thread:
         raise ValueError("Codex returned a different thread.")
     groups = raw.get("groups")
     if not isinstance(groups, list) or not groups:
         raise ValueError("Codex returned no thread usage groups.")
+    surface = SURFACE_OPENAI_CODEX_APP_SERVER
+    missing = False
     fresh = cached = output = 0
     for group in groups:
-        if not isinstance(group, dict):
+        if not isinstance(group, dict) or not any(k in group for k in ("inputTokens", "outputTokens", "totalTokens", "model")):
             raise ValueError("Invalid Codex usage group.")
+        if all(group.get(k) is None for k in (
+                "inputTokens", "cachedInputTokens", "outputTokens", "netNewInputTokens", "totalTokens")):
+            missing = True
+            continue
         inp = _number(group.get("inputTokens"))
         hit = _number(group.get("cachedInputTokens"))
         out = _number(group.get("outputTokens"))
@@ -103,19 +131,49 @@ def _estimate(raw: dict, thread: str) -> dict[str, Any]:
         fresh += inp - hit
         cached += hit
         output += out
-    surface = SURFACE_OPENAI_CODEX_APP_SERVER
-    tokens = make_tokens(
+    tokens = empty_tokens() if missing else make_tokens(
         status=STATUS_ESTIMATED, source=SOURCE_VENDOR_TELEMETRY, surface=surface,
         input=fresh, cache_read=cached, output=output, total=_number(fresh + cached + output),
     )
     cost = empty_cost()
-    if raw.get("estimatedUsageUsdMicros") is not None:
+    # Native USD is a runtime figure, never proof of a provider invoice.
+    if raw.get("nativeUsageUsdMicros") is not None:
+        micros = _number(raw["nativeUsageUsdMicros"])
+        if micros > 10**12:
+            raise ValueError("Invalid Codex dollar usage.")
+        cost.update(status=STATUS_RECONCILED, source=SOURCE_RUNTIME, surface=surface,
+                    usd=micros / 1_000_000, complete=True)
+    elif raw.get("estimatedUsageUsdMicros") is not None:
         micros = _number(raw["estimatedUsageUsdMicros"])
         if micros > 10**12:
             raise ValueError("Invalid Codex cost estimate.")
         cost.update(status=STATUS_ESTIMATED, source=SOURCE_VENDOR_TELEMETRY, surface=surface,
                     usd=micros / 1_000_000, kind="runtime_estimate", complete=True)
-    return {"tokens": tokens, "cost": cost, "model": {"id": None, "source": None, "models": []}}
+    model = _group_model(groups)
+    if missing and cost["usd"] is None:
+        raise ValueError("Missing Codex usage counters and dollars.")
+    if cost["usd"] is None and model["id"]:
+        cost = _list_estimate(model["id"], fresh, cached, output)
+    return {"tokens": tokens, "cost": cost, "model": model}
+
+
+def _list_estimate(model: str, fresh: int, cached: int, output: int) -> dict:
+    """Only price a single known OpenAI model with a provable request tier."""
+    from openshard.models.pricing import estimate_usage_cost, official_rate, within_short_context
+
+    rate = official_rate(model)
+    cost = empty_cost()
+    if rate is None or rate.provider != "openai":
+        return cost
+    estimate = estimate_usage_cost(
+        model, input_tokens=fresh, cache_read_tokens=cached, output_tokens=output,
+        long_context=False if within_short_context(rate, fresh, cached) else None,
+    )
+    if estimate:
+        cost.update(status=STATUS_ESTIMATED, source=SOURCE_OPENSHARD, rate=rate_snapshot(rate),
+                    surface=SURFACE_OPENAI_CODEX_APP_SERVER, usd=estimate.usd,
+                    kind="calculated_estimate", complete=True)
+    return cost
 
 
 def reconcile_thread(root: Path, entries: list[dict], entry: dict) -> ReconcileResult:
@@ -136,9 +194,25 @@ def reconcile_thread(root: Path, entries: list[dict], entry: dict) -> ReconcileR
     except ValueError as exc:
         return ReconcileResult(OUTCOME_UNAVAILABLE, str(exc))
     previous = current["tokens"].get("total")
-    if previous is not None and usage["tokens"]["total"] < previous:
+    if previous is not None and (usage["tokens"]["total"] is None or usage["tokens"]["total"] < previous):
         return ReconcileResult(OUTCOME_UNAVAILABLE, "The thread estimate decreased. Existing usage was preserved.")
     correlation = {"surface": SURFACE_OPENAI_CODEX_APP_SERVER, "key": KEY_CODEX_THREAD,
                    "key_value": thread, "scope": SCOPE_THREAD}
     att = build_attestation(match.entry, usage, correlation, created_at=_now())
     return ReconcileResult(record_usage_attestation(root, att), receipt_id=entry["receipt_id"], attestation=att)
+
+
+def poll_active_thread(root: Path, entries: list[dict], entry: dict, env: Any) -> bool:
+    """One opted-in sync lookup, only in the thread that produced the local hook receipt."""
+    thread = receipt_thread_id(entry)
+    if not thread or env.get("OPENSHARD_CODEX_USAGE") != "1" or env.get("CODEX_THREAD_ID") != thread:
+        return False
+    if match_receipt(entries, thread).entry is None:
+        return False
+    current = effective_usage(entry, load_usage_attestations(root / ".openshard"))
+    if current["tokens"]["status"] in ("observed", "reconciled"):
+        return False
+    if current["tokens"]["surface"] == SURFACE_OPENAI_CODEX_APP_SERVER and current["cost"]["usd"] is not None:
+        return False
+    reconcile_thread(root, entries, entry)
+    return True

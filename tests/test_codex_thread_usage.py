@@ -82,3 +82,82 @@ def test_account_response_and_auth_failures_never_create_usage(tmp_path, monkeyp
         result = lookup.reconcile_thread(tmp_path, [row], row)
         assert result.outcome == "unavailable" and "private" not in result.detail
     assert not (tmp_path / ".openshard").exists()
+
+
+def test_active_thread_sync_keeps_model_effort_and_native_dollars(tmp_path, monkeypatch):
+    from openshard.sync import client
+    from openshard.sync.config import PlatformLink
+    from openshard.sync.usage import build_usage_envelope
+
+    data = response()
+    data["nativeUsageUsdMicros"] = 123456
+    for group in data["groups"]:
+        group.update(model="gpt-6.3-astra", reasoningEffort="xhigh")
+    read = MagicMock(return_value=data)
+    monkeypatch.setattr(lookup, "_read", read)
+    row = entry()
+    row["capture"]["models_seen"] = []
+    row.pop("execution_model")
+    rid = row["receipt_id"]
+    record = {"receipt_id": rid, "state": "synced", "endpoint": "fixture", "organisation_id": "org",
+              "synced_at": "2026-01-01T00:00:00Z", "record_hash": "hash"}
+    records = {rid: record}
+    link = PlatformLink("fixture", "org", "fixture", None, "test")
+    monkeypatch.setattr(client, "stored_shard_hash", lambda _: "hash")
+    env = {"CODEX_THREAD_ID": THREAD, "OPENSHARD_CODEX_USAGE": "1"}
+
+    def poll(context, rows, when=1767225600):
+        client._poll_usage(tmp_path, link, rows, records, client.FlushReport(), context, when, None)
+
+    poll({}, [row])
+    poll({**env, "CODEX_THREAD_ID": "different"}, [row])
+    poll(env, [row, entry("rcpt_" + "b" * 32)])
+    read.assert_not_called()
+    poll(env, [row])
+    poll(env, [row])
+    poll(env, [row], 1767235600)
+    read.assert_called_once_with(THREAD)
+    saved = load_usage_attestations(tmp_path / ".openshard")
+    assert len(saved) == 1
+    envelope = build_usage_envelope(row, saved, core_version="test")
+    for block in (envelope["usage"], envelope["evidence"][0]["usage"]):
+        assert block["model"]["id"] == "gpt-6.3-astra"
+        assert block["model"]["effort"] == "xhigh"
+        assert block["cost"]["usd"] == 0.123456
+        assert block["cost"]["status"] == "reconciled"
+        assert block["cost"].get("kind") != "provider_billed"
+    assert "xhigh" in " ".join(usage_cmd.render_usage(rid, envelope["usage"]))
+
+
+def test_groups_never_guess_one_model_or_effort():
+    data = response()
+    a, b = data["groups"]
+    a.update(model="gpt-6.2-sol", reasoningEffort="high")
+    b.update(model="gpt-6.3-astra", reasoningEffort="max")
+    model = lookup._estimate(data, THREAD)["model"]
+    assert model["id"] is None and len(model["models"]) == 2 and "effort" not in model
+    b.update(model=a["model"])
+    assert "effort" not in lookup._estimate(data, THREAD)["model"]
+    a.update(reasoningEffort="private")
+    b.update(reasoningEffort="private")
+    assert "private" not in str(lookup._estimate(data, THREAD))
+    b.pop("model")
+    assert lookup._estimate(data, THREAD)["model"]["id"] is None
+
+
+def test_usd_without_token_split_and_rate_fallback_are_distinct():
+    data = response()
+    data["groups"] = [{"model": "gpt-6.3-astra", "inputTokens": None}]
+    usage = lookup._estimate(data, THREAD)
+    assert usage["tokens"]["total"] is None
+    assert usage["cost"]["kind"] == "runtime_estimate"
+    data = response()
+    del data["estimatedUsageUsdMicros"]
+    for group in data["groups"]:
+        group.update(model="gpt-6.3-astra", reasoningEffort="high")
+    cost = lookup._estimate(data, THREAD)["cost"]
+    assert cost["usd"] == pytest.approx(0.001336)
+    assert cost["kind"] == "calculated_estimate"
+    assert cost["rate"]["model_id"] == "gpt-6.3-astra"
+    data["groups"][0]["model"] = "gpt-6.2-sol"
+    assert lookup._estimate(data, THREAD)["cost"]["usd"] is None

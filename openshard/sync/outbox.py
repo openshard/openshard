@@ -59,7 +59,7 @@ TERMINAL_STATES: frozenset[str] = frozenset({STATE_CONFLICT, STATE_REJECTED})
 
 EVIDENCE_KEYS: tuple[str, ...] = ("evidence_hash", "evidence_state", "evidence_at", "evidence_error")
 USAGE_KEYS: tuple[str, ...] = ("usage_hash", "usage_state", "usage_at", "usage_error",
-                                "cursor_usage_poll_at", "cursor_usage_polling")
+                                "cursor_usage_poll_at", "cursor_usage_polling", "codex_usage_poll_at")
 
 _LOCK_TIMEOUT_SECONDS = 5.0
 _MAX_DETAIL_ITEMS = 20

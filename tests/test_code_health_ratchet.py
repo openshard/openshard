@@ -134,7 +134,6 @@ COMPLEXITY_BUDGETS = {
     ("openshard/cli/main.py", "remote_status"): 28,
     ("openshard/cli/osn_cmd.py", "_resolve_workers.workers_hook"): 28,
     ("openshard/osn/roles.py", "RoleRun.from_usage"): 28,
-    ("openshard/sync/client.py", "_flush_usage"): 28,
     ("openshard/evals/receipt_honesty.py", "check_rules"): 27,
     ("openshard/cli/main.py", "eval_report"): 26,
     ("openshard/learning/snapshot.py", "_read"): 26,
