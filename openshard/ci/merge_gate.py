@@ -17,7 +17,7 @@ Decision (docs/merge-gate.md):
     within ``wait-minutes`` (the Receipt may still be on its way), then
     fail (an agent changed code and left no Receipt); the commits could
     not be read -> fail;
-  - team policy ``agent_prs`` -> pass, labelled as a human change;
+  - team policy ``agent_prs`` -> pass, with authorship unknown;
   - team policy ``all_prs`` -> fail.
 * Any error (unreachable, credentials refused, fork, timeout, malformed
   answer, not a commit) -> fail with its reason. Never a silent pass.
@@ -42,7 +42,7 @@ STATUS_PASS = "pass"
 STATUS_FAIL = "fail"
 
 UNKNOWN = "unknown"
-HUMAN_CHANGE = "Human change — no agent activity recorded."
+HUMAN_CHANGE = "No agent activity recorded. Authorship unknown."
 _MAX_CELL = 160
 _MAX_RECEIPTS = 10
 _MAX_CHECKS = 50
@@ -390,6 +390,7 @@ def decide(
     waited_minutes: float | None = None,
     change_findings: list[dict] | None = _NOT_GIVEN,
     carried: dict[str, Any] | None = None,
+    test_issue: str | None = None,
 ) -> GateResult:
     """The gate outcome for *sha*. Never raises.
 
@@ -432,6 +433,9 @@ def decide(
     ):
         verdict, status = ERROR_BAD_RESPONSE, STATUS_FAIL
         headline = "Failed: the Platform reported verification but returned no identifiable Receipt."
+
+    if status == STATUS_PASS and test_issue:
+        verdict, status, headline = "test_review_required", STATUS_FAIL, f"Failed: {test_issue}"
 
     title = "Passed" if status == STATUS_PASS else "Failed"
     # The heading already says Failed; the reason is not prefixed with it again.

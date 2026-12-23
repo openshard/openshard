@@ -76,6 +76,7 @@ from openshard.adapters.agent_env import agent_environment, format_agent_env
 from openshard.history.correlation import launch_correlation
 from openshard.history.task_identity import launch_task_id
 from openshard.util.home import openshard_home
+from openshard.util.trouble import note_trouble
 
 DEFAULT_PORT = 47811
 PORT_RANGE = 10  # DEFAULT_PORT .. DEFAULT_PORT + PORT_RANGE - 1 are tried on conflict
@@ -913,8 +914,8 @@ def _run_hook_raw(
                     if claude_session_start:
                         _heal_claude_hook_config(raw, env, desired_port=port_after)
                     return "forwarded"
-    except Exception:
-        pass
+    except Exception as exc:
+        note_trouble("capture", exc, env)
     return _inline_hook(raw, env, event_override, agent, task_id, agent_env)
 
 

@@ -207,7 +207,7 @@ def price_tokens(model: str | None, tokens: dict[str, Any]) -> dict[str, Any] | 
     Reasoning or other tokens without a published rate, an unknown model, or
     a missing cache rate make the cost unknown rather than understated.
     """
-    from openshard.models.pricing import estimate_usage_cost, official_rate
+    from openshard.models.pricing import estimate_usage_cost, official_rate, within_short_context
 
     if tokens.get("status") not in (STATUS_OBSERVED, STATUS_RECONCILED) or tokens.get("complete") is False:
         return None
@@ -216,8 +216,10 @@ def price_tokens(model: str | None, tokens: dict[str, Any]) -> dict[str, Any] | 
     if any(_count(tokens.get(key)) is None for key in ("input", "output", "cache_read", "cache_write")):
         return None
     rate = official_rate(model)
+    short = rate and within_short_context(rate, tokens["input"], tokens["cache_read"])
     estimate = estimate_usage_cost(
         model,
+        long_context=False if short else None,
         input_tokens=tokens.get("input") or 0,
         output_tokens=tokens.get("output") or 0,
         cache_read_tokens=tokens.get("cache_read") or 0,
@@ -393,6 +395,9 @@ def parse_usage_block(value: object) -> dict[str, Any] | None:
         "source": raw_source[:60] if isinstance(raw_source, str) else None,
         "models": models,
     }
+    if (model["id"] and tokens["surface"] == SURFACE_OPENAI_CODEX_APP_SERVER
+            and raw_model.get("effort") in ("low", "medium", "high", "xhigh", "max")):
+        model["effort"] = raw_model["effort"]
     if model["id"] is None and not models:
         model["source"] = None
     return {"tokens": tokens, "cost": cost, "model": model}
@@ -429,7 +434,9 @@ def effective_usage(entry: dict, attestations: list[dict] | None = None) -> dict
             if _replaces(parsed["cost"], block["cost"], _COST_RANK):
                 block["cost"] = parsed["cost"]
                 used = True
-            if parsed["model"]["id"] and (block["model"]["id"] is None or used):
+            if (parsed["model"]["id"] or parsed["model"]["models"]) and (
+                (block["model"]["id"] is None and not block["model"]["models"]) or used
+            ):
                 block["model"] = parsed["model"]
                 used = True
             if used:

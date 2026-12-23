@@ -127,7 +127,7 @@ class TestRows:
     def test_a_proof_card_reads_in_the_approved_order(self):
         text = _text(_receipt())
         order = ["PROOF RECEIPT", "Receipt #F3464412", "Agent", "Files modified", "↳ shop.py · test_shop.py",
-                 "Lines changed", "Duration", "Tests", "PR ", "\nPROOF", "Tamper check", "Checked by", "Shard ID",
+                 "Lines changed", "Duration", "Tests", "PR ", "\nPROOF", "Tamper check", "Tests checked by",
                  "\nCONTROL", "Rollback", "\nCOST"]
         places = [text.index(word) for word in order]
         assert places == sorted(places)
@@ -150,7 +150,7 @@ class TestRows:
         text = _text(receipt, columns=columns)
         widest = max(len(line) for line in text.splitlines())
         assert widest == min(columns, rc.WIDTH)
-        assert "FAILED" in text and "Checked by" in text and "Rollback" in text
+        assert "FAILED" in text and "Tests checked by" in text and "Rollback" in text
 
     def test_an_estimate_is_marked_and_a_bill_is_not(self):
         usage = {"cost": {"usd": 6.56, "status": "estimated"}, "tokens": {"input": 188, "output": 81_000, "cache_read": 12_300_000}}

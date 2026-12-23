@@ -1,0 +1,37 @@
+# Check usage before a release
+
+Run a small task in a clean repository for each agent and environment you plan to support. Record the commit and receipt ID. Compare the local receipt with the same hosted ID after syncing twice. Check that the second sync added no duplicate, then repeat with a network interruption.
+
+Run these checks on the candidate build.
+
+```sh
+openshard usage coverage --limit 1 --require agent --require model --require tokens --require cost
+openshard usage coverage --from-file receipts.json --require model --require effort --require tokens --require cost
+```
+
+The first command reads the latest local receipt plus later usage. The second expects a JSON array or a `receipts` array, newest first. Use full hosted records for the release check. A summary export can omit fields that exist in the full record. Use `--limit` to select the sample size (default 50) and `--json` for counts. Empty samples and missing required fields return a nonzero exit. The command displays counts only. It does not change repository merge rules or publish a release.
+
+A model name can be supplied by a commit author. Check the original source before claiming automatic detection. The tokens column needs both input and output. Cost includes estimates. Inspect the breakdown for the rate and source. An effort setting differs from a reasoning token count. Code verification remains a separate decision.
+
+## Expected evidence by integration
+
+| Integration | Evidence to test | What can still be missing |
+| --- | --- | --- |
+| Claude Code | Hook model and effort, matching transcript counters and cache pricing | A hook without a transcript can lack usage |
+| Codex CLI | Per turn: model, effort, approval policy, sandbox, network, tokens and price of every request (sub-agents included), command exit codes | A setting that changed inside one Receipt; per-turn detail on a Codex too old to label its requests |
+| OpenCode | Per-message model, tokens and cost | Provider fields omitted by the plugin |
+| Hermes | Model, provider and usage on an identified API request | Missing request ID or usage |
+| Cursor | Hook model and later matched usage | Hook alone lacks a price |
+| Antigravity | Invocation model and hook activity | Hook has no token counts or cost |
+| Grok Build | Hook activity and files | Hook has no model or usage |
+| GitHub-only cloud work | Commit and independent check results | Agent, model, effort and usage need separate evidence |
+
+Do not advertise full usage coverage for a surface until a live test passes. Keep the GitHub-only case in the test set to catch false claims of zero cost.
+
+## Codex thread lookup
+
+On a machine with a signed-in Codex CLI, set `OPENSHARD_CODEX_USAGE=1` in the process running sync to opt in. Sync looks up only the active `CODEX_THREAD_ID` when exactly one locally captured Codex receipt matches in the repository. It requires an already synced, unchanged receipt for this organisation. It skips measured tokens and limits polling to one provider lookup per sync. A background service without that thread variable does no automatic Codex lookup.
+
+For a completed session outside its original process, run `openshard usage reconcile codex --receipt ID`, then `openshard sync now`. An unavailable runtime or an ambiguous ID leaves usage unchanged. Account totals cannot establish a task price.
+
+Native dollar usage is a runtime figure. A runtime estimate takes priority over a list-price calculation. Calculations need one model and a known rate tier. An aggregate exceeding the short context limit cannot establish the length of each request. No conversation content is added to usage evidence.

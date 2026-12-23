@@ -176,6 +176,7 @@ from openshard.adapters import claude_session_fidelity as fidelity
 from openshard.adapters import claude_stop_failure as stop_failure
 from openshard.adapters import (
     claude_subagents,
+    codex_turn,
     hook_approvals,
     merge_check,
     steering,
@@ -266,6 +267,7 @@ from openshard.history.task_identity import (
 )
 from openshard.history.task_title import derive_task_title
 from openshard.util.git import checkout_facts, run_git
+from openshard.util.trouble import note_trouble
 from openshard.verification.check_command import CHECK_KINDS as CHECK_COMMAND_KINDS
 from openshard.verification.check_command import (
     check_command_items,
@@ -388,7 +390,6 @@ _PATH_CAP = 200
 _MAX_BUFFERED_EVENTS = 200
 _MAX_HOOK_FILES = 50
 _MAX_FILE_TARGETS = 20  # files one tool call (e.g. a Codex apply_patch) may name
-_MAX_USAGE_KEYS = 200  # per-message usage reports remembered per session (OpenCode)
 _MAX_TOOL_FILE_EVENTS = 20  # fallback file.changed events when git is unavailable
 # Tool hooks normally only stage; at most one runs.jsonl snapshot per this
 # many seconds is taken from a tool hook, so an interrupted turn (Stop never
@@ -919,6 +920,8 @@ def _transcript_usage(buf: dict) -> dict | None:
     if agent == AGENT_CODEX:
         if raw is None:
             return cached
+        if codex_turn.refresh(buf, Path(raw), str(buf.get("session_id") or "")):
+            return buf.get("transcript_usage")  # each request, counted under its own turn
         try:
             path = Path(raw)
             stat = path.stat()
@@ -950,6 +953,8 @@ def _transcript_usage(buf: dict) -> dict | None:
             usage = dict(usage, totals=delta, by_model={
                 model: {**delta, "messages": 1} for model in usage.get("by_model", {})
             })
+            if usage.get("turn_count", 0) <= buf.get("codex_baseline_turns", 0):
+                usage.pop("effort", None)
         buf["codex_transcript_marker"] = marker
         buf["transcript_usage"] = usage
         return usage
@@ -1010,7 +1015,7 @@ def _transcript_cost(usage: Mapping[str, Any]) -> float | None:
     some cache writes carry no TTL split (their rate is unknown), or when
     the usage itself is incomplete.
     """
-    from openshard.models.pricing import estimate_usage_cost, official_rate
+    from openshard.models.pricing import estimate_usage_cost, official_rate, within_short_context
 
     if not usage.get("complete") or usage.get("surcharged"):
         return None
@@ -1023,6 +1028,8 @@ def _transcript_cost(usage: Mapping[str, Any]) -> float | None:
         buckets: list[tuple[Mapping, bool | None]] = [(row, None)]
         if rate and rate.long_context_threshold is not None:
             long = row.get("long_context")
+            if long is None and within_short_context(rate, row.get("input"), row.get("cache_read")):
+                long = {}
             if not isinstance(long, Mapping):
                 return None
             short = {k: int(row.get(k) or 0) - int(long.get(k) or 0) for k in fields}
@@ -1853,10 +1860,8 @@ def _buffer_from_entry(entry: dict, session_id: str) -> dict | None:
     ended = None
     if capture.get("session_end_observed"):
         ended = {"reason": capture.get("session_end_reason"), "at": capture.get("last_activity_at")}
-    raw_usage = capture.get("usage_by_key")
-    usage_by_key = {
-        k: v for k, v in raw_usage.items() if isinstance(k, str) and isinstance(v, dict)
-    } if isinstance(raw_usage, dict) else {}
+    from openshard.adapters.message_usage import stored_usage
+
     return {
         "schema_version": BUFFER_SCHEMA_VERSION,
         "agent": agent_for_executor(entry.get("executor")),
@@ -1955,7 +1960,9 @@ def _buffer_from_entry(entry: dict, session_id: str) -> dict | None:
         "permission_mode": _permission_mode(capture.get("permission_mode")),
         "permission_modes_seen": [v for v in capture.get("permission_modes_seen", []) if _permission_mode(v)]
         if isinstance(capture.get("permission_modes_seen"), list) else [],
-        "usage_by_key": usage_by_key,
+        "usage_by_key": {},
+        **stored_usage(capture),
+        **codex_turn.stored(capture),
         "usage_provenance": next(
             (v for v in (entry.get("tokens_provenance"), entry.get("cost_provenance")) if isinstance(v, str)),
             None,
@@ -2180,6 +2187,7 @@ def _resumed_segment(
     buf["start_source"] = "resume"
     if agent == AGENT_CODEX:
         buf["codex_usage_baseline_required"] = True
+        codex_turn.carry_on(buf, persisted.get("capture") or {})
     previous = persisted.get("receipt_id")
     if isinstance(previous, str) and previous:
         buf["resumed_from_receipt_id"] = previous
@@ -2212,8 +2220,12 @@ _SEGMENT_OPENING_EVENTS = frozenset({EVENT_SESSION_START, EVENT_USER_PROMPT_SUBM
 _LATE_HOOK_GRACE_SECONDS = 60
 
 
-def _late_hook_for_ended(persisted: dict, first_hook: str, now: str | None, agent: str = AGENT_CLAUDE_CODE) -> bool:
+def _late_hook_for_ended(
+    persisted: dict, first_hook: str, now: str | None, agent: str = AGENT_CLAUDE_CODE, turn_id: str | None = None,
+) -> bool:
     """True for a non-opening, non-work hook arriving within the grace period after *persisted* ended."""
+    if codex_turn.arrived_late(persisted.get("capture"), first_hook, turn_id, now):
+        return True
     if first_hook in _SEGMENT_OPENING_EVENTS or fidelity.work_after_end(agent, first_hook) or turns.continues_after_seal(persisted.get("capture"), first_hook):
         return False  # after a sealed turn, Claude's ordered hooks are the agent continuing
     raw_capture = persisted.get("capture")
@@ -2225,7 +2237,7 @@ def _late_hook_for_ended(persisted: dict, first_hook: str, now: str | None, agen
 
 def _load_or_create_buffer(
     repo_root: Path, session_id: str, first_hook: str, *, now: str | None = None,
-    agent: str = AGENT_CLAUDE_CODE, baseline: dict | None = None, start_head: str | None = None,
+    agent: str = AGENT_CLAUDE_CODE, baseline: dict | None = None, start_head: str | None = None, hook: ReducedHookPayload | None = None,
 ) -> dict | None:
     """The session's buffer: live, rebuilt from a not-ended record, a resumed segment, or new.
 
@@ -2240,12 +2252,15 @@ def _load_or_create_buffer(
     persisted = _find_persisted_entry(repo_root, session_id, profile_for(agent).executor)
     if persisted is not None:
         if _entry_ended(persisted):
-            if _late_hook_for_ended(persisted, first_hook, now, agent):
+            turn_id = codex_turn.own_turn(hook.attrs) if hook and not hook.git_write else None  # a commit is never dropped
+            if _late_hook_for_ended(persisted, first_hook, now, agent, turn_id):
                 return None
-            return _resumed_segment(
+            segment = _resumed_segment(
                 persisted, repo_root, session_id, first_hook, now=now, agent=agent, baseline=baseline,
                 start_head=start_head,
             )
+            codex_turn.late_commit(segment, persisted, hook)
+            return segment
         rebuilt = _buffer_from_entry(persisted, session_id)
         if rebuilt is not None:
             steering.restore(rebuilt, persisted)
@@ -2820,6 +2835,8 @@ def _task_status(buf: dict, ended: dict | None) -> str:
     """
     if int(buf.get("turn_count") or 0) > 0:
         return "turn_completed"
+    if buf.get("turn_interrupted") is True:
+        return "turn_interrupted"  # a person stopped the turn, and its Receipt is final
     if ended:
         return "ended_no_turn"
     return "in_progress"
@@ -2956,7 +2973,7 @@ def _session_git_outcome(buf: dict, repo_root: Path, previous: dict | None = Non
             return None
         outcome: dict[str, Any] = {"source": ATTR_GIT_OBSERVED, "end_head": end, "commits": None, "truncated": False}
         start = _sha_or_none(buf.get("git_head_commit_hash"))
-        started = _parse_utc(buf.get("started_at"))
+        started = _parse_utc(buf.get("commits_from") or buf.get("started_at"))
         last = _parse_utc(buf.get("last_activity_at")) or started
         reflog = _reflog_created(repo_root)
         if start is not None and started is not None and last is not None and reflog is not None:
@@ -3094,6 +3111,17 @@ def _stamp_reported_counts(entry: dict, buf: dict, model_roles: dict[str, str] |
         entry["capture"]["permission_denied_count"] = permission_denied_count
 
 
+def _record_effort(capture: dict, agent: str, buf: dict, transcript_usage: Mapping | None) -> None:
+    if (agent == AGENT_CODEX and transcript_usage
+            and _effort_level(transcript_usage.get("effort"))):
+        capture["effort_level"] = transcript_usage["effort"]
+        capture["effort_source"] = "codex_transcript"
+    elif agent == AGENT_CLAUDE_CODE and _effort_level(buf.get("effort_level")):
+        capture["effort_level"] = buf["effort_level"]
+        capture["effort_source"] = "claude_hook"
+        capture["effort_levels_seen"] = list(buf.get("effort_levels_seen", []))
+
+
 def build_hook_entry(buf: dict, repo_root: Path) -> dict:
     """Build the coerced runs.jsonl record for a session's current state.
 
@@ -3101,6 +3129,7 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
     (so every existing receipt/query/MCP path renders it unchanged), plus a
     ``capture`` block describing the hook capture itself. Never raises.
     """
+    from openshard.adapters.message_usage import stored_usage
     from openshard.history.shard_schema import SHARD_SCHEMA_VERSION, coerce_shard_entry
 
     _ensure_record(buf, repo_root)
@@ -3163,6 +3192,7 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
         "turn_completed": f"{turn_count} turn(s) completed",
         "in_progress": "in progress (no turn completed yet)",
         "ended_no_turn": "session ended before any turn completed",
+        "turn_interrupted": "stopped by a person before it finished",
     }[task_status]
     if idle_count and turn_count == 0:
         # Idle boundaries were seen but no completed turn was ever confirmed.
@@ -3229,14 +3259,14 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
         estimated_cost = round(max(0.0, float(cost_total) - float(cost_baseline)), 6)
         # Claude Code's cost is its own estimate (agent_reported), even though
         # its token usage is the provider's (see AgentProfile.cost_provenance).
-        cost_provenance = profile.cost_provenance or usage_provenance
+        cost_provenance = buf.get("message_cost_source") or profile.cost_provenance or usage_provenance
 
     tokens_current = buf.get("tokens_current") if isinstance(buf.get("tokens_current"), dict) else None
     prompt_tokens = completion_tokens = total_tokens = None
     cache_creation_tokens = cache_read_tokens = None
     tokens_provenance: str | None = None
     tokens_source: str | None = None
-    tokens_not_recorded: str | None = None
+    tokens_not_recorded: str | None = profile.no_usage_reason
     if transcript_usage and buf.get("usage_elsewhere") != USAGE_ELSEWHERE_REASON:
         # Session totals from the transcript (the API responses' own usage).
         tokens_current = dict(transcript_usage.get("totals") or {})
@@ -3249,7 +3279,9 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
         # as session totals. Unknown, with the reason, beats an undercount.
         tokens_current = None
         tokens_not_recorded = TOKENS_NOT_RECORDED_TRANSCRIPT_UNAVAILABLE
-    cost_not_recorded: str | None = USAGE_ELSEWHERE_REASON if tokens_not_recorded == USAGE_ELSEWHERE_REASON else None
+    cost_not_recorded = tokens_not_recorded if tokens_not_recorded in (USAGE_ELSEWHERE_REASON, profile.no_usage_reason) else None
+    if buf.get("message_cost_missing"):
+        cost_not_recorded = "no_official_rate_for_usage"
     if transcript_usage and buf.get("usage_elsewhere") != USAGE_ELSEWHERE_REASON:
         # Per-message list-rate pricing wins over the status line, whose window
         # misses turns before its first ping and after its last. No rate, unsplit
@@ -3270,7 +3302,6 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
         tokens_provenance = usage_provenance
 
     duration_seconds = _turn_duration_seconds(buf)
-    raw_usage = buf.get("usage_by_key") if isinstance(buf.get("usage_by_key"), dict) else {}
 
     entry: dict = {
         "schema_version": SHARD_SCHEMA_VERSION,
@@ -3429,20 +3460,18 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
         entry["capture"]["agent_host"] = buf["agent_host"]  # where it ran and in which app (agent_env.claude_host)
     if billing_basis_or_none(buf.get("billing_basis")):
         entry["capture"]["billing_basis"] = buf["billing_basis"]
-    if _effort_level(buf.get("effort_level")):
-        entry["capture"]["effort_level"] = buf["effort_level"]
-        entry["capture"]["effort_source"] = "claude_hook"
-        entry["capture"]["effort_levels_seen"] = list(buf.get("effort_levels_seen", []))
+    _record_effort(entry["capture"], profile.key, buf, transcript_usage if tokens_source else None)
+    if buf.get("codex_setup"):
+        entry["capture"]["codex_setup"] = buf["codex_setup"]
     if _permission_mode(buf.get("permission_mode")):
         # The permission regime Claude Code itself reported running under,
         # last seen and every distinct one in order: observed, never enforced.
         entry["capture"]["permission_mode"] = buf["permission_mode"]
-        entry["capture"]["permission_mode_source"] = "claude_hook"
+        entry["capture"]["permission_mode_source"] = "codex_hook" if profile.key == AGENT_CODEX else "claude_hook"
         entry["capture"]["permission_modes_seen"] = list(buf.get("permission_modes_seen", []))
-    if raw_usage:
-        # Per-message usage memory (OpenCode), bounded; lets a buffer rebuilt
-        # from this record keep deduplicating re-reported messages.
-        entry["capture"]["usage_by_key"] = dict(list(raw_usage.items())[-_MAX_USAGE_KEYS:])
+    # Per-message usage memory (OpenCode, Hermes), bounded; lets a buffer rebuilt
+    # from this record keep deduplicating re-reported messages.
+    entry["capture"].update({**stored_usage(buf), **codex_turn.stored(buf)})
     if estimated_cost is not None:
         entry["estimated_cost"] = estimated_cost
         entry["cost_provenance"] = cost_provenance
@@ -3571,6 +3600,21 @@ class HookOutcome:
     warnings: list[str] = field(default_factory=list)
 
 
+def _record_codex_baseline(payload: ReducedHookPayload, buf: dict) -> None:
+    if (payload.agent == AGENT_CODEX and buf.get("codex_usage_baseline_required")
+            and not buf.get("codex_usage_baseline_attempted")):
+        # Read cumulative counters before the resumed segment does any work.
+        # A late tool hook cannot establish an opening baseline.
+        buf["codex_usage_baseline_attempted"] = True
+        if payload.event in (EVENT_SESSION_START, EVENT_USER_PROMPT_SUBMIT) and payload.transcript_path:
+            from openshard.adapters.codex_transcript import read_codex_transcript_usage
+
+            baseline = read_codex_transcript_usage(Path(payload.transcript_path), payload.session_id)
+            if baseline is not None and baseline.get("complete") is True:
+                buf["codex_usage_baseline"] = baseline.get("totals")
+                buf["codex_baseline_turns"] = baseline.get("turn_count", 0)
+
+
 def _apply(payload: ReducedHookPayload, buf: dict, repo_root: Path, *, now: str) -> tuple[str, bool, bool]:
     """Mutate *buf* for one hook. Returns ``(detail, should_fold, should_delete_buffer)``.
 
@@ -3591,17 +3635,9 @@ def _apply(payload: ReducedHookPayload, buf: dict, repo_root: Path, *, now: str)
         elif bound != declared:
             buf["correlation_conflicts"] = _stored_count(buf.get("correlation_conflicts")) + 1
     note_usage_owner(buf, payload)
-    if (payload.agent == AGENT_CODEX and buf.get("codex_usage_baseline_required")
-            and not buf.get("codex_usage_baseline_attempted")):
-        # Read cumulative counters before the resumed segment does any work.
-        # A late tool hook cannot establish an opening baseline.
-        buf["codex_usage_baseline_attempted"] = True
-        if event in (EVENT_SESSION_START, EVENT_USER_PROMPT_SUBMIT) and payload.transcript_path:
-            from openshard.adapters.codex_transcript import read_codex_transcript_usage
-
-            baseline = read_codex_transcript_usage(Path(payload.transcript_path), payload.session_id)
-            if baseline is not None and baseline.get("complete") is True:
-                buf["codex_usage_baseline"] = baseline.get("totals")
+    if payload.agent == AGENT_CODEX:
+        _record_codex_baseline(payload, buf)
+        codex_turn.note_turn(buf, payload.attrs)
     note_agent_env(buf, payload)
     for key in ("herdr_delegated", "herdr_terminals"):
         if getattr(payload, key):
@@ -3612,7 +3648,7 @@ def _apply(payload: ReducedHookPayload, buf: dict, repo_root: Path, *, now: str)
         levels = buf.setdefault("effort_levels_seen", [])
         if payload.effort_level not in levels:
             levels.append(payload.effort_level)
-    if payload.agent == AGENT_CLAUDE_CODE and payload.permission_mode:
+    if payload.agent in (AGENT_CLAUDE_CODE, AGENT_CODEX) and payload.permission_mode and not payload.attrs.get("subagent"):
         buf["permission_mode"] = payload.permission_mode
         modes = buf.setdefault("permission_modes_seen", [])
         if payload.permission_mode not in modes and len(modes) < len(PERMISSION_MODES):
@@ -3804,6 +3840,7 @@ def _apply(payload: ReducedHookPayload, buf: dict, repo_root: Path, *, now: str)
                 # activity evidence even when it arrived through the success
                 # hook (Cursor/Grok/Hermes report exit codes on postToolUse).
                 buf["command_failure_count"] = int(buf.get("command_failure_count") or 0) + 1
+            codex_turn.note_command(buf, payload, action, now)
             if payload.command_kind in CHECK_COMMAND_KINDS:
                 # A check-shaped command was directly observed running --
                 # enough to say "attempted" honestly. Its outcome is only what
@@ -3960,8 +3997,8 @@ def _remote_capture_record(
         from openshard.remote.collector import record as remote_record
 
         remote_record(repo_root, events, record=record, entry=entry, finalized=finalized)
-    except Exception:
-        pass
+    except Exception as exc:
+        note_trouble("cloud_capture", exc)
 
 
 def _schedule_post_session_verify(
@@ -3975,8 +4012,8 @@ def _schedule_post_session_verify(
         from openshard.verification.auto import schedule_for_receipt
 
         schedule_for_receipt(repo_root, entry, finalized=finalized, turn_ended=turn_ended)
-    except Exception:
-        pass
+    except Exception as exc:
+        note_trouble("check", exc)
 
 
 def _emit_receipt_telemetry(entry: dict, action: str) -> None:
@@ -4018,7 +4055,7 @@ def apply_reduced_hook(
         with history_file_lock(path, timeout=_LOCK_TIMEOUT_SECONDS):
             loaded = _load_or_create_buffer(
                 repo_root, payload.session_id, payload.event, now=now, agent=payload.agent,
-                baseline=payload.baseline, start_head=payload.start_head,
+                baseline=payload.baseline, start_head=payload.start_head, hook=payload,
             )
             if loaded is None:
                 ended = _find_persisted_entry(repo_root, payload.session_id, profile_for(payload.agent).executor)
@@ -4326,18 +4363,6 @@ def run_hook_from_stream(
 # ---------------------------------------------------------------------------
 
 
-def _per_message_totals(usage: dict) -> dict[str, int | None]:
-    """Per-message usage totals (OpenCode, Hermes); cache writes are None unless every message reported them."""
-    reports = [r for r in usage.values() if isinstance(r, dict)]
-    totals: dict[str, int | None] = {
-        k: sum(int(r.get(k) or 0) for r in reports) for k in ("input", "output", "cache_read")
-    }
-    writes = [r.get("cache_creation") for r in reports]
-    known = [w for w in writes if isinstance(w, int) and not isinstance(w, bool)]
-    totals["cache_creation"] = sum(known) if known and len(known) == len(writes) else None
-    return totals
-
-
 def _apply_status(payload: StatusPayload, buf: dict, *, now: str | None = None) -> bool:
     """Merge one status-line observation into *buf*. Returns True if anything changed.
 
@@ -4353,45 +4378,18 @@ def _apply_status(payload: StatusPayload, buf: dict, *, now: str | None = None) 
         changed = _observe_model(buf, payload.model_id, payload.provider_id, profile.model_source) or changed
 
     if payload.usage_key:
-        # Per-message usage (OpenCode): remember the latest report per
-        # message id and re-derive the session totals from the map, so a
-        # message re-reported while streaming replaces rather than adds.
-        usage = buf.get("usage_by_key")
-        if not isinstance(usage, dict):
-            usage = {}
-        report = {
+        from openshard.adapters.message_usage import record_message
+
+        buf["usage_provenance"] = profile.usage_provenance
+        changed = record_message(buf, payload.usage_key, {
             "cost": payload.cost_total_usd,
             "input": payload.tokens_input or 0,
             "output": payload.tokens_output or 0,
             # A message that did not report cache writes stays unknown (None).
             "cache_creation": payload.tokens_cache_creation,
             "cache_read": payload.tokens_cache_read or 0,
-        }
-        if usage.get(payload.usage_key) != report:
-            usage[payload.usage_key] = report
-            if len(usage) > _MAX_USAGE_KEYS:
-                for stale in list(usage)[: len(usage) - _MAX_USAGE_KEYS]:
-                    del usage[stale]
-            changed = True
-        buf["usage_by_key"] = usage
-        buf["usage_provenance"] = profile.usage_provenance
-        # OpenCode reports ``cost: 0`` when it has no pricing for the model,
-        # which is "unknown", not "free": only strictly positive per-message
-        # costs are trustworthy. With none, no cost is recorded at all (the
-        # receipt shows Not recorded rather than a fabricated $0.00); with
-        # some, the sum of the positive ones is recorded -- a lower bound
-        # when other messages were unpriced. Tokens are kept regardless.
-        costs = [r.get("cost") for r in usage.values() if isinstance(r, dict)]
-        trusted = [float(c) for c in costs if isinstance(c, (int, float)) and not isinstance(c, bool) and c > 0]
-        if trusted:
-            buf["cost_baseline_usd"] = 0.0
-            buf["cost_total_usd"] = round(sum(trusted), 6)
-        else:
-            buf["cost_baseline_usd"] = None
-            buf["cost_total_usd"] = None
-        totals = _per_message_totals(usage)
-        if any(totals.values()):
-            buf["tokens_current"] = totals
+            "model": payload.model_id,
+        }, input_excludes_cache=profile.key == "opencode") or changed
         return changed
 
     if payload.cost_total_usd is not None:

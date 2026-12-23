@@ -54,6 +54,7 @@ from openshard.sync.envelope import (
     payload_hash,
     rejected_optional_key,
 )
+from openshard.util.trouble import note_trouble
 from openshard.verification.settle import run_due_all
 
 DEFAULT_FLUSH_LIMIT = 50
@@ -507,6 +508,49 @@ def _flush_evidence(
             return
 
 
+def _poll_usage(
+    root: Path, link: PlatformLink, entries: list[dict], records: dict, report: FlushReport,
+    env: dict | os._Environ, stamp: float | None, receipt_ids: frozenset[str] | None,
+) -> None:
+    # One bounded provider poll per flush; existing outbox stores retry cadence.
+    from openshard.adapters.codex_thread_usage import poll_active_thread
+    from openshard.adapters.cursor_usage import AUTO_POLL_SECONDS, auto_reconcile_usage
+
+    current = stamp if stamp is not None else datetime.now(UTC).timestamp()
+    for entry in entries:
+        rid = stored_receipt_id(entry)
+        record = records.get(rid) if rid is not None else None
+        if (rid is None or record is None or record.get("state") != _outbox.STATE_SYNCED
+                or (receipt_ids is not None and rid not in receipt_ids)
+                or not _outbox.matches_link(record, endpoint=link.endpoint, organisation_id=link.organisation_id)
+                or stored_shard_hash(entry) != record.get("record_hash")):
+            continue
+        # Keep delayed provider usage eligible for bounded background polling.
+        synced_at = record.get("synced_at")
+        try:
+            synced = datetime.fromisoformat(str(synced_at).replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            continue
+        if current - synced > 7 * 24 * 60 * 60:
+            continue
+        if record.get("cursor_usage_polling"):
+            report.usage_pending += 1
+        checked = record.get("codex_usage_poll_at", record.get("cursor_usage_poll_at"))
+        if isinstance(checked, (int, float)) and current - checked < AUTO_POLL_SECONDS:
+            continue
+        if poll_active_thread(root, entries, entry, env):
+            records[rid] = dict(record, codex_usage_poll_at=current)
+            _outbox.put(root, records[rid])
+            break
+        if auto_reconcile_usage(root, entries, entry, env=env):
+            record = dict(record, cursor_usage_poll_at=current, cursor_usage_polling=True)
+            if not records[rid].get("cursor_usage_polling"):
+                report.usage_pending += 1
+            _outbox.put(root, record)
+            records[rid] = record
+            break
+
+
 def _flush_usage(
     root: Path,
     link: PlatformLink,
@@ -532,38 +576,7 @@ def _flush_usage(
 
     records = _outbox.load_outbox(root)
     entries = load_history(root / HISTORY_RELPATH, coerce=True)
-    # One bounded provider poll per flush; existing outbox stores retry cadence.
-    from openshard.adapters.cursor_usage import AUTO_POLL_SECONDS, auto_reconcile_usage
-
-    current = stamp if stamp is not None else datetime.now(UTC).timestamp()
-    for entry in entries:
-        rid = stored_receipt_id(entry)
-        record = records.get(rid) if rid is not None else None
-        if (rid is None or record is None or record.get("state") != _outbox.STATE_SYNCED
-                or (receipt_ids is not None and rid not in receipt_ids)
-                or not _outbox.matches_link(record, endpoint=link.endpoint, organisation_id=link.organisation_id)
-                or stored_shard_hash(entry) != record.get("record_hash")):
-            continue
-        # Keep delayed provider usage eligible for bounded background polling.
-        synced_at = record.get("synced_at")
-        try:
-            synced = datetime.fromisoformat(str(synced_at).replace("Z", "+00:00")).timestamp()
-        except ValueError:
-            continue
-        if current - synced > 7 * 24 * 60 * 60:
-            continue
-        if record.get("cursor_usage_polling"):
-            report.usage_pending += 1
-        checked = record.get("cursor_usage_poll_at")
-        if isinstance(checked, (int, float)) and current - checked < AUTO_POLL_SECONDS:
-            continue
-        if auto_reconcile_usage(root, entries, entry, env=env):
-            record = dict(record, cursor_usage_poll_at=current, cursor_usage_polling=True)
-            if not records[rid].get("cursor_usage_polling"):
-                report.usage_pending += 1
-            _outbox.put(root, record)
-            records[rid] = record
-            break
+    _poll_usage(root, link, entries, records, report, env, stamp, receipt_ids)
     attestations = load_usage_attestations(root / HISTORY_RELPATH.parent)
     if not attestations:
         return
@@ -671,8 +684,8 @@ def flush_repos(
             if not (root / HISTORY_RELPATH).is_file():
                 continue
             reports.append(flush(root, env=env, transport=transport))
-        except Exception:
-            continue
+        except Exception as exc:
+            note_trouble("upload", exc, env)
     return reports
 
 
@@ -719,10 +732,10 @@ def sync_periodically(
             continue
         try:
             flush_repos(list(repos()), env=env, transport=transport)
-        except Exception:
-            continue
+        except Exception as exc:
+            note_trouble("upload", exc, env)
     if resolve_link(env) is not None:
         try:
             flush_repos(list(repos()), env=env, transport=transport)
-        except Exception:
-            pass
+        except Exception as exc:
+            note_trouble("upload", exc, env)

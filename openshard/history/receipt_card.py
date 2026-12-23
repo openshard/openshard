@@ -70,7 +70,7 @@ _VERDICT_STYLE: dict[str, tuple[str, str]] = {
 _KIND_TONE = {KIND_PROOF: "good", KIND_CONTROL: "warn", KIND_ROUTING: "info"}
 _RECORDED_WORDS = {
     "openshard_routed": "Run by Openshard",
-    "external_observed": "Live",
+    "external_observed": "As it happened",
     "github_observed": "From GitHub",
     "historical_import": "Imported",
 }
@@ -280,6 +280,9 @@ def _settled_verdict(receipt: ShardReceipt) -> Verdict:
         return Verdict(IN_PROGRESS, "The agent has not finished this turn")
     if truth.state == STATE_VERIFIED_PASSED:
         return _passed_verdict(receipt, truth)
+    unproven = _unproven_reason(receipt, truth)
+    if unproven:
+        return Verdict(NEEDS_REVIEW, unproven)
     if truth.state == STATE_AGENT_REPORTED_PASSED:
         return Verdict(NEEDS_REVIEW, "Only the agent says the checks passed")
     if truth.checks_attempted and truth.checks_passed is None:
@@ -287,6 +290,29 @@ def _settled_verdict(receipt: ShardReceipt) -> Verdict:
     if truth.checks_attempted:
         return Verdict(NEEDS_REVIEW, "Some check results were not captured")
     return Verdict(NEEDS_REVIEW, "No checks recorded")
+
+
+def _rerun_reasons(receipt: ShardReceipt) -> list[str]:
+    return _dict(_dict(receipt.post_session_verification).get("verification")).get("incomplete_reasons") or []
+
+
+def _hollow(receipt: ShardReceipt, truth: VerificationTruth) -> bool:
+    """OpenShard re-ran the tests and none passed, whatever the agent's own run said."""
+    return truth.basis != BASIS_CI and "hollow_pass" in _rerun_reasons(receipt)
+
+
+def _unproven_reason(receipt: ShardReceipt, truth: VerificationTruth) -> str | None:
+    """Why checks that exited 0 still prove nothing, or None. CI evidence stands on its own where it decides."""
+    if truth.basis == BASIS_CI:
+        return None
+    reasons = _rerun_reasons(receipt)
+    if "tests_weakened" in reasons:
+        return "Checks passed · but this change weakened its own tests"
+    if "original_tests_failed" in reasons:
+        return "Checks passed · but the original tests fail on this change"
+    if _hollow(receipt, truth):
+        return "The test command finished, but no test passed"
+    return None
 
 
 def _passed_verdict(receipt: ShardReceipt, truth: VerificationTruth) -> Verdict:
@@ -350,6 +376,9 @@ def _identity(card: _Card, receipt: ShardReceipt, kind: str) -> None:
         card.row("Model", "Not recorded", "muted")
     else:
         card.row("Model", names[0] if len(names) == 1 else f"{len(names)} models · see Cost")
+    effort = _dict((receipt.recorded_evidence or {}).get("runtime_configuration")).get("effort")
+    if effort in ("low", "medium", "high", "xhigh", "max"):
+        card.row("Reasoning effort", effort)
     repo = (receipt.repo_identity or "").split("/", 1)[-1] or receipt.repo
     if repo and kind != KIND_ROUTING:
         card.row("Repo", repo)
@@ -361,6 +390,8 @@ def _identity(card: _Card, receipt: ShardReceipt, kind: str) -> None:
 
 def _tests(receipt: ShardReceipt) -> tuple[str, str]:
     truth = interpret_receipt(receipt)
+    if _hollow(receipt, truth):
+        return "None passed on re-run", "warn"
     passed, attempted = truth.checks_passed, truth.checks_attempted
     if not attempted:
         return "None recorded", "muted"
@@ -401,13 +432,13 @@ def _checked_by(receipt: ShardReceipt) -> tuple[str, str]:
     truth = interpret_receipt(receipt)
     if truth.basis == BASIS_CI:
         return "CI", ""
-    if truth.basis == BASIS_POST_SESSION:
+    if truth.basis == BASIS_POST_SESSION or _hollow(receipt, truth):
         return "Openshard re-run", ""
     if not truth.checks_attempted:
         return "Nobody · no checks recorded", "muted"
     if truth.session_source == "directly_observed":
         return "Openshard only · no CI run", "warn"
-    return "Agent only · no independent run", "warn"
+    return "Only the agent itself", "warn"
 
 
 def _proof(card: _Card, receipt: ShardReceipt, signature: str | None) -> None:
@@ -419,8 +450,7 @@ def _proof(card: _Card, receipt: ShardReceipt, signature: str | None) -> None:
     card.row("Tamper check", *tamper)
     if signature and signature.lower().startswith("invalid"):
         card.row("Signature", signature, "bad")
-    card.row("Checked by", *_checked_by(receipt))
-    card.row("Shard ID", f"#{_shard_number(receipt)}")
+    card.row("Tests checked by", *_checked_by(receipt))
 
 
 def _control(card: _Card, receipt: ShardReceipt, kind: str) -> None:
@@ -474,7 +504,29 @@ def _cost(card: _Card, receipt: ShardReceipt, kind: str) -> None:
     amount = "Not recorded" if usd is None else money(float(usd), estimate)
     card.row(" + ".join(names) if names and len(" + ".join(names)) < 40 else "Total", amount, "muted" if usd is None else "strong")
     tokens = _token_line(receipt)
-    card.add((tokens or "tokens not recorded", "muted"))
+    missing = "tokens not recorded"
+    if _dict(receipt.recorded_evidence).get("tokens_not_recorded_reason") == "agent_does_not_report_usage":
+        missing = "this agent does not report tokens or price"
+    card.add((tokens or missing, "muted"))
+
+
+def _test_change_lines(receipt: ShardReceipt) -> list[str]:
+    """What the change did to its own tests, and whether the originals still pass."""
+    rerun = _dict(receipt.post_session_verification)
+    changes, original = _dict(rerun.get("test_changes")), _dict(rerun.get("original_tests"))
+    out: list[str] = []
+    message, asked = changes.get("message"), original.get("status")
+    if isinstance(message, str) and changes.get("kind") != "edited":
+        out.append(f"Tests weakened: {message}")
+    if asked == "failed":
+        names = original.get("failed_tests") or []
+        out.append("Original tests fail on this change" + (f": {', '.join(names[:3])}" if names else ""))
+    elif isinstance(message, str) and changes.get("kind") == "edited" and asked != "passed":
+        # The originals passing answers the question an edited expectation raises.
+        out.append(f"Tests edited: {message}")
+    if asked == "not_run":
+        out.append("The original tests could not be run on this change")
+    return out
 
 
 def _warnings(receipt: ShardReceipt, unsafe_findings: int) -> list[str]:
@@ -484,7 +536,11 @@ def _warnings(receipt: ShardReceipt, unsafe_findings: int) -> list[str]:
     out = [f"Failed: {name}" for name in truth.failed_checks]
     if truth.state == STATE_VERIFIED_FAILED and truth.claim_status == "passed":
         out.append("The agent said the checks passed")
-    out += [s["message"] for s in evidence.get("gaming_signals") or [] if isinstance(s, dict) and isinstance(s.get("message"), str)]
+    changes = _test_change_lines(receipt)
+    out += changes
+    # The re-run compared the tests themselves; the session's own note about them would say it twice.
+    out += [s["message"] for s in evidence.get("gaming_signals") or [] if isinstance(s, dict) and isinstance(s.get("message"), str)
+            and not (changes and s.get("kind") == "test_files_weakened")]
     out += [f"{f.severity}: {f.message}" for f in receipt.findings if f.severity in ("Critical", "High")][:5]
     secrets = sum(1 for c in receipt.evidence_capsules if c.kind == "secret_scan")
     if secrets:

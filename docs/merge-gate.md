@@ -5,6 +5,19 @@ the Openshard Platform and turns it into a plain pass or fail. There is no
 pass-with-warning. It gates the merge only: capture hooks stay fail-open and
 nothing stops an agent from running or committing.
 
+## Protect tests
+
+Set `protect-tests: true` under the action’s `with` section or run
+`openshard ci gate --protect-tests --base <base-sha> --commit <head-sha>`.
+Use a pinned action and fetch the full history. The default is off.
+
+The gate checks changes since the common ancestor, including earlier commits
+in the same PR. Detected skips, lost assertions and narrowed test discovery
+can block a green build. A missing comparison or a diff above five million
+characters also blocks merging. The gate reports `test_review_required`.
+Restore coverage or split the change. The check uses patterns and can miss
+changed expectations. A passing build does not identify who wrote the code.
+
 ## Add it
 
 ```yaml
@@ -69,7 +82,7 @@ Receipts whose verification is bound to that commit.
 | `failed` | **fail** |
 | `pending` (a Receipt exists, verification not final) | waits up to `wait-minutes`, asking again every 15 s; then pass or fail. Still pending: **fail**. With a Receipt the reason is "Verification incomplete (partial) after N min" and names its verification state (a partial or agent-reported pass is never `verified`); without one, "Verification did not finish in N min" |
 | `none`, and an agent mark on the pull request's commits | waits up to `wait-minutes`, asking again every 15 s, because the Receipt may still be on its way; a Receipt that appears is decided as above. Still none: **fail**: "an agent changed code but there is no Receipt", with how long the gate waited |
-| `none`, no agent mark, team policy `agent_prs` | **pass** at once: "Human change — no agent activity recorded" |
+| `none`, no agent mark, team policy `agent_prs` | **pass** at once: "No agent activity recorded. Authorship unknown." |
 | `none`, no agent mark, team policy `all_prs` | **fail** at once |
 | `none`, and the commits could not be read | **fail** (check out with `fetch-depth: 0`) |
 | Platform unreachable, credentials refused, no credentials, malformed answer | **fail**, with the reason |

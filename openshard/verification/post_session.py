@@ -92,6 +92,7 @@ from openshard.verification.plan import (
     safe_check_label,
 )
 from openshard.verification.setup_failure import REPORTED_RUNNERS, ReportedTests, blocked_step
+from openshard.verification.weakened_tests import KIND_EDITED, KIND_WEAKENED
 
 ATTESTATIONS_FILENAME = "verifications.jsonl"
 ATTESTATION_VERSION = 1
@@ -109,12 +110,19 @@ REASON_VERIFIER_SETUP_FAILED = "verifier_setup_failed"
 # The commit changed documentation only, so no check applies and none ran. The
 # status stays ``not_run`` (never passed or verified); this token says why.
 REASON_NO_CHECKS_APPLICABLE = "no_checks_applicable"
+# A test command exited 0 but its own summary shows no test passed, or some failed (``tests_ran``).
+REASON_HOLLOW_PASS = "hollow_pass"
+# The change weakened the tests it was checked by, independent of permission to run commands (``weakened_tests``).
+REASON_TESTS_WEAKENED = "tests_weakened"
+# The tests as they were before the change fail on the changed code (``original_tests``).
+REASON_ORIGINAL_TESTS_FAILED = "original_tests_failed"
 NO_CHECKS_DOCS_ONLY = "No checks needed: documentation-only change"
 
 ORIGIN_CONTRACT = "contract"  # the repository's configured verification contract
 ORIGIN_DETECTED = "detected"  # the test command OpenShard detects for the repository
 ORIGIN_OBSERVED = "observed"  # a check command the agent was observed running (opt-in)
 ORIGIN_CHANGE = "change"  # selected from what the verified commit changed (verification/change_checks.py)
+ORIGIN_GUARD = "guard"  # a team guard whose scope the change touched (openshard/guards/)
 
 # Read-only checkers a contract may name without extra approval. The shared
 # plan.py allowlist is left untouched (it also governs native runs); these
@@ -156,7 +164,8 @@ class PlannedCheck:
     safety: str  # safe | needs_approval | blocked
     reason: str
     cwd: str = ""  # repo-relative directory the check runs in ("" = root)
-    why: str = ""  # why change-aware selection chose it (ORIGIN_CHANGE only)
+    why: str = ""  # why change-aware selection chose it
+    timeout_s: float | None = None
 
 
 @dataclass
@@ -166,6 +175,7 @@ class CheckRun:
     exit_code: int | None = None
     duration_seconds: float | None = None
     note: str = ""
+    hollow: bool = False  # exited 0 but the runner's own summary shows no pass; ``note`` says why
     setup_failed: bool = False  # the project could not be set up to run it; ``note`` says why
     # With ``setup_failed``: what the runner's own summary reported before setup failed (all passing).
     reported: ReportedTests | None = None
@@ -174,6 +184,7 @@ class CheckRun:
     # check ran and what it said, without keeping a byte of it. None when not read in full.
     output_sha256: str | None = None
     output_bytes: int | None = None
+    failed_tests: tuple[str, ...] = ()  # names only, from the runner's own summary (failed_tests.py)
 
 
 class OutputDigest:
@@ -358,10 +369,12 @@ def plan_commit(
     then typecheck, build and lint, so a cap can never leave a change
     "verified" by lint alone; the caller records the run as incomplete.
     """
+    guards, guards_incomplete = _guard_checks(repo_root, commit, base)
     if _contract_argvs(config):
-        return plan_checks(repo_root, config, entry), len(_contract_argvs(config)) > MAX_PLANNED_CHECKS
+        return (plan_checks(repo_root, config, entry) + guards,
+                len(_contract_argvs(config)) > MAX_PLANNED_CHECKS or guards_incomplete)
     if docs_only_commit(repo_root, config, commit, base):
-        return [], False
+        return guards, guards_incomplete
     from openshard.verification.change_checks import select_checks, suite_exists
 
     try:
@@ -386,12 +399,29 @@ def plan_commit(
             name=check.label, argv=argv, kind=check.kind, origin=ORIGIN_CHANGE, safety=safety,
             reason=reason, cwd=check.cwd, why=check.why,
         ))
-    if planned:
-        return planned, truncated
-    fallback = plan_checks(repo_root, {}, entry)
-    if any(c.argv[1:3] == ["-m", "pytest"] for c in fallback) and not suite_exists(repo_root, commit):
-        return [], False  # pytest on an empty suite exits 5; that is not a failure of the change
-    return fallback, False
+    if not planned:
+        planned = plan_checks(repo_root, {}, entry)
+        if any(c.argv[1:3] == ["-m", "pytest"] for c in planned) and not suite_exists(repo_root, commit):
+            planned = []
+    return planned + guards, truncated or guards_incomplete
+
+
+def _guard_checks(repo_root: Path, commit: str, base: str | None) -> tuple[list[PlannedCheck], bool]:
+    """The team guards *commit* calls for (``openshard/guards``), and whether that list is incomplete.
+
+    Guards run in addition to the contract or change-selected checks, never
+    instead of them. When guards exist but could not all be planned, the run
+    is recorded as incomplete rather than verified without them.
+    """
+    from openshard.guards.plan import plan_guard_checks
+    from openshard.verification.change_checks import changed_paths
+
+    try:
+        changed = changed_paths(repo_root, base, commit)
+    except Exception:
+        changed = None
+    plan = plan_guard_checks(repo_root, commit, base, changed)
+    return plan.checks, plan.truncated or plan.failed or bool(plan.errors)
 
 
 # ---------------------------------------------------------------------------
@@ -621,7 +651,10 @@ def run_checks(
     same way as a real check's output.
     """
     from openshard.verification.commit_checkout import resolve_tool
+    from openshard.verification.failed_tests import failing_test_ids
     from openshard.verification.setup_failure import rerun_setup_failure
+    from openshard.verification.tests_ran import not_a_pass
+
     results: list[CheckRun] = []
     for check in planned:
         if check.safety == CommandSafety.blocked.value:
@@ -635,6 +668,10 @@ def run_checks(
             results.append(CheckRun(check, CHECK_UNKNOWN, note="executable not found; not run"))
             continue
         cwd = repo_root / check.cwd if check.cwd else repo_root
+        limit = min(timeout, check.timeout_s) if check.timeout_s is not None else timeout
+        if check.origin == ORIGIN_GUARD and not cwd.resolve().is_relative_to(repo_root.resolve()):
+            results.append(CheckRun(check, CHECK_SKIPPED, note="guard directory outside repository"))
+            continue
         if not cwd.is_dir():
             results.append(CheckRun(check, CHECK_UNKNOWN, note="its directory does not exist at this commit"))
             continue
@@ -650,10 +687,10 @@ def run_checks(
         digest = OutputDigest()
         try:
             if runner is None:
-                proc, output = run_check_process(argv, cwd=cwd, timeout=timeout, echo=stream, env=io["env"],
+                proc, output = run_check_process(argv, cwd=cwd, timeout=limit, echo=stream, env=io["env"],
                                                  digest=digest)
             else:
-                proc = runner(argv, cwd=cwd, timeout=timeout, check=False, **io)
+                proc = runner(argv, cwd=cwd, timeout=limit, check=False, **io)
                 raw_out = getattr(proc, "stdout", None)
                 output = raw_out if isinstance(raw_out, str) else None
                 if output is not None:
@@ -662,7 +699,7 @@ def run_checks(
         except subprocess.TimeoutExpired:
             results.append(CheckRun(
                 check, CHECK_UNKNOWN, duration_seconds=round(time.monotonic() - started, 2),
-                note=f"timed out after {timeout:g}s; no exit code", started_at=started_at,
+                note=f"timed out after {limit:g}s; no exit code", started_at=started_at,
             ))
             continue
         except OSError as exc:
@@ -680,10 +717,16 @@ def run_checks(
             # The project could not be set up to run it: no verdict on the change.
             results.append(_setup_failed_run(check, code, duration, setup, output, started_at=started_at))
             continue
+        hollow = not_a_pass(output) if code == 0 and check.kind == "test" else None
+        if hollow is not None:
+            results.append(CheckRun(check, CHECK_UNKNOWN, exit_code=code, duration_seconds=duration, note=hollow,
+                                    started_at=started_at, hollow=True))
+            continue
         results.append(CheckRun(
             check, CHECK_PASSED if code == 0 else CHECK_FAILED, exit_code=code, duration_seconds=duration,
             started_at=started_at, output_sha256=digest.hexdigest(),
             output_bytes=digest.size if digest.complete else None,
+            failed_tests=tuple(failing_test_ids(output)) if code else (),
         ))
     return results
 
@@ -695,6 +738,34 @@ def run_checks(
 
 def _now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _optional(key: str, value: dict | None) -> dict:
+    return {key: value} if value else {}
+
+
+def _earned(status: str, results: list[CheckRun], test_changes: dict | None, original: dict | None,
+            incomplete: list[str]) -> str:
+    """*status*, held back when no test really passed, the change weakened its own tests, or the originals fail."""
+    if any(r.hollow for r in results):
+        incomplete.append(REASON_HOLLOW_PASS)
+    if status != STATUS_PASSED:
+        return status
+    held = []
+    if (test_changes or {}).get("kind") == KIND_WEAKENED:
+        held.append(REASON_TESTS_WEAKENED)
+    if (original or {}).get("status") == "failed":
+        held.append(REASON_ORIGINAL_TESTS_FAILED)
+    incomplete.extend(held)
+    return STATUS_PARTIAL if held else status
+
+
+def _held_reason(reason: str, incomplete: list[str], test_changes: dict | None) -> str:
+    if REASON_ORIGINAL_TESTS_FAILED in incomplete:
+        reason = f"The tests as they were before this change fail on the new code. {reason}"
+    if REASON_TESTS_WEAKENED in incomplete:
+        reason = f"This change weakened its own tests: {(test_changes or {}).get('message')}. {reason}"
+    return reason
 
 
 def build_attestation(
@@ -710,6 +781,8 @@ def build_attestation(
     truncated: bool = False,
     snapshot: dict | None = None,
     no_checks_applicable: bool = False,
+    test_changes: dict | None = None,
+    original_tests: dict | None = None,
 ) -> dict:
     """One ``verifications.jsonl`` line: what OpenShard ran, saw, and against which tree.
 
@@ -720,7 +793,9 @@ def build_attestation(
     merges a snapshot. Its ``tree`` and ``base`` are recorded as they are.
     *no_checks_applicable* (a documentation-only commit, nothing planned)
     records ``not_run`` with ``no_checks_applicable``: nothing ran, so nothing
-    is bound or verified.
+    is bound or verified. *test_changes* keeps a would-be pass
+    ``partial`` when the change weakened its own tests; so does
+    *original_tests* when the tests as they were before the change fail on it.
     """
     checks = [_attested_check(r) for r in results]
     incomplete: list[str] = []
@@ -747,10 +822,12 @@ def build_attestation(
         incomplete.append(REASON_VERIFIER_SETUP_FAILED)
     status = _commit_verdict(aggregate_status(checks) if checks else STATUS_NOT_RUN, results,
                              commit=commit, truncated=truncated, incomplete=incomplete)
+    status = _earned(status, results, test_changes, original_tests, incomplete)
     durations = [r.duration_seconds for r in results if r.duration_seconds is not None]
     ran = [r for r in results if r.status != CHECK_SKIPPED]
     reason = _attestation_reason(results, bound, before, snapshot=snapshot is not None,
                                  no_checks_applicable=no_checks_applicable)
+    reason = _held_reason(reason, incomplete, test_changes)
     block = build_verification(
         source=SOURCE_DIRECTLY_OBSERVED,
         observation_mode=MODE_OPENSHARD_EXECUTED,
@@ -784,6 +861,8 @@ def build_attestation(
         **({"tree_oid": before.tree} if bound and before.tree else {}),
         **({"checkout": checkout} if checkout else {}),
         **_snapshot_fields(snapshot),
+        **_optional("test_changes", test_changes),
+        **_optional("original_tests", original_tests),
         "raw_output_stored": False,
         "verification": block,
     }
@@ -1011,12 +1090,36 @@ def summarize_attestation(item: dict) -> dict:
         reported = _reported_tests(item)
         if reported is not None:
             summary["reported_tests"] = reported
+    if kind == KIND_POST_SESSION and isinstance(item.get("test_changes"), dict):
+        summary["test_changes"] = _test_changes_summary(item["test_changes"])
+    if kind == KIND_POST_SESSION and isinstance(item.get("original_tests"), dict):
+        summary["original_tests"] = _original_tests_summary(item["original_tests"])
     return summary
+
+
+def _original_tests_summary(raw: dict) -> dict:
+    """The recorded ``original_tests`` with its status and test names re-checked on read."""
+    from openshard.verification.failed_tests import MAX_FAILED_TESTS, safe_test_id
+    from openshard.verification.original_tests import NOT_RUN, STATUSES
+
+    names = raw.get("failed_tests")
+    safe = [t for t in map(safe_test_id, names if isinstance(names, list) else []) if t]
+    return {"status": raw["status"] if raw.get("status") in STATUSES else NOT_RUN, "failed_tests": safe[:MAX_FAILED_TESTS]}
+
+
+def _test_changes_summary(raw: dict) -> dict:
+    """The recorded ``test_changes`` with its text and paths re-checked on read."""
+    from openshard.history.receipt_evidence import unsafe_text
+
+    message = raw.get("message")
+    safe = isinstance(message, str) and not unsafe_text(message)
+    return {"kind": KIND_EDITED if raw.get("kind") == KIND_EDITED else KIND_WEAKENED,
+            "message": message[:300] if safe and isinstance(message, str) else "the tests changed"}
 
 
 def result_detail(result: CheckRun) -> str:
     """The CLI's parenthetical for one check: its exit code, else its note; both when setup failed."""
-    if result.setup_failed:
+    if result.setup_failed or result.hollow:
         return result.note + (f"; exit {result.exit_code}" if result.exit_code is not None else "")
     return f"exit {result.exit_code}" if result.exit_code is not None else result.note
 
@@ -1066,8 +1169,12 @@ def display_line(summary: dict) -> str:
         text = _setup_failed_text(summary.get("reported_tests"), v.get("reason"))
     elif status in ("passed", "failed", "partial") and attempted:
         text = f"{passed}/{attempted} passed"
-        if status == "partial":
+        if status == "partial" and REASON_TESTS_WEAKENED in (v.get("incomplete_reasons") or []):
+            text += ", but the change weakened its own tests"
+        elif status == "partial":
             text += ", rest not completed"
+    elif REASON_HOLLOW_PASS in (v.get("incomplete_reasons") or []):
+        text = "The test command proved nothing"
     else:
         text = "Outcome unknown"
     sha = v.get("artifact_sha")
@@ -1084,6 +1191,8 @@ __all__ = [
     "PlannedCheck",
     "NO_CHECKS_DOCS_ONLY",
     "REASON_NO_CHECKS_APPLICABLE",
+    "REASON_HOLLOW_PASS",
+    "REASON_TESTS_WEAKENED",
     "REASON_VERIFIER_SETUP_FAILED",
     "TreeState",
     "attestations_path",

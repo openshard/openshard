@@ -190,7 +190,7 @@ def _telemetry_status_for_agents() -> dict:
 
 _HELP_SECTIONS: list[tuple[str, tuple[str, ...]]] = [
     ("Getting Started", ("login", "connect", "setup", "doctor")),
-    ("Receipts", ("last", "history", "usage", "report", "context", "learn", "insights")),
+    ("Receipts", ("last", "history", "usage", "report", "context", "learn", "insights", "guard")),
     ("Diagnostics", ("env", "stats", "trust", "proof")),
     ("Integrations", ("mcp", "capture", "sync", "remote", "import", "ingest", "wrap", "adapters", "telemetry")),
     # Everything else (run, plan, models, roster, eval, packs, ...) falls
@@ -7117,6 +7117,8 @@ def doctor(as_json: bool, repo_path: Path | None) -> None:
         state[key] = status.to_dict()
     state["telemetry"] = telemetry = _telemetry_status()
     state["receipt_signing"] = signing = _signing.doctor_state(base_dir)
+    from openshard.util.trouble import recent_trouble
+    state["trouble"] = trouble = recent_trouble()
     state["commit_trailers"] = (trailers := _commit_trailers.commit_hook_status(root)).to_dict()
     if as_json:
         click.echo(json.dumps(state, indent=2))
@@ -7264,6 +7266,7 @@ def doctor(as_json: bool, repo_path: Path | None) -> None:
                 ready_agents.append(label)
 
     _signing.echo_doctor_block(signing)
+    _echo_trouble(trouble)
     if ready_agents and not limited_agents:
         click.echo(f"Ready -- use {', '.join(ready_agents)} normally.")
     elif ready_agents or limited_agents:
@@ -7302,6 +7305,19 @@ _CAPTURE_UNVERIFIED_WHY: dict[str, str] = {
     ),
     "hermes": "if a completed session records nothing, Hermes has not approved the hooks or runs in safe mode",
 }
+
+
+def _echo_trouble(rows: list[dict]) -> None:
+    """Work that failed in the background this week. Nothing at all when nothing did."""
+    from openshard.util.trouble import trouble_lines
+
+    if not rows:
+        return
+    click.echo("\nFailed in the background (last 7 days)\n")
+    for line in trouble_lines(rows)[:10]:
+        click.echo(f"  ! {line}")
+    click.echo("\n  Openshard kept going and will try again. If a Receipt is missing, "
+               "run `openshard sync now` and send us these lines.")
 
 
 def _echo_agent_doctor_block(label: str, checks: list[tuple[str, bool, str]], hooks_review: str | None) -> None:
@@ -8421,6 +8437,10 @@ hooks_group.add_command(hooks_claude_spool)
 cli.add_command(workflow_group)
 cli.add_command(keys_group)
 cli.add_command(verdict_cmd)
+
+from openshard.cli.guard_cmd import guard_group  # noqa: E402
+
+cli.add_command(guard_group)
 register_ci_commands(ci_group)
 
 if __name__ == "__main__":

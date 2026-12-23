@@ -13,7 +13,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-from openshard.verification.commit_checkout import commit_checkout
+from openshard.verification.commit_checkout import MODE_IN_PLACE, commit_checkout
+from openshard.verification.original_tests import original_tests
 from openshard.verification.plan import CommandSafety
 from openshard.verification.post_session import (
     CHECK_SKIPPED,
@@ -103,9 +104,17 @@ def _run_in(path: Path, planned: list[PlannedCheck], runnable: list[PlannedCheck
     ]
 
 
+def test_changes(repo_root: Path, base: str | None, target: str) -> dict | None:
+    """Command permission is not evidence of independent review."""
+    from openshard.verification.weakened_tests import weakened_by
+
+    found = weakened_by(repo_root, base, target)
+    return found.to_dict() if found else None
+
+
 def _execute(repo_root: Path, sha: str, entry: dict, planned: list[PlannedCheck], *, approve: bool,
              timeout: float, stream: bool, on_start: Callable[[PlannedCheck], None] | None,
-             truncated: bool, isolate: bool) -> CommitRun:
+             truncated: bool, isolate: bool, base: str | None) -> CommitRun:
     runnable = _runnable(planned, approve)
     started_at = _now()
     prepare_js = any(c.argv and c.argv[0] in _JS_TOOLS for c in runnable)
@@ -121,8 +130,12 @@ def _execute(repo_root: Path, sha: str, entry: dict, planned: list[PlannedCheck]
         where: dict = {"mode": checkout.mode, "notes": checkout.notes[:4]}
         if checkout.problem:
             where["problem"] = checkout.problem[:200]
+    original = original_tests(repo_root, base, sha, results, timeout=timeout, on_start=on_start,
+                              ran_in_place=where["mode"] == MODE_IN_PLACE)
     attestation = build_attestation(entry, results, before=before, after=after, started_at=started_at,
-                                    completed_at=_now(), commit=sha, checkout=where, truncated=truncated)
+                                    completed_at=_now(), commit=sha, checkout=where, truncated=truncated,
+                                    test_changes=test_changes(repo_root, base, sha),
+                                    original_tests=original)
     record_attestation(repo_root, attestation)
     return CommitRun(STATUS_OK, planned, results, attestation)
 
@@ -173,7 +186,8 @@ def verify_commit(
             return _record_no_checks(repo_root, sha, entry)
         # Unattended runs never share the live checkout with the session's next turn.
         return _execute(repo_root, sha, entry, planned, approve=approve and not unattended, timeout=timeout,
-                        stream=stream, on_start=on_start, truncated=truncated, isolate=unattended)
+                        stream=stream, on_start=on_start, truncated=truncated, isolate=unattended,
+                        base=base if base != sha else None)
 
 
 def session_commits(entry: dict) -> set[str]:

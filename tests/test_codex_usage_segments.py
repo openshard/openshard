@@ -75,3 +75,33 @@ def test_price_requires_each_counter_and_labels_calculation():
     result = price_tokens("gpt-6-sol", tokens)
     assert result is not None and result["kind"] == "calculated_estimate"
     assert price_tokens("gpt-6-sol", {**tokens, "cache_read": None}) is None
+
+
+def test_astra_effort_and_estimate_survive_sync_projection(tmp_path):
+    from openshard.sync.envelope import receipt_payload
+
+    root = _make_repo(tmp_path / "repo")
+    path = _transcript(root)
+    path.write_text(path.read_text().replace('"gpt-6"', '"gpt-6.3-astra", "effort": "xhigh"'))
+    for event in ("SessionStart", "UserPromptSubmit", "Stop", "SessionEnd"):
+        handle_hook({"session_id": SID, "cwd": str(root), "hook_event_name": event,
+                     "transcript_path": str(path), "prompt": "test", "reason": "other"}, agent="codex")
+    entry = load_history(root / ".openshard" / "runs.jsonl", coerce=False)[0]
+    payload = receipt_payload(entry, 1)
+    assert payload["runtime_configuration"] == {
+        "effort": "xhigh", "source": "codex_transcript", "evidence": "agent_reported",
+    }
+    assert "astra" in payload["model"].lower()
+    assert entry["estimated_cost"] == 0.001372
+    assert payload["cost_usd"] == 0.001372
+
+
+def test_effort_is_not_guessed_for_mixed_or_unrecognised_contexts(tmp_path):
+    path = _transcript(_make_repo(tmp_path / "repo"))
+    original = path.read_text()
+    for setting in ("private free text", {"level": "high"}, None):
+        path.write_text(original.replace('"gpt-6"', '"gpt-6", "effort": ' + json.dumps(setting)))
+        assert "effort" not in read_codex_transcript_usage(path, SID)
+    path.write_text(original.replace('"gpt-6"', '"gpt-6", "effort": "high"') +
+                    json.dumps({"type": "turn_context", "payload": {"effort": "low", "model": "gpt-6"}}))
+    assert "effort" not in read_codex_transcript_usage(path, SID)

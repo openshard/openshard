@@ -140,6 +140,8 @@ def usage_payload(block: dict[str, Any]) -> dict[str, Any]:
         "source": model_in.get("source") if isinstance(model_in.get("source"), str) else None,
         "models": models,
     }
+    if model_in.get("effort") in ("low", "medium", "high", "xhigh", "max"):
+        model["effort"] = model_in["effort"]
     reconciled = []
     for item in block.get("reconciled_by") or []:
         if not isinstance(item, dict):

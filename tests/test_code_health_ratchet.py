@@ -89,7 +89,6 @@ FUNCTION_LINE_BUDGETS = {
     ("openshard/insights/query.py", "answer_question"): 159,
     ("openshard/remote/collector.py", "flush"): 159,
     ("openshard/history/routing_truth.py", "build_routing_truth"): 156,
-    ("openshard/history/verification_truth.py", "interpret_evidence"): 153,
     ("openshard/adapters/claude_setup.py", "run_setup"): 152,
 }
 
@@ -115,7 +114,7 @@ COMPLEXITY_BUDGETS = {
     ("openshard/cli/main.py", "doctor"): 41,
     ("openshard/adapters/claude_hooks.py", "_buffer_from_entry"): 39,
     ("openshard/native/progress_memory.py", "build_osn_progress_memory"): 38,
-    ("openshard/history/verification_truth.py", "interpret_evidence"): 37,
+    ("openshard/history/verification_truth.py", "interpret_evidence"): 33,
     ("openshard/cli/main.py", "report"): 36,
     ("openshard/cli/run_output.py", "render_post_run"): 35,
     ("openshard/remote/collector.py", "flush"): 34,
@@ -134,7 +133,6 @@ COMPLEXITY_BUDGETS = {
     ("openshard/cli/main.py", "remote_status"): 28,
     ("openshard/cli/osn_cmd.py", "_resolve_workers.workers_hook"): 28,
     ("openshard/osn/roles.py", "RoleRun.from_usage"): 28,
-    ("openshard/sync/client.py", "_flush_usage"): 28,
     ("openshard/evals/receipt_honesty.py", "check_rules"): 27,
     ("openshard/cli/main.py", "eval_report"): 26,
     ("openshard/learning/snapshot.py", "_read"): 26,
@@ -156,7 +154,6 @@ BROAD_EXCEPT_BUDGETS = {
     "openshard/telemetry/client.py": 7,
     "openshard/adapters/claude_code_import.py": 6,
     "openshard/cli/ui/home.py": 6,
-    "openshard/remote/collector.py": 6,
     "openshard/sync/transport.py": 6,
     "openshard/telemetry/queue.py": 6,
 }

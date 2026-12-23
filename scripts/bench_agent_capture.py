@@ -167,6 +167,16 @@ def _wait_for(predicate, timeout: float = 10.0) -> float | None:
     return None
 
 
+def _sealed_turns(repo: Path, sid: str) -> int:
+    """Codex Receipts of this session that are final: one per completed turn."""
+    try:
+        lines = (repo / ".openshard" / "runs.jsonl").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return 0
+    captures = [json.loads(line).get("capture") or {} for line in lines if line.strip()]
+    return sum(1 for c in captures if c.get("session_id") == sid and c.get("turn_sealed_at"))
+
+
 def _record(repo: Path, sid: str, executor: str) -> dict | None:
     path = repo / ".openshard" / "runs.jsonl"
     try:
@@ -187,14 +197,6 @@ def _openshard_argv() -> list[str]:
     exe = shutil.which("openshard")
     return [exe] if exe else [sys.executable, "-m", "openshard.cli.entrypoint"]
 
-
-def _timed_post(client, port: int, path: str, raw: str) -> float:
-    t0 = time.perf_counter()
-    ok = client.post_hook(port, raw.encode("utf-8"), hook_path=path)
-    dt = time.perf_counter() - t0
-    if not ok:
-        raise RuntimeError(f"service rejected POST {path}")
-    return dt
 
 
 def _loop(sample: Sample, iterations: int, budget: _Budget, fn) -> Sample:
@@ -219,22 +221,30 @@ def bench_service(iterations: int, budget: _Budget, *, skip_subprocess: bool) ->
             oc_repo = _make_repo(tmp, "opencode")
             cpath, opath = client.CODEX_HOOK_PATH, client.OPENCODE_HOOK_PATH
 
+            def _timed_post(path: str, raw: str) -> float:
+                t0 = time.perf_counter()
+                ok = client.post_hook(port, raw.encode("utf-8"), hook_path=path, env=service.env)
+                dt = time.perf_counter() - t0
+                if not ok:
+                    raise RuntimeError(f"service rejected POST {path}")
+                return dt
+
             # --- Codex: blocking POST (what the service adds) -------------------
             sid = CODEX_SID + "0001"
-            _timed_post(client, port, cpath, _codex_doc("SessionStart", codex_repo, sid, source="startup"))
-            _timed_post(client, port, cpath, _codex_doc("UserPromptSubmit", codex_repo, sid, prompt="warm"))
+            _timed_post(cpath, _codex_doc("SessionStart", codex_repo, sid, source="startup"))
+            _timed_post(cpath, _codex_doc("UserPromptSubmit", codex_repo, sid, prompt="warm"))
             service.server.recorder.wait_idle(20)
             samples.append(_loop(Sample("codex: POST UserPromptSubmit (python client)"), iterations, budget,
-                                 lambda i: _timed_post(client, port, cpath, _codex_doc(
+                                 lambda i: _timed_post(cpath, _codex_doc(
                                      "UserPromptSubmit", codex_repo, sid, prompt=f"task {i}"))))
             samples.append(_loop(Sample("codex: POST PostToolUse Bash (python client; async hook in Codex)"),
                                  iterations, budget,
-                                 lambda i: _timed_post(client, port, cpath, _codex_doc(
+                                 lambda i: _timed_post(cpath, _codex_doc(
                                      "PostToolUse", codex_repo, sid, tool_name="Bash",
                                      tool_input={"command": f"echo {i}"}, tool_response={"output": f"{i}\n"}))))
             patch = "*** Begin Patch\n*** Add File: f.py\n+x = 1\n*** End Patch\n"
             samples.append(_loop(Sample("codex: POST PostToolUse apply_patch (python client)"), iterations, budget,
-                                 lambda i: _timed_post(client, port, cpath, _codex_doc(
+                                 lambda i: _timed_post(cpath, _codex_doc(
                                      "PostToolUse", codex_repo, sid, tool_name="apply_patch",
                                      tool_input={"patch": patch}, tool_response={"output": "Done"}))))
             stop = Sample("codex: POST Stop (python client; folds in background)")
@@ -243,28 +253,28 @@ def bench_service(iterations: int, budget: _Budget, *, skip_subprocess: bool) ->
                 if budget.exceeded():
                     stop.partial = fold.partial = True
                     break
+                _timed_post(cpath, _codex_doc("UserPromptSubmit", codex_repo, sid, prompt=f"turn {i}"))
                 service.server.recorder.wait_idle(20)
-                before = ((_record(codex_repo, sid, "codex_hooks") or {}).get("capture") or {}).get("turn_count", 0)
-                stop.seconds.append(_timed_post(client, port, cpath, _codex_doc("Stop", codex_repo, sid)))
-                fold.seconds.append(_wait_for(lambda: (((_record(codex_repo, sid, "codex_hooks") or {})
-                                                        .get("capture") or {}).get("turn_count", 0)) > before))
+                before = _sealed_turns(codex_repo, sid)
+                stop.seconds.append(_timed_post(cpath, _codex_doc("Stop", codex_repo, sid)))
+                fold.seconds.append(_wait_for(lambda: _sealed_turns(codex_repo, sid) > before))
             samples += [stop, fold]
 
             # --- OpenCode: blocking POST (the plugin's whole cost) --------------
             osid = OPENCODE_SID + "01"
-            _timed_post(client, port, opath, _opencode_doc("session.created", oc_repo, osid))
-            _timed_post(client, port, opath, _opencode_doc("chat.message", oc_repo, osid, prompt="warm",
+            _timed_post(opath, _opencode_doc("session.created", oc_repo, osid))
+            _timed_post(opath, _opencode_doc("chat.message", oc_repo, osid, prompt="warm",
                                                            provider_id="anthropic", model_id="claude-sonnet-4-5"))
             service.server.recorder.wait_idle(20)
             samples.append(_loop(Sample("opencode: POST chat.message (python client)"), iterations, budget,
-                                 lambda i: _timed_post(client, port, opath, _opencode_doc(
+                                 lambda i: _timed_post(opath, _opencode_doc(
                                      "chat.message", oc_repo, osid, prompt=f"task {i}",
                                      provider_id="anthropic", model_id="claude-sonnet-4-5"))))
             samples.append(_loop(Sample("opencode: POST tool.execute.after bash (python client)"), iterations, budget,
-                                 lambda i: _timed_post(client, port, opath, _opencode_doc(
+                                 lambda i: _timed_post(opath, _opencode_doc(
                                      "tool.execute.after", oc_repo, osid, tool="bash", command=f"echo {i}"))))
             samples.append(_loop(Sample("opencode: POST message.updated usage (python client)"), iterations, budget,
-                                 lambda i: _timed_post(client, port, opath, _opencode_doc(
+                                 lambda i: _timed_post(opath, _opencode_doc(
                                      "message.updated", oc_repo, osid, message_id=f"msg_{i}", cost=0.001,
                                      provider_id="anthropic", model_id="claude-sonnet-4-5",
                                      tokens={"input": 100, "output": 20, "cache": {"read": 0, "write": 0}}))))
@@ -275,16 +285,23 @@ def bench_service(iterations: int, budget: _Budget, *, skip_subprocess: bool) ->
                     idle.partial = ofold.partial = True
                     break
                 service.server.recorder.wait_idle(20)
-                before = ((_record(oc_repo, osid, "opencode_plugin") or {}).get("capture") or {}).get("turn_count", 0)
-                idle.seconds.append(_timed_post(client, port, opath, _opencode_doc("session.idle", oc_repo, osid)))
+                before = ((_record(oc_repo, osid, "opencode_plugin") or {}).get("capture") or {}).get("idle_count", 0)
+                idle.seconds.append(_timed_post(opath, _opencode_doc("session.idle", oc_repo, osid)))
                 ofold.seconds.append(_wait_for(lambda: (((_record(oc_repo, osid, "opencode_plugin") or {})
-                                                         .get("capture") or {}).get("turn_count", 0)) > before))
+                                                         .get("capture") or {}).get("idle_count", 0)) > before))
             samples += [idle, ofold]
 
             node = shutil.which("node")
             if node and not budget.exceeded():
                 s = Sample("opencode: POST tool.execute.after via node fetch (plugin runtime stand-in)")
                 body = _opencode_doc("tool.execute.after", oc_repo, osid, tool="bash", command="echo node")
+                from openshard.adapters import capture_auth
+                from openshard.adapters.capture_agents import AGENT_OPENCODE
+
+                token = capture_auth.load_token(service.env)
+                if not token:
+                    raise RuntimeError("missing benchmark capture token")
+                capability = capture_auth.repo_capability(token, oc_repo, AGENT_OPENCODE)
                 script = f"""
 const body = {json.dumps(body)};
 (async () => {{
@@ -292,7 +309,8 @@ const body = {json.dumps(body)};
   for (let i = 0; i < {iterations}; i++) {{
     const t0 = process.hrtime.bigint();
     const r = await fetch("http://127.0.0.1:{port}{opath}", {{
-      method: "POST", headers: {{"content-type": "application/json"}}, body }});
+      method: "POST", headers: {{"{capture_auth.TOKEN_HEADER}": process.env.BENCH_CAPABILITY, "content-type": "application/json"}}, body }});
+    if (r.status !== 200) throw new Error("capture returned " + r.status);
     await r.text();
     out.push(Number(process.hrtime.bigint() - t0) / 1e9);
   }}
@@ -301,6 +319,7 @@ const body = {json.dumps(body)};
 """
                 try:
                     result = subprocess.run([node, "-e", script], capture_output=True, text=True,
+                                            check=True, env={**service.env, "BENCH_CAPABILITY": capability},
                                             timeout=min(60.0, max(5.0, budget.remaining())))
                     s.seconds = json.loads(result.stdout.strip())
                 except (subprocess.TimeoutExpired, ValueError):
@@ -313,12 +332,12 @@ const body = {json.dumps(body)};
                 env = dict(service.env)
                 assert env.get("OPENSHARD_CAPTURE_NO_SPAWN")
                 warm = _codex_doc("UserPromptSubmit", codex_repo, sid, prompt="warm")
-                subprocess.run(argv, input=warm, text=True, capture_output=True, env=env,
+                subprocess.run(argv, input=warm, text=True, capture_output=True, env=env, check=True,
                                timeout=_SUBPROCESS_TIMEOUT_SECONDS)
 
                 def run_hook(raw: str) -> float:
                     t0 = time.perf_counter()
-                    subprocess.run(argv, input=raw, text=True, capture_output=True, env=env,
+                    subprocess.run(argv, input=raw, text=True, capture_output=True, env=env, check=True,
                                    timeout=_SUBPROCESS_TIMEOUT_SECONDS)
                     return time.perf_counter() - t0
 
