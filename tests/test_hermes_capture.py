@@ -1166,3 +1166,14 @@ class TestTelemetryAndIdentity:
         agent, origin, depth = derive_shard_identity(_lines(repo)[0])
         assert agent == "Hermes Agent (external)"
         assert origin == ORIGIN_EXTERNAL_OBSERVED and depth == CAPTURE_PARTIAL
+
+
+def test_a_priced_model_gets_a_list_price_estimate(repo):
+    _run(_doc(repo, "on_session_start", model="claude-opus-5-6"))
+    _run(_doc(repo, "pre_llm_call", user_message="Do it", model="claude-opus-5-6"))
+    usage = {"input_tokens": 1000, "output_tokens": 100, "cache_read_input_tokens": 500, "cache_creation_input_tokens": 0}
+    _run(_doc(repo, "post_api_request", api_request_id="r1", model="claude-opus-5-6", provider="anthropic", usage=usage))
+    _run(_doc(repo, "on_session_end", completed=True, interrupted=False))
+    entry = _lines(repo)[0]
+    assert entry["estimated_cost"] == pytest.approx((1000 * 4 + 100 * 20 + 500 * 0.2) / 1e6)
+    assert entry["cost_provenance"] == "official_rate_estimate"

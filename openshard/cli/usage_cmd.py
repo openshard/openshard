@@ -65,6 +65,8 @@ def render_usage(receipt_id: str | None, usage: dict[str, Any]) -> list[str]:
         lines.append(f"Models   {', '.join(model['models'])} (no single model)")
     else:
         lines.append("Model    unknown")
+    if model.get("effort"):
+        lines.append(f"Effort   {model['effort']} (reported by Codex)")
     if tokens.get("total") is not None:
         counts = " · ".join(
             f"{label} {_fmt_count(tokens.get(key))}"
@@ -98,7 +100,7 @@ def render_usage(receipt_id: str | None, usage: dict[str, Any]) -> list[str]:
 
 @click.group("usage")
 def usage_group() -> None:
-    """Token and cost evidence for a Receipt, and Cursor usage reconciliation."""
+    """Token and cost evidence, coverage checks and usage reconciliation."""
 
 
 @usage_group.command("show")
@@ -169,7 +171,7 @@ def usage_trailers_cmd(ctx: click.Context, since: str | None, transcript: Path |
 
 @usage_group.group("reconcile")
 def usage_reconcile_group() -> None:
-    """Attach usage Cursor reported later to the Receipt that carries the same Cursor id."""
+    """Attach later usage to a receipt with the same runtime identity."""
 
 
 def _finish(ctx: click.Context, result: Any, as_json: bool, *, product: str = "Cursor") -> None:
@@ -321,3 +323,41 @@ def reconcile_cursor_events(
         body = pages
     result = reconcile_usage_events(root, entries, entry, body)
     _finish(ctx, result, as_json)
+
+
+@usage_group.command("coverage")
+@click.option("--from-file", type=str, help="Hosted JSON array or receipts object. Use - for stdin.")
+@click.option("--limit", type=click.IntRange(1, 1000), default=50, show_default=True)
+@click.option("--require", "required", type=click.Choice(["agent", "model", "effort", "tokens", "cost"]), multiple=True)
+@click.option("--json", "as_json", is_flag=True)
+def usage_coverage(from_file: str | None, limit: int, required: tuple[str, ...], as_json: bool) -> None:
+    """Count available usage fields. Fail if any selected receipt lacks a required field."""
+    from openshard.history.usage_coverage import coverage, local_rows
+    from openshard.history.usage_evidence import load_usage_attestations
+
+    if from_file:
+        try:
+            data = _read_json(from_file)
+        except OSError as exc:
+            raise click.ClickException("Cannot read receipt export") from exc
+        rows = data.get("receipts") if isinstance(data, dict) else data
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            raise click.ClickException("Expected an array of receipts or a receipts object")
+        rows = rows[:limit]
+    else:
+        root, entries = _history()
+        rows = local_rows(entries[-limit:], load_usage_attestations(root / ".openshard"))
+    if not rows:
+        raise click.ClickException("No receipts to check")
+    result = coverage(rows, required)
+    if as_json:
+        click.echo(json.dumps(result, indent=2))
+    else:
+        click.echo(f"{len(rows)} receipts. Counts show field availability only.")
+        for agent, counts in result["by_agent"].items():
+            values = " · ".join(f"{key} {counts[key]}/{counts['receipts']}" for key in result["fields"])
+            click.echo(f"{agent}  {values}")
+        if required:
+            click.echo(f"Missing required fields on {result['missing_required']} receipts")
+    if result["missing_required"]:
+        raise click.exceptions.Exit(1)

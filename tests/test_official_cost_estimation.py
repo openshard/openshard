@@ -142,3 +142,19 @@ def test_haiku_55_tier_rates(alias):
 def test_haiku_55_registry_display():
     from openshard.models.registry import display_name_for
     assert display_name_for("anthropic/claude-haiku-5.5") == "Claude Haiku 5.5"
+
+
+def test_december_rates_and_context_boundaries():
+    from openshard.adapters.claude_hooks import _transcript_cost
+
+    for model, short, long in [("gpt-6.3-astra", 8, 16), ("gpt-6.2-sol", 2, 4)]:
+        assert estimate_usage_cost(model, input_tokens=1000, long_context=True).usd == pytest.approx(long / 1000)
+        row = {"input": 271000, "cache_read": 1000, "output": 100}
+        usage = {"complete": True, "by_model": {model: row}}
+        assert _transcript_cost(usage) == pytest.approx((271000 + 50 + 500) * short / 1e6)
+        row["cache_read"] += 1
+        assert _transcript_cost(usage) is None
+    for model, expected in [("claude-opus-5-6", 37.2), ("anthropic/claude-sonnet-5.6", 18.6)]:
+        price = estimate_usage_cost(model, input_tokens=10**6, output_tokens=10**6, cache_read_tokens=10**6,
+                                    cache_write_tokens=10**6, cache_write_1h_tokens=10**6)
+        assert price.usd == pytest.approx(expected)

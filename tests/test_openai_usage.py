@@ -152,3 +152,16 @@ def test_regular_chat_or_non_codex_receipt_is_never_promoted_to_codex(tmp_path: 
     result = reconcile_app_server_usage(root, [chat], notification())
     assert result.outcome == OUTCOME_NO_MATCH
     assert load_usage_attestations(root / ".openshard") == []
+
+
+def test_reconciled_astra_usage_respects_context_threshold():
+    from openshard.adapters.openai_usage import usage_block
+
+    row = entry()
+    row["execution_model"] = "gpt-6.3-astra"
+    row["capture"]["models_seen"] = ["gpt-6.3-astra"]
+    observed = parse_app_server_notification(notification())
+    assert usage_block(observed, row)["cost"]["usd"] == pytest.approx(0.0216)
+    observed.input = 268001
+    observed.total = 272301
+    assert usage_block(observed, row)["cost"]["usd"] is None

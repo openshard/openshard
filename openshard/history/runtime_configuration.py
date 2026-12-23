@@ -1,4 +1,4 @@
-"""The run's own settings as Claude Code reported them: effort and permission mode.
+"""The run's own settings as the runtime reported them: effort and permission mode.
 
 Moved out of ``history/receipt_evidence.py`` unchanged (it is re-exported
 there); ``project_entry_evidence`` projects it as ``runtime_configuration``.
@@ -12,7 +12,7 @@ _CLAUDE_PERMISSION_MODES = ("default", "acceptEdits", "plan", "bypassPermissions
 
 
 def runtime_configuration_block(entry: dict) -> dict | None:
-    """Effective settings explicitly reported by Claude hooks, never requested env settings.
+    """Effective settings explicitly reported by Claude hooks or Codex turn context, never requested env settings.
 
     ``effort`` is the effective effort level; ``permission_mode`` is the
     permission regime Claude Code reported running under (last seen) with
@@ -24,6 +24,8 @@ def runtime_configuration_block(entry: dict) -> dict | None:
     capture: dict = raw if isinstance(raw, dict) else {}
     block: dict[str, Any] = {}
     level = capture.get("effort_level")
+    if capture.get("effort_source") == "codex_transcript" and level in ("low", "medium", "high", "xhigh", "max"):
+        return {"effort": level, "source": "codex_transcript", "evidence": "agent_reported"}
     if capture.get("effort_source") == "claude_hook" and level in ("low", "medium", "high", "xhigh", "max"):
         block["effort"] = level
     mode = capture.get("permission_mode")

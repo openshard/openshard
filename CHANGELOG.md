@@ -85,6 +85,11 @@ All notable changes to OpenShard are documented here.
 - Background work that fails is noted, and `openshard doctor` lists what failed
   in the last seven days: what it was doing, how often, and when. Never the
   error's message, which can hold a path or a prompt.
+- OpenCode and Hermes Receipts keep every message's tokens and price. Only the
+  newest 200 messages were counted before, so a long session read too low.
+- An OpenCode or Hermes message with no price from the agent is priced at the
+  model's official list rate and labelled an estimate. If any message cannot be
+  priced, the price stays unknown rather than too low.
 - Openshard finds and re-runs a Python project's tests without any
   configuration: `test_*.py` and `*_test.py` files are enough. Plain
   `unittest` tests run with unittest, so nothing has to be installed. Before,

@@ -376,6 +376,9 @@ def _identity(card: _Card, receipt: ShardReceipt, kind: str) -> None:
         card.row("Model", "Not recorded", "muted")
     else:
         card.row("Model", names[0] if len(names) == 1 else f"{len(names)} models · see Cost")
+    effort = _dict((receipt.recorded_evidence or {}).get("runtime_configuration")).get("effort")
+    if effort in ("low", "medium", "high", "xhigh", "max"):
+        card.row("Reasoning effort", effort)
     repo = (receipt.repo_identity or "").split("/", 1)[-1] or receipt.repo
     if repo and kind != KIND_ROUTING:
         card.row("Repo", repo)
