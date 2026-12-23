@@ -174,3 +174,4 @@ Found a bug or something odd? [Open an issue](https://github.com/openshard/opens
 Security issues: please report privately, see [SECURITY.md](SECURITY.md).
 
 [Contributing](CONTRIBUTING.md) · [Architecture](docs/architecture.md) · [Changelog](CHANGELOG.md) · [License](LICENSE)
+
