@@ -259,6 +259,32 @@ class TestService:
         assert entry["capture"]["turn_sealed_at"] and len(entry["capture"]["codex_turns"]) == 1
         assert [e["action"] for e in entry["events"] if e["event_type"] == "tool.invoked"] == ["Bash: ls", "Bash: git status"]
 
+    def test_a_worker_already_reading_the_queue_waits_for_the_stop_too(self, repo, tmp_path, monkeypatch):
+        """The worker can reach the queue the instant the Stop is in it. That turn must still wait for its last tool."""
+        monkeypatch.setenv("OPENSHARD_HOME", str(tmp_path / "home"))
+        r = Rollout(tmp_path)
+        r.request("t1", "a")
+        core = CaptureRecorder(instance_id="t")
+        written = core._queue_line
+
+        def write_then_drain(root, key, line):
+            written(root, key, line)
+            if (line.get("data") or {}).get("event") == "Stop":
+                core._drain_session(root, key)
+
+        monkeypatch.setattr(core, "_queue_line", write_then_drain)
+        core.start()
+        try:
+            for doc in (_doc("SessionStart", repo, r, source="startup"), _doc("UserPromptSubmit", repo, r, prompt="Go"),
+                        _doc("PostToolUse", repo, r, **_ran("ls", "x1")), _doc("Stop", repo, r),
+                        _doc("PostToolUse", repo, r, **_ran("git status", "x2"))):
+                core.record_hook(doc, agent="codex")
+            assert core.wait_idle(10)
+        finally:
+            core.stop()
+        (entry,) = _entries(repo)
+        assert [e["action"] for e in entry["events"] if e["event_type"] == "tool.invoked"] == ["Bash: ls", "Bash: git status"]
+
     def test_the_next_prompt_starts_from_the_files_as_they_were_then(self, repo, tmp_path, monkeypatch):
         monkeypatch.setenv("OPENSHARD_HOME", str(tmp_path / "home"))
         r = Rollout(tmp_path)
