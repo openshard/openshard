@@ -1,4 +1,4 @@
-# Per-turn Receipts (Claude Code first)
+# Per-turn Receipts (Claude Code and Codex)
 
 On by default. Opt out with
 `OPENSHARD_TURN_RECEIPTS=off` in the capture service's environment, or
@@ -214,5 +214,24 @@ command output. The new fields are an enum, an integer, a timestamp and an id.
 
 ## Other agents
 
-Per-turn Receipts apply to Claude Code only (`turn_scoped` returns false for
-every other agent). Other agents keep one Receipt per session.
+Per-turn Receipts apply to Claude Code and Codex (`TURN_AGENTS`). Other agents
+keep one Receipt per session, which syncs when the session ends or has been
+quiet for an hour.
+
+### Codex
+
+* **When it is sealed.** At `Stop`, or at `Interrupt` when a person stopped the
+  turn (`capture.status: turn_interrupted`, never "completed"). A sub-agent's
+  hooks add to the turn that started it and never end it.
+* **The last tool hook.** Codex does not wait for `PostToolUse`, so it can come
+  in after the `Stop`. The capture service holds a sealed turn for one second,
+  then puts such a hook back before its own turn's `Stop` (both name the
+  `turn_id`). The queue stays on disk meanwhile. The next prompt ends the wait.
+  A `git commit` later than that goes on the next Receipt, so it is never lost.
+* **What it used.** Codex's session file labels every model request with the
+  turn it belongs to, and so do its sub-agents' files. Each request is counted
+  once, under its own turn, and priced by its own model and length
+  (`adapters/codex_turn.py`). An older Codex that writes no such labels is read
+  as before: cumulative counts, less what the last Receipt had.
+* **Where a turn starts.** Codex waits for its prompt hook, so the working tree
+  is read there and then.

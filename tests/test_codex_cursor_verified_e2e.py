@@ -236,7 +236,10 @@ def test_a_commit_reported_after_the_turns_stop_is_found_at_the_next_stop(agent,
     assert commit_value(entry) is None and scheduled == []  # at the first Stop git had no corroboration yet
 
     handle_hook(stop, env={}, agent=agent)  # the next completed turn
-    [entry] = _receipts(repo)
+    receipts = _receipts(repo)
+    # Codex's first turn is final at its Stop, so the late commit is on the Receipt that follows it.
+    assert len(receipts) == (2 if agent == "codex" else 1)
+    entry = receipts[-1]
     assert commit_value(entry) == sha
     assert (entry["receipt_id"], sha) in scheduled
 

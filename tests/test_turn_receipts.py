@@ -320,8 +320,9 @@ class TestDefaultAndOptOut:
             assert key not in after["capture"]
 
     def test_other_agents_are_never_turn_scoped(self, repo, turn_flag):
-        assert turns.turn_scoped({"agent": "codex"}, repo) is False
+        assert turns.turn_scoped({"agent": "opencode"}, repo) is False
         assert turns.turn_scoped({"agent": "claude_code"}, repo) is True
+        assert turns.turn_scoped({"agent": "codex"}, repo) is True
 
 
 class TestCaptureService:

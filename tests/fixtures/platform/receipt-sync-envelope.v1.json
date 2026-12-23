@@ -625,9 +625,36 @@
                 ]
               }
             },
+            "approval_policy": {
+              "type": "string",
+              "enum": [
+                "untrusted",
+                "on-request",
+                "on-failure",
+                "granular",
+                "never"
+              ]
+            },
+            "sandbox_mode": {
+              "type": "string",
+              "enum": [
+                "read-only",
+                "workspace-write",
+                "danger-full-access",
+                "external-sandbox"
+              ]
+            },
+            "network_access": {
+              "type": "boolean"
+            },
             "source": {
               "type": "string",
-              "const": "claude_hook"
+              "enum": [
+                "claude_hook",
+                "codex_transcript",
+                "codex"
+              ],
+              "description": "codex_transcript: an effort level alone, from Codex's session file. codex: its hooks and session file together."
             },
             "evidence": {
               "type": "string",

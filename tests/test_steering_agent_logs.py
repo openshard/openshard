@@ -519,7 +519,7 @@ class TestFollowUpsNeverNameATask:
         assert first["task_title"] == "Revamp website hero"
         assert (second["task"], second["capture"]["task_source"]) == ("Revamp website hero · turn 2",
                                                                       "task_title_and_turn")
-        assert third["task_title"] == "Revamp website hero · turn 4"  # turn 2's Receipt held two prompts
+        assert third["task_title"] == "Revamp website hero · turn 3"  # turn 2 held two prompts and is still one turn
         assert PHRASES["grok"] not in _all_text(repo / ".openshard")
         receipt = render_compact_shard_receipt(build_shard_receipt(second, index=1))
         assert "Revamp website hero · turn 2" in receipt

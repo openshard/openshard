@@ -29,6 +29,15 @@ stay unknown when evidence is unavailable.
   the test may be out of date, or bent to fit a bug. Code that checks whether it
   is being tested is held back too. `docs/cheat-test.md` lists the tricks this is
   tested against, and the ones it misses.
+- Codex Receipts arrive seconds after each turn, while Codex stays open. Before,
+  a Codex session was one Receipt that synced when it was closed or had been
+  quiet for an hour. A turn you stop is final at once too, and says it was
+  stopped. Nothing to set up again: the installed hooks are the same.
+- A Codex Receipt now holds everything Codex reports about the turn: tokens and
+  price of every request, its sub-agents' included (they were missing, so the
+  price read too low), cache writes at their own rate, reasoning effort,
+  permission mode, approval policy, sandbox, network access, and whether each
+  test command passed or failed.
 - `openshard import claude-commit [REV]` writes a full Receipt for one commit
   only when you add `--write`. It uses the original Claude Code session for work that ran without
   Openshard's hooks (Claude Code on the web, a cloud container): agent, model,

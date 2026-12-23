@@ -77,13 +77,15 @@ _MOONSHOT = "https://platform.kimi.ai/docs/pricing/chat"
 _ZAI = "https://docs.z.ai/guides/overview/pricing"
 
 _RATES: tuple[OfficialRate, ...] = (
-    # Standard API rates. Codex does not expose a cache-write lifetime.
-    OfficialRate("openai", "gpt-6.3-astra", 8, 40, 0.4, source=_OPENAI, as_of="2026-12-22",
+    # Standard API rates. A cache write is at the default 30-minute lifetime, the one Codex gets by asking for none.
+    OfficialRate("openai", "gpt-6.3-astra", 8, 40, 0.4, 10, source=_OPENAI, as_of="2026-12-22",
                  aliases=("openai/gpt-6.3-astra", "GPT-6.3 Astra"), long_context_threshold=272_000,
-                 long_context_input_per_mtok=16, long_context_output_per_mtok=60, long_context_cached_input_per_mtok=0.8),
-    OfficialRate("openai", "gpt-6.2-sol", 2, 10, 0.1, source=_OPENAI, as_of="2026-12-22",
+                 long_context_input_per_mtok=16, long_context_output_per_mtok=60, long_context_cached_input_per_mtok=0.8,
+                 long_context_cache_write_per_mtok=20),
+    OfficialRate("openai", "gpt-6.2-sol", 2, 10, 0.1, 2.5, source=_OPENAI, as_of="2026-12-22",
                  aliases=("openai/gpt-6.2-sol", "GPT-6.2 Sol"), long_context_threshold=272_000,
-                 long_context_input_per_mtok=4, long_context_output_per_mtok=15, long_context_cached_input_per_mtok=0.2),
+                 long_context_input_per_mtok=4, long_context_output_per_mtok=15, long_context_cached_input_per_mtok=0.2,
+                 long_context_cache_write_per_mtok=5),
     OfficialRate("anthropic", "claude-opus-5-6", 4, 20, 0.2, 5, _ANTHROPIC, as_of="2026-12-22",
                  aliases=("anthropic/claude-opus-5-6", "anthropic/claude-opus-5.6", "claude-opus-5.6", "Claude Opus 5.6"),
                  cache_write_1h_per_mtok=8),

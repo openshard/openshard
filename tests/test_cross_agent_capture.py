@@ -184,8 +184,8 @@ class TestOneHistoryThreeAgents:
         assert len(lines) == 3 and len({e["shard_id"] for e in lines}) == 3
         assert all(e["capture"]["session_id"] == SHARED_SID for e in lines)
         assert {e["task"] for e in lines} == {"claude task", "codex task", "opencode task"}
-        # The Codex session already ended: a later turn under the same id opens
-        # a new Codex receipt; the ended one and the other agents' stay as they were.
+        # The Codex turn is sealed: the next turn under the same id opens
+        # a new Codex receipt; the sealed one and the other agents' stay as they were.
         before = {e["receipt_id"]: json.dumps(e) for e in lines}
         handle_hook({"session_id": SHARED_SID, "cwd": str(repo), "hook_event_name": "UserPromptSubmit",
                      "prompt": "more"}, env={}, agent="codex")
@@ -194,7 +194,7 @@ class TestOneHistoryThreeAgents:
         assert len(lines) == 4
         assert {e["receipt_id"]: json.dumps(e) for e in lines[:3]} == before
         resumed = lines[3]
-        assert resumed["executor"] == "codex_hooks" and resumed["capture"]["start_source"] == "resume"
+        assert resumed["executor"] == "codex_hooks" and resumed["capture"]["start_source"] == "turn"
         assert resumed["capture"]["prompt_count"] == 1 and resumed["capture"]["turn_count"] == 1
         assert next(e for e in lines if e["executor"] == "claude_code_hooks")["capture"]["turn_count"] == 1
         opencode = next(e for e in lines if e["executor"] == "opencode_plugin")

@@ -74,7 +74,7 @@ def echo_outcome(entry: dict, summary: str | None) -> None:
     import click
 
     capture = entry.get("capture") if isinstance(entry.get("capture"), dict) else {}
-    click.echo("\nIn progress" if (capture or {}).get("task_status") == "in_progress" else "\nDone")
+    click.echo("\n" + {"in_progress": "In progress", "turn_interrupted": "Stopped"}.get(str((capture or {}).get("task_status")), "Done"))
     if summary:
         click.echo(summary)
 
