@@ -23,6 +23,7 @@ from click.testing import CliRunner
 
 from openshard.adapters.claude_hooks import handle_claude_hook, handle_hook
 from openshard.history.receipt_identity import is_receipt_id
+from openshard.history.shard_hash import stored_shard_hash
 from openshard.history.store import amend_latest_record, load_history
 from openshard.history.verification import VerificationCheck, parse_verification_block
 from openshard.sync import client, config, envelope, outbox, transport
@@ -432,6 +433,38 @@ class TestTransport:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("agent", ["claude_code", "codex", "cursor", "antigravity", "grok_build", "hermes", "opencode"])
+def test_hook_receipt_survives_http_retry(agent, tmp_path, monkeypatch, env, server):
+    """A retry must keep the original Receipt identity, even if the server already has it."""
+    from tests.test_capture_to_sync import capture
+
+    for name in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(name, str(tmp_path))
+    for name in ("CODEX_HOME", "CLAUDE_CONFIG_DIR", "OPENSHARD_REPO_ROOT"):
+        monkeypatch.delenv(name, raising=False)
+    repo = tmp_path / "project"
+    entry = capture(repo, agent)
+    rid = entry["receipt_id"]
+    link = config.PlatformLink(endpoint=f"http://127.0.0.1:{server.server_port}", organisation_id=ORG,
+                               api_key=KEY, linked_at=None, source="file")
+    now = datetime.now(UTC) + timedelta(hours=2)
+    monkeypatch.setattr(_Handler, "status", 503)
+    monkeypatch.setattr(_Handler, "body", b"{}")
+    first = client.flush(repo, link=link, env=env, now=now)
+    assert first.pending == 1 and first.created == 0
+    assert sum(item["path"].endswith("/receipts") for item in _Handler.seen) == 1
+
+    _Handler.status, _Handler.body = 200, b'{"outcome":"duplicate"}'
+    later = now + timedelta(hours=1)
+    retry = client.flush(repo, link=link, env=env, now=later)
+    assert (retry.duplicate, retry.created, retry.pending) == (1, 0, 0)
+    assert client.flush(repo, link=link, env=env, now=later).sent == 0
+    received = [item["body"]["receipt"] for item in _Handler.seen if item["path"].endswith("/receipts")]
+    assert [item["receipt_id"] for item in received] == [rid, rid]
+    assert received[0] == received[1]
+    assert outbox.load_outbox(repo)[rid]["state"] == "synced"
+
+
 class TestFlush:
     def test_not_connected_sends_nothing(self, repo, env, recording):
         _session(repo, _sid(1))
@@ -448,7 +481,10 @@ class TestFlush:
         assert all(e["receipt"]["repo_identity"] == "github.com/openshard/widget" for e in recording.envelopes)
         state = outbox.load_outbox(repo)
         assert {r["state"] for r in state.values()} == {"synced"}
-        assert all(r["record_hash"] == e["content_hash"] for r, e in zip(state.values(), _entries(repo), strict=True)) or True
+        for entry in _entries(repo):
+            expected = stored_shard_hash(entry)
+            assert expected
+            assert state[entry["receipt_id"]]["record_hash"] == expected
 
         again = client.flush(repo, env=env)
         assert again.sent == 0 and again.pending == 0 and len(recording.envelopes) == 2
