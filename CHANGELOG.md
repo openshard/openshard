@@ -80,6 +80,11 @@ All notable changes to OpenShard are documented here.
 
 ### Fixed
 
+- One unexpected error no longer stops a cloud session being sent. It used to
+  end the sending thread until the service restarted, with nothing recorded.
+- Background work that fails is noted, and `openshard doctor` lists what failed
+  in the last seven days: what it was doing, how often, and when. Never the
+  error's message, which can hold a path or a prompt.
 - Openshard finds and re-runs a Python project's tests without any
   configuration: `test_*.py` and `*_test.py` files are enough. Plain
   `unittest` tests run with unittest, so nothing has to be installed. Before,

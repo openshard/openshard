@@ -135,6 +135,7 @@ from openshard.history.correlation import correlation_block, parse_correlation
 from openshard.history.task_identity import is_task_id
 from openshard.util.git import head_at
 from openshard.util.process import pid_alive
+from openshard.util.trouble import note_trouble
 
 # Receiver path -> agent key. One service, one queue format, one
 # fold; only the translator run on the blocking path differs.
@@ -1501,8 +1502,8 @@ def serve(
             kwargs={"env": env, "repos": recorder.known_repos},
             name="openshard-platform-sync-timer", daemon=True,
         ).start()
-    except Exception:
-        pass
+    except Exception as exc:
+        note_trouble("background_start", exc, env)
 
     # Remote capture: when this runtime is attached to one (an ephemeral
     # cloud environment), the same process streams the spool out a few
@@ -1514,8 +1515,8 @@ def serve(
             target=remote_flush_periodically, args=(server.shutdown_requested,), kwargs={"env": env},
             name="openshard-remote-capture-flush", daemon=True,
         ).start()
-    except Exception:
-        pass
+    except Exception as exc:
+        note_trouble("background_start", exc, env)
 
     def _idle_watch() -> None:
         while not server.shutdown_requested.wait(_IDLE_CHECK_SECONDS):

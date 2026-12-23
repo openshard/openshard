@@ -54,6 +54,7 @@ from openshard.connected.config import (
 from openshard.connected.config import sink_id as connected_sink_id
 from openshard.remote import spool
 from openshard.remote.config import resolve_attachment
+from openshard.util.trouble import carry_on
 
 CONTRACT = "openshard.remote-capture"
 CONTRACT_VERSION = "1"
@@ -621,36 +622,48 @@ def run_background_flusher(env: dict | os._Environ | None = None, *, settle_seco
 
 
 def flush_periodically(stop: threading.Event, *, env: dict | os._Environ | None = None) -> None:
-    """The capture service's flusher thread: flush shortly after every Event, heartbeat while idle."""
+    """The capture service's flusher thread: flush shortly after every Event, heartbeat while idle.
+
+    One bad moment (a file that could not be read, a full disk) is noted and the
+    next tick tries again. It must not end the thread: nothing would be sent for
+    the rest of the session, and nothing would say so.
+    """
     global _background_active
     _background_active = True
     last_contact = 0.0
     try:
         while not stop.is_set():
-            woke = _wake.wait(FLUSH_INTERVAL_SECONDS)
-            if stop.is_set():
-                break
-            if woke:
-                _wake.clear()
-                # Let the burst that woke us finish arriving.
-                stop.wait(min(1.0, FLUSH_INTERVAL_SECONDS))
-            if resolve_attachment(env) is None:
-                state = spool.read_state(env) or {}
-                if resolve_connection(env) is None or (
-                    ConnectedSession.from_state(state.get("connected")) is None and not spool.connected_envs(env)
-                ):
-                    continue
-            idle_for = time.time() - last_contact
-            if spool.pending_count(env) or woke or idle_for >= HEARTBEAT_SECONDS:
-                report = flush(env, heartbeat=idle_for >= HEARTBEAT_SECONDS)
-                if report.events_sent or report.heartbeat:
-                    last_contact = time.time()
+            with carry_on("cloud_capture", env):
+                last_contact = _flush_tick(stop, env, last_contact)
+                continue
+            stop.wait(FLUSH_INTERVAL_SECONDS)  # only after a failure
     finally:
         _background_active = False
-        try:
+        with carry_on("cloud_capture", env):
             flush(env)
-        except Exception:
-            pass
+
+
+def _flush_tick(stop: threading.Event, env: dict | os._Environ | None, last_contact: float) -> float:
+    """One wait and, when there is something to send, one flush. Returns when the Platform last heard from us."""
+    woke = _wake.wait(FLUSH_INTERVAL_SECONDS)
+    if stop.is_set():
+        return last_contact
+    if woke:
+        _wake.clear()
+        # Let the burst that woke us finish arriving.
+        stop.wait(min(1.0, FLUSH_INTERVAL_SECONDS))
+    if resolve_attachment(env) is None:
+        state = spool.read_state(env) or {}
+        if resolve_connection(env) is None or (
+            ConnectedSession.from_state(state.get("connected")) is None and not spool.connected_envs(env)
+        ):
+            return last_contact
+    idle_for = time.time() - last_contact
+    if spool.pending_count(env) or woke or idle_for >= HEARTBEAT_SECONDS:
+        report = flush(env, heartbeat=idle_for >= HEARTBEAT_SECONDS)
+        if report.events_sent or report.heartbeat:
+            return time.time()
+    return last_contact
 
 
 __all__ = [

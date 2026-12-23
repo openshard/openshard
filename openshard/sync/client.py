@@ -54,6 +54,7 @@ from openshard.sync.envelope import (
     payload_hash,
     rejected_optional_key,
 )
+from openshard.util.trouble import note_trouble
 from openshard.verification.settle import run_due_all
 
 DEFAULT_FLUSH_LIMIT = 50
@@ -671,8 +672,8 @@ def flush_repos(
             if not (root / HISTORY_RELPATH).is_file():
                 continue
             reports.append(flush(root, env=env, transport=transport))
-        except Exception:
-            continue
+        except Exception as exc:
+            note_trouble("upload", exc, env)
     return reports
 
 
@@ -719,10 +720,10 @@ def sync_periodically(
             continue
         try:
             flush_repos(list(repos()), env=env, transport=transport)
-        except Exception:
-            continue
+        except Exception as exc:
+            note_trouble("upload", exc, env)
     if resolve_link(env) is not None:
         try:
             flush_repos(list(repos()), env=env, transport=transport)
-        except Exception:
-            pass
+        except Exception as exc:
+            note_trouble("upload", exc, env)

@@ -266,6 +266,7 @@ from openshard.history.task_identity import (
 )
 from openshard.history.task_title import derive_task_title
 from openshard.util.git import checkout_facts, run_git
+from openshard.util.trouble import note_trouble
 from openshard.verification.check_command import CHECK_KINDS as CHECK_COMMAND_KINDS
 from openshard.verification.check_command import (
     check_command_items,
@@ -3960,8 +3961,8 @@ def _remote_capture_record(
         from openshard.remote.collector import record as remote_record
 
         remote_record(repo_root, events, record=record, entry=entry, finalized=finalized)
-    except Exception:
-        pass
+    except Exception as exc:
+        note_trouble("cloud_capture", exc)
 
 
 def _schedule_post_session_verify(
@@ -3975,8 +3976,8 @@ def _schedule_post_session_verify(
         from openshard.verification.auto import schedule_for_receipt
 
         schedule_for_receipt(repo_root, entry, finalized=finalized, turn_ended=turn_ended)
-    except Exception:
-        pass
+    except Exception as exc:
+        note_trouble("check", exc)
 
 
 def _emit_receipt_telemetry(entry: dict, action: str) -> None:

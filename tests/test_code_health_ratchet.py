@@ -155,7 +155,6 @@ BROAD_EXCEPT_BUDGETS = {
     "openshard/telemetry/client.py": 7,
     "openshard/adapters/claude_code_import.py": 6,
     "openshard/cli/ui/home.py": 6,
-    "openshard/remote/collector.py": 6,
     "openshard/sync/transport.py": 6,
     "openshard/telemetry/queue.py": 6,
 }

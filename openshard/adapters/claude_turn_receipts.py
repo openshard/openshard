@@ -40,6 +40,7 @@ from openshard.adapters import claude_cross_checkout as cross_checkout
 from openshard.adapters.capture_agents import AGENT_CLAUDE_CODE
 from openshard.history.capture_completeness import REASON_SESSION_END_NOT_OBSERVED, make_reason
 from openshard.history.task_identity import stored_task_id
+from openshard.util.trouble import note_trouble
 
 _RECEIPT_ID_RE = re.compile(r"^rcpt_[0-9a-f]{32}$")
 
@@ -364,5 +365,5 @@ def after_seal() -> None:
         from openshard.sync.client import request_sync
 
         request_sync()
-    except Exception:
-        pass
+    except Exception as exc:
+        note_trouble("upload", exc)
