@@ -176,6 +176,7 @@ from openshard.adapters import claude_session_fidelity as fidelity
 from openshard.adapters import claude_stop_failure as stop_failure
 from openshard.adapters import (
     claude_subagents,
+    codex_turn,
     hook_approvals,
     merge_check,
     steering,
@@ -918,6 +919,8 @@ def _transcript_usage(buf: dict) -> dict | None:
     if agent == AGENT_CODEX:
         if raw is None:
             return cached
+        if codex_turn.refresh(buf, Path(raw), str(buf.get("session_id") or "")):
+            return buf.get("transcript_usage")  # each request, counted under its own turn
         try:
             path = Path(raw)
             stat = path.stat()
@@ -1958,6 +1961,7 @@ def _buffer_from_entry(entry: dict, session_id: str) -> dict | None:
         if isinstance(capture.get("permission_modes_seen"), list) else [],
         "usage_by_key": {},
         **stored_usage(capture),
+        **codex_turn.stored(capture),
         "usage_provenance": next(
             (v for v in (entry.get("tokens_provenance"), entry.get("cost_provenance")) if isinstance(v, str)),
             None,
@@ -2182,6 +2186,7 @@ def _resumed_segment(
     buf["start_source"] = "resume"
     if agent == AGENT_CODEX:
         buf["codex_usage_baseline_required"] = True
+        codex_turn.carry_on(buf, persisted.get("capture") or {})
     previous = persisted.get("receipt_id")
     if isinstance(previous, str) and previous:
         buf["resumed_from_receipt_id"] = previous
@@ -2214,8 +2219,12 @@ _SEGMENT_OPENING_EVENTS = frozenset({EVENT_SESSION_START, EVENT_USER_PROMPT_SUBM
 _LATE_HOOK_GRACE_SECONDS = 60
 
 
-def _late_hook_for_ended(persisted: dict, first_hook: str, now: str | None, agent: str = AGENT_CLAUDE_CODE) -> bool:
+def _late_hook_for_ended(
+    persisted: dict, first_hook: str, now: str | None, agent: str = AGENT_CLAUDE_CODE, turn_id: str | None = None,
+) -> bool:
     """True for a non-opening, non-work hook arriving within the grace period after *persisted* ended."""
+    if codex_turn.arrived_late(persisted.get("capture"), first_hook, turn_id, now):
+        return True
     if first_hook in _SEGMENT_OPENING_EVENTS or fidelity.work_after_end(agent, first_hook) or turns.continues_after_seal(persisted.get("capture"), first_hook):
         return False  # after a sealed turn, Claude's ordered hooks are the agent continuing
     raw_capture = persisted.get("capture")
@@ -2227,7 +2236,7 @@ def _late_hook_for_ended(persisted: dict, first_hook: str, now: str | None, agen
 
 def _load_or_create_buffer(
     repo_root: Path, session_id: str, first_hook: str, *, now: str | None = None,
-    agent: str = AGENT_CLAUDE_CODE, baseline: dict | None = None, start_head: str | None = None,
+    agent: str = AGENT_CLAUDE_CODE, baseline: dict | None = None, start_head: str | None = None, hook: ReducedHookPayload | None = None,
 ) -> dict | None:
     """The session's buffer: live, rebuilt from a not-ended record, a resumed segment, or new.
 
@@ -2242,12 +2251,15 @@ def _load_or_create_buffer(
     persisted = _find_persisted_entry(repo_root, session_id, profile_for(agent).executor)
     if persisted is not None:
         if _entry_ended(persisted):
-            if _late_hook_for_ended(persisted, first_hook, now, agent):
+            turn_id = codex_turn.own_turn(hook.attrs) if hook and not hook.git_write else None  # a commit is never dropped
+            if _late_hook_for_ended(persisted, first_hook, now, agent, turn_id):
                 return None
-            return _resumed_segment(
+            segment = _resumed_segment(
                 persisted, repo_root, session_id, first_hook, now=now, agent=agent, baseline=baseline,
                 start_head=start_head,
             )
+            codex_turn.late_commit(segment, persisted, hook)
+            return segment
         rebuilt = _buffer_from_entry(persisted, session_id)
         if rebuilt is not None:
             steering.restore(rebuilt, persisted)
@@ -2822,6 +2834,8 @@ def _task_status(buf: dict, ended: dict | None) -> str:
     """
     if int(buf.get("turn_count") or 0) > 0:
         return "turn_completed"
+    if buf.get("turn_interrupted") is True:
+        return "turn_interrupted"  # a person stopped the turn, and its Receipt is final
     if ended:
         return "ended_no_turn"
     return "in_progress"
@@ -2958,7 +2972,7 @@ def _session_git_outcome(buf: dict, repo_root: Path, previous: dict | None = Non
             return None
         outcome: dict[str, Any] = {"source": ATTR_GIT_OBSERVED, "end_head": end, "commits": None, "truncated": False}
         start = _sha_or_none(buf.get("git_head_commit_hash"))
-        started = _parse_utc(buf.get("started_at"))
+        started = _parse_utc(buf.get("commits_from") or buf.get("started_at"))
         last = _parse_utc(buf.get("last_activity_at")) or started
         reflog = _reflog_created(repo_root)
         if start is not None and started is not None and last is not None and reflog is not None:
@@ -3177,6 +3191,7 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
         "turn_completed": f"{turn_count} turn(s) completed",
         "in_progress": "in progress (no turn completed yet)",
         "ended_no_turn": "session ended before any turn completed",
+        "turn_interrupted": "stopped by a person before it finished",
     }[task_status]
     if idle_count and turn_count == 0:
         # Idle boundaries were seen but no completed turn was ever confirmed.
@@ -3445,15 +3460,17 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
     if billing_basis_or_none(buf.get("billing_basis")):
         entry["capture"]["billing_basis"] = buf["billing_basis"]
     _record_effort(entry["capture"], profile.key, buf, transcript_usage if tokens_source else None)
+    if buf.get("codex_setup"):
+        entry["capture"]["codex_setup"] = buf["codex_setup"]
     if _permission_mode(buf.get("permission_mode")):
         # The permission regime Claude Code itself reported running under,
         # last seen and every distinct one in order: observed, never enforced.
         entry["capture"]["permission_mode"] = buf["permission_mode"]
-        entry["capture"]["permission_mode_source"] = "claude_hook"
+        entry["capture"]["permission_mode_source"] = "codex_hook" if profile.key == AGENT_CODEX else "claude_hook"
         entry["capture"]["permission_modes_seen"] = list(buf.get("permission_modes_seen", []))
     # Per-message usage memory (OpenCode, Hermes), bounded; lets a buffer rebuilt
     # from this record keep deduplicating re-reported messages.
-    entry["capture"].update(stored_usage(buf))
+    entry["capture"].update({**stored_usage(buf), **codex_turn.stored(buf)})
     if estimated_cost is not None:
         entry["estimated_cost"] = estimated_cost
         entry["cost_provenance"] = cost_provenance
@@ -3617,7 +3634,9 @@ def _apply(payload: ReducedHookPayload, buf: dict, repo_root: Path, *, now: str)
         elif bound != declared:
             buf["correlation_conflicts"] = _stored_count(buf.get("correlation_conflicts")) + 1
     note_usage_owner(buf, payload)
-    _record_codex_baseline(payload, buf)
+    if payload.agent == AGENT_CODEX:
+        _record_codex_baseline(payload, buf)
+        codex_turn.note_turn(buf, payload.attrs)
     note_agent_env(buf, payload)
     for key in ("herdr_delegated", "herdr_terminals"):
         if getattr(payload, key):
@@ -3628,7 +3647,7 @@ def _apply(payload: ReducedHookPayload, buf: dict, repo_root: Path, *, now: str)
         levels = buf.setdefault("effort_levels_seen", [])
         if payload.effort_level not in levels:
             levels.append(payload.effort_level)
-    if payload.agent == AGENT_CLAUDE_CODE and payload.permission_mode:
+    if payload.agent in (AGENT_CLAUDE_CODE, AGENT_CODEX) and payload.permission_mode and not payload.attrs.get("subagent"):
         buf["permission_mode"] = payload.permission_mode
         modes = buf.setdefault("permission_modes_seen", [])
         if payload.permission_mode not in modes and len(modes) < len(PERMISSION_MODES):
@@ -3820,6 +3839,7 @@ def _apply(payload: ReducedHookPayload, buf: dict, repo_root: Path, *, now: str)
                 # activity evidence even when it arrived through the success
                 # hook (Cursor/Grok/Hermes report exit codes on postToolUse).
                 buf["command_failure_count"] = int(buf.get("command_failure_count") or 0) + 1
+            codex_turn.note_command(buf, payload, action, now)
             if payload.command_kind in CHECK_COMMAND_KINDS:
                 # A check-shaped command was directly observed running --
                 # enough to say "attempted" honestly. Its outcome is only what
@@ -4034,7 +4054,7 @@ def apply_reduced_hook(
         with history_file_lock(path, timeout=_LOCK_TIMEOUT_SECONDS):
             loaded = _load_or_create_buffer(
                 repo_root, payload.session_id, payload.event, now=now, agent=payload.agent,
-                baseline=payload.baseline, start_head=payload.start_head,
+                baseline=payload.baseline, start_head=payload.start_head, hook=payload,
             )
             if loaded is None:
                 ended = _find_persisted_entry(repo_root, payload.session_id, profile_for(payload.agent).executor)

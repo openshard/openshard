@@ -319,7 +319,7 @@ class TestCanonicalRecord:
         assert cap["source"] == "codex_hooks" and cap["agent"] == "codex"
         assert cap["agent_vendor"] == "OpenAI" and cap["provider"] is None
         assert cap["model_source"] == "codex_hook"
-        assert cap["session_id"] == SID and cap["session_end_observed"] is True
+        assert cap["session_id"] == SID and isinstance(cap["turn_sealed_at"], str)  # sealed at its Stop
         assert cap["prompt_count"] == 1 and cap["tool_call_count"] == 3 and cap["turn_count"] == 1
         assert cap["task_status"] == "turn_completed"
         assert entry["task"].startswith("Add a calculator module")
@@ -343,7 +343,7 @@ class TestCanonicalRecord:
         assert events and all(e.source == SOURCE_CODEX_HOOKS for e in events)
         assert all(e.actor == "codex" for e in events)
         types = [e.event_type for e in events]
-        assert "session.started" in types and "run.completed" in types and "tool.invoked" in types
+        assert "session.started" in types and "receipt.sealed" in types and "tool.invoked" in types
         tools = [e for e in events if e.event_type == "tool.invoked"]
         assert {e.metadata.get("tool") for e in tools} == {"apply_patch", "Bash", "mcp__github__create_issue"}
         patch_ev = next(e for e in tools if e.metadata.get("tool") == "apply_patch")
@@ -377,9 +377,9 @@ class TestCanonicalRecord:
         _run(repo, "UserPromptSubmit", prompt="do a thing")
         _run(repo, "PostToolUse", tool_name="Bash", tool_input={"command": "echo hi"})
         outcome = _run(repo, "Interrupt")
-        assert outcome.action in ("record_updated", "record_created")
+        assert outcome.action == "record_finalized"  # that turn is over: its Receipt is final, and says so
         entry = _lines(repo)[0]
-        assert entry["capture"]["turn_count"] == 0 and entry["capture"]["task_status"] == "in_progress"
+        assert entry["capture"]["turn_count"] == 0 and entry["capture"]["task_status"] == "turn_interrupted"
         actions = [e["action"] for e in entry["events"]]
         assert any("interrupted" in a for a in actions)
 
@@ -503,7 +503,7 @@ def _post(port: int, doc: dict) -> bool:
 def _stable(entry: dict) -> dict:
     keys = ("event_type", "action", "status", "evidence", "target", "actor", "source")
     volatile = {"started_at", "last_activity_at", "first_prompt_at", "last_turn_completed_at",
-                "last_status_ping_at", "last_idle_at", "applied_event_ids"}
+                "last_status_ping_at", "last_idle_at", "applied_event_ids", "turn_sealed_at"}
     return {
         "task": entry["task"], "executor": entry["executor"], "execution_model": entry["execution_model"],
         "files_detail": entry["files_detail"], "summary": entry["summary"],
@@ -530,7 +530,7 @@ class TestServicePath:
         assert _post(service.port, _doc("Stop", via_http, last_assistant_message="All done"))
         assert _post(service.port, _doc("SessionEnd", via_http))
         _drive_inline(via_inline)
-        assert _wait_for(lambda: bool(_lines(via_http)) and _lines(via_http)[0]["capture"]["session_end_observed"])
+        assert _wait_for(lambda: bool(_lines(via_http)) and _lines(via_http)[0]["capture"].get("turn_sealed_at"))
         assert service.server.recorder.wait_idle(20)
         assert _stable(_lines(via_http)[0]) == _stable(_lines(via_inline)[0])
         assert SECRET not in (via_http / ".openshard" / "runs.jsonl").read_text(encoding="utf-8")

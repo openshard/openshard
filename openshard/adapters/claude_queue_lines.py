@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from openshard.adapters.claude_hooks import (
+    EVENT_INTERRUPT,
     EVENT_STOP,
     EVENT_USER_PROMPT_SUBMIT,
     ReducedHookPayload,
@@ -89,12 +90,34 @@ def decode_line(lineno: int, raw: str) -> QueuedLine:
 
 
 def decode_queue_text(text: str) -> list[QueuedLine]:
-    """Every non-empty line of *text*, in order, decoded or marked corrupt."""
-    return [decode_line(n, raw.strip()) for n, raw in enumerate(text.splitlines(), start=1) if raw.strip()]
+    """Every non-empty line of *text*, decoded or marked corrupt, in order (see ``late_tools_first``)."""
+    return late_tools_first([decode_line(n, raw.strip()) for n, raw in enumerate(text.splitlines(), start=1) if raw.strip()])
 
 
 def is_stop(item: QueuedLine) -> bool:
     return item.kind == "hook" and getattr(item.payload, "event", None) == EVENT_STOP
+
+
+def late_tools_first(lines: list[QueuedLine]) -> list[QueuedLine]:
+    """Put a tool hook that came in just after its own turn's ``Stop`` back before it.
+
+    Codex runs ``PostToolUse`` without waiting for it, so the last one of a turn can lose the race with the
+    ``Stop`` that seals the turn. Both name the turn. Everything else keeps its order.
+    """
+    stops: dict[str, int] = {}
+    ordered: list[QueuedLine] = []
+    for item in lines:
+        attrs = getattr(item.payload, "attrs", None) if item.kind == "hook" and item.corrupt is None else None
+        turn = attrs.get("turn_id") if isinstance(attrs, dict) else None
+        if isinstance(turn, str) and turn in stops and getattr(item.payload, "event", None) == "PostToolUse":
+            at = stops[turn]
+            ordered.insert(at, item)
+            stops = {t: i + 1 if i >= at else i for t, i in stops.items()}
+            continue
+        if isinstance(turn, str) and (is_stop(item) or getattr(item.payload, "event", None) == EVENT_INTERRUPT):
+            stops.setdefault(turn, len(ordered))
+        ordered.append(item)
+    return ordered
 
 
 def plan_losses(lines: list[QueuedLine]) -> LossPlan:

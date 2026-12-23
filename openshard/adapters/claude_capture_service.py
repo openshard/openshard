@@ -130,6 +130,7 @@ from openshard.adapters.claude_hooks import (
 )
 from openshard.adapters.claude_queue_lines import decode_queue_text, is_stop, plan_losses
 from openshard.adapters.claude_queue_writer import QueueWriter
+from openshard.adapters.held_stops import HeldStops, opens_turn
 from openshard.history.capture_completeness import REASON_CORRUPT_QUEUED_EVENT
 from openshard.history.correlation import correlation_block, parse_correlation
 from openshard.history.task_identity import is_task_id
@@ -346,6 +347,7 @@ class CaptureRecorder:
         # (_worker_loop), so no extra thread is needed.
         self._retry_lock = threading.Lock()
         self._retry_after: dict[tuple[str, str], float] = {}
+        self._held = HeldStops()
         self._drain_deadline = float("inf")
         self.timings = _Timings()
         self.stats: dict[str, Any] = {
@@ -397,8 +399,7 @@ class CaptureRecorder:
         self._processing_enabled.set()
 
     def _is_idle(self) -> bool:
-        with self._inflight_lock:
-            return self._inflight == 0
+        return self.pending == 0
 
     def wait_idle(self, timeout: float = 5.0) -> bool:
         """Block until the worker has nothing in flight (True) or *timeout* elapses."""
@@ -411,6 +412,9 @@ class CaptureRecorder:
 
     @property
     def pending(self) -> int:
+        return self._held.count(self._in_flight)
+
+    def _in_flight(self) -> int:
         """Items enqueued but not yet fully drained -- includes the one
         currently being processed, unlike a raw queue-size check (which
         would under-report by one while the worker is mid-drain)."""
@@ -651,7 +655,7 @@ class CaptureRecorder:
         if reduced.agent != AGENT_CLAUDE_CODE:
             self._routing.remember(key, root)
         opens_session = self._opens_session(root, key, payload.event)
-        if opens_session:
+        if opens_session or opens_turn(reduced.agent, payload.event):
             # v0.4.4: anchor change attribution at the moment the session was
             # observed, not at replay time (the worker may lag behind the
             # agent's first edits). SessionStart is a command hook for every
@@ -673,7 +677,8 @@ class CaptureRecorder:
         self._bump("queued", payload.event)
         self._note_agent_received(reduced.agent, payload.event)
         self.timings.add(time.perf_counter() - t0)
-        self.enqueue(root, key)
+        if not self._held.takes(root, key, reduced.agent, payload.event):
+            self.enqueue(root, key)
         if opens_session:
             self._note_repo(root)
             self.recover(root)
@@ -837,10 +842,11 @@ class CaptureRecorder:
 
     def _worker_loop(self) -> None:
         while True:
+            wait = self._held.release(self.enqueue, everything=self._stop.is_set())
             if self._stop.is_set() and time.monotonic() >= self._drain_deadline:
                 return  # drain time is up: what is still queued stays on disk for recovery
             try:
-                item = self._pending.get(timeout=0.5)
+                item = self._pending.get(timeout=wait)
             except queue.Empty:
                 for root_str, sid in self._due_retries():
                     self.enqueue(Path(root_str), sid)
@@ -888,6 +894,8 @@ class CaptureRecorder:
                     self._inflight = max(0, self._inflight - 1)
 
     def _drain_session(self, root: Path, session_id: str) -> None:
+        if self._held.holds(root, session_id):
+            return  # drained in a moment, with everything that came in meanwhile
         directory = sessions_dir(root)
         live = directory / f"{session_id}{QUEUE_SUFFIX}"
         with self._session_lock(f"{root}|{session_id}"):

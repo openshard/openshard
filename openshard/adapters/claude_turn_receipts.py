@@ -1,6 +1,6 @@
-"""Per-turn Receipts for Claude Code (docs/per-turn-receipts.md). On by default since v0.5.0.
+"""Per-turn Receipts for Claude Code and Codex (docs/per-turn-receipts.md). On by default since v0.5.0 (Codex: v0.6.0).
 
-With the flag on (the default), one Claude Code prompt -> completed turn (``UserPromptSubmit``
+With the flag on (the default), one prompt -> completed turn (``UserPromptSubmit``
 ... ``Stop``) is one Receipt instead of one Receipt per agent session. The
 turn's Receipt is sealed when its ``Stop`` is applied and becomes
 sync-eligible at once; the next hook of the same session opens the next
@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import Any
 
 from openshard.adapters import claude_cross_checkout as cross_checkout
-from openshard.adapters.capture_agents import AGENT_CLAUDE_CODE
+from openshard.adapters.capture_agents import AGENT_CLAUDE_CODE, AGENT_CODEX
 from openshard.history.capture_completeness import REASON_SESSION_END_NOT_OBSERVED, make_reason
 from openshard.history.task_identity import stored_task_id
 
@@ -52,14 +52,17 @@ GROUPING_SESSION = "session"
 
 _ON = frozenset({"1", "on", "true", "yes"})
 _OFF = frozenset({"0", "off", "false", "no"})
+# Agents whose ``Stop`` says the turn the person asked for is complete.
+TURN_AGENTS = frozenset({AGENT_CLAUDE_CODE, AGENT_CODEX})
 _STOP = "Stop"
+_INTERRUPT = "Interrupt"
 _SESSION_END = "SessionEnd"
 # Hosted runtimes that can reclaim or sleep the VM after Stop without a SessionEnd.
 _CLOUD_TURN_SURFACES = frozenset({("cursor", "cursor-cloud"), ("claude_code", "claude-code-web"), ("claude_code", "replicas")})
 
 
 def enabled(repo_root: Path, env: Mapping[str, str] | None = None) -> bool:
-    """Whether new Claude Code sessions in *repo_root* get per-turn Receipts (default: yes). Never raises."""
+    """Whether new Claude Code and Codex sessions in *repo_root* get per-turn Receipts (default: yes). Never raises."""
     source = os.environ if env is None else env
     value = str(source.get(TURN_RECEIPTS_ENV) or "").strip().lower()
     if value in _ON:
@@ -89,7 +92,7 @@ def turn_scoped(buf: dict, repo_root: Path) -> bool:
     scope = buf.get("receipt_scope")
     if scope is None:
         in_flight = _count(buf.get("prompt_count")) > 1 or _count(buf.get("turn_count")) > 1
-        turn = buf.get("agent") == AGENT_CLAUDE_CODE and not in_flight and enabled(repo_root)
+        turn = buf.get("agent") in TURN_AGENTS and not in_flight and enabled(repo_root)
         scope = buf["receipt_scope"] = SCOPE_TURN if turn else "session"
     return scope == SCOPE_TURN
 
@@ -173,10 +176,13 @@ def close_turn(payload: Any, buf: dict, repo_root: Path, *, now: str, has_activi
     ``cloud_turn_closed``: hosted runtimes may reclaim their VM after Stop
     without SessionEnd, so that turn is sealed with ``session_end_not_observed``
     (unchanged behaviour, moved here from ``apply_reduced_hook``).
-    ``turn_sealed``: a turn-scoped buffer's Stop with work in it; no session
+    ``turn_sealed``: a turn-scoped buffer's Stop (or Codex's Interrupt) with work in it; no session
     end is claimed. Either way the caller folds and drops the buffer.
     """
-    if payload.event != _STOP:
+    if payload.event == _INTERRUPT and payload.agent == AGENT_CODEX:
+        # Codex says so when a person stops a turn, and the next prompt is a new turn: this one is over, not completed.
+        buf["turn_interrupted"] = True
+    elif payload.event != _STOP:
         return False, False
     if (payload.agent, os.environ.get("OPENSHARD_CONNECTED_SURFACE")) in _CLOUD_TURN_SURFACES:
         losses = [r for r in (buf.get("capture_losses") or []) if isinstance(r, dict)]
@@ -191,6 +197,10 @@ def close_turn(payload: Any, buf: dict, repo_root: Path, *, now: str, has_activi
     return False, False
 
 
+def _turn_status(buf: dict) -> str:
+    return "turn_interrupted" if buf.get("turn_interrupted") is True else "turn_completed"
+
+
 def _sealed_event(buf: dict, now: str) -> None:
     """The turn's Receipt is final from this Stop on: say so on an Event (streamed when linked).
 
@@ -199,9 +209,11 @@ def _sealed_event(buf: dict, now: str) -> None:
     from openshard.adapters.claude_hooks import _append_event
 
     before = len(buf.get("events") or [])
-    _append_event(buf, event_type="receipt.sealed", action="turn completed; Receipt final", status="passed",
+    interrupted = buf.get("turn_interrupted") is True
+    _append_event(buf, event_type="receipt.sealed", status="unknown" if interrupted else "passed",
+                  action=f"turn {'stopped by a person' if interrupted else 'completed'}; Receipt final",
                   evidence="directly_observed", occurred_at=now,
-                  metadata={**_turn_facts(buf), "turn_status": "turn_completed"})
+                  metadata={**_turn_facts(buf), "turn_status": _turn_status(buf)})
     events = buf.get("events") or []
     if len(events) > before and isinstance(events[-1], dict):
         _name_receipt(events[-1], buf)
@@ -269,10 +281,10 @@ def _pr_ended(url: str | None, buf: Mapping[str, Any], repo_root: Path | None) -
     """``pr_merged`` / ``pr_closed`` when GitHub says the Task's PR is no longer open, else None.
 
     One read-only ``gh pr view <url> --json state`` at a turn's start, only in
-    the capture service (never on a hook Claude Code is waiting on), and only
+    the capture service (never on a hook the agent is waiting on), and only
     when an earlier turn of the Task found a PR. No ``gh``, no network: None.
     """
-    if url is None or buf.get("agent") != AGENT_CLAUDE_CODE:
+    if url is None or buf.get("agent") not in TURN_AGENTS:
         return None
     from openshard.adapters import claude_hooks
 
@@ -344,7 +356,7 @@ def stamp(entry: dict, buf: dict, repo_root: Path) -> None:
     capture["turn_index"] = index if isinstance(index, int) and index > 0 else 1
     if isinstance(buf.get("turn_sealed_at"), str):
         capture["turn_sealed_at"] = buf["turn_sealed_at"]
-        capture["status"] = "turn_completed"  # final: the turn completed; the session itself may still be open
+        capture["status"] = _turn_status(buf)  # final: the turn is over; the session itself may still be open
     for key in ("previous_task_ended", "task_pr_url"):
         if isinstance(buf.get(key), str):
             capture[key] = buf[key]

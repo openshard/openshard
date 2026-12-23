@@ -353,9 +353,10 @@ class TestCodex:
         _codex_log(rollout, {"type": "task_complete", "turn_id": "turn_2"})
         _codex(repo, rollout, "Stop")
         _codex(repo, rollout, "SessionEnd", reason="other")
-        (entry,) = _entries(repo)
-        assert _kinds(entry) == ["initial_prompt", "interjection", "interrupt", "follow_up", "permission_decision"]
-        interjection = _one(entry, "interjection")
+        stopped, entry = _entries(repo)  # the stopped turn's Receipt is final at the Esc
+        assert _kinds(stopped) == ["initial_prompt", "interjection", "interrupt"]
+        assert _kinds(entry) == ["follow_up", "permission_decision"]
+        interjection = _one(stopped, "interjection")
         assert (interjection["intent"], interjection["source"]) == ("redirect", "transcript")
         follow_up = _one(entry, "follow_up")
         assert (follow_up["intent"], follow_up["after"]) == ("new_task", "turn_end")
@@ -488,8 +489,8 @@ def _codex_turns(repo: Path, between) -> dict:
     between()
     handle_hook({**doc, "hook_event_name": "UserPromptSubmit", "prompt": "more"}, env={}, agent="codex")
     handle_hook({**doc, "hook_event_name": "Stop"}, env={}, agent="codex")
-    (entry,) = _entries(repo)
-    return entry
+    _first, second = _entries(repo)  # one Receipt per turn
+    return second
 
 
 class TestManualEdits:

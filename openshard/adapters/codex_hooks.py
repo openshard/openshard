@@ -26,8 +26,10 @@ Confirmed by OpenAI's Codex hooks reference (``developers.openai.com/codex/hooks
   a success signal (``HookPayload.tool_success`` stays ``None``, and the
   fold records file tools as ``unknown`` with no hook-reported paths).
 * Shared fields: ``session_id``, ``cwd``, ``hook_event_name``, ``model``
-  (the active model slug, every event). ``turn_id`` / ``permission_mode``
-  / ``tool_use_id`` exist but are not needed and never read.
+  (the active model slug, every event). ``turn_id`` and ``tool_use_id``
+  tie a hook to the lines of Codex's own file (``adapters/codex_turn.py``);
+  ``permission_mode`` is recorded as reported. A sub-agent's hook has an
+  ``agent_id``, the parent's ``session_id`` and its own file, which is not used.
 * ``PostToolUse``: ``tool_name`` is ``Bash`` for shell commands (the
   hook-facing name even when the underlying tool is ``exec_command`` /
   unified exec), ``apply_patch`` for file edits, or ``mcp__server__tool``.
@@ -180,6 +182,14 @@ def extract_codex_payload(data: Mapping[str, Any], *, event_override: str | None
     if not isinstance(tool_input, dict):
         tool_input = {}
 
+    # A sub-agent's hook carries the parent's session id with its own turn and its own file.
+    subagent = isinstance(data.get("agent_id"), str)
+    attrs: dict[str, Any] = {k: v for k in ("turn_id", "tool_use_id") if (v := _str_or_none(data.get(k), 80))}
+    if subagent:
+        if event != EVENT_POST_TOOL_USE:
+            return None  # only what it did is the turn's; a sub-agent never opens or ends one
+        attrs["subagent"] = True
+
     payload = HookPayload(
         event=event,
         session_id=session_id,
@@ -189,9 +199,11 @@ def extract_codex_payload(data: Mapping[str, Any], *, event_override: str | None
         prompt=_str_or_none(data.get("prompt")),
         stop_hook_active=bool(data.get("stop_hook_active")),
         agent=AGENT_CODEX,
-        model_id=_str_or_none(data.get("model"), 200),
+        model_id=None if subagent else _str_or_none(data.get("model"), 200),  # the helper's own model is in its file
         tool_success=None,
-        transcript_path=_str_or_none(data.get("transcript_path"), 2_000),
+        transcript_path=None if subagent else _str_or_none(data.get("transcript_path"), 2_000),
+        permission_mode=_str_or_none(data.get("permission_mode"), 40),
+        attrs=attrs,
     )
     if event == EVENT_POST_TOOL_USE:
         tool_name = _str_or_none(data.get("tool_name"), 80)

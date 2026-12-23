@@ -368,8 +368,11 @@ Confirmed against OpenAI's Codex hooks reference
 | `tool_input.command` as an argv list | pre-hooks tool shape, unconfirmed on the wire | tolerated: joined into the scrubbed command summary only |
 | `tool_input.patch` | community hook templates only, unconfirmed | tolerated after `command`; headers only |
 | `prompt`, `stop_hook_active` | Claude Code field names Codex's vocabulary mirrors, not shown in the reference examples | `prompt` feeds only the scrubbed task excerpt; `stop_hook_active` is carried, never acted on |
-| `turn_id`, `tool_use_id`, `permission_mode`, `tool_response` | documented | never read |
-| `transcript_path` | documented; transcript format is explicitly unstable | retained only as a transient locator; at fold time Openshard reads session identity, model/provider identifiers and cumulative `token_count` numbers, then discards the locator |
+| `turn_id`, `tool_use_id` | documented | tie a hook to the lines of Codex's own session file |
+| `permission_mode` | documented | recorded as reported (`runtime_configuration`) |
+| `agent_id` | present on a sub-agent's hooks, with the parent's `session_id` | its tools count for the turn that started it; its file never replaces the parent's |
+| `tool_response` | documented | never read |
+| `transcript_path` | documented; transcript format is explicitly unstable | retained only as a transient locator; at fold time Openshard reads session identity, model/provider identifiers, token counts per request, the turn's effort, approval policy, sandbox and network setting, and each command's exit code, then discards the locator. Prompts, replies, commands and output are not read from it for this |
 
 Every unconfirmed shape can only *under*-report: a malformed or unknown
 `tool_input` yields a tool record with no file targets and no command,
@@ -412,7 +415,7 @@ never invented evidence.
   is stored. The status line's `context_window.current_usage` is the last
   API call only and is never recorded as session totals: without a
   readable transcript tokens stay unknown with
-  `capture.tokens_not_recorded_reason: transcript_unavailable`. Codex hooks do not carry token counters directly, but they do expose `transcript_path`: when that runtime transcript proves the same session id, Openshard reads only its cumulative `token_count`, model and provider identifiers. Tokens are `vendor_telemetry`; cached input is separated from uncached input, and a dated list-rate cost estimate is produced only when one known model served the cumulative usage. Otherwise tokens/cost stay *Not recorded* rather than guessed. OpenCode
+  `capture.tokens_not_recorded_reason: transcript_unavailable`. Codex hooks do not carry token counters directly, but they do expose `transcript_path`: when that runtime transcript proves the same session id, Openshard counts each model request of the turn, its sub-agents' included (`adapters/codex_turn.py`). Tokens are `vendor_telemetry`; cached input and cache writes are separated from uncached input, and every request is priced at its own model's dated list rate. A Codex too old to label its requests by turn is read by its cumulative `token_count`, and priced only when one known model served it. Otherwise tokens/cost stay *Not recorded* rather than guessed. OpenCode
   reports `cost` and `tokens` on each assistant message; the buffer keeps
   the latest report per message id and sums them, so a message re-reported
   while streaming replaces rather than adds; stamped `agent_reported` and

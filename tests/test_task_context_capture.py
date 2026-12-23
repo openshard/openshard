@@ -533,7 +533,10 @@ class TestServiceFlow:
         assert len({e["receipt_id"] for e in entries}) == 4
         assert len({e["shard_id"] for e in entries}) == 4
         undeclared = next(e for e in entries if e["capture"]["session_id"] == SID4)
-        assert "task_id" not in undeclared
+        if receipt_scope == "turn":  # its turns are grouped by their session, and labelled so
+            assert undeclared["task_id"] != TASK_A and undeclared["capture"]["task_grouping"] == "session"
+        else:
+            assert "task_id" not in undeclared
         receipts = list_receipts_by_task(TASK_A, repo_path=repo)
         assert len(receipts) == 3
         assert {r.agent for r in receipts} == {"Claude Code (external)", "Codex (external)"}

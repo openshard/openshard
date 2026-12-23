@@ -1456,6 +1456,7 @@ def build_shard_receipt(
             "turn_completed": "Turn completed (unverified)",
             "in_progress": "In progress",
             "ended_no_turn": "Session ended (no turn observed)",
+            "turn_interrupted": "Stopped before it finished",
         }.get(_task_status_raw)
         if isinstance(_task_status_raw, str)
         else None
