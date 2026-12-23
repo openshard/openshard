@@ -65,7 +65,12 @@ class AgentProfile:
     # estimate, not a figure the model provider reported. None = same as
     # ``usage_provenance``.
     cost_provenance: str | None = None
+    # Why a Receipt from this agent has no tokens or price, when the agent's hooks never carry any.
+    # A later, matched usage report (Cursor's admin API) still fills them in.
+    no_usage_reason: str | None = None
 
+
+NO_USAGE_FROM_AGENT = "agent_does_not_report_usage"
 
 CLAUDE_CODE_PROFILE = AgentProfile(
     key=AGENT_CLAUDE_CODE,
@@ -143,6 +148,7 @@ OPENCODE_PROFILE = AgentProfile(
 )
 
 CURSOR_PROFILE = AgentProfile(
+    no_usage_reason=NO_USAGE_FROM_AGENT,
     key=AGENT_CURSOR,
     label="Cursor",
     vendor="Anysphere",
@@ -168,6 +174,7 @@ CURSOR_PROFILE = AgentProfile(
 )
 
 ANTIGRAVITY_PROFILE = AgentProfile(
+    no_usage_reason=NO_USAGE_FROM_AGENT,
     key=AGENT_ANTIGRAVITY,
     label="Google Antigravity",
     vendor="Google",
@@ -192,6 +199,7 @@ ANTIGRAVITY_PROFILE = AgentProfile(
 )
 
 GROK_BUILD_PROFILE = AgentProfile(
+    no_usage_reason=NO_USAGE_FROM_AGENT,
     key=AGENT_GROK_BUILD,
     label="Grok Build",
     vendor="xAI",

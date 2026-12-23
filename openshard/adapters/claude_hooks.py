@@ -3251,7 +3251,7 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
     cache_creation_tokens = cache_read_tokens = None
     tokens_provenance: str | None = None
     tokens_source: str | None = None
-    tokens_not_recorded: str | None = None
+    tokens_not_recorded: str | None = profile.no_usage_reason
     if transcript_usage and buf.get("usage_elsewhere") != USAGE_ELSEWHERE_REASON:
         # Session totals from the transcript (the API responses' own usage).
         tokens_current = dict(transcript_usage.get("totals") or {})
@@ -3264,7 +3264,7 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
         # as session totals. Unknown, with the reason, beats an undercount.
         tokens_current = None
         tokens_not_recorded = TOKENS_NOT_RECORDED_TRANSCRIPT_UNAVAILABLE
-    cost_not_recorded: str | None = USAGE_ELSEWHERE_REASON if tokens_not_recorded == USAGE_ELSEWHERE_REASON else None
+    cost_not_recorded = tokens_not_recorded if tokens_not_recorded in (USAGE_ELSEWHERE_REASON, profile.no_usage_reason) else None
     if buf.get("message_cost_missing"):
         cost_not_recorded = "no_official_rate_for_usage"
     if transcript_usage and buf.get("usage_elsewhere") != USAGE_ELSEWHERE_REASON:

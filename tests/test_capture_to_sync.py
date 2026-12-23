@@ -108,6 +108,9 @@ def test_one_receipt_per_session_preserves_usage(repo, agent):
         (123, 42) if agent in ("claude_code", "codex", "hermes", "opencode") else (None, None)
     )
     assert (item.get("tokens_input"), item.get("tokens_output")) == expected
+    silent = agent in ("cursor", "antigravity", "grok_build")
+    assert item.get("tokens_not_recorded_reason") == ("agent_does_not_report_usage" if silent else None)
+    assert (item.get("cost_not_recorded_reason") == "agent_does_not_report_usage") is silent
     if agent == "opencode":
         assert item["cost_usd"] == 0.003
         assert item["cost_is_estimate"] is True

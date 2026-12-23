@@ -97,6 +97,8 @@ stay unknown when evidence is unavailable.
 - An OpenCode or Hermes message with no price from the agent is priced at the
   model's official list rate and labelled an estimate. If any message cannot be
   priced, the price stays unknown rather than too low.
+- A Receipt from Cursor, Antigravity or Grok Build says the agent does not report
+  tokens or price, instead of only that they were not recorded.
 - Openshard finds and re-runs a Python project's tests without any
   configuration: `test_*.py` and `*_test.py` files are enough. Plain
   `unittest` tests run with unittest, so nothing has to be installed. Before,
