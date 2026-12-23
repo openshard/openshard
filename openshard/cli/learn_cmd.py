@@ -5,6 +5,7 @@
     learn last             what learning did on the most recent OSN run
     learn impact           outcomes of runs with and without learning (observational)
     learn scoreboard       how each agent-and-model pair did, by task class
+    learn shadow           which pair Openshard would have picked for past work (shadow only)
 
 Inspection derives signals from ``.openshard/runs.jsonl``. Opt-in native
 prompt hooks read the bounded snapshot and record their context handoff.
@@ -367,3 +368,44 @@ def learn_scoreboard(runs: tuple[str, ...], since_days: int | None, task_categor
                    + (_usd(per) if per is not None else f"n/a ({r.cost_basis.replace('_', ' ')})"))
     click.echo("\n  Verified means Openshard or an independent system observed the pass or fail. "
                "Agent claims are counted but never used for rates.")
+
+
+_SHADOW_REASONS = {
+    "no_recent_history": "no pick: no Receipts in the 30 days before",
+    "default_kept_no_verified_outcomes": "kept the default: no verified outcomes for this task class",
+    "default_kept_default_lacks_verified_outcomes": "kept the default: it has too few verified outcomes to compare",
+    "default_kept_no_other_pair_with_enough_evidence": "kept the default: no other pair has enough verified outcomes",
+    "default_kept_no_pair_clearly_better": "kept the default: no other pair was clearly better",
+    "switch_higher_first_attempt_pass_rate": "would switch: higher first-attempt pass rate",
+    "switch_cheaper_at_same_or_better_pass_rate": "would switch: cheaper at the same or better pass rate",
+}
+
+
+@learn_group.command("shadow")
+@click.option("--runs", "runs", multiple=True, type=click.Path(dir_okay=False),
+              help="A runs.jsonl to read (repeatable). Default: this checkout's.")
+@click.option("--json", "as_json", is_flag=True, default=False, help="Machine-readable output.")
+def learn_shadow(runs: tuple[str, ...], as_json: bool) -> None:
+    """Replay past Receipts and show which pair Openshard would have picked. Changes nothing."""
+    from openshard.learning.shadow import pair_label, replay
+
+    entries, _unreadable = _entries(runs)
+    report = replay(entries)
+    if as_json:
+        click.echo(json.dumps(report.to_dict(), indent=2))
+        return
+    summary = report.to_dict()
+    click.echo("Shadow picks · what Openshard would have chosen (nothing was changed)")
+    click.echo(f"  Receipts     {summary['receipts']} replayed in time order, each pick made from earlier Receipts only")
+    click.echo(f"  Picks        {summary['picks_made']} made · {summary['agreed_with_actual']} matched the pair "
+               f"actually used · {summary['switches']} would have switched")
+    click.echo("\n  Why")
+    for reason, n in sorted(summary["reasons"].items(), key=lambda kv: -kv[1]):
+        click.echo(f"    {n:>4}  {_SHADOW_REASONS.get(reason, reason)}")
+    for step in report.switches[-10:]:
+        click.echo(f"\n  {step.timestamp or 'undated'} · {step.pick.task_category}")
+        click.echo(f"    used   {pair_label(step.actual)}")
+        click.echo(f"    pick   {pair_label(step.pick.pick)} ({_SHADOW_REASONS.get(step.pick.reason, step.pick.reason)})")
+    if len(report.switches) > 10:
+        click.echo(f"\n  {len(report.switches) - 10} earlier switch(es) not shown; --json lists every pick.")
+    click.echo("\n  A pick uses verified outcomes only. Agreement with what was used is not evidence the pick was right.")
