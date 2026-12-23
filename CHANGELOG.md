@@ -46,6 +46,11 @@ All notable changes to OpenShard are documented here.
   it to the Platform if needed, and writes the Claude plugin for chats that
   write code, asking for the connected-capture credential and naming the
   Platform page that creates it. It ends with what is still yours to do.
+- `openshard learn scoreboard` shows how each agent-and-model pair did, for all
+  work or one task class: verified passes and fails, the agent's own claims,
+  unchecked Receipts, a first-attempt pass rate once 5 outcomes are verified,
+  and cost per verified success when every Receipt in the row has a cost.
+  `--runs` (repeatable) reads several repositories' Receipts together.
 
 ### Changed
 
