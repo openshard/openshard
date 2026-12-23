@@ -51,6 +51,9 @@ All notable changes to OpenShard are documented here.
   unchecked Receipts, a first-attempt pass rate once 5 outcomes are verified,
   and cost per verified success when every Receipt in the row has a cost.
   `--runs` (repeatable) reads several repositories' Receipts together.
+- `openshard learn shadow` replays past Receipts and says which pair Openshard
+  would have picked for each from the Receipts before it, and why. It is a
+  report only: it starts nothing and changes no model. See docs/learning.md.
 
 ### Changed
 

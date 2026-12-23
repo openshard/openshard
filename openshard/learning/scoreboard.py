@@ -15,7 +15,7 @@ Rates and cost per verified success are computed from verified outcomes only,
 and only when the row has enough of them (``MIN_VERIFIED_FOR_RATE``). Cost per
 verified success additionally needs every Receipt in the row to carry a cost:
 a missing cost is unknown, never zero. Nothing here ranks pairs or recommends
-one.
+one; ``openshard.learning.shadow`` reads these rows to say what it would pick.
 
 Derived at read time. Receipts are never modified.
 """
