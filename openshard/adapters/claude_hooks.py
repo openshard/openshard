@@ -709,9 +709,7 @@ def extract_hook_payload(data: Mapping[str, Any], *, event_override: str | None 
         command_exit_code=command_exit_code,
         test_summary=test_summary,
         transcript_path=_valid_transcript_path(data.get("transcript_path"), session_id),
-        model_id=_sanitize_model_id(_str_or_none(
-            data.get("model") if event == EVENT_SESSION_START else
-            data.get("to_model") if event == EVENT_MODEL_SWITCH else None, 200)),
+        model_id=_sanitize_model_id(_str_or_none(_hook_model(event, data), 200)),
         effort_level=_effort_level(data.get("effort", {}).get("level"))
         if isinstance(data.get("effort"), dict) else None,
         permission_mode=_permission_mode(data.get("permission_mode")),
@@ -3892,6 +3890,22 @@ def _apply(payload: ReducedHookPayload, buf: dict, repo_root: Path, *, now: str)
         return f"session ended ({reason})", True, True
 
     return "unsupported event", False, False
+
+
+def _hook_model(event: str, data: Mapping[str, Any]) -> object:
+    """The model the session's own agent names on this hook, or None.
+
+    Claude Code names its model on ``SessionStart`` in a terminal, but a chat
+    that writes code sends no model there and names it on ``Stop`` and its
+    tool hooks instead. A sub-agent's hooks (``SubagentStart`` /
+    ``SubagentStop``, or any hook carrying ``agent_id``) can name the
+    sub-agent's model, which is not the session's, so those are not read.
+    """
+    if event == EVENT_MODEL_SWITCH:
+        return data.get("to_model")
+    if event in ("SubagentStart", "SubagentStop") or data.get("agent_id"):
+        return None
+    return data.get("model")
 
 
 def _sanitize_model_id(model_id: str | None) -> str | None:
