@@ -11,9 +11,13 @@ All notable changes to OpenShard are documented here.
   or failures hidden behind a success code) no longer counts as a pass, and a
   change that skips, deletes or empties its own tests, or tells the runner to
   ignore them, reads NEEDS REVIEW and says what it did. The `--approve` flag only
-  permits commands to run. A
-  test edited to expect something else is pointed out without changing the
-  verdict.
+  permits commands to run.
+- When a change touches the tests it is checked by, Openshard also runs the
+  tests as they were before it against the new code. If those fail, the Receipt
+  reads NEEDS REVIEW and names them, even when CI passed on the same commit:
+  the test may be out of date, or bent to fit a bug. Code that checks whether it
+  is being tested is held back too. `docs/cheat-test.md` lists the tricks this is
+  tested against, and the ones it misses.
 - `openshard import claude-commit [REV]` writes a full Receipt for one commit
   from the Claude Code session that made it, for sessions that ran without
   Openshard's hooks (Claude Code on the web, a cloud container): agent, model,

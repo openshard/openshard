@@ -114,6 +114,8 @@ REASON_NO_CHECKS_APPLICABLE = "no_checks_applicable"
 REASON_HOLLOW_PASS = "hollow_pass"
 # The change weakened the tests it was checked by, independent of permission to run commands (``weakened_tests``).
 REASON_TESTS_WEAKENED = "tests_weakened"
+# The tests as they were before the change fail on the changed code (``original_tests``).
+REASON_ORIGINAL_TESTS_FAILED = "original_tests_failed"
 NO_CHECKS_DOCS_ONLY = "No checks needed: documentation-only change"
 
 ORIGIN_CONTRACT = "contract"  # the repository's configured verification contract
@@ -180,6 +182,7 @@ class CheckRun:
     # check ran and what it said, without keeping a byte of it. None when not read in full.
     output_sha256: str | None = None
     output_bytes: int | None = None
+    failed_tests: tuple[str, ...] = ()  # names only, from the runner's own summary (failed_tests.py)
 
 
 class OutputDigest:
@@ -627,6 +630,7 @@ def run_checks(
     same way as a real check's output.
     """
     from openshard.verification.commit_checkout import resolve_tool
+    from openshard.verification.failed_tests import failing_test_ids
     from openshard.verification.setup_failure import rerun_setup_failure
     from openshard.verification.tests_ran import not_a_pass
 
@@ -697,6 +701,7 @@ def run_checks(
             check, CHECK_PASSED if code == 0 else CHECK_FAILED, exit_code=code, duration_seconds=duration,
             started_at=started_at, output_sha256=digest.hexdigest(),
             output_bytes=digest.size if digest.complete else None,
+            failed_tests=tuple(failing_test_ids(output)) if code else (),
         ))
     return results
 
@@ -714,21 +719,28 @@ def _optional(key: str, value: dict | None) -> dict:
     return {key: value} if value else {}
 
 
-def _earned(status: str, results: list[CheckRun], test_changes: dict | None, incomplete: list[str]) -> str:
-    """*status*, held back when no test really passed or the change weakened its own tests."""
+def _earned(status: str, results: list[CheckRun], test_changes: dict | None, original: dict | None,
+            incomplete: list[str]) -> str:
+    """*status*, held back when no test really passed, the change weakened its own tests, or the originals fail."""
     if any(r.hollow for r in results):
         incomplete.append(REASON_HOLLOW_PASS)
-    changes = test_changes or {}
-    if status != STATUS_PASSED or changes.get("kind") != KIND_WEAKENED:
+    if status != STATUS_PASSED:
         return status
-    incomplete.append(REASON_TESTS_WEAKENED)
-    return STATUS_PARTIAL
+    held = []
+    if (test_changes or {}).get("kind") == KIND_WEAKENED:
+        held.append(REASON_TESTS_WEAKENED)
+    if (original or {}).get("status") == "failed":
+        held.append(REASON_ORIGINAL_TESTS_FAILED)
+    incomplete.extend(held)
+    return STATUS_PARTIAL if held else status
 
 
-def _weakened_reason(reason: str, incomplete: list[str], test_changes: dict | None) -> str:
-    if REASON_TESTS_WEAKENED not in incomplete:
-        return reason
-    return f"This change weakened its own tests: {(test_changes or {}).get('message')}. {reason}"
+def _held_reason(reason: str, incomplete: list[str], test_changes: dict | None) -> str:
+    if REASON_ORIGINAL_TESTS_FAILED in incomplete:
+        reason = f"The tests as they were before this change fail on the new code. {reason}"
+    if REASON_TESTS_WEAKENED in incomplete:
+        reason = f"This change weakened its own tests: {(test_changes or {}).get('message')}. {reason}"
+    return reason
 
 
 def build_attestation(
@@ -745,6 +757,7 @@ def build_attestation(
     snapshot: dict | None = None,
     no_checks_applicable: bool = False,
     test_changes: dict | None = None,
+    original_tests: dict | None = None,
 ) -> dict:
     """One ``verifications.jsonl`` line: what OpenShard ran, saw, and against which tree.
 
@@ -756,7 +769,8 @@ def build_attestation(
     *no_checks_applicable* (a documentation-only commit, nothing planned)
     records ``not_run`` with ``no_checks_applicable``: nothing ran, so nothing
     is bound or verified. *test_changes* keeps a would-be pass
-    ``partial`` when the change weakened its own tests.
+    ``partial`` when the change weakened its own tests; so does
+    *original_tests* when the tests as they were before the change fail on it.
     """
     checks = [_attested_check(r) for r in results]
     incomplete: list[str] = []
@@ -783,12 +797,12 @@ def build_attestation(
         incomplete.append(REASON_VERIFIER_SETUP_FAILED)
     status = _commit_verdict(aggregate_status(checks) if checks else STATUS_NOT_RUN, results,
                              commit=commit, truncated=truncated, incomplete=incomplete)
-    status = _earned(status, results, test_changes, incomplete)
+    status = _earned(status, results, test_changes, original_tests, incomplete)
     durations = [r.duration_seconds for r in results if r.duration_seconds is not None]
     ran = [r for r in results if r.status != CHECK_SKIPPED]
     reason = _attestation_reason(results, bound, before, snapshot=snapshot is not None,
                                  no_checks_applicable=no_checks_applicable)
-    reason = _weakened_reason(reason, incomplete, test_changes)
+    reason = _held_reason(reason, incomplete, test_changes)
     block = build_verification(
         source=SOURCE_DIRECTLY_OBSERVED,
         observation_mode=MODE_OPENSHARD_EXECUTED,
@@ -823,6 +837,7 @@ def build_attestation(
         **({"checkout": checkout} if checkout else {}),
         **_snapshot_fields(snapshot),
         **_optional("test_changes", test_changes),
+        **_optional("original_tests", original_tests),
         "raw_output_stored": False,
         "verification": block,
     }
@@ -1052,7 +1067,19 @@ def summarize_attestation(item: dict) -> dict:
             summary["reported_tests"] = reported
     if kind == KIND_POST_SESSION and isinstance(item.get("test_changes"), dict):
         summary["test_changes"] = _test_changes_summary(item["test_changes"])
+    if kind == KIND_POST_SESSION and isinstance(item.get("original_tests"), dict):
+        summary["original_tests"] = _original_tests_summary(item["original_tests"])
     return summary
+
+
+def _original_tests_summary(raw: dict) -> dict:
+    """The recorded ``original_tests`` with its status and test names re-checked on read."""
+    from openshard.verification.failed_tests import MAX_FAILED_TESTS, safe_test_id
+    from openshard.verification.original_tests import NOT_RUN, STATUSES
+
+    names = raw.get("failed_tests")
+    safe = [t for t in map(safe_test_id, names if isinstance(names, list) else []) if t]
+    return {"status": raw["status"] if raw.get("status") in STATUSES else NOT_RUN, "failed_tests": safe[:MAX_FAILED_TESTS]}
 
 
 def _test_changes_summary(raw: dict) -> dict:

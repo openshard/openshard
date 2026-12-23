@@ -143,12 +143,6 @@ def test_approving_commands_cannot_clear_a_weakened_suite(repo):
     assert _warnings(receipt, 0) == ["Tests weakened: 1 test skip added in tests/test_billing.py"]
 
 
-def test_a_changed_expectation_is_pointed_out_but_not_held_back(repo):
-    receipt = _receipt(repo, {**BUG, "tests/test_billing.py": TEST.replace("== 9", "== 10")})
-    assert verdict_of(receipt).label == VERIFIED
-    assert _warnings(receipt, 0) == ["Tests edited: what existing tests expect changed in tests/test_billing.py"]
-
-
 def _kind(repo: Path, change: dict[str, str | None]) -> str | None:
     found = weakened_by(repo, None, _commit(repo, change, "change"))
     return found.kind if found else None

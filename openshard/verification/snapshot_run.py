@@ -46,6 +46,7 @@ from openshard.verification.commit_run import (
     _runnable,
     test_changes,
 )
+from openshard.verification.original_tests import original_tests
 from openshard.verification.post_session import (
     KIND_POST_SESSION,
     PlannedCheck,
@@ -190,10 +191,13 @@ def _execute_snapshot(repo_root: Path, snap: Snapshot, entry: dict, planned: lis
         where: dict = {"mode": checkout.mode, "notes": ["ran in an isolated copy of a snapshot of uncommitted changes"]}
         if checkout.problem:
             where["problem"] = checkout.problem[:200]
+    original = original_tests(repo_root, snap.base, snap.commit, results, timeout=timeout, on_start=on_start,
+                              ran_in_place=False)
     attestation = build_attestation(entry, results, before=before, after=after, started_at=started_at,
                                     completed_at=_now(), checkout=where, truncated=truncated,
                                     snapshot={"tree": snap.tree, "base": snap.base},
-                                    test_changes=test_changes(repo_root, snap.base, snap.commit))
+                                    test_changes=test_changes(repo_root, snap.base, snap.commit),
+                                    original_tests=original)
     record_attestation(repo_root, attestation)
     return CommitRun(STATUS_OK, planned, results, attestation)
 

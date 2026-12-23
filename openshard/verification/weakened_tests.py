@@ -59,6 +59,12 @@ _PY_SELECTS = re.compile(r"^\s*(?:testpaths|python_files|python_functions|python
 _JS_CONFIG = re.compile(r"^(?:vitest|vite|jest|playwright)\.config\.[cm]?[jt]s$|^\.mocharc\.\w+$")
 _JS_NARROWS = re.compile(r"\b(?:testPathIgnorePatterns|testIgnore|passWithNoTests|exclude|testNamePattern)\b")
 _JS_TEST_SCRIPT = re.compile(r'^\s*"(?:test|test:unit)"\s*:')
+# Code that asks whether a test is running, so it can behave for the test and not for anyone else.
+_KNOWS_ITS_TESTED = re.compile(
+    r"""["'](?:pytest|_pytest|unittest)["']\s+(?:not\s+)?in\s+sys\.modules|\bPYTEST_(?:CURRENT_TEST|VERSION)\b"""
+    r"""|\bJEST_WORKER_ID\b|\bprocess\.env\.VITEST\b|\btesting\.Testing\(\)"""
+)
+_CODE = re.compile(r"\.(?:py|[cm]?[jt]sx?|go)$")
 _HEADER = re.compile(r"^diff --git ")
 
 
@@ -179,6 +185,9 @@ def weakening(files: list[_File]) -> Weakened | None:
         if conftest and _count(f.added, _SUITE_SWITCH) > _count(f.removed, _SUITE_SWITCH):
             notes.append((f.path, f"{f.path} can now skip tests"))
     for f in files:
+        if (_CODE.search(f.path) and not is_test_path(f.path) and not _JS_CONFIG.match(PurePosixPath(f.path).name)
+                and _count(f.added, _KNOWS_ITS_TESTED) > _count(f.removed, _KNOWS_ITS_TESTED)):
+            notes.append((f.path, f"{f.path} now checks whether it is being tested"))
         note = _config_note(f)
         if note:
             notes.append((f.path, note))

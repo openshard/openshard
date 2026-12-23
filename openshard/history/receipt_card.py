@@ -278,11 +278,11 @@ def _settled_verdict(receipt: ShardReceipt) -> Verdict:
         return Verdict(NEEDS_REVIEW, "The agent stopped on an error before it finished")
     if _running(receipt):
         return Verdict(IN_PROGRESS, "The agent has not finished this turn")
-    if truth.state == STATE_VERIFIED_PASSED:
-        return _passed_verdict(receipt, truth)
     unproven = _unproven_reason(receipt, truth)
     if unproven:
         return Verdict(NEEDS_REVIEW, unproven)
+    if truth.state == STATE_VERIFIED_PASSED:
+        return _passed_verdict(receipt, truth)
     if truth.state == STATE_AGENT_REPORTED_PASSED:
         return Verdict(NEEDS_REVIEW, "Only the agent says the checks passed")
     if truth.checks_attempted and truth.checks_passed is None:
@@ -302,11 +302,20 @@ def _hollow(receipt: ShardReceipt, truth: VerificationTruth) -> bool:
 
 
 def _unproven_reason(receipt: ShardReceipt, truth: VerificationTruth) -> str | None:
-    """Why OpenShard's own re-run exited 0 and still proves nothing, or None. CI evidence stands on its own."""
-    if truth.basis == BASIS_CI:
+    """Why checks that exited 0 still prove nothing, or None.
+
+    What the change did to its tests is true of the change, not of who ran them:
+    CI runs the same edited tests, so its pass on that commit is held back too.
+    An empty re-run says nothing about CI's own.
+    """
+    reasons = _rerun_reasons(receipt)
+    rerun = _dict(_dict(receipt.post_session_verification).get("verification"))
+    if truth.basis == BASIS_CI and (not truth.artifact_sha or rerun.get("artifact_sha") != truth.artifact_sha):
         return None
-    if "tests_weakened" in _rerun_reasons(receipt):
+    if "tests_weakened" in reasons:
         return "Checks passed · but this change weakened its own tests"
+    if "original_tests_failed" in reasons:
+        return "Checks passed · but the original tests fail on this change"
     if _hollow(receipt, truth):
         return "The test command finished, but no test passed"
     return None
@@ -503,14 +512,22 @@ def _cost(card: _Card, receipt: ShardReceipt, kind: str) -> None:
 
 
 def _test_change_lines(receipt: ShardReceipt) -> list[str]:
-    """What the change did to its own tests."""
-    changes = _dict(_dict(receipt.post_session_verification).get("test_changes"))
-    message = changes.get("message")
-    if not isinstance(message, str):
-        return []
-    if changes.get("kind") == "edited":
-        return [f"Tests edited: {message}"]
-    return [f"Tests weakened: {message}"]
+    """What the change did to its own tests, and whether the originals still pass."""
+    rerun = _dict(receipt.post_session_verification)
+    changes, original = _dict(rerun.get("test_changes")), _dict(rerun.get("original_tests"))
+    out: list[str] = []
+    message, asked = changes.get("message"), original.get("status")
+    if isinstance(message, str) and changes.get("kind") != "edited":
+        out.append(f"Tests weakened: {message}")
+    if asked == "failed":
+        names = original.get("failed_tests") or []
+        out.append("Original tests fail on this change" + (f": {', '.join(names[:3])}" if names else ""))
+    elif isinstance(message, str) and changes.get("kind") == "edited" and asked != "passed":
+        # The originals passing answers the question an edited expectation raises.
+        out.append(f"Tests edited: {message}")
+    if asked == "not_run":
+        out.append("The original tests could not be run on this change")
+    return out
 
 
 def _warnings(receipt: ShardReceipt, unsafe_findings: int) -> list[str]:
