@@ -388,7 +388,6 @@ _PATH_CAP = 200
 _MAX_BUFFERED_EVENTS = 200
 _MAX_HOOK_FILES = 50
 _MAX_FILE_TARGETS = 20  # files one tool call (e.g. a Codex apply_patch) may name
-_MAX_USAGE_KEYS = 200  # per-message usage reports remembered per session (OpenCode)
 _MAX_TOOL_FILE_EVENTS = 20  # fallback file.changed events when git is unavailable
 # Tool hooks normally only stage; at most one runs.jsonl snapshot per this
 # many seconds is taken from a tool hook, so an interrupted turn (Stop never
@@ -1857,10 +1856,8 @@ def _buffer_from_entry(entry: dict, session_id: str) -> dict | None:
     ended = None
     if capture.get("session_end_observed"):
         ended = {"reason": capture.get("session_end_reason"), "at": capture.get("last_activity_at")}
-    raw_usage = capture.get("usage_by_key")
-    usage_by_key = {
-        k: v for k, v in raw_usage.items() if isinstance(k, str) and isinstance(v, dict)
-    } if isinstance(raw_usage, dict) else {}
+    from openshard.adapters.message_usage import stored_usage
+
     return {
         "schema_version": BUFFER_SCHEMA_VERSION,
         "agent": agent_for_executor(entry.get("executor")),
@@ -1959,7 +1956,8 @@ def _buffer_from_entry(entry: dict, session_id: str) -> dict | None:
         "permission_mode": _permission_mode(capture.get("permission_mode")),
         "permission_modes_seen": [v for v in capture.get("permission_modes_seen", []) if _permission_mode(v)]
         if isinstance(capture.get("permission_modes_seen"), list) else [],
-        "usage_by_key": usage_by_key,
+        "usage_by_key": {},
+        **stored_usage(capture),
         "usage_provenance": next(
             (v for v in (entry.get("tokens_provenance"), entry.get("cost_provenance")) if isinstance(v, str)),
             None,
@@ -3116,6 +3114,7 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
     (so every existing receipt/query/MCP path renders it unchanged), plus a
     ``capture`` block describing the hook capture itself. Never raises.
     """
+    from openshard.adapters.message_usage import stored_usage
     from openshard.history.shard_schema import SHARD_SCHEMA_VERSION, coerce_shard_entry
 
     _ensure_record(buf, repo_root)
@@ -3244,7 +3243,7 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
         estimated_cost = round(max(0.0, float(cost_total) - float(cost_baseline)), 6)
         # Claude Code's cost is its own estimate (agent_reported), even though
         # its token usage is the provider's (see AgentProfile.cost_provenance).
-        cost_provenance = profile.cost_provenance or usage_provenance
+        cost_provenance = buf.get("message_cost_source") or profile.cost_provenance or usage_provenance
 
     tokens_current = buf.get("tokens_current") if isinstance(buf.get("tokens_current"), dict) else None
     prompt_tokens = completion_tokens = total_tokens = None
@@ -3265,6 +3264,8 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
         tokens_current = None
         tokens_not_recorded = TOKENS_NOT_RECORDED_TRANSCRIPT_UNAVAILABLE
     cost_not_recorded: str | None = USAGE_ELSEWHERE_REASON if tokens_not_recorded == USAGE_ELSEWHERE_REASON else None
+    if buf.get("message_cost_missing"):
+        cost_not_recorded = "no_official_rate_for_usage"
     if transcript_usage and buf.get("usage_elsewhere") != USAGE_ELSEWHERE_REASON:
         # Per-message list-rate pricing wins over the status line, whose window
         # misses turns before its first ping and after its last. No rate, unsplit
@@ -3285,7 +3286,6 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
         tokens_provenance = usage_provenance
 
     duration_seconds = _turn_duration_seconds(buf)
-    raw_usage = buf.get("usage_by_key") if isinstance(buf.get("usage_by_key"), dict) else {}
 
     entry: dict = {
         "schema_version": SHARD_SCHEMA_VERSION,
@@ -3451,10 +3451,9 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
         entry["capture"]["permission_mode"] = buf["permission_mode"]
         entry["capture"]["permission_mode_source"] = "claude_hook"
         entry["capture"]["permission_modes_seen"] = list(buf.get("permission_modes_seen", []))
-    if raw_usage:
-        # Per-message usage memory (OpenCode), bounded; lets a buffer rebuilt
-        # from this record keep deduplicating re-reported messages.
-        entry["capture"]["usage_by_key"] = dict(list(raw_usage.items())[-_MAX_USAGE_KEYS:])
+    # Per-message usage memory (OpenCode, Hermes), bounded; lets a buffer rebuilt
+    # from this record keep deduplicating re-reported messages.
+    entry["capture"].update(stored_usage(buf))
     if estimated_cost is not None:
         entry["estimated_cost"] = estimated_cost
         entry["cost_provenance"] = cost_provenance
@@ -4343,18 +4342,6 @@ def run_hook_from_stream(
 # ---------------------------------------------------------------------------
 
 
-def _per_message_totals(usage: dict) -> dict[str, int | None]:
-    """Per-message usage totals (OpenCode, Hermes); cache writes are None unless every message reported them."""
-    reports = [r for r in usage.values() if isinstance(r, dict)]
-    totals: dict[str, int | None] = {
-        k: sum(int(r.get(k) or 0) for r in reports) for k in ("input", "output", "cache_read")
-    }
-    writes = [r.get("cache_creation") for r in reports]
-    known = [w for w in writes if isinstance(w, int) and not isinstance(w, bool)]
-    totals["cache_creation"] = sum(known) if known and len(known) == len(writes) else None
-    return totals
-
-
 def _apply_status(payload: StatusPayload, buf: dict, *, now: str | None = None) -> bool:
     """Merge one status-line observation into *buf*. Returns True if anything changed.
 
@@ -4370,45 +4357,18 @@ def _apply_status(payload: StatusPayload, buf: dict, *, now: str | None = None) 
         changed = _observe_model(buf, payload.model_id, payload.provider_id, profile.model_source) or changed
 
     if payload.usage_key:
-        # Per-message usage (OpenCode): remember the latest report per
-        # message id and re-derive the session totals from the map, so a
-        # message re-reported while streaming replaces rather than adds.
-        usage = buf.get("usage_by_key")
-        if not isinstance(usage, dict):
-            usage = {}
-        report = {
+        from openshard.adapters.message_usage import record_message
+
+        buf["usage_provenance"] = profile.usage_provenance
+        changed = record_message(buf, payload.usage_key, {
             "cost": payload.cost_total_usd,
             "input": payload.tokens_input or 0,
             "output": payload.tokens_output or 0,
             # A message that did not report cache writes stays unknown (None).
             "cache_creation": payload.tokens_cache_creation,
             "cache_read": payload.tokens_cache_read or 0,
-        }
-        if usage.get(payload.usage_key) != report:
-            usage[payload.usage_key] = report
-            if len(usage) > _MAX_USAGE_KEYS:
-                for stale in list(usage)[: len(usage) - _MAX_USAGE_KEYS]:
-                    del usage[stale]
-            changed = True
-        buf["usage_by_key"] = usage
-        buf["usage_provenance"] = profile.usage_provenance
-        # OpenCode reports ``cost: 0`` when it has no pricing for the model,
-        # which is "unknown", not "free": only strictly positive per-message
-        # costs are trustworthy. With none, no cost is recorded at all (the
-        # receipt shows Not recorded rather than a fabricated $0.00); with
-        # some, the sum of the positive ones is recorded -- a lower bound
-        # when other messages were unpriced. Tokens are kept regardless.
-        costs = [r.get("cost") for r in usage.values() if isinstance(r, dict)]
-        trusted = [float(c) for c in costs if isinstance(c, (int, float)) and not isinstance(c, bool) and c > 0]
-        if trusted:
-            buf["cost_baseline_usd"] = 0.0
-            buf["cost_total_usd"] = round(sum(trusted), 6)
-        else:
-            buf["cost_baseline_usd"] = None
-            buf["cost_total_usd"] = None
-        totals = _per_message_totals(usage)
-        if any(totals.values()):
-            buf["tokens_current"] = totals
+            "model": payload.model_id,
+        }, input_excludes_cache=profile.key == "opencode") or changed
         return changed
 
     if payload.cost_total_usd is not None:
