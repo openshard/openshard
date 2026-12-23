@@ -415,9 +415,7 @@ class CaptureRecorder:
         return self._held.count(self._in_flight)
 
     def _in_flight(self) -> int:
-        """Items enqueued but not yet fully drained -- includes the one
-        currently being processed, unlike a raw queue-size check (which
-        would under-report by one while the worker is mid-drain)."""
+        """Items enqueued but not yet fully drained, the one being processed included (a raw queue size misses it)."""
         with self._inflight_lock:
             return self._inflight
 
