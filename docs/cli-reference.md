@@ -105,6 +105,8 @@ openshard learn signals "update dashboard layout"  # The signals an OSN run woul
 openshard learn inspect ls_9a779064fd35            # One signal: counts, freshness, supporting Receipts
 openshard learn last                               # What learning did on the latest OSN run, and its outcome
 openshard learn impact                             # Outcomes with vs without learning (observational)
+openshard learn scoreboard                         # Each agent-and-model pair: verified outcomes, claims, cost
+openshard learn shadow                             # Which pair Openshard would have picked for past work (changes nothing)
 openshard insights overview                        # Fast evidence-backed analytics over local Receipts
 openshard insights models --task visual            # Model outcomes for one recorded task class
 openshard insights costs --by agent                # Known cost only; unknown is never treated as $0

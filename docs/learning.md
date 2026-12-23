@@ -230,6 +230,41 @@ observed outcomes. This comparison is **observational**. Tasks that found
 relevant history are not a random sample, so a difference is a lead to
 investigate, never evidence that learning caused it.
 
+## Scoreboard and shadow picks
+
+```sh
+openshard learn scoreboard                 # each agent-and-model pair: verified outcomes, claims, cost
+openshard learn scoreboard --runs a/.openshard/runs.jsonl --runs b/.openshard/runs.jsonl --since 30
+openshard learn shadow                     # which pair Openshard would have picked for past work
+```
+
+`learn scoreboard` reads Receipts and prints one row per agent-and-model pair
+(Claude Code with one model and Codex with another are different pairs, and so
+is the same model under two agents), for all work together or one `--task-class`.
+Each row keeps three outcomes apart: **verified** (Openshard or an independent
+system observed the pass or fail), **agent-claimed** (the agent's own report)
+and **unchecked**. A first-attempt pass rate appears only with 5 verified
+outcomes behind it. Cost per verified success is everything the row spent
+divided by its verified passes, and appears only with 3 verified passes and a
+cost on every Receipt in the row; otherwise it says which of the two is missing.
+Costs are the Receipt's own (reported or list-rate estimate), not what a
+subscription charged. With several `--runs` files, a session whose cost appears
+in more than one repository is called out, because a total would count it twice.
+
+`learn shadow` replays the Receipts in time order and, for each one, says which
+pair a dispatcher would have picked using only the Receipts before it. The rule
+is a default with exceptions: the default is the pair used most in the previous
+30 days; another pair replaces it for a task class only when both have 5
+verified outcomes there and the other pair's first-attempt pass rate is at
+least 15 points higher, or its pass rate is no lower and its cost per verified
+success is at least 20% lower. A cheaper pair never replaces the default for a
+high-stakes task class (security, auth, payments, infrastructure, migration).
+Agent claims are never evidence for a switch.
+
+Shadow means shadow: the command starts nothing, changes no model and tells no
+agent anything. Its report says how often the pick matched the pair that was
+used, which is not evidence that either was the better choice.
+
 ## Privacy
 
 Signals hold:

@@ -4,6 +4,8 @@
     learn inspect ID       one signal in full: counts, freshness, supporting Receipts
     learn last             what learning did on the most recent OSN run
     learn impact           outcomes of runs with and without learning (observational)
+    learn scoreboard       how each agent-and-model pair did, by task class
+    learn shadow           which pair Openshard would have picked for past work (shadow only)
 
 Inspection derives signals from ``.openshard/runs.jsonl``. Opt-in native
 prompt hooks read the bounded snapshot and record their context handoff.
@@ -289,3 +291,121 @@ def learn_impact(task_category: str | None, repo: str | None, as_json: bool) -> 
                        f"{f.verified_successes}/{f.observed} verified, "
                        f"first-attempt pass {f.first_attempt_passed}/{f.observed}")
     click.echo(f"\n  {report.disclaimer}")
+
+
+def _entries(runs: tuple[str, ...]) -> tuple[list[dict], int]:
+    """Receipts from the given ``runs.jsonl`` files, or this checkout's when none is given."""
+    from openshard.learning.signals import read_entries
+
+    paths = [Path(p) for p in runs] or [_root() / ".openshard" / "runs.jsonl"]
+    entries: list[dict] = []
+    unreadable = 0
+    for path in paths:
+        found, bad = read_entries(path)
+        entries.extend(found)
+        unreadable += bad
+    return entries, unreadable
+
+
+def _usd(value: float | None) -> str:
+    if value is None:
+        return "unknown"
+    return f"${value:.2f}" if value >= 1 else f"${value:.4f}"
+
+
+def _pct(value: float | None) -> str:
+    return "n/a" if value is None else f"{value * 100:.0f}%"
+
+
+@learn_group.command("scoreboard")
+@click.option("--runs", "runs", multiple=True, type=click.Path(dir_okay=False),
+              help="A runs.jsonl to read (repeatable). Default: this checkout's.")
+@click.option("--since", "since_days", type=click.IntRange(min=1), default=None,
+              help="Only Receipts from the last N days.")
+@click.option("--task-class", "task_category", default=None, help="Only this task class (default: all together).")
+@click.option("--json", "as_json", is_flag=True, default=False, help="Machine-readable output.")
+def learn_scoreboard(runs: tuple[str, ...], since_days: int | None, task_category: str | None,
+                     as_json: bool) -> None:
+    """Show how each agent-and-model pair did: verified outcomes, claims, and cost."""
+    from openshard.learning.scoreboard import ALL_CLASSES, MIN_VERIFIED_FOR_RATE, build_scoreboard
+
+    entries, unreadable = _entries(runs)
+    board = build_scoreboard(entries, since_days=since_days, unreadable=unreadable)
+    if as_json:
+        click.echo(json.dumps(board.to_dict(), indent=2))
+        return
+    scope = task_category or ALL_CLASSES
+    click.echo("Scoreboard · agent and model pairs" + (f" · last {since_days} day(s)" if since_days else ""))
+    click.echo(f"  Receipts     {board.receipts} · {board.receipts_with_verified_outcome} with a verified outcome · "
+               f"{board.receipts_claimed_only} agent-claimed only · {board.receipts_unchecked} unchecked")
+    if board.unreadable:
+        click.echo(f"  Unreadable   {board.unreadable} history line(s) skipped")
+    if board.sessions_costed_in_several_repos:
+        click.echo(f"  Cost caution {board.sessions_costed_in_several_repos} session(s) carry a cost in more than one "
+                   "repository; totals across repositories may count that spend twice")
+    rows = board.rows_for(scope)
+    if not rows:
+        click.echo(f"\n  No Receipts for task class {scope}." if task_category else "\n  No Receipts yet.")
+        return
+    click.echo(f"\n  Task class: {scope}")
+    for r in rows:
+        click.echo(f"\n  {r.agent} · {r.model or 'model not recorded'}")
+        click.echo(f"    Receipts {r.receipts} · verified {r.verified_passed} passed, {r.verified_failed} failed · "
+                   f"agent-claimed {r.claimed_passed} passed, {r.claimed_failed} failed · unchecked {r.unchecked}")
+        if r.has_rate:
+            click.echo(f"    First-attempt pass {_pct(r.first_attempt_pass_rate)} of {r.verified} verified · "
+                       f"evidence {r.strength}")
+        else:
+            click.echo(f"    First-attempt pass n/a (needs {MIN_VERIFIED_FOR_RATE} verified outcomes, has {r.verified})")
+        if r.cost_known:
+            cost = f"    Cost {_usd(r.cost_total_usd)} over {r.cost_known} of {r.receipts} Receipt(s)"
+            cost += f" · median {_usd(r.median_cost_usd)}"
+        else:
+            cost = "    Cost unknown (no Receipt recorded one)"
+        click.echo(cost)
+        per = r.cost_per_verified_success_usd
+        click.echo("    Cost per verified success "
+                   + (_usd(per) if per is not None else f"n/a ({r.cost_basis.replace('_', ' ')})"))
+    click.echo("\n  Verified means Openshard or an independent system observed the pass or fail. "
+               "Agent claims are counted but never used for rates.")
+
+
+_SHADOW_REASONS = {
+    "no_recent_history": "no pick: no Receipts in the 30 days before",
+    "default_kept_no_verified_outcomes": "kept the default: no verified outcomes for this task class",
+    "default_kept_default_lacks_verified_outcomes": "kept the default: it has too few verified outcomes to compare",
+    "default_kept_no_other_pair_with_enough_evidence": "kept the default: no other pair has enough verified outcomes",
+    "default_kept_no_pair_clearly_better": "kept the default: no other pair was clearly better",
+    "switch_higher_first_attempt_pass_rate": "would switch: higher first-attempt pass rate",
+    "switch_cheaper_at_same_or_better_pass_rate": "would switch: cheaper at the same or better pass rate",
+}
+
+
+@learn_group.command("shadow")
+@click.option("--runs", "runs", multiple=True, type=click.Path(dir_okay=False),
+              help="A runs.jsonl to read (repeatable). Default: this checkout's.")
+@click.option("--json", "as_json", is_flag=True, default=False, help="Machine-readable output.")
+def learn_shadow(runs: tuple[str, ...], as_json: bool) -> None:
+    """Replay past Receipts and show which pair Openshard would have picked. Changes nothing."""
+    from openshard.learning.shadow import pair_label, replay
+
+    entries, _unreadable = _entries(runs)
+    report = replay(entries)
+    if as_json:
+        click.echo(json.dumps(report.to_dict(), indent=2))
+        return
+    summary = report.to_dict()
+    click.echo("Shadow picks · what Openshard would have chosen (nothing was changed)")
+    click.echo(f"  Receipts     {summary['receipts']} replayed in time order, each pick made from earlier Receipts only")
+    click.echo(f"  Picks        {summary['picks_made']} made · {summary['agreed_with_actual']} matched the pair "
+               f"actually used · {summary['switches']} would have switched")
+    click.echo("\n  Why")
+    for reason, n in sorted(summary["reasons"].items(), key=lambda kv: -kv[1]):
+        click.echo(f"    {n:>4}  {_SHADOW_REASONS.get(reason, reason)}")
+    for step in report.switches[-10:]:
+        click.echo(f"\n  {step.timestamp or 'undated'} · {step.pick.task_category}")
+        click.echo(f"    used   {pair_label(step.actual)}")
+        click.echo(f"    pick   {pair_label(step.pick.pick)} ({_SHADOW_REASONS.get(step.pick.reason, step.pick.reason)})")
+    if len(report.switches) > 10:
+        click.echo(f"\n  {len(report.switches) - 10} earlier switch(es) not shown; --json lists every pick.")
+    click.echo("\n  A pick uses verified outcomes only. Agreement with what was used is not evidence the pick was right.")

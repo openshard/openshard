@@ -77,6 +77,121 @@ stay unknown when evidence is unavailable.
   it to the Platform if needed, and writes the Claude plugin for chats that
   write code, asking for the connected-capture credential and naming the
   Platform page that creates it. It ends with what is still yours to do.
+- `openshard learn scoreboard` shows how each agent-and-model pair did, for all
+  work or one task class: verified passes and fails, the agent's own claims,
+  unchecked Receipts, a first-attempt pass rate once 5 outcomes are verified,
+  and cost per verified success when every Receipt in the row has a cost.
+  `--runs` (repeatable) reads several repositories' Receipts together.
+- `openshard learn shadow` replays past Receipts and says which pair Openshard
+  would have picked for each from the Receipts before it, and why. It is a
+  report only: it starts nothing and changes no model. See docs/learning.md.
+
+### Changed
+
+- `openshard last` prints one short Receipt with the same rows, words, order
+  and verdict as the dashboard, instead of about 50 lines from several blocks.
+  The verdict comes last with its reason: `VERIFIED` only when an Openshard
+  re-run or CI passed on the commit this Receipt recorded, otherwise `NEEDS
+  REVIEW`, `FAILED`, `BLOCKED`, `AWAITING APPROVAL` or `IN PROGRESS`. Failed
+  checks, findings, gaming signs and lost evidence get a `LOOK AT` section
+  when there are any. Everything the old view showed is in `openshard last
+  --more`. `last --json`, stored Receipts and sync are unchanged.
+- `openshard last` no longer waits ten minutes for the tests. For work that
+  was not committed, it starts the re-run capture had already scheduled and
+  says `CHECKING NOW` until the result is in.
+  The card narrows to fit a small window, and no words are printed in plain
+  blue or dark red, which are hard to read on a black background.
+- The package page links to openshard.dev, the docs and the changelog, and
+  lists keywords for what Openshard is: an audit trail, merge gate and policy
+  layer for AI coding agents.
+
+### Fixed
+
+- Openshard finds and re-runs a Python project's tests without any
+  configuration: `test_*.py` and `*_test.py` files are enough. Plain
+  `unittest` tests run with unittest, so nothing has to be installed. Before,
+  these projects read "no approved check to run". In a `package.json`,
+  `test:unit`, `type-check` and `check-types` are found when the usual names
+  are missing.
+- A project with no tests is no longer recorded as a failed check. `pytest`
+  exits with an error on an empty suite and npm's placeholder `test` script
+  always fails; neither says anything about the change, so neither is run.
+- **Receipts on a temporary cloud machine now come with a warning.** On Claude Code on the web, Replicas or E2B, with no remote capture or Platform connection set up, `openshard history`, `last`, `setup` and `import claude` now say (on stderr) that the Receipts are only saved on that machine and will be lost when it is deleted, and how to keep them. Nothing is claimed about delivery: only whether a link is configured is checked.
+
+- `openshard import claude` no longer reports "0 files changed" when the
+  session already committed its work: `--base <commit>` includes files
+  committed since the session started, and brand-new untracked files are
+  listed as created. Without `--base` on a clean tree the files stay unknown
+  and the command says how to include them.
+- Running the test suite no longer leaves 45 `osn/run-*` branches and git
+  worktrees in the repository it is run from: `tests/test_native_executor.py`
+  now gives every test a temporary sandbox instead of creating a real one.
+- The test for the "recent dependency" finding no longer fails once its
+  hard-coded package date is more than 14 days old; the date is now relative
+  to today.
+- `openshard import claude-transcript` now records the whole usage of the
+  session: input, output, cache reads and cache writes (with the 1-hour share),
+  counted once per API message across the main and subagent transcripts and
+  split per model. Cost is estimated per model at official list rates
+  (`official_rate_estimate`) and stays unknown, never $0, when a model has no
+  list rate. A session idle for 30 minutes, or imported with `--ended`, is
+  closed with "session end was not observed" so `openshard sync now` sends it.
+- The test that compares the HTTP and inline capture paths no longer fails
+  about one run in eight: it ignores steering's wall-clock times, which can
+  land either side of a second between the two runs.
+- Hermes steering: two messages Hermes wrote to `state.db` in the same
+  millisecond (a steer and a queued message, say) are now two interjections.
+  One was dropped as a repeat of the other, and the steer could be marked as
+  queued.
+- `openshard verify --commit` no longer runs the whole test suite for a
+  documentation-only commit. It runs nothing and records "No checks needed:
+  documentation-only change" (`not_run`, `no_checks_applicable`), which never
+  counts as verified or passed. A configured `verification_commands` contract
+  still runs. A check that hits the time limit now says "timed out after Ns"
+  and points to `--timeout`; its outcome stays unknown.
+- Files another agent changed and committed during a Claude Code turn (for
+  example a Codex commit) are no longer counted as that turn's work when the
+  commit carries the other agent's `Openshard-Agent` trailer.
+- `openshard doctor` no longer says Codex capture is verified because of an
+  old or imported Codex record; it needs a Codex hook capture made after the
+  hooks last changed, and it tells you to approve the hooks under `/hooks`
+  in Codex when they have not been reviewed.
+- A Claude Code Receipt whose only capture gap is how the session ended (its
+  session end was not seen, or it was sealed after an hour idle) and that ran
+  no check now reads "not run" instead of "unknown". Every hook up to the
+  seal arrived, so no check was hidden. Dropped or corrupt events and tool
+  calls that reached no hook still make it "unknown".
+- A Receipt's CI verdict (`openshard verify --ci`) no longer counts the merge
+  gate's own check run. The gate reads that verdict, so counting it made a loop:
+  a gate that failed for "no Receipt" made the Receipt fail, which failed the
+  gate again. Runs that say nothing about the code (a PR description lint) can
+  be left out too, under `ci: ignore_checks:` in the Openshard config on the
+  default branch; a change cannot ignore its own failing checks. Every run left out is named in the output and in the attestation
+  (`ci.excluded_checks`), never dropped silently.
+### Changed
+
+- Work an agent leaves uncommitted is now verified by default. When a
+  session changes files without committing, Openshard re-runs the checks the
+  change calls for on a private copy of those changes (`openshard verify
+  --snapshot`), never in your checkout, and records the result beside the
+  Receipt. Only safe checks run and nothing is approved. The result is not
+  bound to a commit, so it never counts as commit verification for the merge
+  gate. `post_session_verify: off` turns it off; `post_session_verify: safe`
+  keeps the older run in the checkout.
+- A vitest run whose output is piped (`npx vitest run 2>&1 | tail -8`) now
+  takes its outcome from vitest's own summary, as a piped pytest run already
+  did, instead of reading "outcome not observed". It reads "passed" only
+  when the summary is the last thing printed, so a later coverage or
+  reporter error is never hidden. An unhandled error reads "failed". Script
+  runs such as `pnpm test | tail` stay unknown, because they may print
+  several summaries. The outcome is still the agent's own report.
+- `openshard ingest sources` names the folder it searched and, when nothing
+  belongs to this repository, says why (app and cloud sessions keep their
+  history elsewhere) and what to do: point `CLAUDE_CONFIG_DIR` or
+  `CODEX_HOME` at a copied or synced folder, or install capture before a
+  cloud session starts.
+### Added
+
 - The merge gate now posts its summary as one pull request comment, edited
   in place on every run, so reviewers see it without opening the Actions
   run. It needs `pull-requests: write`; without it, or on a fork, the gate
