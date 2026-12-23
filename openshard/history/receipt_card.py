@@ -278,11 +278,11 @@ def _settled_verdict(receipt: ShardReceipt) -> Verdict:
         return Verdict(NEEDS_REVIEW, "The agent stopped on an error before it finished")
     if _running(receipt):
         return Verdict(IN_PROGRESS, "The agent has not finished this turn")
+    if truth.state == STATE_VERIFIED_PASSED:
+        return _passed_verdict(receipt, truth)
     unproven = _unproven_reason(receipt, truth)
     if unproven:
         return Verdict(NEEDS_REVIEW, unproven)
-    if truth.state == STATE_VERIFIED_PASSED:
-        return _passed_verdict(receipt, truth)
     if truth.state == STATE_AGENT_REPORTED_PASSED:
         return Verdict(NEEDS_REVIEW, "Only the agent says the checks passed")
     if truth.checks_attempted and truth.checks_passed is None:
@@ -302,16 +302,10 @@ def _hollow(receipt: ShardReceipt, truth: VerificationTruth) -> bool:
 
 
 def _unproven_reason(receipt: ShardReceipt, truth: VerificationTruth) -> str | None:
-    """Why checks that exited 0 still prove nothing, or None.
-
-    What the change did to its tests is true of the change, not of who ran them:
-    CI runs the same edited tests, so its pass on that commit is held back too.
-    An empty re-run says nothing about CI's own.
-    """
-    reasons = _rerun_reasons(receipt)
-    rerun = _dict(_dict(receipt.post_session_verification).get("verification"))
-    if truth.basis == BASIS_CI and (not truth.artifact_sha or rerun.get("artifact_sha") != truth.artifact_sha):
+    """Why checks that exited 0 still prove nothing, or None. CI evidence stands on its own where it decides."""
+    if truth.basis == BASIS_CI:
         return None
+    reasons = _rerun_reasons(receipt)
     if "tests_weakened" in reasons:
         return "Checks passed · but this change weakened its own tests"
     if "original_tests_failed" in reasons:

@@ -44,7 +44,10 @@ Later evidence is an ``openshard verify`` re-run (OpenShard-executed,
 conclusive one wins, with one refinement: when CI reported on the very
 commit the newest re-run tested, CI's verdict stands in for that re-run (a
 stronger source for the same artifact) unless the re-run *failed* -- a
-failure is never hidden by a pass. Evidence that concluded nothing (nothing
+failure is never hidden by a pass. Nor is a re-run held back over the tests
+themselves (``TESTS_NOT_TRUSTED``: the change weakened them, or they fail as
+they were before it): CI ran the same edited tests, so its pass on that commit
+does not answer it, whichever came first. Evidence that concluded nothing (nothing
 ran, CI cancelled) overrides nothing. The Receipt bytes are never touched.
 
 ``integrity`` is the record's checksum state (``valid`` / ``mismatch`` /
@@ -279,6 +282,32 @@ def _post_session_block(post: object) -> dict[str, Any] | None:
     return ev.to_dict()
 
 
+# Why a re-run was held back that no other run of the same tests can answer (post_session.py records them).
+TESTS_NOT_TRUSTED = frozenset({"tests_weakened", "original_tests_failed"})
+
+
+def _held_over_tests(block: dict[str, Any]) -> bool:
+    return not TESTS_NOT_TRUSTED.isdisjoint(block.get("incomplete_reasons") or [])
+
+
+def _current(conclusive: list[tuple[str, dict[str, Any]]], rerun: dict[str, Any] | None) -> tuple[str, dict[str, Any]] | None:
+    """The (kind, block) that describes the state now, per the precedence in the module docstring."""
+    if not conclusive:
+        return None
+    kind, block = conclusive[-1]
+    sha = rerun.get("artifact_sha") if rerun else None
+    if rerun is None or not sha:
+        return kind, block
+    if _held_over_tests(rerun):
+        answered = kind == "ci" and block.get("status") == STATUS_PASSED and block.get("artifact_sha") == sha
+        return ("rerun", rerun) if answered else (kind, block)
+    if kind == "rerun" and block.get("status") != STATUS_FAILED:
+        same_commit = [b for k, b in conclusive if k == "ci" and b.get("artifact_sha") == sha]
+        if same_commit:
+            return "ci", same_commit[-1]
+    return kind, block
+
+
 def interpret_evidence(
     verification: object,
     *,
@@ -332,12 +361,7 @@ def interpret_evidence(
             conclusive.append((kind, found))
     reruns = [b for k, b in conclusive if k == "rerun"]
     rerun = reruns[-1] if reruns else None
-    current: tuple[str, dict[str, Any]] | None = conclusive[-1] if conclusive else None
-    if current is not None and current[0] == "rerun" and current[1].get("status") != STATUS_FAILED:
-        sha_now = current[1].get("artifact_sha")
-        same_commit = [b for k, b in conclusive if k == "ci" and sha_now and b.get("artifact_sha") == sha_now]
-        if same_commit:
-            current = ("ci", same_commit[-1])
+    current = _current(conclusive, rerun)
 
     def build(
         state: str, authority: str, effective: str, basis: str, *,

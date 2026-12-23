@@ -89,7 +89,6 @@ FUNCTION_LINE_BUDGETS = {
     ("openshard/insights/query.py", "answer_question"): 159,
     ("openshard/remote/collector.py", "flush"): 159,
     ("openshard/history/routing_truth.py", "build_routing_truth"): 156,
-    ("openshard/history/verification_truth.py", "interpret_evidence"): 153,
     ("openshard/adapters/claude_setup.py", "run_setup"): 152,
 }
 
@@ -115,7 +114,7 @@ COMPLEXITY_BUDGETS = {
     ("openshard/cli/main.py", "doctor"): 41,
     ("openshard/adapters/claude_hooks.py", "_buffer_from_entry"): 39,
     ("openshard/native/progress_memory.py", "build_osn_progress_memory"): 38,
-    ("openshard/history/verification_truth.py", "interpret_evidence"): 37,
+    ("openshard/history/verification_truth.py", "interpret_evidence"): 33,
     ("openshard/cli/main.py", "report"): 36,
     ("openshard/cli/run_output.py", "render_post_run"): 35,
     ("openshard/remote/collector.py", "flush"): 34,
