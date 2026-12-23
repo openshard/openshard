@@ -2,6 +2,15 @@
 
 All notable changes to OpenShard are documented here.
 
+## Unreleased
+
+### Fixed
+
+- A Claude chat that writes code now gets its model on the Receipt. Those
+  sessions name the model on `Stop` and tool hooks, not on `SessionStart`,
+  so the Receipt said "Model not recorded". A sub-agent's model is still not
+  taken for the session's.
+
 ## 0.6.0 - 2026-12-23
 
 <!-- release-title: Openshard v0.6.0 - Capture and recover coding sessions -->

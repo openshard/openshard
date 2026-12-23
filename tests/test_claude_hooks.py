@@ -1835,6 +1835,29 @@ class TestModelTokenCostCapture:
         assert "prompt_tokens" not in entry
         assert "estimated_cost" not in entry
 
+    def test_a_chat_that_names_its_model_only_on_stop_and_tool_hooks_is_recorded(self, repo: Path):
+        """Seen live in a Claude chat that writes code: SessionStart carries no model; Stop and tool hooks do."""
+        _run(repo, "SessionStart", source="startup")
+        _run(repo, "UserPromptSubmit", prompt="task")
+        _run(repo, "PostToolUse", tool_name="Bash", tool_input={"command": "true"}, model="claude-fable-5-2")
+        _run(repo, "Stop", model="claude-fable-5-2")
+        entry = _runs_lines(repo)[0]
+        assert entry["execution_model"] == "claude-fable-5-2"
+        assert entry["capture"]["model_source"] == "claude_hook"
+
+    def test_a_sub_agents_model_is_not_taken_for_the_sessions(self, repo: Path):
+        _run(repo, "UserPromptSubmit", prompt="task")
+        _run(repo, "PostToolUse", tool_name="Bash", tool_input={"command": "true"},
+             model="claude-haiku-5-5", agent_id="agent-1")
+        _run(repo, "SubagentStop", model="claude-haiku-5-5", agent_id="agent-1", agent_type="Explore")
+        _run(repo, "Stop")
+        assert _runs_lines(repo)[0]["execution_model"] == "unknown"
+
+    def test_a_model_that_is_not_text_on_a_hook_is_ignored(self, repo: Path):
+        _run(repo, "UserPromptSubmit", prompt="task")
+        _run(repo, "Stop", model={"id": "claude-fable-5-2"})
+        assert _runs_lines(repo)[0]["execution_model"] == "unknown"
+
     def test_model_captured_from_status_line_and_fed_into_next_fold(self, repo: Path):
         _run(repo, "UserPromptSubmit", prompt="task")
         _status(repo)
