@@ -2024,6 +2024,36 @@ class TestModelTokenCostCapture:
         _run(repo, "Stop", transcript_path=str(transcript))
         assert _runs_lines(repo)[0]["completion_tokens"] == 15
 
+    @pytest.mark.skipif(not hasattr(os, "getuid"), reason="Claude Code has no per-user hook-transcript folder on Windows")
+    def test_a_chats_own_hook_transcript_folder_is_read(self, repo: Path, tmp_path: Path, monkeypatch):
+        """Seen live: a Claude chat that writes code keeps its transcript in /dev/shm/claude-<uid>-hook-transcripts."""
+        monkeypatch.setattr(ctu, "_HOOK_TRANSCRIPT_BASE", tmp_path)
+        folder = tmp_path / f"claude-{os.getuid()}-hook-transcripts"
+        folder.mkdir(mode=0o700)
+        transcript = folder / f"{SID}.jsonl"
+        transcript.write_text(json.dumps(_assistant_line("m1", input_tokens=100, output_tokens=40)) + "\n", encoding="utf-8")
+        _run(repo, "UserPromptSubmit", prompt="task", transcript_path=str(transcript))
+        _run(repo, "Stop", transcript_path=str(transcript))
+        entry = _runs_lines(repo)[0]
+        assert (entry["prompt_tokens"], entry["completion_tokens"]) == (100, 40)
+
+    @pytest.mark.skipif(not hasattr(os, "getuid"), reason="Claude Code has no per-user hook-transcript folder on Windows")
+    def test_a_hook_transcript_folder_others_can_reach_is_never_read(self, repo: Path, tmp_path: Path, monkeypatch):
+        monkeypatch.setattr(ctu, "_HOOK_TRANSCRIPT_BASE", tmp_path)
+        uid = os.getuid()
+        shared = tmp_path / f"claude-{uid}-hook-transcripts"
+        shared.mkdir(mode=0o700)
+        shared.chmod(0o755)
+        other = tmp_path / f"claude-{uid + 1}-hook-transcripts"
+        other.mkdir(mode=0o700)
+        for folder in (shared, other):
+            rogue = folder / f"{SID}.jsonl"
+            rogue.write_text(json.dumps(_assistant_line("x", output_tokens=7)) + "\n", encoding="utf-8")
+            assert ch._valid_transcript_path(str(rogue), SID) is None
+        link = tmp_path / "elsewhere"
+        link.mkdir()
+        assert ch._valid_transcript_path(str(link / f"claude-{uid}-hook-transcripts" / f"{SID}.jsonl"), SID) is None
+
     def test_a_transcript_outside_claudes_projects_dir_is_never_read(self, repo: Path, tmp_path: Path):
         elsewhere = tmp_path / "elsewhere"
         elsewhere.mkdir()
