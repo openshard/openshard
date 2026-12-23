@@ -438,7 +438,7 @@ def _checked_by(receipt: ShardReceipt) -> tuple[str, str]:
         return "Nobody · no checks recorded", "muted"
     if truth.session_source == "directly_observed":
         return "Openshard only · no CI run", "warn"
-    return "Agent only · no independent run", "warn"
+    return "Only the agent itself", "warn"
 
 
 def _proof(card: _Card, receipt: ShardReceipt, signature: str | None) -> None:
@@ -450,7 +450,7 @@ def _proof(card: _Card, receipt: ShardReceipt, signature: str | None) -> None:
     card.row("Tamper check", *tamper)
     if signature and signature.lower().startswith("invalid"):
         card.row("Signature", signature, "bad")
-    card.row("Checked by", *_checked_by(receipt))
+    card.row("Tests checked by", *_checked_by(receipt))
     card.row("Shard ID", f"#{_shard_number(receipt)}")
 
 
