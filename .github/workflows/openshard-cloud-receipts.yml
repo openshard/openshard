@@ -432,7 +432,6 @@ jobs:
                 tokens_output: (if $tokens_out == "" then null else ($tokens_out | tonumber) end),
                 tokens_cache_read: (if $tokens_cache_read == "" then null else ($tokens_cache_read | tonumber) end),
                 tokens_cache_creation: (if $tokens_cache_creation == "" then null else ($tokens_cache_creation | tonumber) end),
-                tokens_cache_creation_1h: (if $tokens_cache_creation_1h == "" then null else ($tokens_cache_creation_1h | tonumber) end),
                 tokens_provenance: (if ($tokens_in == "" and $tokens_out == "" and $tokens_cache_read == "" and $tokens_cache_creation == "") then "not_exposed_by_cloud_runtime" else "cloud_runtime_reported" end),
                 verification: {
                   status: $verification_status,
@@ -445,7 +444,8 @@ jobs:
                 files_truncated: $files_truncated,
                 diff_added: $diff_added,
                 diff_removed: $diff_removed
-              } + (if $attach_only then {attach_only: true} else {} end) + (if $claude_session == "" then {} else {claude_session_id: $claude_session} end) + (if $change_findings == null then {} else {change_findings: $change_findings} end) + (if $steering == null then {} else {steering: $steering} end)')
+              } + (if $attach_only then {attach_only: true} else {} end)
+                + (if $tokens_cache_creation_1h == "" then {} else {tokens_cache_creation_1h: ($tokens_cache_creation_1h | tonumber)} end) + (if $claude_session == "" then {} else {claude_session_id: $claude_session} end) + (if $change_findings == null then {} else {change_findings: $change_findings} end) + (if $steering == null then {} else {steering: $steering} end)')
 
             if [[ "$record_merge" == true ]]; then
               payload=$(jq -c '.record_merge = true' <<<"$payload")

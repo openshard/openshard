@@ -332,7 +332,7 @@ def test_no_true_number_adds_nothing_and_never_blocks(repo, tmp_path):
 
 
 @pytest.mark.skipif(BASH is None or not shutil.which("jq"), reason="requires bash and jq")
-@pytest.mark.parametrize("total,hour", [("4000", "1000"), ("", "4194"), ("", "")])
+@pytest.mark.parametrize("total,hour", [("4000", "1000"), ("", "4194"), ("0", "0"), ("", "")])
 def test_workflow_preserves_cache_duration_in_hosted_payload(total, hour):
     workflow = Path(__file__).parents[1] / ".github/workflows/openshard-cloud-receipts.yml"
     steps = yaml.safe_load(workflow.read_text())["jobs"]["capture"]["steps"]
@@ -347,4 +347,7 @@ def test_workflow_preserves_cache_duration_in_hosted_payload(total, hour):
     result = subprocess.run([str(BASH), "-c", command], text=True, capture_output=True, check=True, env=env)
     payload = json.loads(result.stdout)
     assert payload["tokens_cache_creation"] == (int(total) if total else None)
-    assert payload["tokens_cache_creation_1h"] == (int(hour) if hour else None)
+    if hour:
+        assert payload["tokens_cache_creation_1h"] == int(hour)
+    else:
+        assert "tokens_cache_creation_1h" not in payload
