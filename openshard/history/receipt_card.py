@@ -477,7 +477,10 @@ def _cost(card: _Card, receipt: ShardReceipt, kind: str) -> None:
     amount = "Not recorded" if usd is None else money(float(usd), estimate)
     card.row(" + ".join(names) if names and len(" + ".join(names)) < 40 else "Total", amount, "muted" if usd is None else "strong")
     tokens = _token_line(receipt)
-    card.add((tokens or "tokens not recorded", "muted"))
+    missing = "tokens not recorded"
+    if _dict(receipt.recorded_evidence).get("tokens_not_recorded_reason") == "agent_does_not_report_usage":
+        missing = "this agent does not report tokens or price"
+    card.add((tokens or missing, "muted"))
 
 
 def _warnings(receipt: ShardReceipt, unsafe_findings: int) -> list[str]:
