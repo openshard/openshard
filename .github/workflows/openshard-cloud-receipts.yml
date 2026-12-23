@@ -210,6 +210,9 @@ jobs:
           }
 
           overall_failed=0
+          # Kept outside the checkout: the loop below also checks out commits made before this plugin existed.
+          evidence_plugin=$(mktemp -d)
+          cp openshard/ci/pytest_evidence.py "$evidence_plugin/"
           delivered=0
           skipped=0
           session_wait_attempts=3
@@ -396,7 +399,7 @@ jobs:
 
             run_check "Ruff" "lint" python -m ruff check .
             run_check "mypy" "typecheck" python -m mypy openshard/ --ignore-missing-imports
-            run_check "pytest" "test" python -m pytest -p openshard.ci.pytest_evidence -n auto --durations=15
+            run_check "pytest" "test" env PYTHONPATH="$evidence_plugin${PYTHONPATH:+:$PYTHONPATH}" python -m pytest -p pytest_evidence -n auto --durations=15
 
             verify_completed=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
             duration=$(( $(date +%s) - start_epoch ))
