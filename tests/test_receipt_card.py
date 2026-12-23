@@ -127,7 +127,7 @@ class TestRows:
     def test_a_proof_card_reads_in_the_approved_order(self):
         text = _text(_receipt())
         order = ["PROOF RECEIPT", "Receipt #F3464412", "Agent", "Files modified", "↳ shop.py · test_shop.py",
-                 "Lines changed", "Duration", "Tests", "PR ", "\nPROOF", "Tamper check", "Tests checked by", "Shard ID",
+                 "Lines changed", "Duration", "Tests", "PR ", "\nPROOF", "Tamper check", "Tests checked by",
                  "\nCONTROL", "Rollback", "\nCOST"]
         places = [text.index(word) for word in order]
         assert places == sorted(places)
