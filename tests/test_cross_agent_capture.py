@@ -379,8 +379,10 @@ class TestSharedService:
         # contended box that can take well over a minute, so the wait is
         # generous -- correctness, not latency, is what this test checks.
         # Final: ended, or (Claude Code with per-turn Receipts, the default) sealed at its Stop.
-        assert _wait_for(lambda: len(_lines(repo)) == 3 and all(_sealed(e) for e in _lines(repo)), timeout=180)
-        assert service.server.recorder.wait_idle(60)
+        # All posts have returned. Wait for the writer before parsing JSONL.
+        assert service.server.recorder.wait_idle(180)
+        rows = _lines(repo)
+        assert len(rows) == 3 and all(_sealed(e) for e in rows)
         stats = client.health(port)["stats"]
         assert stats["queued"] == 17
         assert {e["executor"] for e in _lines(repo)} == {"claude_code_hooks", "codex_hooks", "opencode_plugin"}
@@ -427,9 +429,12 @@ class TestSharedService:
         state.write_text(json.dumps({"recent_repos": [str(repo)]}), encoding="utf-8")
         running = _Service(capture_env)
         try:
-            assert _wait_for(lambda: len(_lines(repo)) == 3, timeout=120), _lines(repo)
-            assert running.server.recorder.wait_idle(60)
-            by = {e["executor"]: e for e in _lines(repo)}
+            # Service readiness follows recovery enqueue. Reading earlier can
+            # see just the first part of a JSON line during a concurrent append.
+            assert running.server.recorder.wait_idle(120)
+            rows = _lines(repo)
+            assert len(rows) == 3, rows
+            by = {e["executor"]: e for e in rows}
             assert set(by) == {"claude_code_hooks", "codex_hooks", "opencode_plugin"}
             assert len({e["shard_id"] for e in by.values()}) == 3
             assert all(e["capture"]["session_id"] == SHARED_SID for e in by.values())
