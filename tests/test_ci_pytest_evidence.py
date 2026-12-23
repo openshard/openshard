@@ -24,3 +24,10 @@ def test_cloud_requires_a_passing_call(tmp_path, body, args, expected):
     )
     assert result.returncode == expected, result.stdout + result.stderr
     assert ("No test call passed" in result.stdout) == (expected == 1 and body != "assert False")
+
+
+def test_the_workflow_loads_the_plugin_from_outside_the_checkout():
+    """It checks older commits too, and those have no such file: the run then fails whatever the tests say."""
+    text = (Path(__file__).resolve().parents[1] / ".github/workflows/openshard-cloud-receipts.yml").read_text(encoding="utf-8")
+    copied, loop = text.index('cp openshard/ci/pytest_evidence.py "$evidence_plugin/"'), text.index('git checkout --force "$sha"')
+    assert copied < loop < text.index('PYTHONPATH="$evidence_plugin')
