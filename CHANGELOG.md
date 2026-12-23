@@ -2,7 +2,15 @@
 
 All notable changes to OpenShard are documented here.
 
-## Unreleased
+## 0.6.0 - 2026-12-22
+
+<!-- release-title: Openshard v0.6.0 - Capture and recover coding sessions -->
+
+Set up Claude capture with `openshard setup --everywhere`. After a task,
+run `openshard last` to see what changed and which checks passed.
+If hooks missed the work, preview recovery with `openshard import claude-commit`
+and the original transcript. Add `--write` to save the Receipt. Usage and cost
+stay unknown when evidence is unavailable.
 
 ### Added
 
@@ -19,7 +27,7 @@ All notable changes to OpenShard are documented here.
   is being tested is held back too. `docs/cheat-test.md` lists the tricks this is
   tested against, and the ones it misses.
 - `openshard import claude-commit [REV]` writes a full Receipt for one commit
-  from the Claude Code session that made it, for sessions that ran without
+  only when you add `--write`. It uses the original Claude Code session for work that ran without
   Openshard's hooks (Claude Code on the web, a cloud container): agent, model,
   owner, prompts, tool calls, tokens and list-rate cost for the work since the
   session's previous captured commit, and the commit, files and line counts
@@ -48,10 +56,9 @@ All notable changes to OpenShard are documented here.
   Claude session, including chats on desktop, web and phone, which run on a
   fresh cloud machine each time. On a new machine it keeps the first events,
   installs Openshard in the background and delivers them in order. An event is
-  kept on disk until capture accepts it, so a hook that times out or a failed
-  delivery loses nothing. Built with
+  kept on disk for retry while the workspace is available. Built with
   `--token-file`, it sends Receipts to the Platform before the machine is
-  deleted. It stands aside where `capture install claude --global` already
+  deleted if the network and credentials are available. It stands aside where `capture install claude --global` already
   runs. See docs/claude-plugin.md.
 - `openshard setup --everywhere`: one setup for every place you use Claude.
   It turns on capture for every Claude Code session on this computer, links
