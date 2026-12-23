@@ -167,6 +167,16 @@ def _wait_for(predicate, timeout: float = 10.0) -> float | None:
     return None
 
 
+def _sealed_turns(repo: Path, sid: str) -> int:
+    """Codex Receipts of this session that are final: one per completed turn."""
+    try:
+        lines = (repo / ".openshard" / "runs.jsonl").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return 0
+    captures = [json.loads(line).get("capture") or {} for line in lines if line.strip()]
+    return sum(1 for c in captures if c.get("session_id") == sid and c.get("turn_sealed_at"))
+
+
 def _record(repo: Path, sid: str, executor: str) -> dict | None:
     path = repo / ".openshard" / "runs.jsonl"
     try:
@@ -243,11 +253,11 @@ def bench_service(iterations: int, budget: _Budget, *, skip_subprocess: bool) ->
                 if budget.exceeded():
                     stop.partial = fold.partial = True
                     break
+                _timed_post(cpath, _codex_doc("UserPromptSubmit", codex_repo, sid, prompt=f"turn {i}"))
                 service.server.recorder.wait_idle(20)
-                before = ((_record(codex_repo, sid, "codex_hooks") or {}).get("capture") or {}).get("turn_count", 0)
+                before = _sealed_turns(codex_repo, sid)
                 stop.seconds.append(_timed_post(cpath, _codex_doc("Stop", codex_repo, sid)))
-                fold.seconds.append(_wait_for(lambda: (((_record(codex_repo, sid, "codex_hooks") or {})
-                                                        .get("capture") or {}).get("turn_count", 0)) > before))
+                fold.seconds.append(_wait_for(lambda: _sealed_turns(codex_repo, sid) > before))
             samples += [stop, fold]
 
             # --- OpenCode: blocking POST (the plugin's whole cost) --------------
