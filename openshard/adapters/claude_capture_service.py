@@ -672,11 +672,12 @@ class CaptureRecorder:
                 # write): they are the session's own work, not pre-existing.
                 drop_from_baseline(reduced.baseline, baseline_exclude, root)
         line = {"id": self._next_id(), "kind": "hook", "at": at or _now(), "data": reduced.to_dict()}
+        held = self._held.takes(root, key, reduced.agent, payload.event)  # before a worker can read the line
         self._queue_line(root, key, line)
         self._bump("queued", payload.event)
         self._note_agent_received(reduced.agent, payload.event)
         self.timings.add(time.perf_counter() - t0)
-        if not self._held.takes(root, key, reduced.agent, payload.event):
+        if not held:
             self.enqueue(root, key)
         if opens_session:
             self._note_repo(root)
@@ -893,11 +894,11 @@ class CaptureRecorder:
                     self._inflight = max(0, self._inflight - 1)
 
     def _drain_session(self, root: Path, session_id: str) -> None:
-        if self._held.holds(root, session_id):
-            return  # drained in a moment, with everything that came in meanwhile
         directory = sessions_dir(root)
         live = directory / f"{session_id}{QUEUE_SUFFIX}"
         with self._session_lock(f"{root}|{session_id}"):
+            if self._held.holds(root, session_id):
+                return  # drained in a moment, with everything that came in meanwhile
             try:
                 self._writer.rotate(live, session_id)
             except OSError:

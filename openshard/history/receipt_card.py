@@ -70,7 +70,7 @@ _VERDICT_STYLE: dict[str, tuple[str, str]] = {
 _KIND_TONE = {KIND_PROOF: "good", KIND_CONTROL: "warn", KIND_ROUTING: "info"}
 _RECORDED_WORDS = {
     "openshard_routed": "Run by Openshard",
-    "external_observed": "Live",
+    "external_observed": "As it happened",
     "github_observed": "From GitHub",
     "historical_import": "Imported",
 }
@@ -451,7 +451,6 @@ def _proof(card: _Card, receipt: ShardReceipt, signature: str | None) -> None:
     if signature and signature.lower().startswith("invalid"):
         card.row("Signature", signature, "bad")
     card.row("Tests checked by", *_checked_by(receipt))
-    card.row("Shard ID", f"#{_shard_number(receipt)}")
 
 
 def _control(card: _Card, receipt: ShardReceipt, kind: str) -> None:
