@@ -39,6 +39,14 @@ def test_a_damaged_file_is_started_again(tmp_path, content):
     assert [r["kind"] for r in trouble.recent_trouble({"OPENSHARD_HOME": str(tmp_path)})] == ["check"]
 
 
+def test_the_line_named_is_our_own_code(tmp_path):
+    env = {"OPENSHARD_HOME": str(tmp_path)}
+    with trouble.carry_on("check", env):
+        client.flush_repos(None, env=env)
+    (row,) = trouble.recent_trouble(env)
+    assert row["error"] == "TypeError" and row["at"].startswith("client.py:")
+
+
 def test_nowhere_to_write_is_not_another_failure(tmp_path):
     (tmp_path / "file").write_text("x")
     trouble.note_trouble("check", ValueError("x"), {"OPENSHARD_HOME": str(tmp_path / "file")})

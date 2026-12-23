@@ -26,6 +26,7 @@ from openshard.util.home import openshard_home
 FILENAME = "trouble.json"
 RECENT_SECONDS = 7 * 24 * 3600
 _MAX_KINDS = 40
+_PACKAGE = Path(__file__).resolve().parent.parent
 
 # What each kind of work means to the person reading doctor.
 WORDS = {
@@ -43,7 +44,7 @@ def _path(env: dict | os._Environ | None) -> Path:
 
 def _origin(exc: BaseException) -> str:
     """``client.py:412``: the innermost line of Openshard's own code."""
-    ours = [f for f in traceback.extract_tb(exc.__traceback__) if "openshard" in Path(f.filename).parts]
+    ours = [f for f in traceback.extract_tb(exc.__traceback__) if Path(f.filename).is_relative_to(_PACKAGE)]
     return f"{Path(ours[-1].filename).name}:{ours[-1].lineno}" if ours else ""
 
 
