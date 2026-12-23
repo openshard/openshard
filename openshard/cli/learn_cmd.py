@@ -4,6 +4,7 @@
     learn inspect ID       one signal in full: counts, freshness, supporting Receipts
     learn last             what learning did on the most recent OSN run
     learn impact           outcomes of runs with and without learning (observational)
+    learn scoreboard       how each agent-and-model pair did, by task class
 
 Inspection derives signals from ``.openshard/runs.jsonl``. Opt-in native
 prompt hooks read the bounded snapshot and record their context handoff.
@@ -289,3 +290,80 @@ def learn_impact(task_category: str | None, repo: str | None, as_json: bool) -> 
                        f"{f.verified_successes}/{f.observed} verified, "
                        f"first-attempt pass {f.first_attempt_passed}/{f.observed}")
     click.echo(f"\n  {report.disclaimer}")
+
+
+def _entries(runs: tuple[str, ...]) -> tuple[list[dict], int]:
+    """Receipts from the given ``runs.jsonl`` files, or this checkout's when none is given."""
+    from openshard.learning.signals import read_entries
+
+    paths = [Path(p) for p in runs] or [_root() / ".openshard" / "runs.jsonl"]
+    entries: list[dict] = []
+    unreadable = 0
+    for path in paths:
+        found, bad = read_entries(path)
+        entries.extend(found)
+        unreadable += bad
+    return entries, unreadable
+
+
+def _usd(value: float | None) -> str:
+    if value is None:
+        return "unknown"
+    return f"${value:.2f}" if value >= 1 else f"${value:.4f}"
+
+
+def _pct(value: float | None) -> str:
+    return "n/a" if value is None else f"{value * 100:.0f}%"
+
+
+@learn_group.command("scoreboard")
+@click.option("--runs", "runs", multiple=True, type=click.Path(dir_okay=False),
+              help="A runs.jsonl to read (repeatable). Default: this checkout's.")
+@click.option("--since", "since_days", type=click.IntRange(min=1), default=None,
+              help="Only Receipts from the last N days.")
+@click.option("--task-class", "task_category", default=None, help="Only this task class (default: all together).")
+@click.option("--json", "as_json", is_flag=True, default=False, help="Machine-readable output.")
+def learn_scoreboard(runs: tuple[str, ...], since_days: int | None, task_category: str | None,
+                     as_json: bool) -> None:
+    """Show how each agent-and-model pair did: verified outcomes, claims, and cost."""
+    from openshard.learning.scoreboard import ALL_CLASSES, MIN_VERIFIED_FOR_RATE, build_scoreboard
+
+    entries, unreadable = _entries(runs)
+    board = build_scoreboard(entries, since_days=since_days, unreadable=unreadable)
+    if as_json:
+        click.echo(json.dumps(board.to_dict(), indent=2))
+        return
+    scope = task_category or ALL_CLASSES
+    click.echo("Scoreboard · agent and model pairs" + (f" · last {since_days} day(s)" if since_days else ""))
+    click.echo(f"  Receipts     {board.receipts} · {board.receipts_with_verified_outcome} with a verified outcome · "
+               f"{board.receipts_claimed_only} agent-claimed only · {board.receipts_unchecked} unchecked")
+    if board.unreadable:
+        click.echo(f"  Unreadable   {board.unreadable} history line(s) skipped")
+    if board.sessions_costed_in_several_repos:
+        click.echo(f"  Cost caution {board.sessions_costed_in_several_repos} session(s) carry a cost in more than one "
+                   "repository; totals across repositories may count that spend twice")
+    rows = board.rows_for(scope)
+    if not rows:
+        click.echo(f"\n  No Receipts for task class {scope}." if task_category else "\n  No Receipts yet.")
+        return
+    click.echo(f"\n  Task class: {scope}")
+    for r in rows:
+        click.echo(f"\n  {r.agent} · {r.model or 'model not recorded'}")
+        click.echo(f"    Receipts {r.receipts} · verified {r.verified_passed} passed, {r.verified_failed} failed · "
+                   f"agent-claimed {r.claimed_passed} passed, {r.claimed_failed} failed · unchecked {r.unchecked}")
+        if r.has_rate:
+            click.echo(f"    First-attempt pass {_pct(r.first_attempt_pass_rate)} of {r.verified} verified · "
+                       f"evidence {r.strength}")
+        else:
+            click.echo(f"    First-attempt pass n/a (needs {MIN_VERIFIED_FOR_RATE} verified outcomes, has {r.verified})")
+        if r.cost_known:
+            cost = f"    Cost {_usd(r.cost_total_usd)} over {r.cost_known} of {r.receipts} Receipt(s)"
+            cost += f" · median {_usd(r.median_cost_usd)}"
+        else:
+            cost = "    Cost unknown (no Receipt recorded one)"
+        click.echo(cost)
+        per = r.cost_per_verified_success_usd
+        click.echo("    Cost per verified success "
+                   + (_usd(per) if per is not None else f"n/a ({r.cost_basis.replace('_', ' ')})"))
+    click.echo("\n  Verified means Openshard or an independent system observed the pass or fail. "
+               "Agent claims are counted but never used for rates.")
