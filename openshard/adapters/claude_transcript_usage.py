@@ -2,7 +2,8 @@
 
 Claude Code appends every API message of a session, with the provider's
 ``usage`` counters, to ``~/.claude/projects/<project>/<session>.jsonl`` (and
-each subagent's to a ``subagents/`` folder beside it). This module reads those
+each subagent's to a ``subagents/`` folder beside it). A chat that writes code
+keeps it in a private per-user folder instead (``_private_hook_transcript_dir``). This module reads those
 counters: de-duplicated per message id across files (a streamed message is
 re-reported line by line; the last line wins), limited to messages stamped at
 or after a receipt's window, with completeness withheld when a counter is
@@ -16,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
@@ -24,6 +26,7 @@ from typing import Any
 from openshard.adapters.capture_agents import AGENT_CLAUDE_CODE, AGENT_CODEX
 from openshard.adapters.claude_lead_models import lead_models_block, note_lead_output
 
+_HOOK_TRANSCRIPT_BASE = Path("/dev/shm")  # where Claude Code keeps a chat session's transcript for hooks
 _TRANSCRIPT_MAX_FILES = 50  # main transcript + subagent transcripts read per receipt
 _TRANSCRIPT_RECENT_IDS = 16  # message ids per file kept open for re-reported streaming lines
 _TRANSCRIPT_MAX_CLOSED_IDS = 20_000  # closed message ids remembered for de-duplication across files
@@ -80,9 +83,33 @@ def _valid_transcript_path(
                     return raw
             except (OSError, ValueError):
                 continue
+        if _private_hook_transcript_dir(resolved.parent):
+            return raw
     except (ValueError, OSError):
         return None
     return None
+
+
+def _private_hook_transcript_dir(folder: Path) -> bool:
+    """True when *folder* is Claude Code's own per-user hook-transcript folder.
+
+    A Claude chat that writes code keeps no transcript under ``projects``; it
+    hands hooks ``/dev/shm/claude-<uid>-hook-transcripts/<session>.jsonl``.
+    That path is trusted only when the folder carries this user's id in its
+    name, belongs to this user and is closed to everyone else, so another
+    account on the machine cannot plant a file for Openshard to read.
+    """
+    getuid = getattr(os, "getuid", None)
+    if getuid is None:  # Windows: Claude Code has no such folder there
+        return False
+    try:
+        uid = getuid()
+        if folder.name != f"claude-{uid}-hook-transcripts" or folder.parent != _HOOK_TRANSCRIPT_BASE:
+            return False
+        info = folder.lstat()
+        return stat.S_ISDIR(info.st_mode) and info.st_uid == uid and not info.st_mode & 0o077
+    except OSError:
+        return False
 
 
 def _transcript_files(path: Path) -> tuple[list[Path], bool]:

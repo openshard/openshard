@@ -10,6 +10,12 @@ All notable changes to OpenShard are documented here.
   sessions name the model on `Stop` and tool hooks, not on `SessionStart`,
   so the Receipt said "Model not recorded". A sub-agent's model is still not
   taken for the session's.
+- A Claude chat that writes code now gets its token counts on the Receipt.
+  Those sessions keep their transcript in a private per-user folder, not under
+  `~/.claude/projects`, so Openshard would not read it and the Receipt said
+  "tokens not reported". The folder is read only when it belongs to the same
+  user and nobody else can reach it. Cost still needs an official rate for
+  the model.
 
 ## 0.6.0 - 2026-12-23
 
