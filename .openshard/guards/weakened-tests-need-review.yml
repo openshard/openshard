@@ -1,0 +1,19 @@
+id: weakened-tests-need-review
+version: 1
+status: active
+kind: test
+title: "A switched-off test still needs review, even after the commands are approved"
+scope:
+  paths: ["openshard/verification/**", "openshard/history/receipt_card.py"]
+check:
+  command: "python -m pytest tests/guards/test_weakened_tests_need_review.py -q"
+origin:
+  corrected_in: 043c09e5f03b7521f0d7687b52d7bef7b434a876
+qualification:
+  verdict: qualified
+  failed_on: 2aa3bd19b5fdec21daf43f3ed6b2e14f4bed513f
+  passed_on: 043c09e5f03b7521f0d7687b52d7bef7b434a876
+  stable_runs: 3
+  runtime_s: 2.87
+  qualified_at: '2026-12-24T08:47:06Z'
+  method: openshard guard qualify v1

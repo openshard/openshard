@@ -1,0 +1,19 @@
+id: work-after-early-session-end
+version: 1
+status: active
+kind: test
+title: "Work done after Claude Code ends a session early is still recorded"
+scope:
+  paths: ["openshard/adapters/claude_*.py"]
+check:
+  command: "python -m pytest tests/guards/test_work_after_early_session_end.py -q"
+origin:
+  corrected_in: f31546a714b6aa824759d8e85a9ff65252742929
+qualification:
+  verdict: qualified
+  failed_on: 95579b5c019869ac38cffa5050027843bfe7d32e
+  passed_on: f31546a714b6aa824759d8e85a9ff65252742929
+  stable_runs: 3
+  runtime_s: 1.92
+  qualified_at: '2026-12-24T08:47:34Z'
+  method: openshard guard qualify v1

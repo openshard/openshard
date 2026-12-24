@@ -46,7 +46,8 @@ htmlcov/
 .DS_Store
 Thumbs.db
 
-.openshard/
+.openshard/*
+!.openshard/guards/
 sandbox-test/
 .tmp/
 # Private OpenShard working context
