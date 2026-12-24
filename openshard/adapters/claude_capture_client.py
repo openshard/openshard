@@ -823,6 +823,12 @@ def _read_all(stream: object) -> bytes:
     return bytes(raw) if isinstance(raw, bytes | bytearray) else b""
 
 
+# Set by ``claude_user_hooks`` for a session followed across repositories: the project the service
+# keeps it under. The in-process fallback handles one repository and reads CLAUDE_PROJECT_DIR.
+SESSION_HOME_ENV = "OPENSHARD_SESSION_HOME"
+FORWARDED = "forwarded"
+
+
 def _project_dir(env: dict | os._Environ) -> str | None:
     value = env.get("CLAUDE_PROJECT_DIR")
     return value.strip() if isinstance(value, str) and value.strip() else None
@@ -893,7 +899,7 @@ def _run_hook_raw(
     agent_env_header = format_agent_env(agent_env)
     try:
         if not disabled(env):
-            project_dir = _project_dir(env)
+            project_dir = env.get(SESSION_HOME_ENV) or _project_dir(env)
             port = resolve_port(env)
             if post_hook(port, raw, project_dir=project_dir, event_override=event_override,
                          hook_path=hook_path, env=env, task_id=task_id, agent_env=agent_env_header):

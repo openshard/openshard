@@ -49,6 +49,7 @@ REASON_RECORD_COMPLETE = "record_complete"
 
 # Platform receipt-sync ``session.task_source`` values (Platform #230).
 _HOOK_CONFIG_HASH_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+_COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{40,64}$")
 TASK_SOURCES = frozenset({"first_user_prompt_excerpt", "agent_reported", "not_captured", "imported", "unknown"})
 # Platform receipt-sync ``task_grouping`` values Core records (Platform #243; ``branch`` is not recorded yet).
 TASK_GROUPINGS = frozenset({"explicit", "session"})
@@ -138,7 +139,21 @@ def receipt_payload(entry: dict, index: int, *, multi_agent: bool = False) -> di
     if subagents is not None:
         payload["subagents"] = subagents
     payload.update(host_blocks(entry))
+    commits = session_commit_shas(entry)
+    if commits:
+        payload["session_commits"] = commits
     return payload
+
+
+def session_commit_shas(entry: dict) -> list[str]:
+    """Every commit git showed this record's work creating, oldest capture order kept, at most 50.
+
+    ``commit`` names only the last one. The Platform uses the full list to show
+    this Receipt's cost on each commit it made, and still counts it once, here.
+    """
+    block = entry.get("session_commits")
+    shas = block.get("shas") if isinstance(block, dict) and block.get("source") == "git_observed" else None
+    return [s for s in shas if isinstance(s, str) and _COMMIT_SHA_RE.match(s)][:50] if isinstance(shas, list) else []
 
 
 _RAN_ON_KINDS = frozenset({"local", "cloud_agent", "ci", "cloud_dev"})
@@ -197,7 +212,7 @@ def subagents_block(capture: object) -> dict | None:
 
 
 # Receipt keys a Platform that predates them rejects; each is dropped and the receipt resent.
-OPTIONAL_RECEIPT_KEYS = ("subagents", "ran_on", "agent_app", "steering")
+OPTIONAL_RECEIPT_KEYS = ("subagents", "ran_on", "agent_app", "steering", "session_commits")
 
 
 def rejected_optional_key(result: object, receipt: dict) -> str | None:
@@ -268,6 +283,7 @@ __all__ = [
     "receipt_payload",
     "OPTIONAL_RECEIPT_KEYS",
     "host_blocks",
+    "session_commit_shas",
     "rejected_for_subagents",
     "rejected_optional_key",
     "subagents_block",

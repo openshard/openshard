@@ -43,6 +43,14 @@ at ``SessionEnd``. A repository's own hooks never fired for such a session
 (Claude Code loads project hooks only from the folder the session started
 in), so here the user-level hook does not stand aside for them.
 
+Every event goes to the capture service under one project, the session's *home*
+(the first repository it reached), and names the repository it worked in. The
+service then treats the session like a laptop session that works in several
+checkouts (``claude_workspace.WorkspaceRouter``): each gets its Receipt, with
+the prompt and the turn's start at their real times, and the turn's tokens and
+cost are counted on one of them. Without a service each repository is handled
+alone, as before.
+
 Nothing here invents an event, a repository or an agent; a skipped event is
 simply not delivered.
 """
@@ -57,6 +65,7 @@ import shutil
 import sys
 import time
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 
 from openshard.adapters.claude_hooks_install import (
@@ -271,6 +280,10 @@ _STALE_SECONDS = 7 * 24 * 3600
 _ARG = r"""(?:"([^"]+)"|'([^']+)'|([^\s;&|]+))"""
 _CD_RE = re.compile(r"^\s*(?:cd|pushd|Set-Location)\s+" + _ARG + r"\s*(?:&&|;|\||$)")
 _GIT_C_RE = re.compile(r"\bgit\s+-C\s+" + _ARG)
+# One command can commit in several checkouts (``cd a; git commit ...; cd b; git commit ...``):
+# a ``cd`` at the start of any of its commands, and the commands that make a commit.
+_ANY_CD_RE = re.compile(r"(?:^|[;&|\n(])[ \t]*(?P<cd>cd|pushd|Set-Location)[ \t]+" + _ARG + r"[ \t]*(?=&&|[;|)\n]|$)")
+_COMMITS_RE = re.compile(r"\bgit\b[^|;&\n]*\b(?:commit|cherry-pick|revert|merge|am)\b")
 
 
 def _follow_dir(env: Mapping[str, str]) -> Path:
@@ -318,6 +331,20 @@ def _arg(match: re.Match[str]) -> str:
     return next(g for g in match.groups() if g)
 
 
+def _commit_parts(command: str) -> dict[str, str]:
+    """Each folder *command* committed in, with the part of it that ran there: from the
+    ``cd`` into the folder up to the next ``cd``. In order, each folder once."""
+    moves = [(m.start("cd"), next(g for g in m.groups()[1:] if g)) for m in _ANY_CD_RE.finditer(command)]
+    commits = [m.start() for m in _COMMITS_RE.finditer(command)]
+    parts: dict[str, str] = {}
+    for i, (start, place) in enumerate(moves):
+        end = moves[i + 1][0] if i + 1 < len(moves) else len(command)
+        if any(start < at < end for at in commits):
+            part = command[start:end].strip(" \t\n;&|(")
+            parts[place] = f"{parts[place]}\n{part}" if place in parts else part
+    return parts
+
+
 def _work_places(data: Mapping[str, object]) -> list[Path]:
     """Where this event did work, from the event's own evidence. Never raises."""
     places: list[str] = []
@@ -337,6 +364,7 @@ def _work_places(data: Mapping[str, object]) -> list[Path]:
             if first:
                 places.append(_arg(first))
             places += [_arg(m) for m in _GIT_C_RE.finditer(command)][:3]
+            places += _commit_parts(command)
     if cwd:
         places.append(cwd)
     out: list[Path] = []
@@ -374,40 +402,77 @@ def _work_repos(data: Mapping[str, object]) -> list[Path]:
     return repos
 
 
-def follow_session(raw: bytes, env: Mapping[str, str]) -> tuple[list[tuple[Path, bytes]], str]:
-    """For a session started outside any repository: which ``(repository, event)`` pairs to deliver now.
+@dataclass(frozen=True)
+class Delivery:
+    """One event for one repository. ``kind``: ``held`` (the session's start and prompts from before it
+    reached a repository), ``placed`` (work the event itself puts there) or ``everywhere`` (a prompt or an
+    end, which has no place of its own)."""
 
-    Returns the deliveries and a short note for the hook's outcome label. Never raises.
+    repo: Path
+    raw: bytes
+    kind: str
+
+
+def _placed_copy(raw: bytes, data: Mapping[str, object], repo: Path, first: bool) -> bytes:
+    """*raw* as *repo* sees it, so every reader puts it in the same repository.
+
+    A command that committed in several folders reaches each folder after the
+    first as the part that ran there. A command that names its folder some other
+    way (``git -C``) gets that folder as its ``cwd``. Everything else is unchanged.
+    """
+    from openshard.adapters.claude_capture_routing import command_directory_hint
+
+    tool_input = data.get("tool_input")
+    command = tool_input.get("command") if isinstance(tool_input, dict) else None
+    if data.get("tool_name") not in _SHELL_TOOLS or not isinstance(command, str):
+        return raw
+    changed = dict(data)
+    if not first:
+        for place, part in _commit_parts(command).items():
+            if _work_repos({**data, "tool_input": {"command": part}, "cwd": None})[:1] == [repo]:
+                command = part
+                changed["tool_input"] = {**tool_input, "command": part}  # type: ignore[dict-item]
+                break
+    if command_directory_hint(command, None) is None:
+        changed["cwd"] = str(repo)
+    return raw if changed == data else json.dumps(changed).encode("utf-8")
+
+
+def follow_session(raw: bytes, env: Mapping[str, str]) -> tuple[list[Delivery], str, Path | None]:
+    """For a session started outside any repository: what to deliver now, a short note for the
+    hook's outcome label, and the session's home, the first repository it reached. Never raises.
     """
     from openshard.adapters.claude_hooks import parse_hook_payload
 
     try:
         data = parse_hook_payload(raw)
         if data is None:
-            return [], "empty or malformed payload"
+            return [], "empty or malformed payload", None
         session_id = data.get("session_id")
         if not isinstance(session_id, str) or not session_id.strip():
-            return [], "not inside a git repository"
+            return [], "not inside a git repository", None
         event = data.get("hook_event_name")
         path = _state_path(env, session_id.strip())
         state = _load_state(path)
-        deliveries: list[tuple[Path, bytes]] = []
+        deliveries: list[Delivery] = []
         here = _work_repos(data)
         for repo in here:
             if str(repo) in state["repos"] or len(state["repos"]) >= _MAX_REPOS:
                 continue
             state["repos"].append(str(repo))
-            deliveries += [(repo, held.encode("utf-8")) for held in state["held"]]
+            deliveries += [Delivery(repo, held.encode("utf-8"), "held") for held in state["held"]]
         targets = here or [Path(r) for r in state["repos"]]
         if not targets:
             if event in _HELD_EVENTS and len(state["held"]) < _MAX_HELD:
                 state["held"].append(raw.decode("utf-8", "replace"))
                 _save_state(path, state)
-                return [], "held until the session works in a repository"
+                return [], "held until the session works in a repository", None
             if event == "SessionEnd":
                 path.unlink(missing_ok=True)
-            return [], "not inside a git repository"
-        deliveries += [(repo, raw) for repo in targets if str(repo) in state["repos"]]
+            return [], "not inside a git repository", None
+        followed = [repo for repo in targets if str(repo) in state["repos"]]
+        deliveries += [Delivery(repo, _placed_copy(raw, data, repo, i == 0) if here else raw, "placed" if here else "everywhere")
+                       for i, repo in enumerate(followed)]
         if event == "SessionEnd":
             path.unlink(missing_ok=True)
             _sweep_stale(path.parent)
@@ -415,9 +480,11 @@ def follow_session(raw: bytes, env: Mapping[str, str]) -> tuple[list[tuple[Path,
             if state["repos"]:
                 state["held"] = []
             _save_state(path, state)
-        return deliveries, "followed"
+        # A checkout removed since (a finished worktree) cannot stay the session's home.
+        home = next((Path(r) for r in state["repos"] if (Path(r) / ".git").exists()), None)
+        return deliveries, "followed", home
     except (OSError, ValueError, TypeError, AttributeError) as exc:
-        return [], f"could not follow the session ({type(exc).__name__})"
+        return [], f"could not follow the session ({type(exc).__name__})", None
 
 
 def _session_started_in_a_repo(raw: bytes, env: Mapping[str, str]) -> bool:
@@ -469,7 +536,12 @@ def run_user_scope_hook(
     stream: object, *, env: Mapping[str, str] | None = None, event_override: str | None = None
 ) -> str:
     """Body of ``openshard hooks claude --scope user``. Never raises, never prints to stdout."""
-    from openshard.adapters.claude_capture_client import _read_all, run_hook_via_service
+    from openshard.adapters.claude_capture_client import (
+        FORWARDED,
+        SESSION_HOME_ENV,
+        _read_all,
+        run_hook_via_service,
+    )
 
     env = os.environ if env is None else env
     raw = _read_all(stream)
@@ -480,14 +552,17 @@ def run_user_scope_hook(
         return run_hook_via_service(io.BytesIO(raw), env=dict(env), event_override=event_override)
     binding = _binding_file(raw, env)
     before = _read_or_none(binding)
-    deliveries, note = follow_session(raw, env)
+    deliveries, note, home = follow_session(raw, env)
     if not deliveries:
         return f"skipped: {note}"
-    outcomes = []
-    for repo, payload in deliveries:
-        # The repository this event belongs to, exactly as a hook started there would name it.
-        outcomes.append(run_hook_via_service(io.BytesIO(payload), env={**env, "CLAUDE_PROJECT_DIR": str(repo)},
-                                             event_override=event_override))
+    outcomes: list[str] = []
+    for item in deliveries:
+        if item.kind != "placed" and outcomes and outcomes[-1] == FORWARDED and (item.repo != home or item.kind == "everywhere"):
+            continue  # the capture service has it, and gives it to every repository the session works in
+        # The repository this event belongs to, exactly as a hook started there would name it. The service
+        # keeps the session under its home, so a turn's usage is counted once however many it works in.
+        delivery_env = {**env, "CLAUDE_PROJECT_DIR": str(item.repo), SESSION_HOME_ENV: str(home or item.repo)}
+        outcomes.append(run_hook_via_service(io.BytesIO(item.raw), env=delivery_env, event_override=event_override))
         if outcomes[-1] == "error":
             # Held prompts leave the binding only once delivered, so put it back for the next try.
             _restore(binding, before)
