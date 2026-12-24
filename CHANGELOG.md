@@ -19,6 +19,9 @@ All notable changes to OpenShard are documented here.
 - Receipts for Claude Fable 5.2 and Claude Mythos 5.2 now show a cost. Core
   had no official rate for either model, so their Receipts showed tokens and
   "no official rate". Rates are Anthropic's published ones as of 24 Dec 2026.
+- A Claude chat's Receipt is now titled with what the person asked for. The
+  app puts its own notes ahead of the typed message, and the title was taken
+  from one of those notes ("This session can reach the connected device via").
 
 ## 0.6.0 - 2026-12-23
 
