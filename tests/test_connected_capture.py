@@ -630,3 +630,54 @@ def test_claude_cloud_stop_seals_partial_receipt_and_resume_preserves_bytes(home
     assert first == original
     assert second["receipt_id"] != first["receipt_id"]
     assert second["capture"]["resumed_from_receipt_id"] == first["receipt_id"]
+
+
+class TestARefusedCredentialIsKeptWhereItCanBeFound:
+    """A credential the dashboard refuses loses every event; `openshard doctor` and the Claude plugin read this record."""
+
+    def _client(self, monkeypatch):
+        from openshard.connected.transport import ConnectedCaptureClient
+
+        _connected_env(monkeypatch)
+        connection = cconfig.resolve_connection()
+        assert connection is not None
+        session = cconfig.ConnectedSession("claude-code-web", SID, "claude_code", None, None, None, None)
+        return ConnectedCaptureClient(connection, session, user_agent="openshard/test")
+
+    def _refusals(self) -> list[dict]:
+        from openshard.util.trouble import read_trouble
+
+        return [row for row in read_trouble().values() if row.get("kind") == "cloud_capture_refused"]
+
+    def test_a_403_is_noted_counted_and_explained_with_its_fix(self, home, monkeypatch):
+        from openshard.util.trouble import recent_trouble, trouble_lines
+
+        client = self._client(monkeypatch)
+        _capture_urlopen(monkeypatch, _http_error(403, "forbidden"))
+        batch = {"source": "claude_hooks", "collector_id": "c1", "events": []}
+        client.send_events(batch)
+        client.send_events(batch)
+        (row,) = self._refusals()
+        assert row["count"] == 2 and row["error"] == "CaptureRefused"
+        (line,) = trouble_lines(recent_trouble())
+        assert "the dashboard refused this credential" in line and "failed 2 times" in line
+        assert "Fix: rebuild the plugin" in line and "--org" in line
+
+    def test_an_accepted_send_forgets_the_refusal_and_keeps_other_trouble(self, home, monkeypatch):
+        from openshard.util.trouble import note_trouble, read_trouble
+
+        client = self._client(monkeypatch)
+        note_trouble("upload", OSError("x"))
+        _capture_urlopen(monkeypatch, _http_error(401, "unauthorized"))
+        client.send_events({"source": "claude_hooks", "collector_id": "c1", "events": []})
+        assert self._refusals()
+        _capture_urlopen(monkeypatch, _Response(201, b'{"accepted":0}'))
+        client.send_events({"source": "claude_hooks", "collector_id": "c1", "events": []})
+        assert not self._refusals()
+        assert [row["kind"] for row in read_trouble().values()] == ["upload"]
+
+    def test_a_server_error_is_not_a_refusal(self, home, monkeypatch):
+        client = self._client(monkeypatch)
+        _capture_urlopen(monkeypatch, _http_error(503, "unavailable"))
+        client.send_events({"source": "claude_hooks", "collector_id": "c1", "events": []})
+        assert not self._refusals()

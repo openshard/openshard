@@ -72,12 +72,17 @@ def _check(name: str, value: str, pattern: re.Pattern[str]) -> str:
     return value
 
 
+# The hooks whose output the person sees, so the ones that may carry the refusal notice.
+TELL_EVENTS = ("SessionStart", "UserPromptSubmit")
+REFUSAL_NOTICE = "Openshard: this chat's Receipts aren't reaching your account. Run `openshard doctor` to fix it."
+
+
 def _hooks_json() -> dict:
     hooks: dict[str, list] = {}
     for spec in HOOK_SPECS:
         entry: dict = {"hooks": [{
             "type": "command",
-            "command": 'sh "${CLAUDE_PLUGIN_ROOT}/hooks/capture.sh"',
+            "command": 'sh "${CLAUDE_PLUGIN_ROOT}/hooks/capture.sh"' + (" tell" if spec.event in TELL_EVENTS else ""),
             "timeout": max(spec.timeout, 10),
         }]}
         if spec.matcher:
@@ -88,6 +93,8 @@ def _hooks_json() -> dict:
 
 def _capture_script(install_spec: str) -> str:
     spec = _check("install spec", install_spec, _SAFE_VALUE)
+    # One line of JSON inside single quotes: a quote in the notice is written the way sh needs it.
+    notice_json = json.dumps({"systemMessage": REFUSAL_NOTICE}).replace("'", "'\\''")
     return f"""#!/bin/sh
 # Openshard capture for every Claude session (written by `openshard plugin claude`).
 # Never blocks or fails a session: every path exits 0. The event name is in the payload.
@@ -108,6 +115,16 @@ if [ "$count" -lt {MAX_SPOOLED} ]; then
   case "$now" in *N) now="${{now%N}}000000000" ;; esac
   name="$now-$(printf '%06d' "$count")-$$"
   (umask 077; cat > "$SPOOL/.$name") 2>/dev/null && mv "$SPOOL/.$name" "$SPOOL/$name" 2>/dev/null
+fi
+# Say so once when the Platform is refusing this machine's credential (`openshard doctor` has the fix).
+TOLD="$OSH/plugin-refusal.told"
+if grep -qs '"cloud_capture_refused"' "$OSH/trouble.json"; then
+  if [ "$1" = tell ] && [ ! -e "$TOLD" ]; then
+    : > "$TOLD" 2>/dev/null
+    printf '%s\\n' '{notice_json}'
+  fi
+else
+  rm -f "$TOLD" 2>/dev/null
 fi
 OS=$(command -v openshard 2>/dev/null)
 [ -n "$OS" ] || OS="$HOME/.local/bin/openshard"

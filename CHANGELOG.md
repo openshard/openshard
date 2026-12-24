@@ -33,6 +33,11 @@ All notable changes to OpenShard are documented here.
   the plugin, and stop with the fix when it does not. A mismatch used to be
   written into the plugin, and every event a session sent was then refused
   with nothing to say so.
+- A Claude chat now says when its Receipts are not reaching your account. When
+  the Platform refuses the plugin's credential, the chat shows one line
+  ("Openshard: this chat's Receipts aren't reaching your account. Run
+  `openshard doctor` to fix it.") and `openshard doctor` gives the reason and
+  the command that fixes it. It used to fail on every event with nothing shown.
 
 ## 0.6.0 - 2026-12-23
 

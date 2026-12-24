@@ -52,7 +52,9 @@ def test_every_capture_event_runs_the_capture_script():
     for groups in hooks.values():
         (hook,) = groups[0]["hooks"]
         assert hook["type"] == "command"
-        assert hook["command"] == 'sh "${CLAUDE_PLUGIN_ROOT}/hooks/capture.sh"'
+        assert hook["command"].startswith('sh "${CLAUDE_PLUGIN_ROOT}/hooks/capture.sh"')
+    told = {event for event, groups in hooks.items() if groups[0]["hooks"][0]["command"].endswith(" tell")}
+    assert told == {"SessionStart", "UserPromptSubmit"}  # the hooks whose output the person sees
 
 
 def test_without_a_connection_no_credential_is_written_and_the_readme_says_so():
@@ -230,6 +232,30 @@ def test_a_failed_upgrade_is_not_retried_on_every_event(machine, tmp_path):
         assert _hook(plugin, env, "{}").returncode == 0
     assert calls.read_text(encoding="utf-8").splitlines() == ["upgrade openshard"]
     assert len(list((home / ".openshard" / "plugin-spool").iterdir())) == 4  # nothing was dropped
+
+
+def _tell(plugin: Path, env: dict[str, str], *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["sh", str(plugin / "hooks" / "capture.sh"), *args], input="{}", env=env,
+                          capture_output=True, text=True, timeout=30)
+
+
+@needs_sh
+def test_a_refused_credential_is_said_once_in_the_chat_and_only_on_hooks_the_person_sees(machine):
+    """Seen live on 23 Dec: the Platform refused every event of every chat and the chat showed nothing."""
+    plugin, home, bin_dir, env = machine
+    osh = home / ".openshard"
+    assert _tell(plugin, env, "tell").stdout == ""  # nothing is wrong: nothing is said
+    (osh / "trouble.json").write_text(json.dumps({"k": {"kind": "cloud_capture_refused", "last": 1}}), encoding="utf-8")
+    assert _tell(plugin, env).stdout == ""  # a tool hook: its output is not shown to the person
+    said = _tell(plugin, env, "tell")
+    assert said.returncode == 0
+    assert json.loads(said.stdout) == {"systemMessage": cp.REFUSAL_NOTICE}
+    assert "aren't reaching your account" in cp.REFUSAL_NOTICE and "openshard doctor" in cp.REFUSAL_NOTICE
+    assert _tell(plugin, env, "tell").stdout == ""  # once
+    (osh / "trouble.json").write_text("{}", encoding="utf-8")  # delivery works again
+    assert _tell(plugin, env, "tell").stdout == ""
+    (osh / "trouble.json").write_text(json.dumps({"k": {"kind": "cloud_capture_refused", "last": 2}}), encoding="utf-8")
+    assert json.loads(_tell(plugin, env, "tell").stdout) == {"systemMessage": cp.REFUSAL_NOTICE}  # refused again: said again
 
 
 @needs_sh

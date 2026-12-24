@@ -33,9 +33,20 @@ WORDS = {
     "capture": "recording an agent's session",
     "upload": "sending Receipts to the dashboard",
     "cloud_capture": "sending a cloud session",
+    "cloud_capture_refused": "sending a cloud session (the dashboard refused this credential)",
     "check": "re-running checks",
     "background_start": "starting background work",
 }
+
+# What to do about a kind of trouble, when there is one thing to do.
+FIXES = {
+    "cloud_capture_refused": "rebuild the plugin for the organisation the credential was created in: "
+                             "openshard plugin claude --token-file <file> --org <organisation>",
+}
+
+
+class CaptureRefused(Exception):
+    """The dashboard answered that this credential may not add capture evidence to this organisation."""
 
 
 def _path(env: dict | os._Environ | None) -> Path:
@@ -79,6 +90,24 @@ def note_trouble(kind: str, exc: BaseException, env: dict | os._Environ | None =
         return
 
 
+def clear_trouble(kind: str, env: dict | os._Environ | None = None) -> None:
+    """Forget *kind*: the work it names has since succeeded. Never raises."""
+    try:
+        seen = read_trouble(env)
+        kept = {k: v for k, v in seen.items() if v.get("kind") != kind}
+        if len(kept) == len(seen):
+            return
+        path = _path(env)
+        tmp = path.with_name(f"{FILENAME}.{uuid.uuid4().hex[:8]}.tmp")
+        try:
+            tmp.write_text(json.dumps(kept), encoding="utf-8")
+            os.replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
+    except Exception:  # noqa: BLE001 - forgetting a failure must never cause another
+        return
+
+
 @contextmanager
 def carry_on(kind: str, env: dict | os._Environ | None = None) -> Iterator[None]:
     """Run a block that must never stop its caller: a failure is noted, and the caller goes on."""
@@ -110,9 +139,12 @@ def trouble_lines(rows: list[dict], *, now: float | None = None) -> list[str]:
     for r in rows:
         n = int(r.get("count") or 1)
         where = ", ".join(str(x) for x in (r.get("error"), r.get("at")) if x)
-        out.append(f"{WORDS.get(str(r.get('kind')), 'background work')} failed {'once' if n == 1 else f'{n} times'}, "
-                   f"last {_ago(current - r['last'])} ({where})")
+        line = (f"{WORDS.get(str(r.get('kind')), 'background work')} failed {'once' if n == 1 else f'{n} times'}, "
+                f"last {_ago(current - r['last'])} ({where})")
+        fix = FIXES.get(str(r.get("kind")))
+        out.append(f"{line}. Fix: {fix}" if fix else line)
     return out
 
 
-__all__ = ["carry_on", "note_trouble", "read_trouble", "recent_trouble", "trouble_lines"]
+__all__ = ["CaptureRefused", "FIXES", "carry_on", "clear_trouble", "note_trouble", "read_trouble", "recent_trouble",
+           "trouble_lines"]
