@@ -1,0 +1,19 @@
+id: missed-hooks-own-checkout
+version: 1
+status: active
+kind: test
+title: "A Receipt counts only its own checkout's missed tool calls"
+scope:
+  paths: ["openshard/adapters/claude_hook*.py", "openshard/adapters/claude_session_fidelity.py"]
+check:
+  command: "python -m pytest tests/guards/test_missed_hooks_own_checkout.py -q"
+origin:
+  corrected_in: 5f4de3777b00a9ad969577268686d8df3a4deb64
+qualification:
+  verdict: qualified
+  failed_on: f37ce96f11b45254b9ad852955d067d4fada845d
+  passed_on: 5f4de3777b00a9ad969577268686d8df3a4deb64
+  stable_runs: 3
+  runtime_s: 1.67
+  qualified_at: '2026-12-24T08:49:06Z'
+  method: openshard guard qualify v1

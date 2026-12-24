@@ -1,0 +1,19 @@
+id: other-agents-commits
+version: 1
+status: active
+kind: test
+title: "Another agent's committed files are not counted as this agent's work"
+scope:
+  paths: ["openshard/adapters/claude_*.py"]
+check:
+  command: "python -m pytest tests/guards/test_other_agents_commits.py -q"
+origin:
+  corrected_in: 533cf7a36cbbd16580b17423d541f9f48f7dff13
+qualification:
+  verdict: qualified
+  failed_on: 5971adb32b856c18669df662664799bc642903a4
+  passed_on: 533cf7a36cbbd16580b17423d541f9f48f7dff13
+  stable_runs: 3
+  runtime_s: 2.07
+  qualified_at: '2026-12-24T08:47:25Z'
+  method: openshard guard qualify v1
