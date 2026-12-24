@@ -111,18 +111,24 @@ if [ "$count" -lt {MAX_SPOOLED} ]; then
 fi
 OS=$(command -v openshard 2>/dev/null)
 [ -n "$OS" ] || OS="$HOME/.local/bin/openshard"
-if [ -x "$OS" ] && "$OS" --version >/dev/null 2>&1; then
+# Usable means it can deliver the spool: an Openshard from before `hooks claude-spool`
+# answers --version but would leave every event waiting for ever.
+if [ -x "$OS" ] && "$OS" hooks claude-spool --help >/dev/null 2>&1; then
   "$OS" hooks claude-spool "$SPOOL" </dev/null >/dev/null 2>&1
   exit 0
 fi
-# Not installed yet (a new cloud machine): install once in the background. A lock older
-# than ten minutes belongs to an install that was killed.
+# Not installed yet (a new cloud machine) or too old to deliver: install or upgrade in the
+# background, at most once an hour. A lock older than ten minutes belongs to an install
+# that was killed.
+TRIED="$OSH/plugin-install.tried"
+[ -z "$(find "$TRIED" -maxdepth 0 -mmin -60 2>/dev/null)" ] || exit 0
 LOCK="$OSH/plugin-install.lock"
 [ -z "$(find "$LOCK" -maxdepth 0 -mmin +10 2>/dev/null)" ] || rmdir "$LOCK" 2>/dev/null
 if mkdir "$LOCK" 2>/dev/null; then
-  ( ( pipx install "{spec}" || python3 -m pip install --quiet "{spec}" \\
-    || python3 -m pip install --quiet --user "{spec}" \\
-    || python3 -m pip install --quiet --user --break-system-packages "{spec}" ) </dev/null >/dev/null 2>&1
+  ( ( pipx upgrade openshard || pipx install "{spec}" || python3 -m pip install --quiet --upgrade "{spec}" \\
+    || python3 -m pip install --quiet --upgrade --user "{spec}" \\
+    || python3 -m pip install --quiet --upgrade --user --break-system-packages "{spec}" ) </dev/null >/dev/null 2>&1
+    : > "$TRIED" 2>/dev/null
     rmdir "$LOCK" 2>/dev/null ) &
 fi
 exit 0
