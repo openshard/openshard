@@ -117,14 +117,15 @@ curl() {{
 }}
 result=0
 deliver_receipt || result=$?
-printf '%s %s %s' "$result" "$overall_failed" "$verification_status"
+printf '%s %s %s %s' "$result" "$overall_failed" "$verification_status" "$delivery_outcome"
 '''
     assert BASH is not None, "CI requires Git Bash; workflow shell checks must execute"
     result = subprocess.run([str(BASH), "-c", command], text=True, capture_output=True, check=True)
     expected_exit = 0 if case in ("created", "duplicate", "attached", "attached_duplicate", "no_bound", "existing") else 1
     if case == "session_not_corroborated":
         expected_exit = 3
-    assert result.stdout.splitlines()[-1] == f"{expected_exit} 1 failed"
+    outcome = {"existing": "existing_only", "no_bound": "no_bound_receipt"}.get(case, "acknowledged")
+    assert result.stdout.splitlines()[-1] == f"{expected_exit} 1 failed {outcome}"
 
 
 @pytest.mark.skipif(not SHELL_REQUIRED and BASH is None, reason="requires workflow Bash")

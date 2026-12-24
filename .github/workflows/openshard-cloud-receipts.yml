@@ -202,7 +202,8 @@ jobs:
             if [[ "$http_status" == 409 ]] && \
               jq -e --arg id "$expected_id" --arg code receipt_conflict \
                 '.error.code == $code and (.error.message | contains($id))' <<<"$response" >/dev/null; then
-              echo "::notice::Receipt $expected_id for $sha is already recorded; its original evidence is retained. This recheck was not appended."
+              delivery_outcome=existing_only
+              echo "::warning::Receipt $expected_id for $sha is already recorded; its original evidence is retained. This recheck was not appended."
               return 0
             fi
             echo "::error::Receipt delivery rejected for $sha (HTTP $http_status)."
@@ -484,7 +485,10 @@ jobs:
                 echo "::warning::Receipt backfill delivery for $sha failed."
               fi
             else
-              if [[ "$delivery_outcome" == no_bound_receipt ]]; then
+              if [[ "$delivery_outcome" == existing_only ]]; then
+                echo "| $sha | Original receipt retained. Recheck ($verification_status) was not attached. |" >> "$GITHUB_STEP_SUMMARY"
+                skipped=$((skipped + 1))
+              elif [[ "$delivery_outcome" == no_bound_receipt ]]; then
                 if [[ "${GITHUB_REF:-}" == refs/heads/main ]]; then overall_failed=1; fi
                 echo "| $sha | Skipped: no agent metadata and no captured session Receipt |" >> "$GITHUB_STEP_SUMMARY"
                 skipped=$((skipped + 1))
