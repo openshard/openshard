@@ -13,6 +13,23 @@ def plugin_group() -> None:
     """Plugins that bring Openshard capture to agents installed from an account, not a computer."""
 
 
+def ensure_credential_belongs(endpoint: str, organisation_id: str, token: str) -> None:
+    """Stop before a plugin is written with a credential the Platform will refuse for *organisation_id*."""
+    from openshard.adapters.connected_capture_check import REFUSED, UNKNOWN, check_connection
+
+    if not token.startswith("osc_"):
+        return  # build_plugin refuses it with its own message
+    check = check_connection(endpoint, organisation_id, token)
+    if check.outcome == REFUSED:
+        raise click.ClickException(
+            f"Plugin not written: the Platform refused this credential for organisation {organisation_id} "
+            f"(HTTP {check.http_status}). It belongs to another organisation or was revoked. "
+            "Pass the organisation it was created in with --org, or create a new credential in "
+            "Settings -> Agents.")
+    if check.outcome == UNKNOWN:
+        click.echo("  Could not reach the Platform to check this credential; it was not checked.", err=True)
+
+
 @plugin_group.command("claude")
 @click.option("--output", "-o", type=click.Path(dir_okay=False, path_type=Path), default=Path("openshard.plugin"),
               show_default=True, help="Where to write the .plugin file.")
@@ -52,6 +69,7 @@ def plugin_claude(output: Path, token_file: Path | None, organisation_id: str | 
             raise click.ClickException("Pass --endpoint and --org, or run `openshard login` first.")
         token = token_file.read_text(encoding="utf-8").strip()
         connection = Connection(endpoint=endpoint, organisation_id=organisation_id, token=token)
+        ensure_credential_belongs(connection.endpoint, connection.organisation_id, connection.token)
     try:
         path = build_plugin(output, version=__version__, install_spec=install_spec or DEFAULT_INSTALL_SPEC,
                             connection=connection)

@@ -102,6 +102,7 @@ def run(ctx: click.Context, *, token_file: Path | None, plugin_path: Path | None
         build_plugin,
     )
     from openshard.adapters.claude_user_hooks import install_user_hooks
+    from openshard.cli.plugin_cmd import ensure_credential_belongs
     from openshard.sync.config import resolve_link
 
     todo: list[str] = []
@@ -152,6 +153,7 @@ def run(ctx: click.Context, *, token_file: Path | None, plugin_path: Path | None
             if not token.startswith("osc_"):
                 raise click.UsageError("Not done: credential is not valid. Use an osc_ credential from Settings -> Agents.")
             out = plugin_path or default_plugin_path()
+            ensure_credential_belongs(link.endpoint, link.organisation_id, token)
             try:
                 build_plugin(out, version=__version__, install_spec=install_spec or DEFAULT_INSTALL_SPEC,
                              connection=Connection(endpoint=link.endpoint, organisation_id=link.organisation_id,

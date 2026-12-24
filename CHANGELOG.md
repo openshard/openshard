@@ -28,6 +28,11 @@ All notable changes to OpenShard are documented here.
   Receipt. An upgrade that does not help is tried again at most once an hour.
   Rebuild the plugin with `openshard plugin claude` and add it again to get
   this.
+- `openshard plugin claude` and `openshard setup --everywhere` now ask the
+  Platform whether the credential belongs to the organisation before writing
+  the plugin, and stop with the fix when it does not. A mismatch used to be
+  written into the plugin, and every event a session sent was then refused
+  with nothing to say so.
 
 ## 0.6.0 - 2026-12-23
 
