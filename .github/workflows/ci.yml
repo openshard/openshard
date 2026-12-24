@@ -233,9 +233,10 @@ jobs:
         # shellcheck disable=SC2086
         run: python -m pytest --durations=15 $FILES
 
-  # The single check to require in branch protection. Skipped jobs are fine
-  # (that is the plan doing its job); anything that failed or was cancelled
-  # fails the gate.
+  # The single check to require in branch protection. A skipped job is fine
+  # (that is the plan doing its job); any other result than success fails the
+  # gate. GitHub reports "abandoned" when no runner ever picked a job up, so
+  # the good results are listed here, not the bad ones.
   gate:
     name: Fast PR Gate
     needs: [plan, lint, test, test-service, test-windows, test-macos]
@@ -357,7 +358,11 @@ jobs:
           if [ "$PLAN_RESULT" != "success" ]; then
             echo "::error::the plan job did not succeed"; exit 1
           fi
-          if echo "$RESULTS" | grep -Eq '"result": *"(failure|cancelled)"'; then
-            echo "::error::a gate job failed"; exit 1
-          fi
+          echo "$RESULTS" | python3 -c '
+          import json, sys
+          bad = {n: j["result"] for n, j in json.load(sys.stdin).items() if j["result"] not in ("success", "skipped")}
+          for name, result in bad.items():
+              print(f"::error::{name} did not pass (result: {result})")
+          sys.exit(bool(bad))
+          '
           echo "ok: gate green (tier: $TIER)"
