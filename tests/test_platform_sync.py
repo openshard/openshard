@@ -442,8 +442,12 @@ class TestTransport:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("agent", ["claude_code", "codex", "cursor", "antigravity", "grok_build", "hermes", "opencode"])
-def test_hook_receipt_survives_http_retry(agent, tmp_path, monkeypatch, env, server):
+@pytest.mark.parametrize(("agent", "model"), [
+    ("claude_code", "claude-opus-5-6"), ("claude_code", "claude-sonnet-5-6"),
+    ("codex", "gpt-6.3-astra"), ("codex", "gpt-6.2-sol"),
+    ("cursor", None), ("antigravity", None), ("grok_build", None), ("hermes", None), ("opencode", None),
+])
+def test_hook_receipt_survives_http_retry(agent, model, tmp_path, monkeypatch, env, server):
     """A retry must keep the original Receipt identity, even if the server already has it."""
     from tests.test_capture_to_sync import capture
 
@@ -452,7 +456,7 @@ def test_hook_receipt_survives_http_retry(agent, tmp_path, monkeypatch, env, ser
     for name in ("CODEX_HOME", "CLAUDE_CONFIG_DIR", "OPENSHARD_REPO_ROOT"):
         monkeypatch.delenv(name, raising=False)
     repo = tmp_path / "project"
-    entry = capture(repo, agent)
+    entry = capture(repo, agent, model=model, effort="xhigh" if agent == "codex" else None)
     rid = entry["receipt_id"]
     link = config.PlatformLink(endpoint=f"http://127.0.0.1:{server.server_port}", organisation_id=ORG,
                                api_key=KEY, linked_at=None, source="file")
@@ -471,6 +475,20 @@ def test_hook_receipt_survives_http_retry(agent, tmp_path, monkeypatch, env, ser
     received = [item["body"]["receipt"] for item in _Handler.seen if item["path"].endswith("/receipts")]
     assert [item["receipt_id"] for item in received] == [rid, rid]
     assert received[0] == received[1]
+    wire = received[1]
+    if model:
+        assert wire["model"] == envelope.receipt_payload(entry, 1)["model"]
+        family = model.split("-")[-1 if agent == "codex" else 1]
+        assert family in wire["model"].lower()
+        assert wire["cost_usd"] == entry["estimated_cost"] > 0
+        assert wire["cost_is_estimate"] is True
+        assert (wire["tokens_input"], wire["tokens_output"]) == (123, 42)
+        if agent == "codex":
+            assert wire["runtime_configuration"]["effort"] == "xhigh"
+    elif agent in {"cursor", "antigravity", "grok_build"}:
+        assert all(wire.get(k) is None for k in ("tokens_input", "tokens_output", "cost_usd"))
+        assert wire["tokens_not_recorded_reason"] == "agent_does_not_report_usage"
+    assert json.dumps(str(tmp_path))[1:-1] not in json.dumps(wire)
     assert outbox.load_outbox(repo)[rid]["state"] == "synced"
 
 
