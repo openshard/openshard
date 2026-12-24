@@ -12,6 +12,9 @@ from openshard.sync.transport import (
     classify_evidence_status,
     classify_status,
 )
+from openshard.util.trouble import CaptureRefused, clear_trouble, note_trouble
+
+REFUSED_KIND = "cloud_capture_refused"
 
 TOTAL_TIMEOUT_SECONDS = 10.0
 _MAX_BODY_BYTES = 64 * 1024
@@ -57,12 +60,17 @@ class ConnectedCaptureClient:
                     parsed = json.loads(raw.decode("utf-8", "replace")) if raw else None
                 except ValueError:
                     parsed = None
+                clear_trouble(REFUSED_KIND)
                 return classify(int(response.status)), parsed
         except urllib.error.HTTPError as exc:
             try:
                 raw = exc.read(_MAX_BODY_BYTES)
             except Exception:
                 raw = b""
+            if int(exc.code) in (401, 403):
+                # Kept where `openshard doctor` and the Claude plugin can find it: a credential
+                # the dashboard refuses loses every event of every session, and used to do so in silence.
+                note_trouble(REFUSED_KIND, CaptureRefused(f"HTTP {int(exc.code)}"))
             return classify(int(exc.code), raw), None
         except Exception:
             return SendResult(KIND_UNAVAILABLE, None), None
