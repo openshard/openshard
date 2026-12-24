@@ -16,6 +16,9 @@ All notable changes to OpenShard are documented here.
   "tokens not reported". The folder is read only when it belongs to the same
   user and nobody else can reach it. Cost still needs an official rate for
   the model.
+- Receipts for Claude Fable 5.2 and Claude Mythos 5.2 now show a cost. Core
+  had no official rate for either model, so their Receipts showed tokens and
+  "no official rate". Rates are Anthropic's published ones as of 24 Dec 2026.
 
 ## 0.6.0 - 2026-12-23
 
