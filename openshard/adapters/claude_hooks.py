@@ -265,7 +265,7 @@ from openshard.history.task_identity import (
     launch_task_id,
     stored_task_id,
 )
-from openshard.history.task_title import derive_task_title
+from openshard.history.task_title import derive_task_title, strip_transport_blocks
 from openshard.util.git import checkout_facts, run_git
 from openshard.util.trouble import note_trouble
 from openshard.verification.check_command import CHECK_KINDS as CHECK_COMMAND_KINDS
@@ -1198,6 +1198,10 @@ def sanitize_task_excerpt(prompt: str | None) -> str | None:
         return None
     from openshard.adapters.claude_code_import import _sanitize_task
 
+    # Before the cut: a Claude chat puts the app's own <system-reminder> notes
+    # ahead of what the person typed, and a cut inside one would leave its
+    # words as the task.
+    prompt = strip_transport_blocks(prompt).strip()
     text = _sanitize_task(_strip_pasted_wrapper(prompt), placeholder="", cap=_TASK_CAP)
     return text or None
 

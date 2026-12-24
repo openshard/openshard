@@ -1016,6 +1016,16 @@ class TestPrivacy:
 
     def test_task_excerpt_helper(self):
         assert sanitize_task_excerpt(None) is None
+
+    def test_task_excerpt_skips_the_apps_own_notes_before_what_the_person_typed(self):
+        """Seen live in a Claude chat: long <system-reminder> notes come first, so a cut landed inside one."""
+        note = ("<system-reminder>This session can reach the connected device via device_list_dir / "
+                "device_stage_files / device_commit_files, but no folder is connected yet. " + "You can ask. " * 40
+                + "</system-reminder>")
+        typed = "Add one blank line to the end of README.md and push."
+        prompt = note + "<system-reminder>Context the user's app attached to this message:</system-reminder>\n" + typed
+        assert sanitize_task_excerpt(prompt) == typed
+        assert sanitize_task_excerpt(note) is None
         assert sanitize_task_excerpt("   ") is None
         assert sanitize_task_excerpt("a\x00b\n\tc") == "a b c"
         assert sanitize_task_excerpt("Fix\nthe   bug") == "Fix the bug"

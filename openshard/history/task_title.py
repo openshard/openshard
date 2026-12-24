@@ -39,6 +39,17 @@ _SCAN_CHARS = 2_000
 _RE_NOISE_BLOCK = re.compile(
     r"<(command-[\w-]+|local-command-[\w-]+|system-reminder)\b[^>]*>.*?</\1\s*>", re.S | re.I
 )
+
+def strip_transport_blocks(text: str) -> str:
+    """*text* without whole transport wrappers (``<system-reminder>…</system-reminder>`` and command echoes).
+
+    Callers that cut a prompt short must do this first: a cut that lands inside
+    a wrapper loses its closing tag, and the wrapper's words are then read as
+    the task.
+    """
+    return _RE_NOISE_BLOCK.sub(" ", text)
+
+
 _RE_TAG = re.compile(r"</?[A-Za-z][\w:-]*(?:\s[^<>]*)?/?>")
 _RE_CODE_FENCE = re.compile(r"```.*?(?:```|$)", re.S)
 _RE_URL = re.compile(r"(?:https?://|www\.)\S+", re.I)
