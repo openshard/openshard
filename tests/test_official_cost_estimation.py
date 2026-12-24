@@ -154,7 +154,8 @@ def test_december_rates_and_context_boundaries():
         assert _transcript_cost(usage) == pytest.approx((271000 + 50 + 500) * short / 1e6)
         row["cache_read"] += 1
         assert _transcript_cost(usage) is None
-    for model, expected in [("claude-opus-5-6", 37.2), ("anthropic/claude-sonnet-5.6", 18.6)]:
+    for model, expected in [("claude-opus-5-6", 37.2), ("anthropic/claude-sonnet-5.6", 18.6),
+                            ("claude-fable-5-2", 74.2), ("anthropic/claude-mythos-5.2", 74.2)]:
         price = estimate_usage_cost(model, input_tokens=10**6, output_tokens=10**6, cache_read_tokens=10**6,
                                     cache_write_tokens=10**6, cache_write_1h_tokens=10**6)
         assert price.usd == pytest.approx(expected)
