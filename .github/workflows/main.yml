@@ -87,7 +87,11 @@ jobs:
           RESULTS: ${{ toJSON(needs) }}
         run: |
           echo "$RESULTS"
-          if echo "$RESULTS" | grep -Eq '"result": *"(failure|cancelled|skipped)"'; then
-            echo "::error::a validation job did not pass"; exit 1
-          fi
+          echo "$RESULTS" | python3 -c '
+          import json, sys
+          bad = {n: j["result"] for n, j in json.load(sys.stdin).items() if j["result"] != "success"}
+          for name, result in bad.items():
+              print(f"::error::{name} did not pass (result: {result})")
+          sys.exit(bool(bad))
+          '
           echo "ok: main fully validated"

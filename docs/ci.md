@@ -104,6 +104,9 @@ Plan ─┬─ Lint + types                             ruff, mypy, selector sel
   plan. The full suite runs on macOS after merge.
 * **Dependencies** are installed with `uv` (`astral-sh/setup-uv` with its
   cache) into the interpreter from `actions/setup-python`.
+* **A job that never ran is not a pass.** When GitHub has no free runner it
+  ends the job as `abandoned`, and the gate goes red. Re-run the failed jobs
+  once a runner is free.
 * A new push to a PR cancels the previous run; pushes to `main` never
   cancel each other.
 
