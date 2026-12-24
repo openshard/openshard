@@ -28,6 +28,16 @@ REPO = Path(__file__).resolve().parents[1]
 
 needs_sh = pytest.mark.skipif(sys.platform == "win32" or shutil.which("sh") is None, reason="POSIX sh")
 
+@pytest.fixture(autouse=True)
+def platform_accepts_the_credential(monkeypatch):
+    """No test here talks to a real Platform: the credential check answers "belongs" unless a test says otherwise."""
+    from openshard.adapters import connected_capture_check as ccc
+
+    answer = {"check": ccc.ConnectionCheck(ccc.BELONGS, 400)}
+    monkeypatch.setattr(ccc, "check_connection", lambda *a, **k: answer["check"])
+    return answer
+
+
 
 def _unzip(path: Path, dest: Path) -> Path:
     with zipfile.ZipFile(path) as archive:
@@ -102,6 +112,35 @@ def test_cli_writes_the_plugin_from_the_linked_platform(tmp_path, monkeypatch):
     env = zipfile.ZipFile(out).read(cp.CONNECTION_FILE).decode()
     assert "OPENSHARD_CONNECTED_ORG_ID=11111111-2222-4333-8444-555555555555" in env and "osc_" + "c" * 32 in env
     assert "osk_" not in env  # the broader Platform key never goes into the plugin
+
+
+def test_cli_writes_nothing_when_the_platform_refuses_the_credential_for_that_organisation(
+        tmp_path, platform_accepts_the_credential):
+    """Seen live on 23 Dec: the credential was one organisation's and the plugin named another; every event got 403."""
+    from openshard.adapters import connected_capture_check as ccc
+
+    platform_accepts_the_credential["check"] = ccc.ConnectionCheck(ccc.REFUSED, 403)
+    token = tmp_path / "token"
+    token.write_text("osc_" + "c" * 32, encoding="utf-8")
+    out = tmp_path / "p.plugin"
+    result = CliRunner().invoke(cli, ["plugin", "claude", "-o", str(out), "--token-file", str(token),
+                                      "--org", "11111111-2222-4333-8444-555555555555", "--endpoint", "https://e.dev"])
+    assert result.exit_code != 0
+    assert "refused this credential for organisation 11111111-2222-4333-8444-555555555555" in result.output
+    assert "--org" in result.output and not out.exists()
+
+
+def test_cli_still_writes_the_plugin_when_the_platform_cannot_be_reached(tmp_path, platform_accepts_the_credential):
+    from openshard.adapters import connected_capture_check as ccc
+
+    platform_accepts_the_credential["check"] = ccc.ConnectionCheck(ccc.UNKNOWN)
+    token = tmp_path / "token"
+    token.write_text("osc_" + "c" * 32, encoding="utf-8")
+    out = tmp_path / "p.plugin"
+    result = CliRunner().invoke(cli, ["plugin", "claude", "-o", str(out), "--token-file", str(token),
+                                      "--org", "11111111-2222-4333-8444-555555555555", "--endpoint", "https://e.dev"])
+    assert result.exit_code == 0 and out.exists()
+    assert "it was not checked" in result.output
 
 
 def test_cli_refuses_a_bad_credential(tmp_path, monkeypatch):

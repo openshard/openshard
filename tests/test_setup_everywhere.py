@@ -14,6 +14,16 @@ from openshard.sync import config as sync_config
 
 ORG = "01ae53cd-d297-4be1-b30a-73f5dce72ff9"
 
+@pytest.fixture(autouse=True)
+def platform_accepts_the_credential(monkeypatch):
+    """No test here talks to a real Platform: the credential check answers "belongs" unless a test says otherwise."""
+    from openshard.adapters import connected_capture_check as ccc
+
+    answer = {"check": ccc.ConnectionCheck(ccc.BELONGS, 400)}
+    monkeypatch.setattr(ccc, "check_connection", lambda *a, **k: answer["check"])
+    return answer
+
+
 
 @pytest.fixture
 def claude_dir(tmp_path, monkeypatch):
