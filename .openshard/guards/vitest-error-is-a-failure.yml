@@ -14,6 +14,6 @@ qualification:
   failed_on: 0b253a6f737bf5df050e125a1c71b49bbd55c19f
   passed_on: cf1b1e2421c9541f64bf10baf1eab65eff9119ff
   stable_runs: 3
-  runtime_s: 1.77
-  qualified_at: '2026-12-24T08:47:15Z'
-  method: openshard guard qualify v1
+  runtime_s: 3.13
+  qualified_at: '2026-12-24T20:46:48Z'
+  method: openshard guard qualify v2

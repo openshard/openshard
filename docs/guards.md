@@ -73,12 +73,18 @@ test files copied in, then on your working tree:
 
 | Result | Meaning |
 | --- | --- |
-| `qualified` | exited 1 on `--bad`, passed on `--good`, passed every run on the working tree (`--runs`, default 3) |
+| `qualified` | failed a check on `--bad`, passed on `--good`, passed every run on the working tree (`--runs`, default 3) |
 | `passes_on_bad` | it does not catch the mistake |
 | `cannot_load_on_bad` | pytest could not collect or import it on `--bad`: the code is new, which is not the same as catching the mistake |
+| `crashed_on_bad` | the test stopped on some other error on `--bad` (a function took different arguments then, a file was missing) before it checked anything |
 | `fails_on_good` | it fails on the fix too |
 | `flaky` | it failed at least once on the working tree |
 | `could_not_run` | a run was blocked, needs `--approve`, timed out, or a copy could not be made |
+
+If the mistake itself was a crash, have the test catch that error and call
+`pytest.fail`. Openshard can only tell a crash from a failed check with
+pytest. For other test tools the result says so: read the failure on `--bad`
+yourself.
 
 The result is written into the guard file's `qualification` block; commit it
 with the guard. `--activate` also sets `status: active`, only when qualified.

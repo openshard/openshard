@@ -6,6 +6,11 @@ All notable changes to OpenShard are documented here.
 
 ### Fixed
 
+- `openshard guard qualify` no longer accepts a guard whose test only crashed
+  on the old code. A test that stopped because a function took different
+  arguments then never checked for the mistake, but it still counted as
+  catching it. The new result is `crashed_on_bad`. This works for pytest; for
+  other test tools the result tells you to read the failure yourself.
 - A Claude chat that writes code now gets its model on the Receipt. Those
   sessions name the model on `Stop` and tool hooks, not on `SessionStart`,
   so the Receipt said "Model not recorded". A sub-agent's model is still not
