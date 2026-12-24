@@ -2,7 +2,16 @@
 
 All notable changes to OpenShard are documented here.
 
-## Unreleased
+## 0.6.1 - 2026-12-24
+
+<!-- release-title: Openshard v0.6.1 - Complete Receipts for Claude chats -->
+
+A Claude chat that writes code now gets a complete Receipt: its model, tokens,
+cost and the task you asked for. When capture cannot reach your account, setup
+and the chat now say so.
+
+If you use the Claude plugin, rebuild it with `openshard plugin claude` and add
+it to your Claude account again.
 
 ### Fixed
 
