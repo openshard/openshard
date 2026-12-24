@@ -112,6 +112,87 @@ def test_failing_only_because_the_code_is_missing_does_not_count(history):
     assert q.runs[0].exit_code == 2
 
 
+def _qualify_with(history, test: str, bad_code: str | None = None):
+    repo, bad, good = history
+    if bad_code is not None:
+        _write(repo, "calc.py", bad_code)
+        bad = _commit(repo, "another bad version")
+        _write(repo, "calc.py", "def add(a, b):\n    return a + b\n")
+        good = _commit(repo, "corrected again")
+    _write(repo, "tests/guards/test_add_is_int.py", test)
+    return gq.qualify_guard(repo, _guard(repo), bad, good, runs=1)
+
+
+OLD_SIGNATURE = "def add(a):\n    return float(a)\n"
+
+
+def test_crashing_because_the_function_changed_does_not_count(history):
+    # The guard never reached its assertion: add() had one argument then.
+    q = _qualify_with(history, GUARD_TEST, OLD_SIGNATURE)
+    assert q.verdict == gq.CRASHED_ON_BAD, q.to_dict()
+    assert "TypeError" in q.reason and q.runs[0].exit_code == 1
+    assert q.to_record(at="2026-12-24T00:00:00Z")["failed_on"] is None
+
+
+def test_a_broken_fixture_on_the_bad_commit_does_not_count(history):
+    q = _qualify_with(history, "import pytest\nfrom calc import add\n\n\n@pytest.fixture\ndef total():\n"
+                               "    return add(2, 3)\n\n\ndef test_int(total):\n    assert isinstance(total, int)\n",
+                      OLD_SIGNATURE)
+    assert q.verdict == gq.CRASHED_ON_BAD
+    assert "a broken fixture" in q.reason
+
+
+def test_a_mistake_that_is_a_crash_can_be_guarded(history):
+    q = _qualify_with(history, "import pytest\nfrom calc import add\n\n\ndef test_add():\n    try:\n"
+                               "        add(2, 3)\n    except ZeroDivisionError:\n"
+                               "        pytest.fail('add() crashed')\n", "def add(a, b):\n    return a / 0\n")
+    assert q.verdict == gq.QUALIFIED, q.to_dict()
+
+
+def test_one_test_that_catches_the_mistake_is_enough(history):
+    q = _qualify_with(history, GUARD_TEST + "\n\ndef test_other():\n    if isinstance(add(1, 1), float):\n"
+                                            "        raise RuntimeError('x')\n")
+    assert q.verdict == gq.QUALIFIED, q.to_dict()
+
+
+@pytest.mark.parametrize(("message", "crash"), [
+    ("assert 1 == 2", None),
+    ("AssertionError: expected an int", None),
+    ("AssertionError", None),
+    ("Failed: DID NOT RAISE <class 'ValueError'>", None),
+    ("[XPASS(strict)] fixed", None),
+    ("TypeError: add() takes 1 positional argument but 2 were given", "TypeError"),
+    ("KeyError", "KeyError"),
+    ("subprocess.CalledProcessError: Command 'x' returned 1", "CalledProcessError"),
+])
+def test_a_crash_is_told_apart_from_a_failed_check(message, crash):
+    assert gq._crash_name(message) == crash
+
+
+def test_no_report_is_unknown_not_qualified(history):
+    repo, bad, good = history
+    q = gq.qualify_guard(repo, _guard(repo), bad, good, runs=1,
+                         runner=lambda argv, **_kw: SimpleNamespace(returncode=1, stdout=""))
+    assert q.verdict == gq.COULD_NOT_RUN
+    assert "report" in q.reason
+
+
+def test_other_test_tools_say_a_crash_cannot_be_ruled_out(history):
+    repo, bad, good = history
+    guard = parse_guard(GUARD.replace("python -m pytest tests/guards/test_add_is_int.py -q -p no:cacheprovider",
+                                      "npx vitest run"), ".openshard/guards/add-is-int.yml")
+    codes = iter([1, 0, 0])
+    q = gq.qualify_guard(repo, guard, bad, good, runs=1, approve=True,
+                         runner=lambda argv, **_kw: SimpleNamespace(returncode=next(codes), stdout=""))
+    assert q.verdict == gq.QUALIFIED, q.to_dict()
+    assert "read the failure on the bad commit yourself" in q.reason
+
+
+def test_the_report_option_goes_before_a_double_dash():
+    assert gq._with_report(["pytest", "-q"], Path("r.xml"))[-1] == "--junitxml=r.xml"
+    assert gq._with_report(["pytest", "--", "t.py"], Path("r.xml")) == ["pytest", "--junitxml=r.xml", "--", "t.py"]
+
+
 def test_a_flaky_guard_is_caught_on_the_working_tree(history):
     repo, bad, good = history
     calls = {"n": 0}
@@ -120,6 +201,10 @@ def test_a_flaky_guard_is_caught_on_the_working_tree(history):
     def runner(argv, **_kw):
         code = codes[calls["n"]]
         calls["n"] += 1
+        for arg in argv:
+            if arg.startswith("--junitxml="):
+                Path(arg.split("=", 1)[1]).write_text(
+                    '<testsuites><testsuite><testcase><failure message="assert False"/></testcase></testsuite></testsuites>')
         return SimpleNamespace(returncode=code, stdout="")
 
     q = gq.qualify_guard(repo, _guard(repo), bad, good, runs=3, runner=runner)
@@ -159,7 +244,7 @@ def test_cli_writes_the_result_and_activates(history):
     guard = _guard(repo)
     assert guard.status == "active"
     assert guard.qualification["failed_on"] == bad
-    assert guard.qualification["method"] == "openshard guard qualify v1"
+    assert guard.qualification["method"] == "openshard guard qualify v2"
 
 
 def test_cli_without_activate_leaves_the_status(history):

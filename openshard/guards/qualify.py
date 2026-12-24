@@ -17,21 +17,31 @@ Verdicts:
 * ``cannot_load_on_bad`` -- pytest could not collect or import it on the bad
   commit (exit code 2, 4 or 5): that shows the code is new, not that the guard
   tests the fix;
+* ``crashed_on_bad`` -- every failing pytest test stopped on some other error
+  (a changed function signature, a missing file, a broken fixture) instead of
+  failing a check: that shows the old code is different, not that the guard
+  notices the mistake. When the mistake *is* a crash, the test says so by
+  catching it and calling ``pytest.fail``;
 * ``fails_on_good`` -- it fails on the correction too;
 * ``flaky`` -- it failed at least one stability run;
 * ``could_not_run`` -- a run was blocked, needs approval, timed out, or a
   copy of a commit could not be made.
 
-Only the exit codes OpenShard observed decide the verdict. Nothing is
-installed; JavaScript dependencies are linked offline the same way as
+Only what OpenShard observed decides the verdict: the exit codes and, on the
+bad commit, the report pytest itself writes. Other test tools have no such
+report here, so for them a crash still counts as a failure and the result
+says so. Nothing is installed; JavaScript dependencies are linked offline the same way as
 ``openshard verify --commit``.
 """
 
 from __future__ import annotations
 
+import re
 import shutil
+import tempfile
 import time
-from dataclasses import dataclass, field
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -44,9 +54,14 @@ _PYTEST_LOAD_FAILURES = frozenset({2, 3, 4, 5})
 QUALIFIED = "qualified"
 PASSES_ON_BAD = "passes_on_bad"
 CANNOT_LOAD_ON_BAD = "cannot_load_on_bad"
+CRASHED_ON_BAD = "crashed_on_bad"
 FAILS_ON_GOOD = "fails_on_good"
 FLAKY = "flaky"
 COULD_NOT_RUN = "could_not_run"
+
+MAX_REPORT_BYTES = 8 * 1024 * 1024
+# The error a pytest report names first: "TypeError: f() takes 1 ...", "KeyError".
+_ERROR_NAME = re.compile(r"^\s*(?:[A-Za-z_]\w*\.)*([A-Z]\w*)(?::|\s*$)", re.M)
 
 
 @dataclass
@@ -85,7 +100,7 @@ class Qualification:
             "stable_runs": self.stable_runs,
             "runtime_s": self.runtime_s,
             "qualified_at": at,
-            "method": "openshard guard qualify v1",
+            "method": "openshard guard qualify v2",
         }
 
     def to_dict(self) -> dict[str, Any]:
@@ -98,6 +113,44 @@ class Qualification:
 
 def _is_pytest(argv: list[str]) -> bool:
     return any(PurePosixPath(t).name in ("pytest", "py.test") for t in argv[:3])
+
+
+def _with_report(argv: list[str], report: Path) -> list[str]:
+    """*argv* that also writes pytest's report to *report* (last, so it wins; before a ``--``)."""
+    at = argv.index("--") if "--" in argv else len(argv)
+    return [*argv[:at], f"--junitxml={report}", *argv[at:]]
+
+
+def _crash_name(message: str) -> str | None:
+    """The error that stopped a test, or None when it failed a check (an assertion or ``pytest.fail``)."""
+    if re.match(r"\s*assert\b", message):
+        return None
+    m = _ERROR_NAME.match(message)
+    if m is None or m.group(1) == "Failed" or m.group(1).endswith("AssertionError"):
+        return None
+    return m.group(1)
+
+
+def _crashes(report: Path) -> tuple[int, list[str]] | None:
+    """``(tests that failed a check, errors that stopped the others)``; None when the report cannot be read."""
+    try:
+        if report.stat().st_size > MAX_REPORT_BYTES:
+            return None
+        cases = list(ET.parse(report).getroot().iter("testcase"))
+    except (OSError, ET.ParseError):
+        return None
+    caught, crashes = 0, []
+    for case in cases:
+        failure = case.find("failure")
+        if failure is not None:
+            name = _crash_name(failure.get("message") or "")
+            if name is None:
+                caught += 1
+            elif name not in crashes:
+                crashes.append(name)
+        elif case.find("error") is not None and "a broken fixture" not in crashes:
+            crashes.append("a broken fixture")
+    return caught, crashes
 
 
 def _overlay(tree: Path, source: Path, paths: set[str]) -> list[str]:
@@ -148,7 +201,7 @@ def qualify_guard(
     own_files = _referenced_paths(guard)
     prepare_js = Path(root, guard.cwd or ".", "package.json").is_file()
 
-    def at_commit(sha: str, where: str) -> RunOutcome:
+    def at_commit(sha: str, where: str, check: PlannedCheck) -> RunOutcome:
         try:
             with commit_checkout(root, sha, prepare_js=prepare_js, force_isolated=True) as co:
                 if not co.ready or co.path is None:
@@ -161,7 +214,14 @@ def qualify_guard(
             return RunOutcome(where=where, status="unknown", exit_code=None, seconds=None,
                               note=f"isolated copy failed ({exc.__class__.__name__})")
 
-    on_bad = at_commit(bad, "bad")
+    why_failed: tuple[int, list[str]] | None = None
+    if _is_pytest(argv):
+        with tempfile.TemporaryDirectory(prefix="openshard-guard-", ignore_cleanup_errors=True) as tmp:
+            report = Path(tmp, "report.xml")
+            on_bad = at_commit(bad, "bad", replace(check, argv=_with_report(argv, report)))
+            why_failed = _crashes(report)
+    else:
+        on_bad = at_commit(bad, "bad", check)
     q.runs.append(on_bad)
     if on_bad.status in ("skipped", "unknown"):
         q.reason = f"could not run on the bad commit: {on_bad.note or on_bad.status}"
@@ -178,8 +238,19 @@ def qualify_guard(
     if on_bad.exit_code != 1:
         q.reason = "expected a test failure (exit 1) on the bad commit"
         return q
+    if _is_pytest(argv):
+        if why_failed is None or why_failed == (0, []):
+            q.reason = "pytest left no readable report on the bad commit, so why the guard failed is unknown"
+            return q
+        caught, crashes = why_failed
+        if not caught:
+            q.verdict = CRASHED_ON_BAD
+            q.reason = (f"on the bad commit the test crashed ({', '.join(crashes[:3])}) before it checked anything, "
+                        "which does not show it catches the mistake. Make it run on that code and fail an assertion; "
+                        "if the mistake is the crash itself, catch it and call pytest.fail")
+            return q
 
-    on_good = at_commit(good, "good")
+    on_good = at_commit(good, "good", check)
     q.runs.append(on_good)
     if on_good.status in ("skipped", "unknown"):
         q.reason = f"could not run on the good commit: {on_good.note or on_good.status}"
@@ -201,6 +272,9 @@ def qualify_guard(
 
     q.verdict = QUALIFIED
     q.reason = f"failed on the bad commit, passed on the good commit and {runs} times on the working tree"
+    if not _is_pytest(argv):
+        q.reason += (". Openshard can only tell a crash from a failed check with pytest: read the failure on the bad "
+                     "commit yourself")
     return q
 
 
@@ -240,6 +314,6 @@ def write_qualification(path: Path, record: dict[str, Any], *, activate: bool) -
 
 
 __all__ = [
-    "CANNOT_LOAD_ON_BAD", "COULD_NOT_RUN", "DEFAULT_RUNS", "FAILS_ON_GOOD", "FLAKY", "PASSES_ON_BAD",
-    "QUALIFIED", "Qualification", "RunOutcome", "qualify_guard", "write_qualification",
+    "CANNOT_LOAD_ON_BAD", "COULD_NOT_RUN", "CRASHED_ON_BAD", "DEFAULT_RUNS", "FAILS_ON_GOOD", "FLAKY",
+    "PASSES_ON_BAD", "QUALIFIED", "Qualification", "RunOutcome", "qualify_guard", "write_qualification",
 ]
