@@ -58,8 +58,9 @@ def _run(tmp_path: Path, command: str, name: str, extra: dict[str, str]) -> tupl
 
 def _installed(log: Path) -> bool:
     for _ in range(50):
-        if log.exists():
-            return log.read_text().startswith("pipx install openshard")
+        # The shell creates the file before the installer writes to it.
+        if log.exists() and (text := log.read_text()):
+            return text.startswith("pipx install openshard")
         time.sleep(0.1)
     return False
 

@@ -6,6 +6,8 @@ import io
 import json
 import os
 import subprocess
+import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -325,6 +327,129 @@ def test_a_session_that_works_in_two_repositories_gives_each_its_own_receipt(tmp
     assert _receipt_tasks(alpha) == ["change both"]
     # Bound after the prompt was already delivered to alpha: beta's Receipt has no prompt of its own.
     assert len(_receipt_tasks(beta)) == 1
+
+
+def _commit_all(repo: Path, name: str) -> str:
+    import subprocess
+
+    (repo / name).write_text(name, encoding="utf-8")
+    git = ["git", "-C", str(repo), "-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+    subprocess.run([*git, "add", name], check=True, capture_output=True)
+    subprocess.run([*git, "commit", "-q", "-m", name], check=True, capture_output=True)
+    return subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, capture_output=True,
+                          text=True).stdout.strip()
+
+
+# --- one chat turn across repositories, through the capture service as a real session goes ---------
+
+CHAT = "chat-0001-two-repositories"
+
+
+@pytest.fixture
+def chat(tmp_path, monkeypatch, service):
+    """A Claude chat: started in a scratch folder, its transcript in Claude Code's own folder."""
+    folder = tmp_path / "scratch"
+    folder.mkdir()
+    monkeypatch.chdir(folder)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    transcript = tmp_path / "claude" / "projects" / "-scratch" / f"{CHAT}.jsonl"
+    transcript.parent.mkdir(parents=True)
+    transcript.touch()
+    repos = {n: _git_repo(tmp_path / n) for n in ("alpha", "beta")}
+    for repo in repos.values():
+        _commit_all(repo, "old.py")
+    time.sleep(1.1)  # hook and git times are whole seconds: the old commits are before the chat
+    env = {**service.env, "CLAUDE_PROJECT_DIR": str(folder)}
+
+    class Chat:
+        alpha, beta = repos["alpha"], repos["beta"]
+        sent = 0
+
+        def says(self, output: int) -> None:
+            self.sent += 1
+            at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+            usage = {"input_tokens": 0, "output_tokens": output, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
+            with transcript.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "assistant", "sessionId": CHAT, "timestamp": at, "message": {
+                    "id": f"m{self.sent}", "role": "assistant", "model": "claude-opus-5-6", "content": [], "usage": usage}}) + "\n")
+
+        def hook(self, event: str, **extra: object) -> str:
+            raw = _event(event, folder, session=CHAT, transcript_path=str(transcript), **extra)
+            return uh.run_user_scope_hook(io.BytesIO(raw), env=env)
+
+        def runs(self, command: str) -> str:
+            return self.hook("PostToolUse", tool_name="Bash", tool_input={"command": command}, tool_response={"stdout": ""})
+
+        def receipts(self, repo: Path) -> list[dict]:
+            path = repo / ".openshard" / "runs.jsonl"
+            return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
+
+    return Chat()
+
+
+def _finished(chat, *repos: Path) -> None:
+    from tests.capture_fixtures import _sealed, _wait_for
+
+    _wait_for(lambda: all((rows := chat.receipts(repo)) and all(_sealed(row) for row in rows) for repo in repos), timeout=15)
+
+
+def test_a_chat_that_commits_in_two_repositories_is_priced_once_and_links_both_commits(chat):
+    """Seen live on 24 Dec. Only the first folder of a command was followed, so a commit made in the
+    second had no Receipt; and each repository's Receipt recorded the whole turn's tokens."""
+    from openshard.sync.envelope import session_commit_shas
+
+    chat.hook("SessionStart", source="startup")
+    chat.hook("UserPromptSubmit", prompt="fix both")
+    assert chat.runs(f"cd {chat.alpha} && make") == "followed: " + ", ".join(["forwarded"] * 3)
+    chat.says(100)
+    made = {repo: _commit_all(repo, "new.py") for repo in (chat.alpha, chat.beta)}
+    chat.runs(f"cd {chat.alpha}; git add new.py; git -c user.name=T commit -q -m new.py\n"
+              f"cd {chat.beta}; git add new.py; git commit -q -m new.py")
+    chat.says(1000)
+    assert chat.hook("Stop") == "followed: forwarded"
+    _finished(chat, chat.alpha, chat.beta)
+
+    (alpha,), (beta,) = chat.receipts(chat.alpha), chat.receipts(chat.beta)
+    assert session_commit_shas(alpha) == [made[chat.alpha]]
+    assert session_commit_shas(beta) == [made[chat.beta]]
+    assert alpha["task"] == beta["task"] == "fix both"
+    assert alpha["completion_tokens"] == 1100 and alpha["estimated_cost"] > 0
+    assert beta.get("completion_tokens") is None and beta.get("estimated_cost") is None
+    assert beta["capture"]["tokens_not_recorded_reason"] == "workspace_usage_attributed_to_other_repository"
+
+
+def test_a_chats_later_turn_in_another_repository_is_priced_there_and_only_there(chat):
+    chat.hook("SessionStart", source="startup")
+    chat.hook("UserPromptSubmit", prompt="start in alpha")
+    chat.says(100)
+    (chat.alpha / "a.py").write_text("1", encoding="utf-8")
+    chat.hook("PostToolUse", tool_name="Write", tool_input={"file_path": str(chat.alpha / "a.py")}, tool_response={})
+    chat.hook("Stop")
+    _finished(chat, chat.alpha)
+    time.sleep(1.1)
+    chat.hook("UserPromptSubmit", prompt="now beta")
+    chat.says(10)
+    (chat.beta / "b.py").write_text("1", encoding="utf-8")
+    chat.hook("PostToolUse", tool_name="Write", tool_input={"file_path": str(chat.beta / "b.py")}, tool_response={})
+    chat.says(1000)
+    chat.hook("Stop")
+    _finished(chat, chat.alpha, chat.beta)
+
+    everything = [*chat.receipts(chat.alpha), *chat.receipts(chat.beta)]
+    (beta,) = chat.receipts(chat.beta)
+    assert beta["task"] == "now beta" and beta["completion_tokens"] == 1010
+    assert sum(row.get("completion_tokens") or 0 for row in everything) <= 1110
+
+
+@pytest.mark.parametrize(("command", "places"), [
+    ("cd /a; git commit -m x; cd /b; git commit -m y", ["/a", "/b"]),
+    ("cd /a && make\ncd /b && git -c user.name=T commit -qm x", ["/b"]),
+    ("cd /a; git status; cd /b; git log", []),
+    ("echo 'cd /a'; git commit -m x", []),
+    ("(cd /a && git cherry-pick abc)", ["/a"]),
+])
+def test_the_folder_of_each_commit_in_one_command(command, places):
+    assert list(uh._commit_parts(command)) == places
 
 
 def test_the_home_directory_never_binds_a_session(tmp_path, scratch, monkeypatch):

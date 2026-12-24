@@ -61,7 +61,7 @@ CONTRACT_RECEIPT_KEYS = frozenset({
     "agent_budgets", "adaptive_routing", "supervisor_routing", "capability_snapshot", "organisation_policy",
 })
 # Optional keys Core sends only when it recorded them (Platform #230); absent means unknown.
-OPTIONAL_RECEIPT_KEYS = frozenset({"lines_not_recorded_reason", "rates", "subagents", "ran_on", "agent_app", "steering"})
+OPTIONAL_RECEIPT_KEYS = frozenset({"lines_not_recorded_reason", "rates", "subagents", "ran_on", "agent_app", "steering", "session_commits"})
 FORBIDDEN_KEYS = {"prompt", "transcript", "stdout", "stderr", "diff", "patch", "agent_notes", "run_timeline",
                   "timeline", "env", "environment", "api_key", "password"}
 
@@ -256,6 +256,15 @@ class TestEnvelope:
         # json-serialisable, and the hash is stable across key order
         assert envelope.payload_hash(receipt) == envelope.payload_hash(dict(reversed(list(receipt.items()))))
         assert envelope.payload_hash(receipt).startswith("sha256:")
+
+    def test_every_commit_the_work_made_is_sent_and_only_when_git_showed_it(self):
+        shas = ["a" * 40, "b" * 40]
+        entry = {"receipt_id": "rcpt_" + "c" * 32, "timestamp": "2026-09-16T09:12:03Z", "task": "t", "agent": "codex",
+                 "git_end_head": shas[1], "session_commits": {"source": "git_observed", "shas": [*shas, "not a sha"]}}
+        receipt = envelope.build_envelope(entry, 0, core_version="x")["receipt"]
+        assert receipt["commit"] == shas[1] and receipt["session_commits"] == shas
+        for block in ({"source": "agent_reported", "shas": shas}, {"source": "git_observed", "shas": []}, None):
+            assert "session_commits" not in envelope.build_envelope({**entry, "session_commits": block}, 0, core_version="x")["receipt"]
 
     def test_explicit_task_id_is_transported_unchanged_and_legacy_is_null(self, repo, receipt_scope):
         from openshard.history.task_identity import ensure_task_id, new_task_id

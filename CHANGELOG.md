@@ -2,6 +2,20 @@
 
 All notable changes to OpenShard are documented here.
 
+## Unreleased
+
+### Fixed
+
+- A Claude chat that works in several repositories now counts each turn's
+  tokens and cost once. Each repository's Receipt used to record the whole
+  turn, so the total was too high. The second repository's Receipt also keeps
+  the prompt; it said "task not captured".
+- One command that commits in several folders now links each commit to its
+  Receipt. Only the first folder was followed, so a commit made in the second
+  had no Receipt.
+- A Receipt now sends every commit its work made (`session_commits`), not only
+  the last, so the Platform can show its cost on each of them.
+
 ## 0.6.1 - 2026-12-24
 
 <!-- release-title: Openshard v0.6.1 - Complete Receipts for Claude chats -->
