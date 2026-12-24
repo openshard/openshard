@@ -30,7 +30,7 @@ COUNTS = {
 }
 
 
-def capture(root, agent):
+def capture(root, agent, *, model=None, effort=None):
     subprocess.run(["git", "init", "-q", str(root)], check=True)
     history = root / ".openshard"
     history.mkdir()
@@ -60,7 +60,7 @@ def capture(root, agent):
                     {
                         "type": "assistant",
                         "timestamp": datetime.now(UTC).isoformat(),
-                        "message": {"id": "msg_1", "model": "example", "usage": COUNTS},
+                        "message": {"id": "msg_1", "model": model or "example", "usage": COUNTS},
                     }
                 ]
             else:
@@ -78,6 +78,8 @@ def capture(root, agent):
                         "payload": {"type": "token_count", "info": {"total_token_usage": usage}},
                     },
                 ]
+                if model:
+                    records.insert(1, {"type": "turn_context", "payload": {"model": model, "effort": effort}})
             path.write_text(
                 "".join(json.dumps(record) + "\n" for record in records), encoding="utf-8"
             )
