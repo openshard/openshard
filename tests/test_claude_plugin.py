@@ -148,6 +148,52 @@ def _fake_openshard(bin_dir: Path, log: Path) -> None:
 
 
 @needs_sh
+def test_an_openshard_too_old_to_deliver_is_upgraded_then_delivers(machine, tmp_path):
+    """Seen live on 23 Dec: a cloud machine had 0.5.0, which has no `hooks claude-spool`, and kept every event."""
+    plugin, home, bin_dir, env = machine
+    (home / ".openshard" / "plugin-install.lock").rmdir()
+    old = bin_dir / "openshard"
+    old.write_text('#!/bin/sh\n[ "$1" = "--version" ] && exit 0\necho "No such command" >&2\nexit 2\n', encoding="utf-8")
+    old.chmod(0o755)
+    log, calls = tmp_path / "delivered.log", tmp_path / "pipx.log"
+    new = tmp_path / "new-openshard"
+    _fake_openshard(tmp_path, log)
+    (tmp_path / "openshard").rename(new)
+    pipx = bin_dir / "pipx"
+    pipx.write_text(f'#!/bin/sh\necho "$@" >> "{calls}"\ncp "{new}" "{old}"\n', encoding="utf-8")
+    pipx.chmod(0o755)
+    assert _hook(plugin, env, json.dumps({"n": 0})).returncode == 0
+    tried = home / ".openshard" / "plugin-install.tried"
+    for _ in range(100):
+        if tried.exists():
+            break
+        time.sleep(0.05)
+    assert calls.read_text(encoding="utf-8").splitlines() == ["upgrade openshard"]
+    assert _hook(plugin, env, json.dumps({"n": 1})).returncode == 0
+    assert [json.loads(line)["n"] for line in log.read_text(encoding="utf-8").splitlines() if line] == [0, 1]
+
+
+@needs_sh
+def test_a_failed_upgrade_is_not_retried_on_every_event(machine, tmp_path):
+    plugin, home, bin_dir, env = machine
+    (home / ".openshard" / "plugin-install.lock").rmdir()
+    calls = tmp_path / "pipx.log"
+    pipx = bin_dir / "pipx"
+    pipx.write_text(f'#!/bin/sh\necho "$@" >> "{calls}"\nexit 0\n', encoding="utf-8")
+    pipx.chmod(0o755)
+    assert _hook(plugin, env, "{}").returncode == 0
+    tried = home / ".openshard" / "plugin-install.tried"
+    for _ in range(100):
+        if tried.exists() and not (home / ".openshard" / "plugin-install.lock").exists():
+            break
+        time.sleep(0.05)
+    for _ in range(3):
+        assert _hook(plugin, env, "{}").returncode == 0
+    assert calls.read_text(encoding="utf-8").splitlines() == ["upgrade openshard"]
+    assert len(list((home / ".openshard" / "plugin-spool").iterdir())) == 4  # nothing was dropped
+
+
+@needs_sh
 def test_events_before_install_are_kept_then_delivered_in_order(machine, tmp_path):
     plugin, home, bin_dir, env = machine
     for i in range(3):

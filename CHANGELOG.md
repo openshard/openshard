@@ -22,6 +22,12 @@ All notable changes to OpenShard are documented here.
 - A Claude chat's Receipt is now titled with what the person asked for. The
   app puts its own notes ahead of the typed message, and the title was taken
   from one of those notes ("This session can reach the connected device via").
+- The Claude plugin now upgrades an Openshard that is too old to deliver its
+  events. A machine that already had an older Openshard answered the version
+  check, so nothing was installed and every event waited for ever, with no
+  Receipt. An upgrade that does not help is tried again at most once an hour.
+  Rebuild the plugin with `openshard plugin claude` and add it again to get
+  this.
 
 ## 0.6.0 - 2026-12-23
 
