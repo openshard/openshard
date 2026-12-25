@@ -37,6 +37,9 @@ UNATTRIBUTED_ALTERNATIVE = "or_operator_masks_failure"
 UNATTRIBUTED_BACKGROUND = "run_in_background"
 UNATTRIBUTED_SHARED_FAILURE = "failure_may_belong_to_another_command"
 
+# The test command finished with exit status 0, but its own summary shows that no test ran.
+HOLLOW_PASS = "hollow_pass"
+
 # Whose exit status the captured shell tool reports (see classify_check_commands).
 SHELL_POSIX = "posix"
 SHELL_POWERSHELL = "powershell"
@@ -1052,7 +1055,51 @@ def _is_setup(words: list[str]) -> bool:
 # -- classification ------------------------------------------------------------
 
 
+# Flags that make a check tool print something and stop: it checks nothing, so it is no check.
+_PRINT_FLAGS = frozenset({
+    "-h", "--help", "--collect-only", "--co", "--list", "--listtests", "--list-tests", "--fixtures", "--markers",
+    "--setup-plan", "--no-run", "--dry-run", "--just-print", "--showconfig", "--listfilesonly", "--print-config",
+    "--env-info", "--init", "--clearcache", "--show-files", "--show-settings",
+})
+# Short ones mean different things to different tools (``pytest -v`` is verbose, ``tsc -v`` a version).
+_PRINT_SHORT: dict[str, frozenset[str]] = {
+    **dict.fromkeys(("pytest", "py.test", "ruff", "mypy", "mocha"), frozenset({"-V"})),
+    **dict.fromkeys(("tsc", "vue-tsc", "eslint", "jest", "vitest", "prettier"), frozenset({"-v"})),
+    "go": frozenset({"-list", "-n", "-c"}), "make": frozenset({"-n"}), "ctest": frozenset({"-N"}),
+}
+_PRINT_SUBCOMMANDS: dict[str, frozenset[str]] = {
+    "ruff": frozenset({"version", "help", "rule", "linter", "config", "clean", "server", "analyze"}),
+    "vitest": frozenset({"list", "init"}),
+    "biome": frozenset({"version", "help", "init", "explain"}),
+    "nextest": frozenset({"list", "show-config", "help"}),
+}
+
+
+def _only_prints(words: list[str]) -> bool:
+    """Whether a check tool was only asked for its version, its help or a list (``pytest --collect-only``)."""
+    args = _without_redirects(words)
+    for i, w in enumerate(args[1:], 1):
+        if w.lower() in _PRINT_FLAGS:
+            return True
+        if w == "--version" and (i + 1 == len(args) or args[i + 1].startswith("-")):
+            return True  # with a value it is an ordinary option (``npm run build -- --version 1.2``)
+    # The tool itself, past ``python -m`` / ``npx`` / ``pnpm exec``.
+    for i, w in enumerate(args[:4]):
+        tool = _program(w)
+        if tool in _PRINT_SHORT or tool in _PRINT_SUBCOMMANDS:
+            rest = args[i + 1:]
+            return (bool(rest) and rest[0] in _PRINT_SUBCOMMANDS.get(tool, ())
+                    or any(a in _PRINT_SHORT.get(tool, ()) for a in rest))
+    return False
+
+
 def _kind_of(words: list[str]) -> str:
+    """What kind of check *words* runs; "other" when it runs none."""
+    kind = _tool_kind(words)
+    return KIND_OTHER if kind != KIND_OTHER and _only_prints(words) else kind
+
+
+def _tool_kind(words: list[str]) -> str:
     if not words:
         return KIND_OTHER
     head = _program(words[0])
@@ -1094,9 +1141,8 @@ def _binary_kind(head: str, rest: list[str]) -> str:
     return _BINARIES.get(head, KIND_OTHER)
 
 
-# A project's own test runner, by the names projects give it, and the flags that make it only print.
+# A project's own test runner, by the names projects give it.
 _TEST_SCRIPTS = frozenset({"run_tests.py", "runtests.py", "run-tests.py"})
-_NO_RUN_FLAGS = frozenset({"-h", "--help", "--list", "--plan", "--dry-run"})
 
 
 def _python_kind(rest: list[str]) -> str:
@@ -1109,7 +1155,7 @@ def _python_kind(rest: list[str]) -> str:
         if w.startswith("-m") and len(w) > 2:
             return _module_kind(w[2:].lower(), rest[i + 1:])
         if _program(w) in _TEST_SCRIPTS:
-            return KIND_OTHER if any(a in _NO_RUN_FLAGS for a in rest[i + 1:]) else KIND_TEST
+            return KIND_OTHER if "--plan" in rest[i + 1:] else KIND_TEST
         if w in ("-c", "-") or not w.startswith("-"):
             return KIND_OTHER  # an inline program, stdin or a script file
         i += 1
@@ -1324,7 +1370,7 @@ MAX_CHECKS_PER_COMMAND = 10
 
 def check_command_items(
     command: str | None, name_of, *, shell: str = SHELL_POSIX, context: str | None = None,
-    test_summary: str | None = None, exits: dict[int, int] | None = None,
+    test_summary: str | None = None, exits: dict[int, int] | None = None, none_ran: bool = False,
 ) -> list[dict]:
     """The queue form of *command*'s checks: ``{"kind", "name", "unattributed", "failure_unattributed"}``.
 
@@ -1335,7 +1381,8 @@ def check_command_items(
     *test_summary* is ``runner_summary_outcome`` of the command's reported
     output; a ``summary_readable`` check carries it as ``summary_outcome``.
     *exits* is ``echoed_exits`` of the same command: a check whose exit status
-    the line printed carries it as ``echoed_exit``.
+    the line printed carries it as ``echoed_exit``. *none_ran*: the reported
+    output says no test ran, so the line's test check can't have passed.
     """
     items: list[dict] = []
     for i, c in enumerate(classify_check_commands(command, shell=shell)[:MAX_CHECKS_PER_COMMAND]):
@@ -1352,6 +1399,9 @@ def check_command_items(
             item["echoed_exit"] = exits[i]
             item.pop("exit_masked", None)  # its failure is printed, not hidden
         items.append(item)
+    tests = [item for item in items if item["kind"] == KIND_TEST]
+    if none_ran and len(tests) == 1:
+        tests[0]["none_ran"] = True
     return items
 
 
@@ -1378,11 +1428,19 @@ def queued_check_commands(value: object) -> list[dict] | None:
             clean["summary_outcome"] = item["summary_outcome"]
         if type(item.get("echoed_exit")) is int and 0 <= item["echoed_exit"] <= 255:
             clean["echoed_exit"] = item["echoed_exit"]
+        if item.get("none_ran") is True:
+            clean["none_ran"] = True
         out.append(clean)
     return out
 
 
 def item_outcome(item: dict, command_outcome: str) -> tuple[str, str | None]:
+    """``(status, reason)`` for one queued check item. A pass in which no test ran is unknown, never passed."""
+    status, reason = _reported_outcome(item, command_outcome)
+    return ("unknown", HOLLOW_PASS) if status == "passed" and item.get("none_ran") is True else (status, reason)
+
+
+def _reported_outcome(item: dict, command_outcome: str) -> tuple[str, str | None]:
     """``(status, reason)`` for one queued check item given the command's outcome.
 
     A pytest or vitest run whose exit status a pipe or a later statement hid
