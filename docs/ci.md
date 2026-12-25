@@ -107,8 +107,10 @@ Plan ─┬─ Lint + types                             ruff, mypy, selector sel
 * **A job that never ran is not a pass.** When GitHub has no free runner it
   ends the job as `abandoned`, and the gate goes red. Re-run the failed jobs
   once a runner is free.
-* A new push to a PR cancels the previous run; pushes to `main` never
-  cancel each other.
+* A new push to a PR cancels the previous run. On `main` a validation that has
+  started always finishes; while it runs only the newest push waits, and an
+  older waiting push is shown as cancelled. A red run therefore covers every
+  commit since the last run that finished.
 
 ## Expected timings
 
