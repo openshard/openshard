@@ -109,6 +109,11 @@ Plan ─┬─ Lint + types                             ruff, mypy, selector sel
   once a runner is free.
 * A new push to a PR cancels the previous run; pushes to `main` never
   cancel each other.
+* **Editing a PR's title or description** does not run the tests again. The
+  edit waits for a run in progress, then `scripts/ci/reuse_run.py` looks up
+  the previous run on the same commit: if every job in it was green, only the
+  description is checked again and the gate links that run. If it failed, was
+  cancelled, or the base branch changed, everything runs.
 
 ## Expected timings
 

@@ -25,10 +25,12 @@ on:
     types: [opened, synchronize, reopened, edited, ready_for_review]
   workflow_dispatch:
 
-# A new push to the same PR supersedes the previous run.
+# A new push to the same PR supersedes the previous run. A title or description
+# edit waits for the run in progress instead of cancelling it, then reuses its
+# result (see "Reuse" in the plan job).
 concurrency:
   group: pr-gate-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event.action != 'edited' }}
 
 permissions:
   contents: read
@@ -45,8 +47,12 @@ jobs:
     name: Plan
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read  # look up the previous run on the same commit
     outputs:
-      tier: ${{ steps.plan.outputs.tier }}
+      tier: ${{ steps.reuse.outputs.url && 'reused' || steps.plan.outputs.tier }}
+      reused_run: ${{ steps.reuse.outputs.url }}
       run_code: ${{ steps.plan.outputs.run_code }}
       run_shards: ${{ steps.plan.outputs.run_shards }}
       run_service: ${{ steps.plan.outputs.run_service }}
@@ -64,8 +70,24 @@ jobs:
           # needs the base branch's history, not just the merge commit.
           fetch-depth: 0
 
+      # Only a title or description edit can reuse a result, and only when the
+      # previous run on this same commit finished with every job green.
+      - name: Reuse the tests that already passed on this commit
+        id: reuse
+        if: github.event.action == 'edited'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url="$(python3 scripts/ci/reuse_run.py)"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          if [ -n "$url" ]; then
+            echo "Only the title or description changed. Tests already passed on this commit: $url" \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Select tests from the changed files
         id: plan
+        if: ${{ !steps.reuse.outputs.url }}
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.sha }}
@@ -340,6 +362,7 @@ jobs:
           RESULTS: ${{ toJSON(needs) }}
           TIER: ${{ needs.plan.outputs.tier }}
           PLAN_RESULT: ${{ needs.plan.result }}
+          REUSED_RUN: ${{ needs.plan.outputs.reused_run }}
         run: |
           echo "$RESULTS"
           {
@@ -354,6 +377,10 @@ jobs:
           '
             echo
             echo "tier: **${TIER:-unknown}**"
+            if [ -n "${REUSED_RUN:-}" ]; then
+              echo
+              echo "No tests ran here. They passed on this same commit in $REUSED_RUN"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "$PLAN_RESULT" != "success" ]; then
             echo "::error::the plan job did not succeed"; exit 1
