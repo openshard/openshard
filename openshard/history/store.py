@@ -106,7 +106,9 @@ def _read_settled(runs_path: Path) -> str:
         return runs_path.read_text(encoding="utf-8")
 
 
-def load_history(runs_path: Path, *, coerce: bool = True) -> list[dict]:
+def load_history(
+    runs_path: Path, *, coerce: bool = True, reuse: dict[str, dict] | None = None,
+) -> list[dict]:
     """Return every well-formed record in *runs_path*, oldest first.
 
     With ``coerce=True`` records are coerced for consumers (blocked fields
@@ -124,8 +126,18 @@ def load_history(runs_path: Path, *, coerce: bool = True) -> list[dict]:
     reads as stored) and the hosted sync (which reads coerced) must report the
     same verdict for the same bytes. The marker is reserved for this loader:
     one found in a stored record is discarded in both modes.
+
+    *reuse* is for a long-lived reader (``history.query.HistoryCache``): the
+    coerced records of its previous load, keyed by their exact stored line. A
+    line that is byte-for-byte unchanged keeps its record; any other line is
+    parsed, verified and coerced as usual. It is updated in place to hold the
+    lines of this load only. The caller must never mutate the records. Used
+    with ``coerce=True`` only.
     """
     runs_path = Path(runs_path)
+    previous = dict(reuse) if reuse is not None and coerce else {}
+    if reuse is not None:
+        reuse.clear()
     try:
         if not runs_path.exists():
             return []
@@ -134,6 +146,11 @@ def load_history(runs_path: Path, *, coerce: bool = True) -> list[dict]:
         return []
     records: list[dict] = []
     for line in text.splitlines():
+        known = previous.get(line)
+        if known is not None and reuse is not None:
+            reuse[line] = known
+            records.append(known)
+            continue
         parsed = _parse_record(line)
         if parsed is None:
             continue
@@ -142,6 +159,8 @@ def load_history(runs_path: Path, *, coerce: bool = True) -> list[dict]:
             record = coerce_shard_entry(parsed, stamp_hash=False)
             record[INTEGRITY_AS_STORED_FIELD] = verify_shard_hash(parsed)["status"]
             records.append(record)
+            if reuse is not None:
+                reuse[line] = record
         else:
             records.append(parsed)
     return records
