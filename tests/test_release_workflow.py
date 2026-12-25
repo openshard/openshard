@@ -15,3 +15,16 @@ def test_publishing_waits_for_the_tag_check_lint_the_full_suite_and_the_build():
     assert "if" not in jobs["publish"]  # an `if` could run it after a failed check
     assert jobs["test"]["uses"] == "./.github/workflows/full-suite.yml"
     assert "publish" in jobs["github-release"]["needs"]
+
+
+def test_only_releases_run_the_full_suite_on_paid_mac_machines():
+    def suite_job(name):
+        jobs = yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))["jobs"]
+        return next(j for j in jobs.values() if j.get("uses") == "./.github/workflows/full-suite.yml")
+
+    suite = yaml.safe_load((WORKFLOWS / "full-suite.yml").read_text(encoding="utf-8"))
+    # YAML reads the bare key `on` as True.
+    assert suite[True]["workflow_call"]["inputs"]["macos-runner"]["default"] == "macos-latest"
+    assert "inputs.macos-runner" in suite["jobs"]["test"]["runs-on"]
+    assert "with" not in suite_job("main.yml")
+    assert suite_job("release.yml")["with"]["macos-runner"] == "blacksmith-6vcpu-macos-latest"

@@ -97,6 +97,10 @@ jobs:
     name: Tests
     needs: verify
     uses: ./.github/workflows/full-suite.yml
+    with:
+      # GitHub is often out of macOS machines, which cancels the job and stops
+      # the release. Blacksmith's are paid; main stays on the free ones.
+      macos-runner: blacksmith-6vcpu-macos-latest
 
   build:
     name: Build wheel and sdist

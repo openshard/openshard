@@ -10,6 +10,11 @@ name: Full Suite
 
 on:
   workflow_call:
+    inputs:
+      macos-runner:
+        description: Machine for the macOS slices. Blacksmith ones are paid by the minute.
+        type: string
+        default: macos-latest
 
 permissions:
   contents: read
@@ -21,7 +26,7 @@ env:
 jobs:
   test:
     name: ${{ matrix.slice.os }}, py${{ matrix.python-version }}, ${{ matrix.slice.shard }}
-    runs-on: ${{ matrix.slice.os }}-latest
+    runs-on: ${{ matrix.slice.os == 'macos' && inputs.macos-runner || format('{0}-latest', matrix.slice.os) }}
     timeout-minutes: 30
     strategy:
       fail-fast: false

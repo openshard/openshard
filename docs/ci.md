@@ -111,9 +111,11 @@ Plan ─┬─ Lint + types                             ruff, mypy, selector sel
 * **Dependencies** are installed with `uv` (`astral-sh/setup-uv` with its
   cache) into the interpreter from `actions/setup-python`.
 * **Runners.** Everything runs on GitHub's own machines, which are free for a
-  public repository, except the macOS smoke job. That one runs on Blacksmith
-  (paid by the minute), because GitHub allows five macOS jobs at once and the
-  job often waited longer than everything else put together.
+  public repository, except the macOS smoke job and the macOS slices of a
+  release. Those run on Blacksmith (paid by the minute), because GitHub is
+  often out of macOS machines: jobs wait for a long time or are cancelled.
+  `main` stays on GitHub's, so its macOS slices can still be cancelled that
+  way; re-run them.
 * **Editing a PR's title or description** does not run the tests again. The
   edit waits for a run in progress, then `scripts/ci/reuse_run.py` looks up
   the previous run on the same commit: if every job in it was green, only the
@@ -175,4 +177,4 @@ CI work.
   about their execution order or isolation changed, they only moved to
   their own job.
 * `release.yml` runs the same OS x Python matrix as `main.yml` (Ubuntu,
-  Windows and macOS) before publishing.
+  Windows and macOS, the last on Blacksmith machines) before publishing.
