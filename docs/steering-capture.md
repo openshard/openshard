@@ -229,6 +229,7 @@ git-observed manual edits add a `session.activity` Event of their own.
 | `via` | GitHub only: `review_changes_requested`, `review_approved`, `review_commented`, `agent_mention` |
 | `prompt_chars` | the prompt's length in characters, never its text. A lower bound past 4,000 (the hook reader keeps at most 4,000 characters) and, for OpenCode, past 400 (its plugin truncates) |
 | `think_seconds` | follow-ups: the pause since the turn ended, capped at 15 minutes (`think_capped`) |
+| `origin` | `agent` when another agent wrote the prompt (below); absent otherwise |
 | `from_queue` | a follow-up the agent took from its queue; already counted where it was typed |
 | `decision` | permission decisions: `allow`, `deny`, `always_allow` |
 | `files`, `lines_added`, `lines_removed`, `lines_unknown_files`, `paths` | manual edits (below) |
@@ -253,6 +254,17 @@ Rules that keep it honest:
   `session_meta` id differs) is never read again: `log_not_read_reason:
   log_session_mismatch`. A log over 256 MB is not read:
   `log_too_large`. Unknown log lines are skipped.
+
+### Who wrote a prompt
+
+A Claude project thread is also prompted by other Claude sessions, and Claude
+Code reports those prompts like typed ones. When a prompt opens with another
+session's frame (`<relay from="...">`, `<cross-session-message>`) and carries no
+person's message, its event has `origin: agent`. It stays on the timeline, but
+it is not a human input: it adds nothing to `human_inputs`, `intents` or
+`steering_seconds`. A relay that copies in the person's own message counts as
+theirs. No `origin` means "not shown to be an agent's": a scheduled or scripted
+prompt reads like a typed one.
 
 ### Manual edits
 
