@@ -110,10 +110,10 @@ def _contract_or_detected_verify(repo_root: Path) -> tuple[list[str], str]:
         if contract:
             return list(contract[0]), VERIFY_SOURCE_CONFIG
     try:
-        from openshard.analysis.repo import analyze_repo
+        from openshard.analysis.repo import detect_test_command
         from openshard.verification.plan import parse_command_to_argv
 
-        detected = analyze_repo(repo_root).test_command
+        detected = detect_test_command(repo_root)
     except Exception:
         detected = None
     if detected:

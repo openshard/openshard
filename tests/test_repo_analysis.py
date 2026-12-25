@@ -1,12 +1,21 @@
 from __future__ import annotations
 
 import json
+import os
+import random
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import pytest
+
+from openshard.analysis import repo as repo_module
 from openshard.analysis.repo import (
+    _EXT_TO_LANG,
+    _RISKY_KEYWORDS,
+    _SKIP_DIRS,
     RepoFacts,
     _detect_changed_files,
     _detect_framework,
@@ -15,6 +24,7 @@ from openshard.analysis.repo import (
     _detect_risky_paths,
     _detect_test_command,
     analyze_repo,
+    detect_test_command,
 )
 
 
@@ -299,3 +309,136 @@ class TestAnalyzeRepo(unittest.TestCase):
             with patch("openshard.analysis.repo.subprocess.run", return_value=mock_git):
                 facts = analyze_repo(Path(d))
         self.assertIsInstance(facts, RepoFacts)
+
+
+def _walk_then_filter(root: Path) -> tuple[list[str], list[str]]:
+    """Reference result: list everything, then drop what lies under a skipped name."""
+    kept = [
+        p for p in root.rglob("*")
+        if not any(part in _SKIP_DIRS for part in p.relative_to(root).parts)
+    ]
+    languages = {_EXT_TO_LANG[p.suffix.lower()] for p in kept if p.suffix.lower() in _EXT_TO_LANG and p.is_file()}
+    risky = [
+        str(p.relative_to(root)).replace("\\", "/") for p in kept
+        if any(kw in p.name.lower() for kw in _RISKY_KEYWORDS)
+    ]
+    return sorted(languages), sorted(risky)
+
+
+def _write(root: Path, *files: str) -> None:
+    for rel in files:
+        target = root / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.touch()
+
+
+def test_skipped_directories_are_never_opened_and_the_rest_only_once(tmp_path, monkeypatch):
+    _write(tmp_path, "src/auth.py", "web/app/config.ts", "node_modules/a/b/auth.js", "web/node_modules/c/env.rb",
+           ".venv/lib/x.go", "web/dist/x.java")
+    opened: list[str] = []
+    real = os.scandir
+
+    def recording(folder="."):
+        opened.append(Path(folder).relative_to(tmp_path).as_posix())
+        return real(folder)
+
+    monkeypatch.setattr(os, "scandir", recording)
+    facts = analyze_repo(tmp_path)
+    assert sorted(opened) == [".", "src", "web", "web/app"]
+    assert facts.languages == ["python", "typescript"]
+    assert facts.risky_paths == ["src/auth.py", "web/app/config.ts"]
+
+
+def test_skipped_names_match_exactly_and_only_below_the_root(tmp_path):
+    root = tmp_path / "node_modules" / "build"
+    _write(root, "main.py", "Build/auth.go", "sub/dist", "sub/builds/env.rs", ".hidden/config.rb", "..py", "x.JS")
+    assert (_detect_languages(root), _detect_risky_paths(root)) == _walk_then_filter(root)
+    assert _detect_risky_paths(root) == [".hidden/config.rb", "Build/auth.go", "sub/builds/env.rs"]
+
+
+def test_random_trees_match_walking_everything_then_filtering(tmp_path):
+    names = ["node_modules", "Node_Modules.d", ".git", "build", "src", "auth", "a.b", "config", "x.py", "Y.RS",
+             ".py", "env.ts", ".env", "sp ace.kt", "payment.java", "noext", "m.tar.c", "é_auth.rb"]
+
+    def grow(folder: Path, depth: int, rng: random.Random) -> None:
+        for name in rng.sample(names, rng.randint(1, 7)):
+            if depth and rng.random() < 0.5:
+                (folder / name).mkdir()
+                grow(folder / name, depth - 1, rng)
+            else:
+                (folder / name).touch()
+
+    for seed in range(40):
+        root = tmp_path / str(seed)
+        root.mkdir()
+        grow(root, 3, random.Random(seed))
+        assert (_detect_languages(root), _detect_risky_paths(root)) == _walk_then_filter(root), seed
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs symlinks")
+def test_links_are_listed_but_not_followed(tmp_path):
+    root = tmp_path / "repo"
+    _write(root, "src/env.py")
+    _write(tmp_path, "outside/auth.go", "real.rs")
+    (root / "auth_link").symlink_to(tmp_path / "outside")
+    (root / "loop_config").symlink_to(root)
+    (root / "gone.rb").symlink_to(tmp_path / "missing")
+    (root / "self.php").symlink_to(root / "self.php")
+    (root / "linked.rs").symlink_to(tmp_path / "real.rs")
+    (root / "node_modules").symlink_to(tmp_path / "outside")
+    (tmp_path / "root_link").symlink_to(root)
+    for start in (root, tmp_path / "root_link"):
+        assert _detect_languages(start) == ["python", "rust"]
+        assert _detect_risky_paths(start) == ["auth_link", "loop_config", "src/env.py"]
+        assert (_detect_languages(start), _detect_risky_paths(start)) == _walk_then_filter(start)
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="needs a byte-exact file system")
+def test_undecodable_and_backslash_names_are_kept(tmp_path):
+    _write(tmp_path, os.fsdecode(b"\xff_auth.rb"), "a\\env.go")
+    assert (_detect_languages(tmp_path), _detect_risky_paths(tmp_path)) == _walk_then_filter(tmp_path)
+    assert _detect_risky_paths(tmp_path) == ["a/env.go", os.fsdecode(b"\xff_auth.rb")]
+
+
+@pytest.mark.parametrize("error", [PermissionError, FileNotFoundError])
+def test_a_directory_that_cannot_be_read_does_not_lose_the_rest(tmp_path, monkeypatch, error):
+    _write(tmp_path, "a.py", "locked_auth/x.go", "z/b.ts")
+    real = os.scandir
+
+    def refusing(folder="."):
+        if Path(folder).name == "locked_auth":
+            raise error(str(folder))
+        return real(folder)
+
+    monkeypatch.setattr(os, "scandir", refusing)
+    assert _detect_languages(tmp_path) == ["python", "typescript"]
+    assert _detect_risky_paths(tmp_path) == ["locked_auth"]
+
+
+@pytest.mark.parametrize("files", [
+    {},
+    {"go.mod": ""},
+    {"requirements.txt": "pytest"},
+    {"requirements.txt": "flask"},
+    {"requirements.txt": "flask", ".venv/lib/test_x.py": ""},
+    {"package.json": '{"scripts": {"test": "jest"}}', "Cargo.toml": ""},
+])
+def test_detect_test_command_agrees_with_the_full_facts(tmp_path, files):
+    for rel, text in files.items():
+        _write(tmp_path, rel)
+        (tmp_path / rel).write_text(text)
+    assert detect_test_command(tmp_path) == analyze_repo(tmp_path).test_command
+    assert detect_test_command(str(tmp_path)) == analyze_repo(tmp_path).test_command
+
+
+def test_finding_the_check_to_run_gathers_no_other_facts(tmp_path, monkeypatch):
+    from openshard.cli.osn_cmd import _contract_or_detected_verify
+    from openshard.verification.post_session import plan_checks
+
+    (tmp_path / "go.mod").touch()
+    gathered: list[str] = []
+    monkeypatch.setattr(repo_module, "_walk_repo", lambda root: gathered.append("walk") or iter(()))
+    monkeypatch.setattr(repo_module, "_detect_changed_files", lambda root: gathered.append("git") or [])
+    assert [check.argv for check in plan_checks(tmp_path, {}, None)] == [["go", "test", "./..."]]
+    assert _contract_or_detected_verify(tmp_path)[0] == ["go", "test", "./..."]
+    assert gathered == []
