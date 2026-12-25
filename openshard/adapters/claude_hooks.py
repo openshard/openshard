@@ -3276,12 +3276,12 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
     elif buf.get("usage_elsewhere") == USAGE_ELSEWHERE_REASON:
         tokens_current = estimated_cost = cost_provenance = None  # a status-line cost here is the owner's too
         tokens_not_recorded = USAGE_ELSEWHERE_REASON
-    elif buf.get("tokens_scope") == "last_call":
-        # Only the status line's last-call figures are known: never recorded
+    elif fidelity.usage_unreadable(buf, tokens_current):
+        # No transcript, or only the status line's last-call figures: never recorded
         # as session totals. Unknown, with the reason, beats an undercount.
         tokens_current = None
         tokens_not_recorded = TOKENS_NOT_RECORDED_TRANSCRIPT_UNAVAILABLE
-    cost_not_recorded = tokens_not_recorded if tokens_not_recorded in (USAGE_ELSEWHERE_REASON, profile.no_usage_reason) else None
+    cost_not_recorded = fidelity.cost_reason(tokens_not_recorded, estimated_cost)
     if buf.get("message_cost_missing"):
         cost_not_recorded = "no_official_rate_for_usage"
     if transcript_usage and buf.get("usage_elsewhere") != USAGE_ELSEWHERE_REASON:

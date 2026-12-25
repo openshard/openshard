@@ -7,6 +7,7 @@ Three facts a reader needs that the staging buffer used to blur:
   (``<agent-message ...>``) to the session as a queued prompt, so it fires
   ``UserPromptSubmit`` like anything the user typed. Those are counted as
   agent notifications; they never become the task and never count as a prompt.
+  So are the status events that wake a Claude project thread.
 * **No event is silently dropped.** The buffer keeps a bounded window of the
   session's Events (its opening Events and the most recent ones). Older
   Events past the window are appended to a local, append-only event log
@@ -23,7 +24,7 @@ Three facts a reader needs that the staging buffer used to blur:
   it was sealed idle rather than reading as an ordinary in-progress session.
 
 Nothing here stores a prompt, a command or output: notification detection
-reads only the prompt's opening tag, and archived Events are the same
+reads only the prompt's own tags, and archived Events are the same
 scrubbed Events the Receipt already holds.
 """
 
@@ -31,7 +32,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
+from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -62,7 +65,38 @@ def prompt_source(prompt: str | None) -> str | None:
     if not isinstance(prompt, str):
         return None
     head = prompt.lstrip()[:64]
-    return PROMPT_SOURCE_AGENT_NOTIFICATION if head.startswith(_NOTIFICATION_PREFIXES) else None
+    if head.startswith(_NOTIFICATION_PREFIXES) or _is_project_status(prompt.strip()):
+        return PROMPT_SOURCE_AGENT_NOTIFICATION
+    return None
+
+
+# A Claude project thread is also woken by status events that no one wrote: a
+# ``<wake>`` block, or a reminder that says it is not user input.
+_RE_WAKE_ONLY = re.compile(r"<wake\s[^>]*>.*</wake\s*>", re.S)
+_RE_REMINDER = re.compile(r"<system-(reminder|note)>.*?</system-\1>", re.S)
+_WAKE_REQUEST_MARKS = ('from="human"', "<relay", "<cited")
+_NOT_USER_INPUT = "<system-reminder>\n[SYSTEM NOTIFICATION - NOT USER INPUT]"
+
+
+def _is_project_status(prompt: str) -> bool:
+    """True when the whole prompt is a status event: no person's message, no relayed request, no other text."""
+    rest = _RE_REMINDER.sub("", prompt).strip()
+    if not rest:
+        return prompt.startswith(_NOT_USER_INPUT)
+    return _RE_WAKE_ONLY.fullmatch(rest) is not None and not any(mark in rest for mark in _WAKE_REQUEST_MARKS)
+
+
+def usage_unreadable(buf: Mapping[str, Any], tokens_current: object) -> bool:
+    """True when the session's token totals can't be known: only the status line's last call was
+    seen, or Claude Code named no transcript at all (some cloud sessions send an empty path)."""
+    if buf.get("tokens_scope") == "last_call":
+        return True
+    return buf.get("agent") == "claude_code" and not tokens_current and not buf.get("transcript_path")
+
+
+def cost_reason(tokens_reason: str | None, cost: float | None) -> str | None:
+    """Why there is no cost: what hid the tokens hid it too, unless the status line still gave one."""
+    return None if tokens_reason == "transcript_unavailable" and cost is not None else tokens_reason
 
 
 def make_room(buf: dict, cap: int) -> bool:
