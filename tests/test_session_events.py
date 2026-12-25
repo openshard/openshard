@@ -133,7 +133,6 @@ async def test_session_started_event_on_mount(tmp_path):
 
     app = OpenShardTui(path=tmp_path)
     app._git_info = {"project_name": "test", "branch": "main", "state": "clean"}
-    app._recent_runs = []
     app._guardrails = get_guardrails()
 
     async with app.run_test(size=(120, 55)):
@@ -153,7 +152,6 @@ async def test_clear_does_not_delete_session_events(tmp_path):
 
     app = OpenShardTui(path=tmp_path)
     app._git_info = {"project_name": "test", "branch": "main", "state": "clean"}
-    app._recent_runs = []
     app._guardrails = get_guardrails()
 
     events_file = tmp_path / ".openshard" / "session_events.jsonl"
