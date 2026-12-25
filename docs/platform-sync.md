@@ -10,9 +10,10 @@ The short version:
 - The canonical Receipt stays in `.openshard/runs.jsonl`. The Platform
   holds a **copy**; it never edits, enriches or re-derives a Receipt.
 - What is sent is exactly the privacy-bounded machine receipt that
-  `openshard history --json` prints (`history/views.py`): no prompts,
-  transcripts, diffs, command output, agent notes, environment values or
-  absolute paths. Hook-captured Receipts carry no folder name either; the
+  `openshard history --json` prints (`history/views.py`). This includes task text. For hook captures,
+  that can be a scrubbed excerpt of the first prompt. Review it locally before
+  linking an organisation. The export excludes full transcripts, diffs,
+  command output, agent notes, environment values and absolute paths. Hook-captured Receipts carry no folder name either; the
   repository is named by its canonical `repo_identity` (`host/owner/repo`).
 - Nothing is sent until `openshard login`, `openshard connect` or
   `openshard sync connect` has stored a link, and
