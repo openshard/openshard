@@ -2,24 +2,9 @@ name: CI runner comparison
 on:
   push:
     branches: [claude/project-thread-nr63u1-runners]
-concurrency: {group: ci-exp-bs, cancel-in-progress: false}
 permissions: {contents: read}
-env: {PYTHONUNBUFFERED: "1", UV_SYSTEM_PYTHON: "1"}
 jobs:
-  full:
-    name: full ${{ matrix.r }}
-    runs-on: ${{ matrix.r }}
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        r: [blacksmith-8vcpu-ubuntu-2404, blacksmith-8vcpu-windows-2025, blacksmith-6vcpu-macos-latest]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with: {python-version: "3.12"}
-      - uses: astral-sh/setup-uv@v10.2.0
-        with: {enable-cache: true, cache-dependency-glob: pyproject.toml}
-      - run: uv pip install -e ".[dev]"
-      - shell: bash
-        run: python -m pytest -n auto --durations=5
+  test:
+    uses: ./.github/workflows/exp-suite.yml
+    with:
+      macos-runner: blacksmith-6vcpu-macos-latest

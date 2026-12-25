@@ -1,0 +1,17 @@
+name: Runner choice check
+on:
+  workflow_call:
+    inputs:
+      macos-runner: {type: string, default: macos-latest}
+permissions: {contents: read}
+jobs:
+  test:
+    name: ${{ matrix.slice.os }}
+    runs-on: ${{ matrix.slice.os == 'macos' && inputs.macos-runner || format('{0}-latest', matrix.slice.os) }}
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        slice: [{os: ubuntu}, {os: macos}, {os: windows}]
+    steps:
+      - run: echo "$RUNNER_NAME $RUNNER_OS"
+        shell: bash
