@@ -26,7 +26,7 @@ def _resolve_commit(root, ref: str) -> str | None:
 def _answer(commit_ref: str | None, task_ref: str | None) -> dict:
     from openshard.history.locate import locate_history
     from openshard.history.shard_contract import build_shard_receipt
-    from openshard.history.store import load_history
+    from openshard.history.store import history_holding
     from openshard.verification import verdict
     from openshard.verification.post_session import load_attestations
 
@@ -43,7 +43,7 @@ def _answer(commit_ref: str | None, task_ref: str | None) -> dict:
         from openshard.verification.post_session import commit_tree
 
         return verdict.commit_verdict(sha, attestations, tree_oid=commit_tree(loc.root, sha))
-    entries = load_history(loc.runs_path, coerce=False) if loc.runs_path.exists() else []
+    entries = history_holding(loc.runs_path, ident, coerce=False)
     return verdict.task_verdict(
         ident, entries, attestations,
         build_receipt=lambda entry, index, post: build_shard_receipt(

@@ -214,10 +214,9 @@ def learn_inspect(signal_id: str, repo: str | None, as_json: bool) -> None:
 @click.option("--json", "as_json", is_flag=True, default=False, help="Machine-readable output.")
 def learn_last(as_json: bool) -> None:
     """What learning did on the most recent OSN run, and how that run ended."""
-    from openshard.learning.signals import read_entries
+    from openshard.learning.signals import last_entry_by
 
-    entries, _ = read_entries(_root() / ".openshard" / "runs.jsonl")
-    last = next((e for e in reversed(entries) if e.get("executor") == "osn_loop"), None)
+    last = last_entry_by(_root() / ".openshard" / "runs.jsonl", executor="osn_loop")
     if last is None:
         raise click.ClickException("No OSN run recorded in this repository yet.")
     raw_rec, raw_ver = last.get("learning"), last.get("verification")

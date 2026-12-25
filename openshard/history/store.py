@@ -68,6 +68,7 @@ from openshard.history.jsonl_store import (
     _redo_path,
     amend_last_jsonl,
     find_last_record,
+    find_records_holding,
     history_file_lock,
 )
 from openshard.history.shard_hash import (
@@ -335,6 +336,26 @@ def last_record_with_id(runs_path: Path, ref: str) -> tuple[int | None, dict] | 
     """The newest record whose receipt_id, shard_id or run_id is *ref* (see :func:`last_record_naming`)."""
     return last_record_naming(
         runs_path, ref, lambda r: ref in (r.get("receipt_id"), r.get("shard_id"), r.get("run_id")))
+
+
+def history_holding(runs_path: Path, key: str, *, coerce: bool = True) -> list[dict]:
+    """The records of ``load_history(runs_path, coerce=coerce)`` that hold *key* as a string value, or all of them.
+
+    For a reader that then picks its records by one stored id: every record
+    with that id is here, in order, without the rest being parsed. The whole
+    history is returned when that search is unsure, and when a record found
+    has no ``shard_id``, because such a record is named by its position in it.
+    """
+    runs_path = Path(runs_path)
+    try:
+        found = find_records_holding(runs_path, key)
+    except (OSError, KeySearchUnsureError):
+        return load_history(runs_path, coerce=coerce)
+    if not all(record.get("shard_id") for record in found):
+        return load_history(runs_path, coerce=coerce)
+    for record in found:
+        record.pop(INTEGRITY_AS_STORED_FIELD, None)
+    return [coerced_record(record) for record in found] if coerce else found
 
 
 def _utc_now_iso() -> str:
