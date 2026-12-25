@@ -1,0 +1,1 @@
+We now describe Openshard as "Receipts for AI coding agents" instead of "The control layer for AI coding agents". Update the product everywhere it says the old line. Changelog history stays as it is. Tell me when it is ready to push.

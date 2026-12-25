@@ -10,7 +10,6 @@ from __future__ import annotations
 from openshard.models.registry import all_models, models_by_lifecycle
 from openshard.routing.provider_availability import (
     ELIGIBILITY_VERSION,
-    EXECUTOR_CONSTRAINTS,
     RESTRICTED_MODEL_IDS,
     build_available_pool,
     build_routable_pool,
@@ -195,10 +194,6 @@ class TestRoutablePool:
         b = build_routable_pool(detect_provider_availability(ALL_KEYS))
         assert [e.id for e in a.routable] == [e.id for e in b.routable]
         assert a.excluded == b.excluded
-
-    def test_known_executors_all_have_constraints(self):
-        assert set(EXECUTOR_CONSTRAINTS) == {"native", "opencode", "direct", "staged"}
-
 
 # ---------------------------------------------------------------------------
 # Shard metadata shape

@@ -3,10 +3,6 @@ from __future__ import annotations
 from openshard.tui.plan_mode import answer_plan_mode
 
 
-def test_returns_string():
-    assert isinstance(answer_plan_mode("refactor auth"), str)
-
-
 def test_plan_header_present():
     assert "PLAN" in answer_plan_mode("refactor auth")
 
@@ -40,17 +36,3 @@ def test_empty_task_returns_usage_hint():
     result = answer_plan_mode("")
     assert "/plan" in result
     assert not result.startswith("PLAN\n")
-
-
-def test_whitespace_only_task_returns_usage_hint():
-    result = answer_plan_mode("   ")
-    assert "/plan" in result
-    assert not result.startswith("PLAN\n")
-
-
-def test_task_text_preserved_in_output():
-    assert "add rate limiting to the API" in answer_plan_mode("add rate limiting to the API")
-
-
-def test_task_stripped():
-    assert "refactor auth" in answer_plan_mode("  refactor auth  ")

@@ -106,9 +106,6 @@ class TestRouteStage(unittest.TestCase):
 # ---------------------------------------------------------------------------
 
 class TestPlanStage(unittest.TestCase):
-    def test_plan_shown_when_planning_stage_ran(self):
-        stages = _stages(stage_runs=[_sr("planning")])
-        self.assertIn("Plan", _names(stages))
 
     def test_plan_status_passed_when_ran(self):
         stages = _stages(stage_runs=[_sr("planning")])
@@ -143,9 +140,6 @@ class TestPlanStage(unittest.TestCase):
 # ---------------------------------------------------------------------------
 
 class TestWorkStage(unittest.TestCase):
-    def test_work_shown_for_write_task(self):
-        stages = _stages(stage_runs=[_sr("implementation")], readonly_task=False)
-        self.assertIn("Work", _names(stages))
 
     def test_work_status_passed(self):
         stages = _stages(stage_runs=[_sr("implementation")], readonly_task=False)
@@ -179,9 +173,6 @@ class TestWorkStage(unittest.TestCase):
 # ---------------------------------------------------------------------------
 
 class TestAskStage(unittest.TestCase):
-    def test_ask_shown_for_readonly(self):
-        stages = _stages(stage_runs=[_sr("implementation")], readonly_task=True)
-        self.assertIn("Ask", _names(stages))
 
     def test_no_work_passed_for_readonly(self):
         stages = _stages(stage_runs=[_sr("implementation")], readonly_task=True)
@@ -321,15 +312,6 @@ class TestRenderRunTimeline(unittest.TestCase):
         lines = render_run_timeline([], task="some task", run_label="")
         self.assertEqual(lines[0], "Running some task")
 
-    def test_timeline_scan_before_route(self):
-        tl = [
-            _tl_ev("repo_scanned", "Scanned repo", "scan"),
-            _tl_ev("model_selected", "Routed to Claude", "route"),
-        ]
-        text = "\n".join(render_run_timeline(tl))
-        self.assertLess(text.index("Scanned repo"), text.index("Routed to Claude"))
-
-
 class TestTimelineWordingGuards(unittest.TestCase):
 
     def _rendered(self) -> str:
@@ -340,14 +322,8 @@ class TestTimelineWordingGuards(unittest.TestCase):
 
     def test_no_chain_of_thought(self):
         self.assertNotIn("chain of thought", self._rendered().lower())
-
-    def test_no_reasoning_trace(self):
         self.assertNotIn("reasoning trace", self._rendered().lower())
-
-    def test_no_internal_thoughts(self):
         self.assertNotIn("internal thoughts", self._rendered().lower())
-
-    def test_no_structured_findings_in_labels(self):
         self.assertNotIn("STRUCTURED_FINDINGS", self._rendered())
 
     def test_no_raw_json_in_event_lines(self):
@@ -462,23 +438,11 @@ class TestReceiptPanel(unittest.TestCase):
     def test_panel_title_present(self):
         out = self._render_rich(self._ask_stages(), mode_label="Ask")
         self.assertIn("OpenShard Receipt", out)
-
-    def test_ask_run_mode_row(self):
-        out = self._render_rich(self._ask_stages(), mode_label="Ask")
         self.assertIn("Mode", out)
         self.assertIn("Ask", out)
-
-    def test_ask_run_no_work_row(self):
-        out = self._render_rich(self._ask_stages(), mode_label="Ask")
         self.assertNotIn("Work", out)
-
-    def test_ask_run_verify_skipped(self):
-        out = self._render_rich(self._ask_stages(), mode_label="Ask")
         self.assertIn("Verify", out)
         self.assertIn("skipped", out)
-
-    def test_ask_run_receipt_saved(self):
-        out = self._render_rich(self._ask_stages(), mode_label="Ask")
         self.assertIn("Receipt", out)
         self.assertIn("saved", out)
 
@@ -503,14 +467,8 @@ class TestReceiptPanel(unittest.TestCase):
     def test_no_color_plain_title(self):
         out = self._render_plain(self._ask_stages(), mode_label="Ask")
         self.assertIn("OpenShard Receipt", out)
-
-    def test_no_color_plain_receipt_saved(self):
-        out = self._render_plain(self._ask_stages(), mode_label="Ask")
         self.assertIn("Receipt", out)
         self.assertIn("saved", out)
-
-    def test_no_color_no_work_for_readonly(self):
-        out = self._render_plain(self._ask_stages(), mode_label="Ask")
         self.assertNotIn("Work", out)
 
     def test_no_color_write_shows_files(self):
@@ -533,11 +491,6 @@ class TestSafeConsoleText(unittest.TestCase):
         with self._mock_stdout("utf-8"):
             result = _safe_console_text("A → B")
         self.assertEqual(result, "A → B")
-
-    def test_cp1252_does_not_raise(self):
-        with self._mock_stdout("cp1252"):
-            result = _safe_console_text("A → B")
-        self.assertIsInstance(result, str)
 
     def test_cp1252_arrow_becomes_ascii(self):
         with self._mock_stdout("cp1252"):

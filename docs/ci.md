@@ -7,7 +7,7 @@ proves enough to merge safely; `main` and releases get everything.
 |------|----------|---------|----------------|
 | 1 | **Fast PR Gate** (`ci.yml`) | every PR | ruff + mypy, the invariant suite, every test that can reach the change, Windows and macOS smoke slices when relevant |
 | 2 | **Fast PR Gate**, full plan | PRs touching evidence-critical or CI paths | the whole PR suite: all parallel-safe files sharded, all serial capture-service files, Windows and macOS smoke |
-| 3 | **Full Main Validation** (`main.yml`) | push to `main` | the complete suite, serial and unmodified, on Ubuntu, Windows and macOS x Python 3.11 and 3.12 |
+| 3 | **Full Main Validation** (`main.yml`) | push to `main` | the complete suite on Ubuntu, Windows and macOS x Python 3.11 and 3.12, split over 16 parallel jobs (`full-suite.yml`) |
 | 4 | **Release** (`release.yml`) | `v*` tag | the same exhaustive matrix again from the tagged commit, then build, twine check, publish |
 
 The one check to require in branch protection is the job named
@@ -86,7 +86,7 @@ Plan ─┬─ Lint + types                             ruff, mypy, selector sel
   strictly serially in a single pytest process; the nine files are spread
   over two such jobs, and separate runners are separate VMs, so nothing is
   shared between them. They are never mixed into a shard and never run on
-  Windows in the PR gate. They still run, unrestricted and serial, on
+  Windows in the PR gate. They still run, all of them and serially, on
   every OS x Python combination on main.
 * **Windows smoke** (`WINDOWS_SMOKE_TEST_FILES`) covers the code paths
   that actually differ by platform: `util/home.py` and `util/git.py`,
@@ -102,17 +102,31 @@ Plan ─┬─ Lint + types                             ruff, mypy, selector sel
   BSD socket semantics, SIGTERM drain, the 0600 token file). It runs when
   the plan says the change can reach any of those files, and on every full
   plan. The full suite runs on macOS after merge.
+* **Full suite on main** (`full-suite.yml`). `select_tests.py shard I/N --os X`
+  deals every test file into exactly one of N slices (Windows 4, Ubuntu and
+  macOS 2, for each Python version). Each job runs its parallel-safe files
+  under xdist, then its capture-service files serially. The slices are balanced
+  on `scripts/ci/test_timings.json`, seconds per file read off earlier runs; a
+  stale entry only makes one job slower. A unit test pins that the slices
+  together are the whole suite.
 * **Dependencies** are installed with `uv` (`astral-sh/setup-uv` with its
   cache) into the interpreter from `actions/setup-python`.
 * **Runners.** Everything runs on GitHub's own machines, which are free for a
   public repository, except the macOS smoke job. That one runs on Blacksmith
   (paid by the minute), because GitHub allows five macOS jobs at once and the
   job often waited longer than everything else put together.
+* **Editing a PR's title or description** does not run the tests again. The
+  edit waits for a run in progress, then `scripts/ci/reuse_run.py` looks up
+  the previous run on the same commit: if every job in it was green, only the
+  description is checked again and the gate links that run. If it failed, was
+  cancelled, or the base branch changed, everything runs.
 * **A job that never ran is not a pass.** When GitHub has no free runner it
   ends the job as `abandoned`, and the gate goes red. Re-run the failed jobs
   once a runner is free.
-* A new push to a PR cancels the previous run; pushes to `main` never
-  cancel each other.
+* A new push to a PR cancels the previous run. On `main` a validation that has
+  started always finishes; while it runs only the newest push waits, and an
+  older waiting push is shown as cancelled. A red run therefore covers every
+  commit since the last run that finished.
 
 ## Expected timings
 
@@ -143,7 +157,7 @@ derived from it; each job prints `--durations=15` to refine them):
 | small isolated Python change (one test file, a leaf module) | targeted, 1 shard | Plan, Lint, 1 shard (invariants + affected), Gate | 45 to 60 s |
 | normal Core feature (routing, TUI, scoring ...) | targeted, 2 shards, or full | Plan, Lint, 2 to 3 shards, 2 capture-service jobs, Windows smoke, Gate | 75 to 95 s |
 | capture / verification / evidence-sensitive change | full | Plan, Lint, 3 shards, 2 capture-service jobs, Windows smoke, Gate | 85 to 100 s (measured 1:43 with one service job) |
-| merge to main | Full Main Validation | Lint, 6 full serial matrix jobs | 12 to 17 min, dominated by Windows (macOS runs in parallel) |
+| merge to main | Full Main Validation | Lint, 16 parallel jobs covering the whole suite | about 8 min once machines are free, set by the slowest Windows slice |
 | release | Release | verify, 4 matrix jobs, build, publish | unchanged |
 
 Why a "normal Core" change often runs most of the suite: `openshard/cli/main.py`

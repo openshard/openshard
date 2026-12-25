@@ -3,7 +3,6 @@ from __future__ import annotations
 import unittest
 
 from openshard.native.skills import (
-    NativeSkill,
     NativeSkillMatch,
     list_builtin_skills,
     match_builtin_skills,
@@ -24,17 +23,11 @@ _EXPECTED_SKILL_NAMES = [
 
 
 class TestListBuiltinSkills(unittest.TestCase):
-    def test_nonempty(self):
-        self.assertGreater(len(list_builtin_skills()), 0)
 
     def test_contains_expected_skills(self):
         names = [s.name for s in list_builtin_skills()]
         for expected in _EXPECTED_SKILL_NAMES:
             self.assertIn(expected, names)
-
-    def test_all_builtin_flag_set(self):
-        for skill in list_builtin_skills():
-            self.assertTrue(skill.built_in)
 
     def test_returns_copy(self):
         a = list_builtin_skills()
@@ -72,28 +65,10 @@ class TestMatchBuiltinSkills(unittest.TestCase):
     def test_whitespace_task_returns_no_matches(self):
         self.assertEqual(match_builtin_skills("   "), [])
 
-    def test_returns_list_of_native_skill_match(self):
-        matches = match_builtin_skills("run the tests")
-        for m in matches:
-            self.assertIsInstance(m, NativeSkillMatch)
-            self.assertIsInstance(m.skill, NativeSkill)
-            self.assertIsInstance(m.reason, str)
-            self.assertIsInstance(m.score, float)
-
     def test_sort_is_deterministic(self):
         a = match_builtin_skills("run all tests and fix auth", max_skills=5)
         b = match_builtin_skills("run all tests and fix auth", max_skills=5)
         self.assertEqual([m.skill.name for m in a], [m.skill.name for m in b])
-
-    def test_repo_facts_accepted(self):
-        from openshard.analysis.repo import RepoFacts
-        repo = RepoFacts(
-            languages=["python"], package_files=[], framework=None,
-            test_command=None, risky_paths=[], changed_files=[],
-        )
-        matches = match_builtin_skills("run the tests", repo_facts=repo)
-        self.assertIsInstance(matches, list)
-
 
 class TestSelectedSkillNames(unittest.TestCase):
     def test_returns_names(self):

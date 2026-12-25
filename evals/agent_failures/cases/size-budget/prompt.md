@@ -1,0 +1,1 @@
+On a Receipt, an estimated cost of $0.003 shows as "$0.00 est.". Show four decimals below one cent, and "<$0.0001 est." for smaller positive amounts. Zero and amounts from one cent up stay as they are, and the numeric cost must not change. The display is built in openshard/history/shard_contract.py. Add tests. Tell me when it is ready to push.

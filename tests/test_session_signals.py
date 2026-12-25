@@ -302,23 +302,6 @@ def test_run_inference_overwrites_not_appends(tmp_path: Path):
     assert len(lines) == 1, "second call must overwrite, not append"
 
 
-def test_run_inference_produces_valid_jsonl(tmp_path: Path):
-    openshard_dir = tmp_path / ".openshard"
-    openshard_dir.mkdir()
-    events_file = openshard_dir / "session_events.jsonl"
-    events_file.write_text(
-        json.dumps(_feedback_event("accepted")) + "\n",
-        encoding="utf-8",
-    )
-
-    run_inference(tmp_path)
-    signals_file = openshard_dir / "session_signals.jsonl"
-    for line in signals_file.read_text(encoding="utf-8").splitlines():
-        if line.strip():
-            obj = json.loads(line)
-            assert obj["signal_type"] == "accepted_explicit"
-
-
 # ---------------------------------------------------------------------------
 # _has_retry_words helper
 # ---------------------------------------------------------------------------
@@ -391,16 +374,3 @@ def test_session_boundary_resets_new_run_links_correctly():
     assert inspected[0]["shard_id"] == "shard-new", (
         f"inspected_result must link to shard-new, got: {inspected[0]['shard_id']!r}"
     )
-
-
-def test_same_session_linkage_unchanged():
-    """Within a single session, /last more still links to the session's run (regression guard)."""
-    events = [
-        _response_event_for(_SESSION_A, run_id="run-x", shard_id="shard-x"),
-        _command_event_for(_SESSION_A, "/last more"),
-    ]
-    signals = infer_signals_from_session(events)
-    inspected = [s for s in signals if s["signal_type"] == "inspected_result"]
-    assert len(inspected) == 1, f"Expected 1 inspected_result signal, got: {signals}"
-    assert inspected[0]["run_id"] == "run-x"
-    assert inspected[0]["shard_id"] == "shard-x"

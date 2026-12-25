@@ -21,6 +21,7 @@ import textwrap
 from pathlib import Path
 
 import pytest
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = REPO_ROOT / "scripts" / "ci" / "select_tests.py"
@@ -318,6 +319,43 @@ class TestShards:
         assert [s["id"] for s in plan["shard_matrix"]["include"]] == [1, 2]
         assert all(s["of"] == 2 for s in plan["shard_matrix"]["include"])
         assert all(s["files"].split() for s in plan["shard_matrix"]["include"])
+
+
+class TestFullSuiteShards:
+    """full-suite.yml runs these slices after a merge: together they must be the whole suite."""
+
+    @pytest.mark.parametrize("platform,total", [("linux", 2), ("macos", 2), ("windows", 4)])
+    def test_slices_hold_every_test_file_exactly_once(self, platform, total):
+        slices = [st.full_suite_shard(i, total, platform) for i in range(1, total + 1)]
+        dealt = [f for fast, service in slices for f in (*fast, *service)]
+        on_disk = {
+            p.relative_to(st.REPO_ROOT).as_posix()
+            for p in (st.REPO_ROOT / "tests").rglob("*.py")
+            if p.name.startswith("test_") or p.name.endswith("_test.py")
+        }
+        assert sorted(dealt) == sorted(on_disk)
+        assert {f for _, service in slices for f in service} == set(st.SERVICE_TEST_FILES)
+
+    def test_slices_are_balanced_on_the_measured_time(self):
+        timings = st.load_timings("windows")
+        loads = [
+            sum(timings.get(f, st.DEFAULT_FILE_SECONDS) for f in st.full_suite_shard(i, 4, "windows")[0])
+            for i in range(1, 5)
+        ]
+        assert max(loads) < 1.1 * min(loads)
+
+    def test_the_workflow_asks_for_complete_sets_of_slices(self):
+        text = (st.REPO_ROOT / ".github/workflows/full-suite.yml").read_text(encoding="utf-8")
+        matrix = yaml.safe_load(text)["jobs"]["test"]["strategy"]["matrix"]
+        assert matrix["python-version"] == ["3.11", "3.12"]
+        for system in ("ubuntu", "windows", "macos"):
+            shards = [s["shard"] for s in matrix["slice"] if s["os"] == system]
+            assert shards == [f"{i}/{len(shards)}" for i in range(1, len(shards) + 1)], system
+
+    @pytest.mark.parametrize("index,total", [(0, 2), (3, 2), (1, 100)])
+    def test_a_slice_that_would_be_empty_or_out_of_range_is_refused(self, index, total):
+        with pytest.raises(ValueError):
+            st.full_suite_shard(index, total, "linux")
 
 
 class TestCli:

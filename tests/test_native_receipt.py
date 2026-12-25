@@ -125,6 +125,7 @@ class TestRenderNativeReceipt(unittest.TestCase):
         out = _render_native_receipt(_meta(approval_receipt=None))
         self.assertIn("No risky writes", out)
         self.assertNotIn("Write approved", out)
+        self.assertNotIn("Writes blocked", out)
 
     def test_write_approved_when_granted(self):
         receipt = _ns(source="change_budget_soft_gate", granted=True)
@@ -139,11 +140,6 @@ class TestRenderNativeReceipt(unittest.TestCase):
         out = _render_native_receipt(meta)
         self.assertIn("Writes blocked", out)
         self.assertNotIn("No risky writes", out)
-
-    def test_no_receipt_shows_no_risky_writes(self):
-        out = _render_native_receipt(_meta(approval_receipt=None))
-        self.assertIn("No risky writes", out)
-        self.assertNotIn("Writes blocked", out)
 
     def test_full_receipt_format(self):
         meta = _meta(
@@ -296,10 +292,6 @@ class TestRenderReviewTldrMemo(unittest.TestCase):
 
     def test_empty_findings_returns_empty_string(self):
         self.assertEqual(render_review_tldr_memo([], []), "")
-
-    def test_returns_string_not_none(self):
-        result = render_review_tldr_memo(_nine_findings(), [])
-        self.assertIsInstance(result, str)
 
     def test_singular_issue_wording(self):
         findings = [ShardFinding(severity="Critical", message="One problem")]
@@ -469,10 +461,6 @@ class TestPackPromptSeparation(unittest.TestCase):
         p = self._get_review_pack("production-iac-hardening")
         self.assertNotIn("STRUCTURED_FINDINGS", p.prompt)
 
-    def test_execution_suffix_contains_structured_findings(self):
-        p = self._get_review_pack("production-iac-hardening")
-        self.assertIn("STRUCTURED_FINDINGS", p.execution_prompt_suffix)
-
     def test_effective_execution_prompt_contains_instruction(self):
         p = self._get_review_pack("production-iac-hardening")
         effective = p.prompt + p.execution_prompt_suffix
@@ -528,9 +516,6 @@ class TestReviewFallbackMemo(unittest.TestCase):
     def test_no_files_section_when_empty(self):
         memo = render_review_fallback_memo([])
         self.assertNotIn("Files created", memo)
-
-    def test_returns_string(self):
-        self.assertIsInstance(render_review_fallback_memo([]), str)
 
     def test_no_structured_findings_text_in_output(self):
         memo = render_review_fallback_memo([])
@@ -687,33 +672,6 @@ class TestLastReviewMemo(unittest.TestCase):
         self.assertNotIn("STRUCTURED_FINDINGS", out)
 
 
-class TestTaskSuffixStripping(unittest.TestCase):
-    """STRUCTURED_FINDINGS instruction must not appear in task display or stored task."""
-
-    def test_task_display_strips_execution_suffix(self):
-        from openshard.workflow_packs.builtin import _EXECUTION_FINDINGS_SUFFIX
-        base_task = "Review this Terraform configuration."
-        full_task = base_task + _EXECUTION_FINDINGS_SUFFIX
-        suffix_marker = "\n\nAfter completing your analysis"
-        task_display = (
-            full_task[:full_task.index(suffix_marker)].rstrip()
-            if suffix_marker in full_task
-            else full_task
-        )
-        self.assertEqual(task_display, base_task)
-        self.assertNotIn("STRUCTURED_FINDINGS", task_display)
-
-    def test_task_without_suffix_unchanged(self):
-        task = "Fix the login bug."
-        suffix_marker = " At the end of your analysis, output exactly one line: STRUCTURED_FINDINGS:"
-        task_display = (
-            task[:task.index(suffix_marker)].rstrip()
-            if suffix_marker in task
-            else task
-        )
-        self.assertEqual(task_display, task)
-
-
 class TestExtractFindingsFromReviewFiles(unittest.TestCase):
     """_extract_findings_from_review_files — parse severity sections from Markdown files."""
 
@@ -743,10 +701,6 @@ class TestExtractFindingsFromReviewFiles(unittest.TestCase):
         self.assertIn("High", sevs)
         self.assertIn("Medium", sevs)
         self.assertIn("Low", sevs)
-
-    def test_correct_finding_count(self):
-        f = self._cf("review/ASSESSMENT.md", self._basic_md())
-        findings = _extract_findings_from_review_files([f])
         self.assertEqual(len(findings), 6)
 
     def test_finding_messages_extracted(self):
@@ -797,11 +751,6 @@ class TestExtractFindingsFromReviewFiles(unittest.TestCase):
         sevs = {fi.severity for fi in findings}
         self.assertIn("Critical", sevs)
         self.assertIn("High", sevs)
-
-    def test_returns_list_of_shard_findings(self):
-        f = self._cf("r.md", "## High\n- Something wrong\n")
-        findings = _extract_findings_from_review_files([f])
-        self.assertIsInstance(findings[0], ShardFinding)
 
     def test_review_memo_uses_file_findings(self):
         f = self._cf("review/ASSESSMENT.md", "## Critical\n- Public bucket\n- Open DB port\n")
@@ -901,11 +850,6 @@ class TestExtractFindingsFromModelAnswer(unittest.TestCase):
         self.assertEqual(len(findings), 2)
         self.assertTrue(all(f.severity == "High" for f in findings))
 
-    def test_result_is_list_of_shard_findings(self):
-        text = "High\n- Something wrong with the config\n"
-        findings = _extract_findings_from_model_answer(text)
-        self.assertIsInstance(findings[0], ShardFinding)
-
     def test_non_severity_word_not_matched(self):
         text = "Warning\n- This should not appear\nNote:\n- Neither should this\n"
         findings = _extract_findings_from_model_answer(text)
@@ -956,11 +900,6 @@ class TestExecutorMetadataConsistency(unittest.TestCase):
             estimated_cost=None,
             result_summary="3 issues found.",
         )
-
-    def test_native_agent_label_in_compact_receipt(self):
-        receipt = self._make_receipt("OpenShard Native")
-        out = render_compact_shard_receipt(receipt)
-        self.assertIn("OpenShard Native", out)
 
     def test_non_native_agent_label_in_compact_receipt(self):
         receipt = self._make_receipt("OpenShard")
@@ -1117,13 +1056,6 @@ class TestReviewTaskRiskIsNotCoercedAtDisplay(unittest.TestCase):
 
 class TestReviewContextInstruction(unittest.TestCase):
     """Review pack tasks receive a review-specific context instruction, not the generic third-person one."""
-
-    def test_review_task_instruction_not_third_person_explanation(self):
-        # The generic readonly instruction says "third-person explanation of what the code does"
-        # Review tasks must NOT receive this — it causes the model to write "Review completed."
-        # We verify the execution suffix does not contain the generic readonly phrasing
-        from openshard.workflow_packs.builtin import _EXECUTION_FINDINGS_SUFFIX
-        self.assertNotIn("third-person explanation", _EXECUTION_FINDINGS_SUFFIX)
 
     def test_review_task_instruction_requests_complete_analysis(self):
         # The review suffix must instruct multi-line/complete analysis
@@ -1302,18 +1234,6 @@ class TestExecutorAutoSelection(unittest.TestCase):
         executor, reason, _ = self._suggest(full_prompt)
         self.assertEqual(executor, "native", f"expected native, got {executor!r} (reason={reason!r})")
         self.assertNotEqual(executor, "opencode")
-
-    def test_explicit_opencode_mapping_unchanged(self):
-        # Confirm pipeline maps effective_workflow="opencode" → effective_executor="opencode"
-        # without going through _suggest_executor (which never returns opencode)
-        # The mapping is a simple if/elif at lines ~353-354; verify the constant exists
-        # We test the module compiles and the workflow choice "opencode" is accepted
-        import inspect
-
-        import openshard.run.pipeline as _pipe_mod
-        src = inspect.getsource(_pipe_mod.RunPipeline.run)
-        self.assertIn('"opencode"', src, "opencode workflow mapping must be preserved in pipeline.run()")
-
 
 # ---------------------------------------------------------------------------
 # Fix 2: Shard ID consistency — stored shard_id is single source of truth

@@ -25,7 +25,7 @@ from openshard.history.shard_contract import build_shard_receipt
 from openshard.history.store import load_history
 from openshard.history.task_title import normalize_title_candidate
 from openshard.sync import envelope
-from tests.capture_fixtures import _git, _make_repo
+from tests.capture_fixtures import _git, _make_repo, next_second
 
 SID = "5a6b7c8d-1e2f-4a3b-9c8d-7e6f5a4b3c2d"
 SCHEMA = json.loads(
@@ -74,11 +74,6 @@ def _one(entry: dict, kind: str) -> dict:
     found = [e for e in _block(entry)["events"] if e["kind"] == kind]
     assert len(found) == 1, (kind, _block(entry)["events"])
     return found[0]
-
-
-def _wait_next_second() -> None:
-    """Hook times are whole seconds: make the next hook land in a later one."""
-    time.sleep(1.1)
 
 
 # ---------------------------------------------------------------------------
@@ -133,7 +128,7 @@ def _claude_session(repo: Path) -> None:
     with (repo / "README.md").open("a", encoding="utf-8") as fh:
         fh.write("one\ntwo\n")
     (repo / "a.py").write_text("x = 2\n", encoding="utf-8")
-    _wait_next_second()
+    next_second()
     _claude(repo, "UserPromptSubmit", prompt=(
         f"I don't like the preview, make it exactly like the real component {FOLLOW_UP_PHRASE} {SECRET}"))
     _claude(repo, "PostToolUse", tool_name="Bash", tool_input={"command": "ls"}, tool_response={"stdout": ""})
@@ -142,9 +137,9 @@ def _claude_session(repo: Path) -> None:
         _rejection(),
         _user_text("[Request interrupted by user for tool use]"),
     )
-    _wait_next_second()
+    next_second()
     _claude_log(_user_text("[Request interrupted by user]"))
-    _wait_next_second()  # Esc fires no hook: the next prompt arrives in the same turn
+    next_second()  # Esc fires no hook: the next prompt arrives in the same turn
     _claude(repo, "UserPromptSubmit", prompt=f"no, use the existing helper instead {FOLLOW_UP_PHRASE}")
     _claude(repo, "Stop")
 
@@ -208,7 +203,7 @@ class TestClaudeCode:
         _claude(repo, "PostToolUse", tool_name="Bash", tool_input={"command": "ls"}, tool_response={"stdout": ""})
         _claude_log(_enqueue("also add docs"))
         _claude(repo, "Stop")
-        _wait_next_second()
+        next_second()
         _claude_log({"type": "queue-operation", "operation": "dequeue", "timestamp": _now_ms()})
         _claude(repo, "UserPromptSubmit", prompt="also add docs")
         _claude(repo, "Stop")
@@ -254,7 +249,7 @@ class TestClaudeCode:
         env = {"CLAUDE_PROJECT_DIR": str(repo)}
         handle_claude_hook({**payload, "hook_event_name": "UserPromptSubmit", "prompt": "go"}, env=env)
         handle_claude_hook({**payload, "hook_event_name": "Stop"}, env=env)
-        _wait_next_second()
+        next_second()
         handle_claude_hook({**payload, "hook_event_name": "UserPromptSubmit", "prompt": "lgtm"}, env=env)
         handle_claude_hook({**payload, "hook_event_name": "Stop"}, env=env)
         first, second = _entries(repo)
@@ -295,7 +290,7 @@ class TestClaudeCode:
         _claude_transcript().write_text("", encoding="utf-8")
         _claude(repo, "UserPromptSubmit", prompt="build it")
         _claude(repo, "Stop")
-        _wait_next_second()
+        next_second()
         _claude(repo, "UserPromptSubmit", prompt="why did you pick that library?")
         _claude(repo, "Stop")
         _claude_log(_user_text("[Request interrupted by user]"))  # read at turn 2's fold, belongs to turn 2
@@ -343,7 +338,7 @@ class TestCodex:
                    {"type": "user_message", "message": f"actually use exponential backoff {INTERJECTION_PHRASE}"},
                    {"type": "turn_aborted", "reason": "interrupted"})
         _codex(repo, rollout, "Interrupt")  # the same Esc, seen by the hook too
-        _wait_next_second()
+        next_second()
         _codex(repo, rollout, "UserPromptSubmit", prompt="looks good, now add the docs")
         _codex_log(rollout, {"type": "task_started", "turn_id": "turn_2"},
                    {"type": "user_message", "message": "looks good, now add the docs"})
@@ -395,7 +390,7 @@ class TestOtherAgents:
 
         handle_hook(doc("beforeSubmitPrompt", prompt="add a dark mode toggle"), env={}, agent="cursor")
         handle_hook(doc("stop", status="aborted", loop_count=0), env={}, agent="cursor")
-        _wait_next_second()
+        next_second()
         handle_hook(doc("beforeSubmitPrompt", prompt="that's wrong, keep the light theme default"),
                     env={}, agent="cursor")
         handle_hook(doc("stop", status="completed", loop_count=0), env={}, agent="cursor")
@@ -414,7 +409,7 @@ class TestOtherAgents:
         run("session.created")
         run("chat.message", prompt="add a cache")
         run("session.idle")
-        _wait_next_second()
+        next_second()
         run("chat.message", prompt="continue")
         run("session.idle")
         (entry,) = _entries(repo)
@@ -432,7 +427,7 @@ class TestOtherAgents:
         handle_hook(doc("UserPromptSubmit", prompt="add a cli"), env={}, agent="grok_build")
         handle_hook(doc("PermissionDenied", toolName="run_terminal_command"), env={}, agent="grok_build")
         handle_hook(doc("Stop", reason="end_turn"), env={}, agent="grok_build")
-        _wait_next_second()
+        next_second()
         handle_hook(doc("UserPromptSubmit", prompt="ok go ahead"), env={}, agent="grok_build")
         handle_hook(doc("Stop", reason="end_turn"), env={}, agent="grok_build")
         (entry,) = _entries(repo)
@@ -606,7 +601,7 @@ class TestReceiptAndSync:
         _claude(repo, "Stop")
         for path in (repo / ".openshard" / "claude_sessions").glob("*.json"):
             path.unlink()  # a lost staging buffer: rebuilt from runs.jsonl at the next hook
-        _wait_next_second()
+        next_second()
         _claude(repo, "UserPromptSubmit", prompt="redo it")
         _claude(repo, "Stop")
         (entry,) = _entries(repo)

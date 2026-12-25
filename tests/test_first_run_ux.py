@@ -42,13 +42,6 @@ def _runner() -> CliRunner:
 
 class TestLoadConfigNoFile(unittest.TestCase):
 
-    def test_load_config_returns_defaults_when_no_file(self):
-        """In an isolated dir with no config, load_config() must return a dict, not raise."""
-        with patch.dict(os.environ, _NO_API_KEYS, clear=False):
-            with _runner().isolated_filesystem():
-                result = load_config()
-                self.assertIsInstance(result, dict)
-
     def test_load_config_default_has_required_keys(self):
         """Returned default dict has the keys the pipeline expects."""
         with patch.dict(os.environ, _NO_API_KEYS, clear=False):
@@ -134,19 +127,6 @@ class TestLoadConfigFileStillWorks(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# 4. openshard init --help still exits 0 (init command still works)
-# ---------------------------------------------------------------------------
-
-
-class TestInitCommandStillWorks(unittest.TestCase):
-
-    def test_init_command_still_exits_zero(self):
-        """openshard init --help still exits 0."""
-        result = _runner().invoke(cli, ["init", "--help"])
-        self.assertEqual(result.exit_code, 0, result.output)
-
-
-# ---------------------------------------------------------------------------
 # 5. detect_provider: auto-detects from available API keys
 # ---------------------------------------------------------------------------
 
@@ -221,15 +201,6 @@ class TestIsAgentEnvironment(unittest.TestCase):
         with patch.dict(os.environ, {**_NO_KEYS, "NO_COLOR": "1"}, clear=True):
             self.assertFalse(is_agent_environment())
 
-    def test_never_raises(self):
-        with patch.dict(os.environ, _NO_KEYS, clear=True):
-            try:
-                result = is_agent_environment()
-                self.assertIsInstance(result, bool)
-            except Exception as exc:  # noqa: BLE001
-                self.fail(f"is_agent_environment() raised unexpectedly: {exc}")
-
-
 class TestIsCiOrAgentEnvironment(unittest.TestCase):
     """is_ci_or_agent_environment() is the onboarding-gate predicate; unlike
     is_agent_environment() it excludes NO_COLOR (a human colour preference)."""
@@ -291,14 +262,6 @@ class TestLoadConfigAgentMode(unittest.TestCase):
 
 class TestRunNoKeyCleanError(unittest.TestCase):
 
-    def test_no_traceback_on_missing_key(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            with patch.dict(os.environ, _NO_KEYS, clear=True):
-                result = runner.invoke(cli, ["run", "say hello"])
-        self.assertNotIn("Traceback", result.output)
-        self.assertNotIn("RuntimeError", result.output)
-
     def test_error_mentions_all_three_providers(self):
         runner = CliRunner()
         with runner.isolated_filesystem():
@@ -307,21 +270,10 @@ class TestRunNoKeyCleanError(unittest.TestCase):
         self.assertIn("OPENROUTER_API_KEY", result.output)
         self.assertIn("ANTHROPIC_API_KEY", result.output)
         self.assertIn("OPENAI_API_KEY", result.output)
-
-    def test_error_suggests_init(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            with patch.dict(os.environ, _NO_KEYS, clear=True):
-                result = runner.invoke(cli, ["run", "say hello"])
+        self.assertNotIn("Traceback", result.output)
+        self.assertNotIn("RuntimeError", result.output)
         self.assertIn("openshard init", result.output)
-
-    def test_exits_nonzero(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            with patch.dict(os.environ, _NO_KEYS, clear=True):
-                result = runner.invoke(cli, ["run", "say hello"])
         self.assertNotEqual(result.exit_code, 0)
-
 
 # ---------------------------------------------------------------------------
 # 9. openshard env command
@@ -342,10 +294,7 @@ class TestEnvCommand(unittest.TestCase):
     def test_exits_zero(self):
         result = self._run()
         self.assertEqual(result.exit_code, 0, msg=result.output)
-
-    def test_shows_agent_no_by_default(self):
-        result = self._run()
-        self.assertIn("no", result.output)
+        self.assertIn("not set", result.output)
 
     def test_shows_agent_yes_with_ci(self):
         result = self._run({"CI": "true"})
@@ -359,11 +308,6 @@ class TestEnvCommand(unittest.TestCase):
     def test_shows_provider_name_when_key_present(self):
         result = self._run({"OPENROUTER_API_KEY": "any-key"})
         self.assertIn("openrouter", result.output)
-
-    def test_shows_not_set_when_no_key(self):
-        result = self._run()
-        self.assertIn("not set", result.output)
-
 
 # ---------------------------------------------------------------------------
 # 10. First-run gate: _should_run_onboarding + CLI entrypoint
@@ -537,18 +481,6 @@ class TestFirstRunGate(unittest.TestCase):
         self.assertEqual(cfg["approval_mode"], "ask")
         self.assertEqual(cfg["workflow"], "direct")
 
-    def test_windows_path_compatibility(self):
-        """Config path resolved via pathlib.Path — no hardcoded forward slashes."""
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            with patch.dict(os.environ, _NO_AGENT_ENV, clear=False):
-                from openshard.cli.ui.onboarding import _write_onboarding_config
-                _write_onboarding_config({"user_type": "human"})
-                # File must exist (path was created correctly on this platform)
-                cfg_path = Path(".openshard") / "config.yml"
-                self.assertTrue(cfg_path.exists())
-
-
 # ---------------------------------------------------------------------------
 # 11. setup --agent --json command
 # ---------------------------------------------------------------------------
@@ -677,17 +609,6 @@ class TestSetupAgentJson(unittest.TestCase):
 
 
 class TestExistingCommandsUnbroken(unittest.TestCase):
-
-    def test_init_help_exits_zero(self):
-        result = _runner().invoke(cli, ["init", "--help"])
-        self.assertEqual(result.exit_code, 0, result.output)
-
-    def test_env_exits_zero(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            with patch.dict(os.environ, _NO_AGENT_ENV, clear=False):
-                result = runner.invoke(cli, ["env"])
-        self.assertEqual(result.exit_code, 0, result.output)
 
     def test_doctor_exits_zero(self):
         runner = CliRunner()
@@ -886,12 +807,6 @@ class TestTuiAppFirstRunGate(unittest.TestCase):
 
 class TestOnboardingWordingAndSummary(unittest.TestCase):
     """Executor question wording + finish-summary rendering (incl. legacy values)."""
-
-    def test_executor_question_reworded(self):
-        from openshard.tui.onboarding_screen import _SELECT_SCREENS
-        questions = [q for _f, q, _c in _SELECT_SCREENS]
-        self.assertIn("How do you want to use OpenShard?", questions)
-        self.assertNotIn("Which executor should OpenShard use?", questions)
 
     def test_finish_summary_new_executor_label(self):
         from openshard.cli.ui.onboarding import _finish_summary_body

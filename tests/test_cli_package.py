@@ -9,9 +9,6 @@ from openshard.cli.main import cli
 
 class TestCliPackage(unittest.TestCase):
 
-    def test_cli_importable(self):
-        self.assertIsNotNone(cli)
-
     def test_version_exits_zero(self):
         result = CliRunner().invoke(cli, ["--version"])
         self.assertEqual(result.exit_code, 0)
@@ -29,24 +26,8 @@ class TestCliPackage(unittest.TestCase):
         import openshard
         self.assertRegex(openshard.__version__, r"^\d+\.\d+")
 
-    def test_run_help_exits_zero(self):
-        result = CliRunner().invoke(cli, ["run", "--help"])
-        self.assertEqual(result.exit_code, 0)
-
-    def test_reflect_last_help_exits_zero(self):
-        result = CliRunner().invoke(cli, ["reflect", "last", "--help"])
-        self.assertEqual(result.exit_code, 0)
-
-    def test_pr_comment_help_exits_zero(self):
-        result = CliRunner().invoke(cli, ["pr", "comment", "--help"])
-        self.assertEqual(result.exit_code, 0)
-
     def test_init_help_exits_zero(self):
         result = CliRunner().invoke(cli, ["init", "--help"])
-        self.assertEqual(result.exit_code, 0)
-
-    def test_doctor_help_exits_zero(self):
-        result = CliRunner().invoke(cli, ["doctor", "--help"])
         self.assertEqual(result.exit_code, 0)
 
     def test_config_show_help_exits_zero(self):

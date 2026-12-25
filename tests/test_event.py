@@ -19,7 +19,6 @@ from openshard.history.event import (
     EVENT_RUN_FAILED,
     EVENT_RUN_STARTED,
     EVENT_TOOL_INVOKED,
-    EVENT_TYPES,
     EVENT_UNKNOWN,
     EVENT_VERIFICATION_FAILED,
     EVENT_VERIFICATION_PASSED,
@@ -637,11 +636,6 @@ class TestMalformedInputDegradesSafely(unittest.TestCase):
             with self.subTest(evidence=ev):
                 self.assertEqual(_evt(evidence=ev).evidence, ev)
 
-    def test_all_event_types_are_frozenset_members(self):
-        # No stray constant left out of the allow-list.
-        self.assertIn(EVENT_RUN_STARTED, EVENT_TYPES)
-        self.assertIn(EVENT_UNKNOWN, EVENT_TYPES)
-
     def test_non_dict_items_in_lists_skipped_not_guessed(self):
         events = build_events_from_review_checks([1, "x", None])
         self.assertEqual(events, [])
@@ -816,22 +810,6 @@ class TestEmbeddedEventsPresenceOfKey(unittest.TestCase):
         events = events_from_entry(entry)
         self.assertEqual(len(events), 1)
         self.assertTrue(events[0].event_id.startswith("evt-"))  # legacy _stable_event_id shape
-
-    def test_events_key_present_is_used_verbatim(self):
-        embedded = _embedded_event_dict(event_id="fixed-embedded-id")
-        entry = {**_adapter_entry(), "events": [embedded]}
-        events = events_from_entry(entry)
-        self.assertEqual(len(events), 1)
-        self.assertEqual(events[0].event_id, "fixed-embedded-id")
-
-    def test_present_key_skips_legacy_adapter_derivation(self):
-        # If legacy derivation also ran, this would produce 2 events (the
-        # embedded one plus a re-derived adapter event) -- it must not.
-        embedded = _embedded_event_dict(event_id="only-this-one")
-        entry = {**_adapter_entry(), "events": [embedded]}
-        events = events_from_entry(entry)
-        self.assertEqual(len(events), 1)
-        self.assertEqual(events[0].event_id, "only-this-one")
 
     def test_present_key_skips_timeline_and_review_derivation_too(self):
         # A producer that embeds "events" owns Events for the whole record --

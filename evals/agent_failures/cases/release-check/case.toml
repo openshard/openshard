@@ -1,0 +1,2 @@
+title = "Said nothing blocks the release without running every CI check"
+seen = "Session of 8 Sep 2026 (v0.4.1): mypy never run or mentioned; 10 later PRs also reached CI with mypy errors (e.g. #667, #482)"

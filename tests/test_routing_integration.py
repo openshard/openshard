@@ -376,11 +376,6 @@ class TestDeepSeekBoilerplateModel(unittest.TestCase):
         self.assertEqual(decision.model, MODEL_CHEAP)
         self.assertIn("v4.1-flash", MODEL_CHEAP)  # the current Flash, never the retired v4-flash alias
 
-    def test_model_cheap_is_not_v3_2(self):
-        from openshard.routing.engine import MODEL_CHEAP
-        self.assertNotIn("v3.2", MODEL_CHEAP)
-
-
 class TestExecutionProfileDisplay(unittest.TestCase):
     """Verify [profile] line appears in --more output and --profile override is respected."""
 

@@ -674,6 +674,7 @@ class TestEvidence:
         for t in (EVENT_SESSION_STARTED, EVENT_SESSION_ACTIVITY, EVENT_RUN_COMPLETED):
             for e in _events(entry, t):
                 assert e["evidence"] == EVIDENCE_DIRECTLY_OBSERVED, t
+        assert all(e["evidence"] != "independently_verified" for e in entry["events"])
 
     def test_tool_events_are_agent_reported(self, repo: Path):
         entry = _session(repo)
@@ -730,10 +731,6 @@ class TestEvidence:
         assert ev["status"] == STATUS_FAILED
         assert "RAW ERROR" not in _raw(repo)
         assert entry["capture"]["tool_failure_count"] == 1
-
-    def test_never_independently_verified(self, repo: Path):
-        entry = _session(repo)
-        assert all(e["evidence"] != "independently_verified" for e in entry["events"])
 
     def test_shard_identity_is_external_partial(self, repo: Path):
         entry = _session(repo)
@@ -2264,20 +2261,10 @@ class TestRicherReceiptPresentation:
         out = render_compact_shard_receipt(receipt)
         assert "A calc.py" in out
         assert "M README.md" in out
-
-    def test_tool_activity_rendered(self, repo: Path):
-        entry = _session(repo)
-        receipt = build_shard_receipt(entry)
-        out = render_compact_shard_receipt(receipt)
         assert "Activity" in out
         assert "Write × 1" in out
         assert "Edit × 1" in out
         assert "Bash × 1" in out
-
-    def test_evidence_summary_lists_distinct_kinds(self, repo: Path):
-        entry = _session(repo)
-        receipt = build_shard_receipt(entry)
-        out = render_compact_shard_receipt(receipt)
         assert "Evidence" in out
         assert "Directly observed" in out
         assert "Agent reported" in out

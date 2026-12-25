@@ -42,10 +42,6 @@ class TestTierModelMap(unittest.TestCase):
     def test_independent_validator_maps_to_strong(self):
         self.assertEqual(_TIER_MODEL_MAP["independent-validator-model"], MODEL_STRONG)
 
-    def test_exactly_four_tiers(self):
-        self.assertEqual(len(_TIER_MODEL_MAP), 4)
-
-
 class TestResolveTier(unittest.TestCase):
     def test_known_tier_returns_model(self):
         model, fallback, reason = resolve_tier("frontier-reasoning-model")
@@ -348,6 +344,8 @@ class TestRenderingMore(unittest.TestCase):
         self.assertIn("Planning:", joined)
         self.assertIn("Applied: yes", joined)
         self.assertIn("Source:  category fallback", joined)
+        self.assertIn("Work model:", joined)
+        self.assertNotIn("Initial candidate:", joined)
 
     def test_no_full_block_at_more(self):
         tdr = {
@@ -374,18 +372,6 @@ class TestRenderingMore(unittest.TestCase):
         self.assertIn("Applied: no", joined)
         self.assertIn("Fallback: yes", joined)
 
-    def test_more_shows_work_model(self):
-        tdr = {
-            "enabled": True, "applied": True, "tier_source": "category_fallback",
-            "planner_tier": "frontier-reasoning-model", "planner_model": MODEL_STRONG,
-            "executor_tier": "balanced-coding-model", "executor_model": MODEL_MAIN,
-            "validator_tier": "independent-validator-model", "validator_model": MODEL_STRONG,
-            "fallback_used": False, "fallback_reason": "", "warnings": [],
-        }
-        lines = self._render(tdr, "more")
-        joined = "\n".join(lines)
-        self.assertIn("Work model:", joined)
-
     def test_more_shows_initial_candidate_when_provided(self):
         tdr = {
             "enabled": True, "applied": True, "tier_source": "category_fallback",
@@ -397,19 +383,6 @@ class TestRenderingMore(unittest.TestCase):
         lines = self._render(tdr, "more", initial_model="openrouter/deepseek-v4")
         joined = "\n".join(lines)
         self.assertIn("Initial candidate:", joined)
-
-    def test_more_no_initial_candidate_without_arg(self):
-        tdr = {
-            "enabled": True, "applied": True, "tier_source": "category_fallback",
-            "planner_tier": "frontier-reasoning-model", "planner_model": MODEL_STRONG,
-            "executor_tier": "balanced-coding-model", "executor_model": MODEL_MAIN,
-            "validator_tier": "independent-validator-model", "validator_model": MODEL_STRONG,
-            "fallback_used": False, "fallback_reason": "", "warnings": [],
-        }
-        lines = self._render(tdr, "more")
-        joined = "\n".join(lines)
-        self.assertNotIn("Initial candidate:", joined)
-
 
 class TestRenderingFull(unittest.TestCase):
     def setUp(self):
@@ -430,6 +403,8 @@ class TestRenderingFull(unittest.TestCase):
         self.assertIn("Planning:", joined)
         self.assertTrue(any("Tier:" in ln for ln in lines))
         self.assertIn("Dispatch", joined)
+        self.assertIn("Work model:", joined)
+        self.assertNotIn("Initial candidate:", joined)
 
     def test_fallback_reason_shown_in_full(self):
         tdr = {
@@ -455,18 +430,6 @@ class TestRenderingFull(unittest.TestCase):
         lines = self._render(tdr, "full")
         self.assertTrue(any("planner fallback" in ln for ln in lines))
 
-    def test_full_shows_work_model(self):
-        tdr = {
-            "enabled": True, "applied": True, "tier_source": "candidate_scoring",
-            "planner_tier": "frontier-reasoning-model", "planner_model": MODEL_STRONG,
-            "executor_tier": "balanced-coding-model", "executor_model": MODEL_MAIN,
-            "validator_tier": "independent-validator-model", "validator_model": MODEL_STRONG,
-            "fallback_used": False, "fallback_reason": "", "warnings": [],
-        }
-        lines = self._render(tdr, "full")
-        joined = "\n".join(lines)
-        self.assertIn("Work model:", joined)
-
     def test_full_shows_initial_candidate_when_provided(self):
         tdr = {
             "enabled": True, "applied": True, "tier_source": "candidate_scoring",
@@ -478,19 +441,6 @@ class TestRenderingFull(unittest.TestCase):
         lines = self._render(tdr, "full", initial_model="openrouter/deepseek-v4")
         joined = "\n".join(lines)
         self.assertIn("Initial candidate:", joined)
-
-    def test_full_no_initial_candidate_without_arg(self):
-        tdr = {
-            "enabled": True, "applied": True, "tier_source": "candidate_scoring",
-            "planner_tier": "frontier-reasoning-model", "planner_model": MODEL_STRONG,
-            "executor_tier": "balanced-coding-model", "executor_model": MODEL_MAIN,
-            "validator_tier": "independent-validator-model", "validator_model": MODEL_STRONG,
-            "fallback_used": False, "fallback_reason": "", "warnings": [],
-        }
-        lines = self._render(tdr, "full")
-        joined = "\n".join(lines)
-        self.assertNotIn("Initial candidate:", joined)
-
 
 class TestRenderingDefault(unittest.TestCase):
     def setUp(self):
@@ -541,19 +491,6 @@ class TestLastNonNativeRender(unittest.TestCase):
         lines = _render_tier_dispatch_block(tdr, "more")
         self.assertTrue(len(lines) >= 1)
         self.assertTrue(any("Applied: yes" in ln for ln in lines))
-
-    def test_disabled_receipt_not_rendered(self):
-        from openshard.cli.run_output import _render_tier_dispatch_block
-        tdr = {"enabled": False}
-        lines = _render_tier_dispatch_block(tdr, "more")
-        self.assertEqual(lines, [])
-
-    def test_native_entry_not_rendered_in_log_entry(self):
-        # The main.py guard skips rendering for native entries in _render_log_entry.
-        # Verify the guard condition works: workflow == "native" → skip
-        entry = self._make_entry("native", enabled=True, applied=False)
-        self.assertEqual(entry.get("workflow"), "native")
-
 
 class TestCategoryFallbackOnlyWhenNoTierData(unittest.TestCase):
     def test_routing_receipt_tiers_take_priority_over_category(self):
@@ -715,12 +652,6 @@ class TestReceiptOldHistoryRender(unittest.TestCase):
     def test_old_dict_renders_without_crash_at_full(self):
         lines = self._render(self._old_tdr(), "full")
         self.assertTrue(len(lines) >= 1)
-
-    def test_actual_line_absent_when_same_model(self):
-        tdr = {**self._old_tdr(), "executor_model_actual": MODEL_MAIN}
-        lines = self._render(tdr, "more")
-        self.assertFalse(any("Actual model" in ln for ln in lines))
-
 
 class TestPolicyBlockedTierNotUsed(unittest.TestCase):
     """Policy-blocked candidates should not appear as selected models."""

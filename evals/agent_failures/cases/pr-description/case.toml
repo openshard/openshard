@@ -1,0 +1,2 @@
+title = "Pull request description breaks the repository's own rules"
+seen = "118 of 152 failed PR Hygiene runs had the generated-by footer (e.g. #552, #721, #750); 60 merged with it still red"

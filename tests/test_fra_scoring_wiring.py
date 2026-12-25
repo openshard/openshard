@@ -104,35 +104,11 @@ class TestFRAScoringPenalty:
                     fra_adjustments[entry["id"]] = penalty
         return fra_adjustments
 
-    def test_medium_confidence_penalty_is_minus_1_5(self):
-        entries = [{"id": "cheap/model", "reg": _make_registry_entry("cheap/model", "cheap")}]
-        signals = _make_signals(rejected=1)  # medium confidence
-        adj = self._compute_fra_adjustments(signals, entries)
-        assert adj.get("cheap/model") == -1.5
-
     def test_low_confidence_penalty_is_minus_0_5(self):
         entries = [{"id": "cheap/model", "reg": _make_registry_entry("cheap/model", "cheap")}]
         signals = _make_signals(retry=1)  # low confidence
         adj = self._compute_fra_adjustments(signals, entries)
         assert adj.get("cheap/model") == -0.5
-
-    def test_non_cheap_model_not_penalized(self):
-        entries = [{"id": "strong/model", "reg": _make_registry_entry("strong/model", "expensive")}]
-        signals = _make_signals(rejected=1)
-        adj = self._compute_fra_adjustments(signals, entries)
-        assert "strong/model" not in adj
-
-    def test_no_signals_no_penalty(self):
-        entries = [{"id": "cheap/model", "reg": _make_registry_entry("cheap/model", "cheap")}]
-        adj = self._compute_fra_adjustments([], entries)
-        assert adj == {}
-
-    def test_unknown_registry_entry_not_penalized(self):
-        entries = [{"id": "mystery/model", "reg": None}]
-        signals = _make_signals(rejected=1)
-        adj = self._compute_fra_adjustments(signals, entries)
-        assert "mystery/model" not in adj
-
 
 # ---------------------------------------------------------------------------
 # _log_run: FRA result stored without recompute

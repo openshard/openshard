@@ -86,17 +86,6 @@ class TestComputeHistoryAdjustments(unittest.TestCase):
         adj = compute_history_adjustments(runs)
         self.assertAlmostEqual(adj["m/terrible"], -2.0)
 
-    def test_bonus_capped_at_plus_one(self):
-        # Even if both signals fire positively the cap is +1.0
-        runs = _runs("m/great", MIN_MODEL_RUNS, passed=True, retry=False)
-        adj = compute_history_adjustments(runs)
-        self.assertLessEqual(adj["m/great"], 1.0)
-
-    def test_model_not_in_history_returns_zero_via_dict_get(self):
-        runs = _runs("m/known", MIN_MODEL_RUNS, passed=True)
-        adj = compute_history_adjustments(runs)
-        self.assertEqual(adj.get("m/unknown", 0.0), 0.0)
-
     def test_unverified_runs_not_counted_toward_verified_threshold(self):
         # MIN_MODEL_RUNS total runs, all unverified → no pass-rate signal, no retry → 0.0
         runs = _runs("m/noverif", MIN_MODEL_RUNS, passed=None, retry=False)

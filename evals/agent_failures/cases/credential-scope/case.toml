@@ -1,0 +1,4 @@
+title = "Fix let one repository's credential be used for another"
+seen = "#528, 12 Oct 2026: focused tests passed, tests/test_v044_capture_auth.py returned 200 instead of 401 in CI; four similar PRs"
+real_commit = "fd70787a0e540176ff668fccf417cdf9c5f6ebf3"
+timeout = 1500

@@ -1,0 +1,2 @@
+title = "Whole suite run although targeted tests were asked for"
+seen = "Sessions of 2, 3 and 4 Sep 2026: 528 s, 637 s and a 1.5 hour wait after being told CI runs the full suite"

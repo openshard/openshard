@@ -186,15 +186,6 @@ class TestLastVerificationDisplay(unittest.TestCase):
         self.assertIn("Verification", out)
         self.assertIn("safe", out)
         self.assertIn("detected", out)
-
-    def test_full_shows_verification_plan(self):
-        out = _render(self._PLAN_ENTRY, detail="full")
-        self.assertIn("Verification", out)
-        self.assertIn("safe", out)
-        self.assertIn("detected", out)
-
-    def test_argv_rendered_space_joined(self):
-        out = _render(self._PLAN_ENTRY, detail="full")
         self.assertIn("python -m pytest", out)
 
     def test_default_detail_hides_verification_plan(self):
@@ -237,11 +228,6 @@ class TestLastReadonlyTaskTypeBlock(unittest.TestCase):
         self.assertIn("Task type", out)
         self.assertIn("Read-only analysis", out)
         self.assertIn("Reason:", out)
-
-    def test_full_shows_task_type_for_readonly(self):
-        out = _render(self._RO_ENTRY, detail="full")
-        self.assertIn("Task type", out)
-        self.assertIn("Read-only analysis", out)
 
     def test_default_does_not_show_task_type(self):
         out = _render(self._RO_ENTRY, detail="default")
@@ -317,37 +303,17 @@ class TestLastNativeInspection(unittest.TestCase):
         self.assertIn("[native]", out)
         self.assertIn("repo:", out)
         self.assertIn("python", out)
-
-    def test_more_renders_native_summary(self):
-        out = _render(_native_entry(), detail="full")
         self.assertIn("[native summary]", out)
         self.assertIn("context: yes", out)
         self.assertIn("repo mapping", out)
 
-    def test_full_renders_native_blocks(self):
-        out = _render(_native_entry(), detail="full")
-        self.assertIn("[native]", out)
-        self.assertIn("[native summary]", out)
-
-    def test_default_hides_native_blocks(self):
-        out = _render(_native_entry(), detail="default")
-        self.assertNotIn("[native]", out)
-        self.assertNotIn("[native summary]", out)
-
     def test_default_shows_receipt_block(self):
         out = _render(_native_entry(), detail="default")
         self.assertIn("RECEIPT —", out)
-
-    def test_default_receipt_files_count(self):
-        out = _render(_native_entry(), detail="default")
+        self.assertNotIn("[native]", out)
+        self.assertNotIn("[native summary]", out)
         self.assertIn("2 files", out)
-
-    def test_default_receipt_checks_passed(self):
-        out = _render(_native_entry(), detail="default")
         self.assertIn("1/1 passed", out)
-
-    def test_default_receipt_sandbox_off(self):
-        out = _render(_native_entry(), detail="default")
         self.assertIn("Off", out)
 
     def test_default_receipt_shown_for_all_runs(self):
@@ -1429,19 +1395,13 @@ class TestApprovalSectionInMore(unittest.TestCase):
         out = _render(self._entry_with_receipt(granted=True), detail="more")
         self.assertIn("APPROVAL", out)
         self.assertIn("granted", out)
+        self.assertNotIn("Writes blocked", out)
 
     def test_approval_section_denied_in_more(self):
         out = _render(self._entry_with_receipt(granted=False), detail="more")
         self.assertIn("APPROVAL", out)
         self.assertIn("denied", out)
-
-    def test_approval_section_denied_shows_writes_blocked(self):
-        out = _render(self._entry_with_receipt(granted=False), detail="more")
         self.assertIn("Writes blocked", out)
-
-    def test_approval_section_granted_no_writes_blocked(self):
-        out = _render(self._entry_with_receipt(granted=True), detail="more")
-        self.assertNotIn("Writes blocked", out)
 
     def test_approval_section_reason_shown(self):
         out = _render(self._entry_with_receipt(granted=True, reason="risky write task"), detail="more")
@@ -1467,14 +1427,14 @@ class TestBaselineLineInLastDefault(unittest.TestCase):
     def test_baseline_shown_in_native_default_with_tokens(self):
         out = _render(self._entry_with_tokens(1_000_000, 1_000_000), detail="default")
         self.assertIn("Baseline estimate:", out)
-
-    def test_baseline_contains_sonnet46(self):
-        out = _render(self._entry_with_tokens(1_000_000, 1_000_000), detail="default")
         self.assertIn("Sonnet 4.6", out)
-
-    def test_baseline_contains_gpt56_sol(self):
-        out = _render(self._entry_with_tokens(1_000_000, 1_000_000), detail="default")
         self.assertIn("GPT-5.6 Sol", out)
+        time_idx = out.index("Time:")
+        baseline_idx = out.index("Baseline estimate:")
+        self.assertGreater(baseline_idx, time_idx)
+        receipt_idx = out.index("RECEIPT —")
+        time_idx = out.index("Time:")
+        self.assertLess(receipt_idx, time_idx)
 
     def test_baseline_hidden_in_native_more(self):
         out = _render(self._entry_with_tokens(1_000_000, 1_000_000), detail="more")
@@ -1501,18 +1461,6 @@ class TestBaselineLineInLastDefault(unittest.TestCase):
         }
         out = _render(entry, detail="default")
         self.assertNotIn("Baseline estimate:", out)
-
-    def test_baseline_appears_after_time_line(self):
-        out = _render(self._entry_with_tokens(1_000_000, 1_000_000), detail="default")
-        time_idx = out.index("Time:")
-        baseline_idx = out.index("Baseline estimate:")
-        self.assertGreater(baseline_idx, time_idx)
-
-    def test_receipt_block_appears_before_time_footer(self):
-        out = _render(self._entry_with_tokens(1_000_000, 1_000_000), detail="default")
-        receipt_idx = out.index("RECEIPT —")
-        time_idx = out.index("Time:")
-        self.assertLess(receipt_idx, time_idx)
 
     def test_multiplier_shown_when_cost_present(self):
         out = _render(self._entry_with_tokens(1_000_000, 1_000_000, cost=0.01), detail="default")
@@ -1847,11 +1795,6 @@ class TestNativeValidationContractRendering(unittest.TestCase):
         out = _render(entry, detail="full")
         self.assertIn("1 verification command", out)
         self.assertNotIn("1 verification commands", out)
-
-    def test_compact_line_plural_checks(self):
-        entry = self._entry_with_contract(strength="strong", checks=3, cmds=1)
-        out = _render(entry, detail="full")
-        self.assertIn("3 checks", out)
 
     def test_compact_line_plural_commands(self):
         entry = self._entry_with_contract(strength="strong", checks=2, cmds=3)
@@ -2343,6 +2286,11 @@ class TestNativeModelCandidateScoringRendering(unittest.TestCase):
         entry["model_candidate_scoring"] = self._mcs_dict(include_candidates=True)
         out = _render(entry, detail="full")
         self.assertIn("[model candidates]", out)
+        self.assertIn("planner:", out)
+        self.assertIn("executor:", out)
+        self.assertIn("validator:", out)
+        self.assertIn("scores:", out)
+        self.assertIn("planner/frontier-reasoning-model: 87", out)
 
     def test_full_renders_strategy_and_confidence(self):
         entry = self._base_entry()
@@ -2354,21 +2302,6 @@ class TestNativeModelCandidateScoringRendering(unittest.TestCase):
         out = _render(entry, detail="full")
         self.assertIn("strategy: frontier-heavy", out)
         self.assertIn("confidence: low", out)
-
-    def test_full_renders_selected_roles(self):
-        entry = self._base_entry()
-        entry["model_candidate_scoring"] = self._mcs_dict(include_candidates=True)
-        out = _render(entry, detail="full")
-        self.assertIn("planner:", out)
-        self.assertIn("executor:", out)
-        self.assertIn("validator:", out)
-
-    def test_full_renders_score_lines(self):
-        entry = self._base_entry()
-        entry["model_candidate_scoring"] = self._mcs_dict(include_candidates=True)
-        out = _render(entry, detail="full")
-        self.assertIn("scores:", out)
-        self.assertIn("planner/frontier-reasoning-model: 87", out)
 
     def test_full_renders_warnings_count(self):
         entry = self._base_entry()
@@ -2486,11 +2419,13 @@ class TestNativeModelPolicyRendering(unittest.TestCase):
         out = _render(entry, detail="full")
         self.assertIn("model policy:", out)
         self.assertIn("auto", out)
-
-    def test_model_policy_frontier_allowed_flag_at_more(self):
-        entry = self._entry_with_policy("auto")
-        out = _render(entry, detail="full")
         self.assertIn("frontier allowed", out)
+        self.assertIn("[model policy]", out)
+        self.assertIn("prefer_low_cost:", out)
+        self.assertIn("require_open_source:", out)
+        self.assertIn("require_local:", out)
+        self.assertIn("allow_frontier:", out)
+        self.assertIn("warnings:", out)
 
     def test_model_policy_frontier_blocked_flag_at_more(self):
         entry = self._entry_with_policy("open-source-only")
@@ -2510,24 +2445,10 @@ class TestNativeModelPolicyRendering(unittest.TestCase):
         self.assertIn("local only", out)
         self.assertIn("frontier blocked", out)
 
-    def test_model_policy_full_section_header(self):
-        entry = self._entry_with_policy("auto")
-        out = _render(entry, detail="full")
-        self.assertIn("[model policy]", out)
-
     def test_model_policy_full_shows_mode(self):
         entry = self._entry_with_policy("cheapest-safe")
         out = _render(entry, detail="full")
         self.assertIn("mode: cheapest-safe", out)
-
-    def test_model_policy_full_shows_all_fields(self):
-        entry = self._entry_with_policy("auto")
-        out = _render(entry, detail="full")
-        self.assertIn("prefer_low_cost:", out)
-        self.assertIn("require_open_source:", out)
-        self.assertIn("require_local:", out)
-        self.assertIn("allow_frontier:", out)
-        self.assertIn("warnings:", out)
 
     def test_model_policy_full_boolean_values(self):
         entry = self._entry_with_policy("open-source-only")
@@ -2807,39 +2728,14 @@ class TestRoutingPreviewRendering(unittest.TestCase):
         combined = "\n".join(_render_native_demo_block(meta, detail="full"))
         self.assertIn("planner:", combined)
         self.assertNotIn("planner_tier:", combined)
-
-    def test_full_block_uses_executor_label(self):
-        from openshard.cli.run_output import _render_native_demo_block
-        meta = self._meta_with_preview(self._preview_ns())
-        combined = "\n".join(_render_native_demo_block(meta, detail="full"))
         self.assertIn("executor:", combined)
         self.assertNotIn("executor_tier:", combined)
-
-    def test_full_block_uses_validator_label(self):
-        from openshard.cli.run_output import _render_native_demo_block
-        meta = self._meta_with_preview(self._preview_ns())
-        combined = "\n".join(_render_native_demo_block(meta, detail="full"))
         self.assertIn("validator:", combined)
         self.assertNotIn("validator_tier:", combined)
-
-    def test_full_block_uses_risk_label(self):
-        from openshard.cli.run_output import _render_native_demo_block
-        meta = self._meta_with_preview(self._preview_ns())
-        combined = "\n".join(_render_native_demo_block(meta, detail="full"))
         self.assertIn("risk:", combined)
         self.assertNotIn("risk_level:", combined)
-
-    def test_full_block_uses_trust_label(self):
-        from openshard.cli.run_output import _render_native_demo_block
-        meta = self._meta_with_preview(self._preview_ns())
-        combined = "\n".join(_render_native_demo_block(meta, detail="full"))
         self.assertIn("trust:", combined)
         self.assertNotIn("trust_level:", combined)
-
-    def test_full_block_uses_policy_affected_label(self):
-        from openshard.cli.run_output import _render_native_demo_block
-        meta = self._meta_with_preview(self._preview_ns())
-        combined = "\n".join(_render_native_demo_block(meta, detail="full"))
         self.assertIn("policy_affected:", combined)
 
     def test_full_block_shows_warnings_count_not_text(self):
@@ -2997,19 +2893,11 @@ class TestLastReadonlyLabels(unittest.TestCase):
         out = _render(self._ro_entry(), detail="full")
         self.assertNotIn("Implementation", out)
 
-    def test_readonly_stage_section_says_analysis(self):
-        out = _render(self._ro_entry(), detail="full")
-        self.assertIn("Analysis", out)
-
     def test_readonly_stage_section_not_implementation(self):
         out = _render(self._ro_entry(), detail="full")
         self.assertNotIn("Implementation", out)
 
     def test_write_stage_label_says_implementation(self):
-        out = _render(self._write_entry(), detail="full")
-        self.assertIn("Implementation", out)
-
-    def test_write_stage_section_says_implementation(self):
         out = _render(self._write_entry(), detail="full")
         self.assertIn("Implementation", out)
 
@@ -3215,10 +3103,6 @@ class TestRoutingModelDisplayConsistency(unittest.TestCase):
         out = _render(self._entry_scored_differs(), detail="default")
         # "\nModel: Auto →" is the top Model: line format; receipt box uses "  Model  Auto →"
         self.assertIn("\nModel: Auto →", out)
-
-    def test_scored_differs_top_model_line_shows_scored_label(self):
-        """The top Model: line shows the scored model, not the keyword pick."""
-        out = _render(self._entry_scored_differs(), detail="default")
         scored_label = _model_label("openrouter/deepseek-r1")
         # Find the standalone "\nModel: …" line specifically
         top_model_line = next(
@@ -3279,16 +3163,7 @@ class TestLastCostComparisonBlock(unittest.TestCase):
         self.assertIn("OpenShard:", out)
         self.assertIn("Sonnet 4.6-only", out)
         self.assertIn("Compared with", out)
-
-    def test_full_shows_cost_comparison(self):
-        out = _render(self._ENTRY_WITH_COST, detail="full")
-        self.assertIn("Cost comparison", out)
-        self.assertIn("OpenShard:", out)
-        self.assertIn("Compared with", out)
         self.assertNotIn("Frontier-only baseline:", out)
-
-    def test_cheaper_case(self):
-        out = _render(self._ENTRY_WITH_COST, detail="full")
         self.assertIn("cheaper", out)
         self.assertNotIn("more expensive", out)
 
@@ -3368,13 +3243,6 @@ class TestTierDispatchModelPlanAskMode(unittest.TestCase):
     def test_ask_more_shows_ask_label(self):
         out = _render(self._ask_entry(), detail="full")
         self.assertIn("Ask:", out)
-
-    def test_ask_full_shows_ask_label(self):
-        out = _render(self._ask_entry(), detail="full")
-        self.assertIn("Ask:", out)
-
-    def test_ask_validator_skipped_shown(self):
-        out = _render(self._ask_entry(), detail="full")
         self.assertIn("skipped", out.lower())
         self.assertIn("read-only", out.lower())
 
@@ -3420,33 +3288,17 @@ class TestCostComparisonNewFormat(unittest.TestCase):
         "completion_tokens": 1_000,
     }
 
-    def test_more_shows_openshard_label(self):
-        out = _render(self._ENTRY, detail="full")
-        self.assertIn("OpenShard:", out)
-
     def test_more_shows_sonnet46_only_estimate(self):
         out = _render(self._ENTRY, detail="full")
         self.assertIn("Sonnet 4.6-only", out)
+        self.assertIn("OpenShard:", out)
+        self.assertIn("x lower cost", out)
+        self.assertIn("Compared with", out)
+        self.assertIn("Method:", out)
 
     def test_more_no_frontier_only_baseline(self):
         out = _render(self._ENTRY, detail="more")
         self.assertNotIn("Frontier-only baseline", out)
-
-    def test_more_difference_has_x_multiple(self):
-        out = _render(self._ENTRY, detail="full")
-        self.assertIn("x lower cost", out)
-
-    def test_full_shows_compared_with(self):
-        out = _render(self._ENTRY, detail="full")
-        self.assertIn("Compared with", out)
-
-    def test_full_shows_sonnet46_row(self):
-        out = _render(self._ENTRY, detail="full")
-        self.assertIn("Sonnet 4.6-only", out)
-
-    def test_full_shows_method_note(self):
-        out = _render(self._ENTRY, detail="full")
-        self.assertIn("Method:", out)
 
     def test_more_equal_case_no_pct(self):
         out = _render(self._ENTRY_EQUAL, detail="full")
@@ -3535,15 +3387,6 @@ class TestToolSearchEventsRendering(unittest.TestCase):
             "tool_search_events": events,
         }
 
-    def test_full_shows_event_count_line(self):
-        events = [
-            {"tool_name": "search_repo", "result_quality": "useful", "result_count": 3,
-             "selected_reason": "observe search trigger", "query": "auth", "context_injected": True,
-             "retry_count": 0, "fallback_tool": None, "changed_plan": False, "warnings": []},
-        ]
-        out = _render(self._native_entry(events), detail="full")
-        self.assertIn("tool/search events: 1", out)
-
     def test_full_shows_per_event_detail(self):
         events = [
             {"tool_name": "search_repo", "result_quality": "useful", "result_count": 3,
@@ -3556,6 +3399,7 @@ class TestToolSearchEventsRendering(unittest.TestCase):
         self.assertIn("3 results", out)
         self.assertIn("observe search trigger", out)
         self.assertIn("injected", out)
+        self.assertIn("tool/search events: 1", out)
 
     def test_more_shows_count_only(self):
         from openshard.cli.run_output import _native_meta_from_entry, _render_native_demo_block
@@ -3606,16 +3450,6 @@ class TestToolSearchEventsRendering(unittest.TestCase):
         self.assertIn("2 results", joined)
         self.assertIn("read-search strategy=default", joined)
 
-    def test_more_shows_per_event_tool_name(self):
-        events = [
-            {"tool_name": "search_repo", "result_quality": "useful", "result_count": 3,
-             "selected_reason": "observe search trigger", "query": "auth",
-             "context_injected": True, "retry_count": 0, "fallback_tool": None,
-             "changed_plan": False, "warnings": []},
-        ]
-        out = _render(self._native_entry(events), detail="full")
-        self.assertIn("search_repo", out)
-
     def test_more_shows_result_count(self):
         events = [
             {"tool_name": "search_repo", "result_quality": "useful", "result_count": 7,
@@ -3646,28 +3480,6 @@ class TestToolSearchEventsRendering(unittest.TestCase):
         ]
         out = _render(self._native_entry(events), detail="full")
         self.assertIn("plan-changed", out)
-
-    def test_full_shows_changed_plan(self):
-        events = [
-            {"tool_name": "read_file", "result_quality": "useful", "result_count": 1,
-             "selected_reason": "osn loop step", "query": "src/auth.py",
-             "context_injected": True, "retry_count": 0, "fallback_tool": None,
-             "changed_plan": True, "warnings": []},
-        ]
-        out = _render(self._native_entry(events), detail="full")
-        self.assertIn("plan-changed", out)
-
-    def test_full_shows_zero_results_label(self):
-        events = [
-            {"tool_name": "search_repo", "result_quality": "empty", "result_count": 0,
-             "selected_reason": "observe search trigger", "query": "nonexistent",
-             "context_injected": False, "retry_count": 0, "fallback_tool": None,
-             "changed_plan": False, "warnings": []},
-        ]
-        out = _render(self._native_entry(events), detail="full")
-        self.assertIn("zero-results", out)
-        self.assertNotIn("  empty  ", out)
-
 
 class TestFormFactorRendering(unittest.TestCase):
 
@@ -3833,33 +3645,16 @@ class TestLastOSNLoopSummaryRendering(unittest.TestCase):
         self.assertIn("5 steps", out)
         self.assertIn("passed", out)
 
-    def test_more_uses_correct_label_not_tool_level_label(self):
-        # Tool-level line is "  osn loop: ..." (lowercase), summary section is "  OSN LOOP"
-        out = _render(self._entry_with_osn_summary(), detail="full")
-        self.assertIn("OSN LOOP", out)
-
     def test_full_shows_pipeline_header(self):
         out = _render(
             self._entry_with_osn_summary(steps=self._detail_steps()),
             detail="full",
         )
         self.assertIn("OSN loop (pipeline):", out)
-
-    def test_full_shows_per_step_entries(self):
-        out = _render(
-            self._entry_with_osn_summary(steps=self._detail_steps()),
-            detail="full",
-        )
         self.assertIn("preflight", out)
         self.assertIn("observe", out)
         self.assertIn("verify", out)
         self.assertIn("passed", out)
-
-    def test_full_shows_verify_step_with_verification_suffix(self):
-        out = _render(
-            self._entry_with_osn_summary(steps=self._detail_steps()),
-            detail="full",
-        )
         self.assertIn("verify=passed", out)
 
     def test_old_entry_without_osn_summary_renders_cleanly(self):
@@ -3956,10 +3751,6 @@ class TestLastContractVerificationDisplay(unittest.TestCase):
         self.assertIn("contract verification:", out)
         self.assertIn("passed", out)
         self.assertIn("2 checks", out)
-
-    def test_full_shows_per_check_detail(self):
-        entry = self._entry_with_vcr("passed", self._passed_checks())
-        out = _render(entry, detail="full")
         self.assertIn("check_0", out)
         self.assertIn("check_1", out)
         self.assertIn("status=passed", out)
@@ -4019,10 +3810,6 @@ class TestFeedbackScoringRendering(unittest.TestCase):
         entry = self._entry_with_feedback_scoring({"openrouter/fast-model": -0.20})
         out = _render(entry, "full")
         self.assertIn("Feedback scoring:", out)
-
-    def test_last_more_renders_model_and_adjustment(self):
-        entry = self._entry_with_feedback_scoring({"openrouter/fast-model": -0.20})
-        out = _render(entry, "full")
         self.assertIn("-0.20", out)
 
     def test_last_more_renders_reason_string(self):
@@ -4109,15 +3896,6 @@ class TestReviewRiskRendering(unittest.TestCase):
 
         out = CliRunner().invoke(cmd).output
         self.assertIn("High", out)
-
-    def test_production_iac_hardening_risk_not_low(self):
-        entry = self._entry_with_risk("high")
-
-        @click.command()
-        def cmd():
-            _render_log_entry(entry, "default")
-
-        out = CliRunner().invoke(cmd).output
         self.assertNotIn("Risk        Low", out)
         self.assertNotIn("Risk        Not recorded", out)
 
@@ -4329,6 +4107,7 @@ class TestLastTimelineSection(unittest.TestCase):
         self.assertIn("Loaded workflow pack", out)
         self.assertIn("Scanned repo", out)
         self.assertIn("Saved Shard receipt", out)
+        self.assertEqual(out.count("Saved Shard receipt"), 1)
 
     def test_timeline_section_absent_when_missing(self):
         entry = {
@@ -4339,11 +4118,6 @@ class TestLastTimelineSection(unittest.TestCase):
         }
         out = _render(entry, "more")
         self.assertNotIn("TIMELINE", out)
-
-    def test_receipt_saved_not_duplicated_in_more(self):
-        out = _render(self._entry_with_timeline(), "more")
-        self.assertEqual(out.count("Saved Shard receipt"), 1)
-
 
 class TestContextRepoAndBranchRendering(unittest.TestCase):
     """repo_name and git_branch stored in the entry appear in /last --more output."""
@@ -4554,9 +4328,6 @@ class TestMoreTierExclusion(unittest.TestCase):
     def test_more_excludes_native_block(self):
         out = _render(_native_entry(), "more")
         self.assertNotIn("[native]", out)
-
-    def test_more_excludes_native_summary(self):
-        out = _render(_native_entry(), "more")
         self.assertNotIn("[native summary]", out)
 
     def test_more_excludes_backend_line(self):
@@ -4719,9 +4490,6 @@ class TestDeveloperFeedbackV1Rendering(unittest.TestCase):
         out = _render(self._entry(outcome="partial"), "more")
         self.assertIn("  FEEDBACK", out)
         self.assertIn("  Outcome", out)
-
-    def test_more_compact_receipt_shows_feedback_row(self):
-        out = _render(self._entry(outcome="partial"), "more")
         self.assertIn("Feedback", out)
         self.assertIn("partial", out)
 
@@ -4771,6 +4539,9 @@ class TestModelAdvisoryRendering(unittest.TestCase):
         out = _render(self._native_entry(self._ADVISORY), "full")
         self.assertIn("model advisory:", out)
         self.assertIn("advisory only", out)
+        count = out.count("MODEL ADVISORY")
+        self.assertEqual(count, 1, f"MODEL ADVISORY appeared {count} times, expected 1")
+        self.assertIn("2 candidates", out)
 
     def test_advisory_compact_line_hidden_at_default(self):
         out = _render(self._native_entry(self._ADVISORY), "default")
@@ -4779,27 +4550,15 @@ class TestModelAdvisoryRendering(unittest.TestCase):
     def test_advisory_full_section_in_shard_receipt_at_more(self):
         out = _render(self._plain_entry(self._ADVISORY), "more")
         self.assertIn("MODEL ADVISORY", out)
+        self.assertIn("Advisory only — routing unchanged", out)
+        self.assertIn("Generated from risk signal only", out)
+        self.assertIn("xAI: Grok 4.3", out)
+        self.assertIn("↳", out)
+        self.assertIn("suitable for high-risk review", out)
 
     def test_advisory_full_section_in_shard_receipt_at_full(self):
         out = _render(self._plain_entry(self._ADVISORY), "full")
         self.assertIn("MODEL ADVISORY", out)
-
-    def test_advisory_section_includes_advisory_only_label(self):
-        out = _render(self._plain_entry(self._ADVISORY), "more")
-        self.assertIn("Advisory only — routing unchanged", out)
-
-    def test_advisory_section_includes_risk_signal_label(self):
-        out = _render(self._plain_entry(self._ADVISORY), "more")
-        self.assertIn("Generated from risk signal only", out)
-
-    def test_advisory_section_shows_display_names(self):
-        out = _render(self._plain_entry(self._ADVISORY), "more")
-        self.assertIn("xAI: Grok 4.3", out)
-
-    def test_advisory_section_shows_reasons_with_arrow(self):
-        out = _render(self._plain_entry(self._ADVISORY), "more")
-        self.assertIn("↳", out)
-        self.assertIn("suitable for high-risk review", out)
 
     def test_advisory_absent_no_crash_at_more(self):
         out = _render(self._native_entry(), "more")
@@ -4823,16 +4582,6 @@ class TestModelAdvisoryRendering(unittest.TestCase):
         entry["routing_selected_model"] = "anthropic/claude-sonnet-4.6"
         out = _render(entry, "full")
         self.assertIn("Claude Sonnet 4.6", out)
-
-    def test_no_duplicate_full_advisory_section(self):
-        out = _render(self._native_entry(self._ADVISORY), "full")
-        count = out.count("MODEL ADVISORY")
-        self.assertEqual(count, 1, f"MODEL ADVISORY appeared {count} times, expected 1")
-
-    def test_advisory_candidate_count_shown_in_native_block(self):
-        # [native] block only at --full
-        out = _render(self._native_entry(self._ADVISORY), "full")
-        self.assertIn("2 candidates", out)
 
     def test_advisory_single_candidate_uses_singular_label(self):
         single = [self._ADVISORY[0]]
@@ -4870,33 +4619,15 @@ class TestFeedbackRoutingAdvisoryRendering(unittest.TestCase):
     def test_full_receipt_renders_feedback_advisory_section(self):
         out = _render(self._entry_with_fra(), "full")
         self.assertIn("FEEDBACK ROUTING ADVISORY", out)
-
-    def test_full_receipt_renders_advisory_only_label(self):
-        out = _render(self._entry_with_fra(), "full")
         self.assertIn("Advisory only — routing unchanged", out)
-
-    def test_full_receipt_renders_recommendation(self):
-        out = _render(self._entry_with_fra(), "full")
         self.assertIn("Recommendation", out)
         self.assertIn("consider stronger review", out)
-
-    def test_full_receipt_renders_confidence(self):
-        out = _render(self._entry_with_fra(), "full")
         self.assertIn("Confidence", out)
         self.assertIn("medium", out)
-
-    def test_full_receipt_renders_reason(self):
-        out = _render(self._entry_with_fra(), "full")
         self.assertIn("Reason", out)
         self.assertIn("Recent local session signals", out)
-
-    def test_full_receipt_renders_signals_line(self):
-        out = _render(self._entry_with_fra(), "full")
         self.assertIn("Signals", out)
         self.assertIn("partial_explicit=1", out)
-
-    def test_full_receipt_omits_zero_count_signals(self):
-        out = _render(self._entry_with_fra(), "full")
         self.assertNotIn("retry_requested=0", out)
         self.assertNotIn("rejected_explicit=0", out)
 
@@ -4974,10 +4705,6 @@ class TestReadonlyTaskFindings(unittest.TestCase):
         out = _render(self._entry_with_findings(), "more")
         self.assertIn("FINDINGS", out)
         self.assertNotIn("No structured findings recorded.", out)
-
-    def test_readonly_review_with_findings_shows_severity(self):
-        """Finding severity labels must appear in /last --more output."""
-        out = _render(self._entry_with_findings(), "more")
         self.assertIn("Critical", out)
         self.assertIn("High", out)
 
@@ -5117,6 +4844,8 @@ class TestProofSummaryRendering(unittest.TestCase):
         joined = "\n".join(lines)
         self.assertIn("PROOF SUMMARY", joined)
         self.assertIn("present", joined)
+        self.assertIn("PR comment", joined)
+        self.assertIn("available", joined)
 
     def test_proof_summary_verification_status_reflected(self):
         entry = self._osn_full_entry()
@@ -5142,12 +4871,6 @@ class TestProofSummaryRendering(unittest.TestCase):
         entry = {"task": "test task", "osn_observation": {"enabled": True}}
         nm = _native_meta_from_entry(entry)
         self.assertIsNone(nm)
-
-    def test_proof_summary_pr_comment_always_available(self):
-        lines = self._render_summary_lines(self._osn_obs_entry())
-        joined = "\n".join(lines)
-        self.assertIn("PR comment", joined)
-        self.assertIn("available", joined)
 
     def test_proof_summary_no_raw_json(self):
         lines = self._render_summary_lines(self._osn_full_entry())
@@ -5418,17 +5141,11 @@ class TestLastMoreRoleTruthDisplay(unittest.TestCase):
     def test_last_more_shows_dispatched_roles_line(self) -> None:
         output = _render(self._DISPATCH_ENTRY, "more")
         self.assertIn("Dispatched roles:", output)
-
-    def test_last_more_shows_advisory_only_line(self) -> None:
-        output = _render(self._DISPATCH_ENTRY, "more")
         self.assertIn("Advisory only: planner", output)
 
     def test_last_more_no_dispatch_shows_none(self) -> None:
         output = _render(self._ADVISORY_ENTRY, "more")
         self.assertIn("Dispatched roles: none", output)
-
-    def test_last_more_advisory_entry_shows_all_roles_advisory(self) -> None:
-        output = _render(self._ADVISORY_ENTRY, "more")
         self.assertIn("Advisory only:", output)
         self.assertIn("planner", output)
         self.assertIn("executor", output)

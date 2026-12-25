@@ -40,6 +40,9 @@ class TestAnthropicOnlyEnforcement:
         result = resolve_routing_model_for_context("main", _pool(ANTHROPIC_ONLY))
         assert result.model is not None
         assert _vendor(result.model) == "anthropic", result.model
+        assert result.selected_model == result.model
+        assert result.source == "routable_pool"
+        assert result.routable_pool_size > 0
 
     def test_strong_role_selects_anthropic_model(self):
         result = resolve_routing_model_for_context("strong", _pool(ANTHROPIC_ONLY))
@@ -118,15 +121,8 @@ class TestNoKeyEnforcement:
         result = resolve_routing_model_for_context("main", _pool(NO_KEYS))
         assert result.model is None
         assert result.source == "no_eligible_model"
-
-    def test_no_key_routable_pool_size_is_zero(self):
-        result = resolve_routing_model_for_context("main", _pool(NO_KEYS))
         assert result.routable_pool_size == 0
-
-    def test_no_key_enforcement_applied_true(self):
-        result = resolve_routing_model_for_context("main", _pool(NO_KEYS))
         assert result.enforcement_applied is True
-
 
 class TestOpenCodeExecutorConstraint:
     def test_opencode_without_openrouter_returns_no_eligible_model(self):
@@ -217,28 +213,6 @@ class TestExistingResolverUnchanged:
         # Without a pool, the original resolver picks freely across all vendors.
         model = resolve_routing_model("main")
         assert isinstance(model, str) and "/" in model
-
-
-# ---------------------------------------------------------------------------
-# ProviderAwareResolution structure
-# ---------------------------------------------------------------------------
-
-class TestResolutionStructure:
-    def test_selected_model_matches_model(self):
-        result = resolve_routing_model_for_context("main", _pool(ANTHROPIC_ONLY))
-        assert result.selected_model == result.model
-
-    def test_source_is_routable_pool_when_model_found(self):
-        result = resolve_routing_model_for_context("main", _pool(ANTHROPIC_ONLY))
-        assert result.source == "routable_pool"
-
-    def test_rejected_model_none_when_not_enforced(self):
-        result = resolve_routing_model_for_context("main", _pool(OPENROUTER_ONLY))
-        assert result.rejected_model is None
-
-    def test_routable_pool_size_positive(self):
-        result = resolve_routing_model_for_context("main", _pool(ANTHROPIC_ONLY))
-        assert result.routable_pool_size > 0
 
 
 # ---------------------------------------------------------------------------
