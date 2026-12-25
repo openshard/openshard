@@ -254,6 +254,10 @@ Use pyproject.toml and repository CI configuration as the source of truth for ex
 
 
 
+Write the final title and description when you open a pull request. Every later edit to them restarts the gate.
+
+
+
 If something cannot be verified, state that explicitly.
 
 
@@ -262,11 +266,11 @@ If something cannot be verified, state that explicitly.
 
 
 
-Run tests in parallel: `python -m pytest -n auto <files>`. Plain `pytest` uses one core.
+Run tests with `python scripts/run_tests.py`: it picks the tests closest to the change and runs them in parallel. Report how many test files it did not run. For files you choose yourself, use `python -m pytest -n auto <files>`. Plain `pytest` uses one core.
 
 
 
-While iterating, run only the test files the change affects, then re-run only the failures. Leave the full suite to CI unless you are asked to run it. If you are, run it once, on the finished change, in the background, and keep working while it runs.
+While iterating, re-run only the failures. Leave the full suite to CI unless you are asked to run it. If you are, run it once with `python scripts/run_tests.py --all`, on the finished change, in the background, and keep working while it runs.
 
 
 
