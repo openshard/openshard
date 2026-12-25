@@ -233,7 +233,6 @@ from openshard.adapters.claude_transcript_usage import (  # noqa: F401  (re-expo
     _new_transcript_state,
     _parse_utc,
     _read_transcript_increment,
-    _skip_before_window,
     _summarise_transcript_state,
     _transcript_files,
     _transcript_state_for,
@@ -965,7 +964,6 @@ def _transcript_usage(buf: dict) -> dict | None:
         state = _transcript_state_for(buf.get("transcript_state"), since, until)
         files, capped = _transcript_files(Path(raw))
         state["capped"] = bool(state.get("capped")) or capped
-        _skip_before_window(state, files)  # a new turn does not re-read the session's earlier ones
         if not _read_transcript_increment(state, files):
             state = _new_transcript_state(since, until)
             state["capped"] = capped

@@ -142,10 +142,8 @@ def refresh(buf: dict, repo_root: Path | None = None) -> dict[str, Any] | None:
         root = Path(os.path.realpath(repo_root)) if repo_root is not None and buf.get(SHARED_ATTR) is True else None
         state = buf.get(STATE_KEY)
         head = _file_head(path)
-        if not isinstance(state, dict) or state.get("since") != since:
-            state = _new_state(since)
-            state["offset"] = start_offset(path, _parse_utc(since))  # skip the session's earlier turns
-        elif state.get("head") and head != state.get("head"):
+        if (not isinstance(state, dict) or state.get("since") != since
+                or (state.get("head") and head != state.get("head"))):
             state = _new_state(since)
         size = path.stat().st_size
         offset = int(state.get("offset") or 0)
@@ -153,6 +151,8 @@ def refresh(buf: dict, repo_root: Path | None = None) -> dict[str, Any] | None:
             state, offset = _new_state(since), 0
         state["head"] = head
         with path.open("rb") as fh:
+            offset = offset or start_offset(fh, _parse_utc(since))  # skip the session's earlier turns
+            state["offset"] = offset
             fh.seek(offset)
             since_at = _epoch(since)
             for whole in fh:  # one line in memory at a time

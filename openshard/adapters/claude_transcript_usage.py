@@ -221,11 +221,12 @@ def _long_context(model: str, row: list[int]) -> bool:
                 and row[0] + row[2] + row[3] > rate.long_context_threshold)
 
 
-def _close_message(state: dict, mid: str, model: str, row: list) -> None:
-    """Fold one message whose streaming lines are behind us into its model's totals, once per id."""
-    closed_ids: list = state.setdefault("closed_ids", [])
-    if mid in closed_ids:
+def _close_message(state: dict, seen: set, mid: str, model: str, row: list) -> None:
+    """Fold one message whose streaming lines are behind us into its model's totals, once per id (*seen*)."""
+    if mid in seen:
         return
+    seen.add(mid)
+    closed_ids: list = state.setdefault("closed_ids", [])
     if len(closed_ids) >= _TRANSCRIPT_MAX_CLOSED_IDS:
         state["capped"] = True  # de-duplication memory exhausted: totals no longer claimed complete
     else:
@@ -245,21 +246,6 @@ def _close_message(state: dict, mid: str, model: str, row: list) -> None:
         long[-1] += 1
 
 
-def _skip_before_window(state: dict, files: list[Path]) -> None:
-    """Start files this state has not read yet after the lines proven older than its window."""
-    from openshard.adapters.claude_transcript_window import start_offset
-
-    since = _parse_utc(state.get("since"))
-    for index, file in enumerate(files):
-        key = "main" if index == 0 else file.name
-        if key in state["files"]:
-            continue
-        head = _file_head(file)  # taken first: a file replaced from here on is caught by the reader's own check
-        offset = start_offset(file, since)
-        if offset:
-            state["files"][key] = {"offset": offset, "recent": {}, "head": head}
-
-
 def _read_transcript_increment(state: dict, files: list[Path]) -> bool:
     """Read what was appended to *files* since *state*'s offsets. False when the main file is unreadable.
 
@@ -271,6 +257,7 @@ def _read_transcript_increment(state: dict, files: list[Path]) -> bool:
     an id already closed or open elsewhere is skipped. Never raises.
     """
     from openshard.adapters.claude_code_import import _sanitize_model
+    from openshard.adapters.claude_transcript_window import start_offset
 
     since, until = _parse_utc(state.get("since")), _parse_utc(state.get("until"))
     closed_ids = set(state.get("closed_ids") or [])
@@ -286,8 +273,10 @@ def _read_transcript_increment(state: dict, files: list[Path]) -> bool:
                 return False  # replaced by another file: the caller resets the state
             slot["head"] = head
             with file.open("rb") as fh:
-                fh.seek(int(slot.get("offset") or 0))
-                chunk = fh.read(size - int(slot.get("offset") or 0))
+                # A new turn skips the lines proven older than its window.
+                slot["offset"] = offset = int(slot.get("offset") or 0) or start_offset(fh, since)
+                fh.seek(offset)
+                chunk = fh.read(max(0, os.fstat(fh.fileno()).st_size - offset))
         except OSError:
             if index == 0:
                 return False
@@ -295,7 +284,7 @@ def _read_transcript_increment(state: dict, files: list[Path]) -> bool:
         end = chunk.rfind(b"\n")
         if end < 0:
             continue
-        slot["offset"] = int(slot.get("offset") or 0) + end + 1
+        slot["offset"] = offset + end + 1
         recent: dict = slot.setdefault("recent", {})
         for raw in chunk[: end + 1].splitlines():
             if b'"usage"' not in raw or b'"assistant"' not in raw:
@@ -350,8 +339,7 @@ def _read_transcript_increment(state: dict, files: list[Path]) -> bool:
             while len(recent) > _TRANSCRIPT_RECENT_IDS:
                 old_id = next(iter(recent))
                 old = recent.pop(old_id)
-                _close_message(state, old_id, old[0], old[1:])
-                closed_ids.add(old_id)
+                _close_message(state, closed_ids, old_id, old[0], old[1:])
     return True
 
 
