@@ -100,6 +100,26 @@ class RemoteFlushReport:
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
+    def add(self, part: RemoteFlushReport) -> None:
+        """Fold one session's report into this one, the total over every session."""
+        self.attached = self.attached or part.attached
+        for name in ("batches", "events_sent", "events_rejected", "pending"):
+            setattr(self, name, getattr(self, name) + getattr(part, name))
+        self.heartbeat = self.heartbeat or part.heartbeat
+        self.stopped = self.stopped or part.stopped
+        # ``stopped`` keeps only the first reason; a later session's passing one must not be lost.
+        self.retry_soon = self.retry_soon or part.retry_soon or part.stopped in _PASSING_STOPS
+        self.repos = list(dict.fromkeys([*self.repos, *part.repos]))
+        if part.receipts is not None:
+            if self.receipts is None:
+                self.receipts = dict(part.receipts)
+            else:
+                for key, value in part.receipts.items():
+                    if isinstance(value, int) and not isinstance(value, bool):
+                        self.receipts[key] = int(self.receipts.get(key) or 0) + value
+                    elif value and not self.receipts.get(key):
+                        self.receipts[key] = value
+
 
 # ---------------------------------------------------------------------------
 # Hook path: spool only
@@ -266,23 +286,7 @@ def flush(
             total = RemoteFlushReport()
             for scoped in scopes:
                 part = flush(scoped, client=client, now=now, deliver=deliver, heartbeat=heartbeat)
-                total.attached = total.attached or part.attached
-                for name in ("batches", "events_sent", "events_rejected", "pending"):
-                    setattr(total, name, getattr(total, name) + getattr(part, name))
-                total.heartbeat = total.heartbeat or part.heartbeat
-                total.stopped = total.stopped or part.stopped
-                # ``stopped`` keeps only the first reason; a later session's passing one must not be lost.
-                total.retry_soon = total.retry_soon or part.retry_soon or part.stopped in _PASSING_STOPS
-                total.repos = list(dict.fromkeys([*total.repos, *part.repos]))
-                if part.receipts is not None:
-                    if total.receipts is None:
-                        total.receipts = dict(part.receipts)
-                    else:
-                        for key, value in part.receipts.items():
-                            if isinstance(value, int) and not isinstance(value, bool):
-                                total.receipts[key] = int(total.receipts.get(key) or 0) + value
-                            elif value and not total.receipts.get(key):
-                                total.receipts[key] = value
+                total.add(part)
             return total
     report = RemoteFlushReport()
     try:
@@ -368,8 +372,7 @@ def flush(
                 elif result.kind == "unauthorized":
                     spool.update_state(env, capture_id, stopped=STOP_UNAUTHORIZED)
                     report.stopped = STOP_UNAUTHORIZED
-                if not result.accepted:
-                    report.retry_soon = True
+                report.retry_soon = not result.accepted
 
             state = spool.read_state(env) or state
             wants = bool(state.get("deliver")) if deliver is None else deliver
