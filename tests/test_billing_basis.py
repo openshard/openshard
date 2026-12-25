@@ -293,7 +293,7 @@ class TestMacosKeychain:
 
     def _security(self, monkeypatch, outcome: object) -> FakeSecurity:
         fake = FakeSecurity(outcome)
-        monkeypatch.setattr(bb.subprocess, "run", fake)
+        monkeypatch.setattr(subprocess, "run", fake)
         return fake
 
     def _config(self, root: Path, **fields: object) -> None:

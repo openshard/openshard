@@ -15,7 +15,6 @@ from __future__ import annotations
 import json
 import os
 import time
-import traceback
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -55,6 +54,8 @@ def _path(env: dict | os._Environ | None) -> Path:
 
 def _origin(exc: BaseException) -> str:
     """``client.py:412``: the innermost line of Openshard's own code."""
+    import traceback  # deferred: only when something failed
+
     ours = [f for f in traceback.extract_tb(exc.__traceback__) if Path(f.filename).is_relative_to(_PACKAGE)]
     return f"{Path(ours[-1].filename).name}:{ours[-1].lineno}" if ours else ""
 
