@@ -65,8 +65,10 @@ This is a guard rail, not a sandbox.
   managed settings, set by an administrator, make a hook permanent.
 - Codex skips the hook, without a warning, until you approve it under `/hooks`.
   `openshard control status` says when that is still to do.
+- A command over 200,000 characters, not counting heredoc text, is too long to
+  check: Claude Code asks you and Codex's is refused.
 - If the hook can't start, or takes over 10 seconds, Claude Code carries on
-  without it. Codex stops the step (checked with 0.180.0).
+  without it. Codex 0.180.0 stops the step; Codex 0.162.1 carries on.
 - Cloud agents and other agents are not covered.
 
 Checked with Claude Code 2.1.358 and Codex 0.180.0 and 0.162.1 on Linux, with a

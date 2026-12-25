@@ -2,7 +2,9 @@
 
 import io
 import json
+import time
 from dataclasses import replace
+from pathlib import Path
 
 import jsonschema
 import pytest
@@ -74,6 +76,30 @@ def test_a_blocked_command_is_refused_however_it_is_wrapped(repo, env, command):
 ])
 def test_other_commands_get_no_answer_so_claudes_own_prompt_still_applies(repo, env, command):
     assert _answer(repo, env, command=command) is None
+
+
+@pytest.mark.parametrize("command", [
+    "cat <<EOF" + "\n" * 100_000 + "git push", "cat <<x\n" * 20_000 + "git push",
+    "cat <<x\na\nx\n" * 20_000 + "git push", "cat <<< EOF\ngit push\nEOF", "cat <<EOF\nEOF\ngit push",
+], ids=["blank lines", "unclosed", "closed", "here-string", "empty"])
+def test_heredocs_do_not_hide_or_slow_down_a_blocked_command(command):
+    started = time.process_time()
+    assert evaluate_tool_call("Bash", {"command": command}, Path("/"), RULES).decision == "deny"
+    assert time.process_time() - started < 5  # the agent gives the hook 10 seconds
+
+
+def test_a_command_too_long_to_check_asks(repo, env):
+    assert _answer(repo, env, command="echo " + "a" * 300_000) == "ask"
+    assert _answer(repo, env, command="cat > a.txt <<EOF\n" + "a" * 300_000 + "\nEOF") is None
+    assert evaluate_tool_call("Bash", {"command": "echo " + "a" * 300_000}, repo,
+                              replace(RULES, blocked_command_prefixes=())) is None
+
+
+def test_a_padded_patch_is_read_quickly(repo):
+    started = time.process_time()
+    patch = "\n" * 100_000 + "*** Update File: infra/prod/a.tf" + " " * 100_000 + "\n"
+    assert evaluate_tool_call("apply_patch", {"command": patch}, repo, RULES).decision == "deny"
+    assert time.process_time() - started < 5
 
 
 def test_a_command_that_cannot_be_read_asks_only_when_it_names_a_blocked_one(repo, env):

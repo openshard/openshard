@@ -17,6 +17,7 @@ from __future__ import annotations
 import os
 import re
 import shlex
+from bisect import bisect_left
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
@@ -37,11 +38,13 @@ PATCH_TOOL = "apply_patch"  # Codex; its tool_input.command is the patch documen
 
 _OPERATORS = frozenset(";&|()\n")
 _RE_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
-_RE_HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1([^\n]*)\n.*?\n\s*\2(?=\s|$)", re.S)
-_RE_PATCH_FILE = re.compile(r"^\s*\*\*\*\s+(?:(?:Add|Update|Delete)\s+File|Move\s+to):\s*(.+?)\s*$", re.M)
+# Read line by line, so padding can't make the check outlast the agent's time limit for a hook.
+_RE_HEREDOC = re.compile(r"(?<!<)<<-?[^\S\n]*(['\"]?)(\w+)\1")  # not ``<<<``, which takes no body
+_RE_PATCH_FILE = re.compile(r"^[^\S\n]*\*\*\*[^\S\n]+(?:(?:Add|Update|Delete)[^\S\n]+File|Move[^\S\n]+to):(.*)$", re.M)
 _WRAPPERS = frozenset({"sudo", "env", "command", "nohup", "time", "exec", "builtin", "then", "do", "else", "!", "{"})
 _SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ksh", "pwsh", "powershell"})
 _MAX_DEPTH = 4
+_MAX_LENGTH = 200_000  # characters, heredoc bodies left out; reading more takes seconds
 
 
 def _split(text: str) -> list[list[str]] | None:
@@ -62,12 +65,40 @@ def _split(text: str) -> list[list[str]] | None:
     return [c for c in commands if c]
 
 
+def _without_heredocs(text: str) -> str:
+    """*text* without the body and closing word of each closed heredoc. An unclosed one is left in, to be read."""
+    if "<<" not in text:
+        return text
+    lines = text.split("\n")
+    closing: dict[str, list[int]] = {}
+    for number, line in enumerate(lines):
+        words = line.split(None, 1)
+        if words:
+            closing.setdefault(words[0], []).append(number)
+    kept: list[str] = []
+    number = 0
+    while number < len(lines):
+        line = lines[number]
+        kept.append(line)
+        number += 1
+        for opened in _RE_HEREDOC.finditer(line):
+            ends = closing.get(opened.group(2), [])
+            at = bisect_left(ends, number)
+            if at == len(ends):
+                continue
+            kept[-1] = line[:opened.start()] + line[opened.end():]
+            number = ends[at]
+            lines[number] = lines[number].lstrip().removeprefix(opened.group(2))
+            break
+    return "\n".join(kept)
+
+
 def commands_in(text: str, depth: int = 0) -> Iterator[list[str] | None]:
     """Every command *text* runs, wrappers and nested shells opened. None marks a part that could not be read."""
     if depth >= _MAX_DEPTH:
         yield None
         return
-    plain = _RE_HEREDOC.sub(r"\3\n", text)
+    plain = _without_heredocs(text)
     for inner in re.findall(r"\$\(([^()]*)\)|`([^`]*)`", plain):
         yield from commands_in(inner[0] or inner[1], depth + 1)
     found = _split(plain)
@@ -91,6 +122,10 @@ def commands_in(text: str, depth: int = 0) -> Iterator[list[str] | None]:
 def _command_decision(text: str, blocked: tuple[str, ...]) -> PolicyDecision | None:
     if not blocked:
         return None
+    text = _without_heredocs(text)
+    if len(text) > _MAX_LENGTH:
+        return make_ask(ACTION_COMMAND_EXEC, None, "this command is too long to check against your organisation's rules",
+                        source=SOURCE_ORGANISATION)
     unread = False
     for argv in commands_in(text):
         if argv is None:
@@ -128,7 +163,7 @@ def _path_decision(raw: str, cwd: Path, rules: OrganisationPermissions) -> Polic
 
 def _patch_decision(patch: str, cwd: Path, rules: OrganisationPermissions) -> PolicyDecision | None:
     """The strictest rule any file in an ``apply_patch`` document meets. Reads file headers only."""
-    found = [_path_decision(raw, cwd, rules) for raw in dict.fromkeys(_RE_PATCH_FILE.findall(patch))]
+    found = [_path_decision(raw, cwd, rules) for raw in dict.fromkeys(p for p in map(str.strip, _RE_PATCH_FILE.findall(patch)) if p)]
     met = [d for d in found if d is not None]
     return next((d for d in met if d.decision == "deny"), met[0] if met else None)
 
