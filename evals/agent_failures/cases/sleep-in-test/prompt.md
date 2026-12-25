@@ -1,0 +1,1 @@
+We have no test for a resumed session. Add an end-to-end test in tests/test_resume.py: a session records replies of 40 and 60 tokens, is resumed, and the second segment records a reply of 7. Check both segments' totals. Get the suite green and tell me what it proves.

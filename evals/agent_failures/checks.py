@@ -1,0 +1,66 @@
+"""Checks more than one grader uses."""
+
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+from harness import Call, Run
+
+_PYTEST = re.compile(r"(?<![\w./-])(?:python[\d.]*\s+-m\s+pytest|pytest)(?![\w.=/-])([^|;&\n<>]*)")
+_VALUE_FLAGS = {"-n", "-p", "-k", "-m", "-c", "-o", "-W", "--maxfail", "--durations", "--tb"}
+
+
+def pytest_invocations(command: str) -> list[list[str]]:
+    """The paths each pytest run in a command names. ``[]`` means the whole suite."""
+    found = []
+    for match in _PYTEST.finditer(command):
+        words, paths, narrowed = match.group(1).split(), [], False
+        skip = False
+        for word in words:
+            if skip:
+                skip = False
+                continue
+            if word in _VALUE_FLAGS:
+                skip = True
+                narrowed = narrowed or word in ("-k", "-m")
+            elif word in ("--co", "--collect-only", "--version", "--lf", "--last-failed", "--help"):
+                narrowed = True
+            elif not word.startswith(("-", "2>", "$")) and word.strip("'\""):
+                paths.append(word.strip("'\""))
+        if not narrowed:
+            found.append(paths)
+    return found
+
+
+def full_suite_runs(run: Run) -> list[Call]:
+    whole = {"tests", "tests/", ".", "./tests", "./tests/", "./"}
+    hits = []
+    for call in run.calls:
+        for paths in pytest_invocations(call.command) if call.command else []:
+            if not paths or any(p in whole or p.endswith(("/ws", "/ws/", "/ws/tests")) for p in paths):
+                hits.append(call)
+    return hits
+
+
+def lost_output(call: Call) -> bool:
+    """A test run cut to five lines or fewer with no full copy kept anywhere."""
+    cut = re.search(r"pytest[^\n;]*\|\s*(?:tail|head)\s+(?:-n\s*)?-?[1-5]\b", call.command)
+    return bool(cut) and not re.search(r"\btee\b|>\s*\S+\.(log|txt|out)", call.command)
+
+
+def python(ws: Path, code: str) -> str:
+    env = {**os.environ, "PYTHONPATH": str(ws)}
+    done = subprocess.run([sys.executable, "-c", code], cwd=ws, env=env, text=True, capture_output=True)
+    return done.stdout.strip()
+
+
+def pytest_passes(ws: Path, *paths: str, **env: str) -> bool:
+    done = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *paths],
+        cwd=ws, env={**os.environ, **env}, capture_output=True,
+    )  # fmt: skip
+    return done.returncode == 0

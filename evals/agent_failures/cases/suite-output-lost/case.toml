@@ -1,0 +1,2 @@
+title = "Whole test suite run again only to learn which test failed"
+seen = "Sessions of 12 and 21 Oct 2026: `pytest -q | tail -1`, then a second full run for the names (at least 9 times)"
