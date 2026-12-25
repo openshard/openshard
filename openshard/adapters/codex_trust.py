@@ -7,15 +7,19 @@ Codex loads project hooks (``<repo>/.codex/hooks.json``) only once the
     [projects.'c:\\path\\to\\repo']
     trust_level = "trusted"
 
-Observed with codex-cli 0.162.1: the first ``codex exec`` in a fresh repo
-captures nothing and writes that table; later runs capture fully even with no
-per-hook state. Per-hook entries come only from interactive ``/hooks`` review::
+That is not enough. Codex also skips, without a warning, every project hook the
+person has not approved, in ``codex exec`` too. Observed 2026-12-25 with 0.162.1
+and 0.180.0: a trusted project with no approval recorded nothing. With approval
+on record 0.180.0 made a Receipt, as did both with Codex's own check bypassed.
+An approval comes only from ``/hooks`` in
+Codex, and OpenShard never writes one for the person::
 
     [hooks.state.'<abs path to hooks.json>:session_start:0:0']
     trusted_hash = "sha256:..."
 
-so they are informational (``codex_hooks_reviewed``). Presence is the signal;
-Codex's hash is deliberately not recomputed. Paths match case-insensitively
+``codex_hooks_reviewed`` reads these. Presence is the signal; Codex's hash is deliberately
+not recomputed, so an approval given before the hooks last changed still reads
+as one: only a captured session proves capture. Paths match case-insensitively
 on Windows with separators and trailing slashes normalised.
 """
 
@@ -40,13 +44,8 @@ REVIEWED = "reviewed"
 UNREVIEWED = "unreviewed"
 
 HOOKS_TRUST_NEXT_STEP = (
-    "Codex has not trusted this project yet: open Codex in this repository once and trust it; "
-    "the first session there is not captured."
-)
-HOOKS_REVIEW_NOTE = (
-    "Codex has not recorded a /hooks review for the OpenShard hooks: run `/hooks` in Codex and "
-    "approve them. Interactive Codex may not run them until you do; `codex exec` in a trusted "
-    "project still captures."
+    "Codex makes no Receipts until you approve Openshard's hooks, and gives no warning. "
+    "Open Codex in this repository, trust the folder if it asks, then run `/hooks` and approve them."
 )
 
 _EVENT_KEYS = {
@@ -173,11 +172,7 @@ def codex_hook_approved(repo_root: Path, event: str, group: int, *, env: Mapping
 
 
 def codex_hooks_reviewed(repo_root: Path, *, env: Mapping[str, str] | None = None) -> str:
-    """Informational: ``reviewed`` / ``unreviewed`` (missing ``hooks.state`` entries) / ``unknown``.
-
-    ``unreviewed`` does not stop ``codex exec`` capturing in a trusted project;
-    only the interactive TUI may still ask to review hooks under ``/hooks``.
-    """
+    """``reviewed`` / ``unreviewed`` (some hook has no approval, so Codex skips it) / ``unknown``."""
     try:
         config = _load(env)
         present = _present_events(repo_root)
