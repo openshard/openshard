@@ -76,6 +76,7 @@ def name_unnamed(buf: dict) -> None:
     info = buf.get("task_continued")
     if isinstance(info, dict) and info.get("unnamed") is True:
         buf.pop("task_continued")
+        buf["task_opened_by_prompt"] = True  # steering: this prompt is the task's first, not a follow-up
 
 
 def restore(buf: dict, capture: Mapping[str, Any]) -> None:

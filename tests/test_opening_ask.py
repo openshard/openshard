@@ -81,6 +81,7 @@ def test_the_ask_in_the_transcript_names_the_receipt(repo, messages, task):
     assert row["capture"]["prompt_count"] == 1
     initial = [e for e in row["capture"]["steering"]["events"] if e["kind"] == "initial_prompt"]
     assert len(initial) == 1 and initial[0]["source"] == "transcript"
+    assert initial[0].get("origin") == ("agent" if task == "Fix the login page colours" else None)
 
 
 @pytest.mark.parametrize("messages,options", [
@@ -104,7 +105,9 @@ def test_without_a_transcript_the_first_real_prompt_names_the_task(repo):
     rows = _rows(repo)
     named = [r for r in rows if r["capture"]["task_source"] == "first_user_prompt_excerpt"]
     assert [r["task"] for r in named] == ["Check the billing totals"]
-    assert "follow-up" not in json.dumps(rows)
+    assert "secret-sounding" not in json.dumps(rows)
+    kinds = [e["kind"] for r in rows for e in r["capture"]["steering"]["events"]]
+    assert kinds == ["initial_prompt", "follow_up"]
     assert rows[-1]["task_title"] == "Check billing totals · turn 4"
 
 

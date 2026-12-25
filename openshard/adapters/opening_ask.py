@@ -98,8 +98,10 @@ def _first_ask(rows: list[Mapping[str, Any]], started: datetime | None) -> tuple
             ranked.append((rank, i, text, at.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"))
     if not ranked:
         return None
-    _rank_, _i, text, stamp = min(ranked)
-    return text, stamp
+    rank, _i, text, stamp = min(ranked)
+    relay = _RE_RELAY.search(text) if rank else None
+    # A relay can follow the project's context in one message. Who wrote the ask is read off the relay itself.
+    return text[relay.start():] if relay else text, stamp
 
 
 def _rank(text: str, *, meta: bool) -> int | None:

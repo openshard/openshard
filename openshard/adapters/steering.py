@@ -455,7 +455,7 @@ def _note_prompt(buf: dict, facts: dict | None, repo_root: Path, now: str, promp
     # so the same tool running later is not its answer.
     state.pop("pending_permission", None)
     event: dict[str, Any] = {"at": now, "turn_index": _turn_index(buf, opening=True), "source": SOURCE_HOOK}
-    if not earlier and buf.get("start_source") not in ("turn", "resume"):
+    if not earlier and (buf.get("task_opened_by_prompt") is True or buf.get("start_source") not in ("turn", "resume")):
         event.update(kind=KIND_INITIAL, after="none")
     else:
         event["kind"] = KIND_FOLLOW_UP
