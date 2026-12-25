@@ -23,7 +23,7 @@ from openshard.history import receipt_signing as rs
 from openshard.history.store import load_history
 from openshard.history.task_identity import is_task_id, new_task_id
 from openshard.sync import client, config, envelope, transport
-from tests.capture_fixtures import _git, _make_repo
+from tests.capture_fixtures import _git, _make_repo, next_second
 
 SID = "0f1e2d3c-4b5a-4697-8877-665544332211"
 ENDPOINT = "https://platform.example.test"
@@ -99,7 +99,7 @@ def _two_turns(repo: Path, *, end: bool = False) -> None:
           tool_response={"stdout": "", "stderr": ""})
     transcript.write_text(_assistant("msg_1", input_tokens=100, output_tokens=10), encoding="utf-8")
     _hook(repo, "Stop")
-    time.sleep(1.1)  # hook timestamps are whole seconds: turn 2 must start after turn 1's usage
+    next_second()  # hook timestamps are whole seconds: turn 2 must start after turn 1's usage
     _hook(repo, "UserPromptSubmit", prompt="add b")
     _write(repo, "b.py")
     with transcript.open("a", encoding="utf-8") as fh:

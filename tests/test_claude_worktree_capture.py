@@ -32,7 +32,7 @@ from openshard.adapters import claude_capture_client as client
 from openshard.adapters import claude_workspace as ws
 from openshard.adapters.claude_hooks_install import install_claude_hooks
 from openshard.history.store import load_history
-from tests.capture_fixtures import _git, _make_repo, _sealed, _Service, _wait_for
+from tests.capture_fixtures import _git, _make_repo, _sealed, _Service, _wait_for, next_second
 
 SID = "7a7a7a7a-6b6b-4c7c-8d8d-9e9e9e9e9e9e"
 SID2 = "8b8b8b8b-6b6b-4c7c-8d8d-9e9e9e9e9e9e"
@@ -243,14 +243,14 @@ def test_usage_is_counted_once_when_turns_move_between_checkouts(repos, receipt_
         claude.edit(platform / "notes.md", "plan\n")
         claude.status(cost=0.10)
         claude.send("Stop")
-        time.sleep(1.1)
+        next_second()
         # Turn 2 happens only in the worktree, which the per-turn rule made its owner.
         claude.send("UserPromptSubmit", prompt="Work in the worktree", cwd=wt)
         claude.reply(input_tokens=1000, output_tokens=100)
         claude.edit(wt / "parser.py", "PARSED = True\n", cwd=wt)
         claude.status(cost=0.60, cwd=wt)
         claude.send("Stop", cwd=wt)
-        time.sleep(1.1)
+        next_second()
         # Turn 3 is back in the project: it must not re-read turn 2's usage.
         claude.send("UserPromptSubmit", prompt="Finish in the project")
         claude.reply(input_tokens=10, output_tokens=1)
@@ -363,7 +363,7 @@ def test_a_worktree_first_opened_by_a_notification_turn_keeps_the_users_task(rep
         claude.reply(input_tokens=300, output_tokens=30)
         claude.edit(platform / "notes.md", "plan\n")
         claude.send("Stop")
-        time.sleep(1.1)
+        next_second()
         claude.send("UserPromptSubmit", prompt="<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n"
                                                "</task-notification>")
         claude.reply(input_tokens=100, output_tokens=10)
@@ -408,16 +408,16 @@ def test_notification_turns_across_checkouts_count_every_turn_once(repos, receip
         claude.reply(input_tokens=300, output_tokens=30)
         claude.edit(platform / "notes.md", "plan\n")
         claude.send("Stop")
-        time.sleep(1.1)
+        next_second()
         claude.send("UserPromptSubmit", prompt=note.format(1))
         claude.reply(input_tokens=100, output_tokens=10)
         claude.edit(wt / "parser.py", "PARSED = True\n", cwd=wt)
         claude.send("Stop", cwd=wt)
-        time.sleep(1.1)
+        next_second()
         claude.send("UserPromptSubmit", prompt=note.format(2))
         claude.reply(input_tokens=5000, output_tokens=500)
         claude.send("Stop")
-        time.sleep(1.1)
+        next_second()
         claude.send("UserPromptSubmit", prompt="Now finish in the project")
         claude.reply(input_tokens=20000, output_tokens=2000)
         claude.edit(platform / "notes.md", "done\n")
@@ -507,7 +507,7 @@ def test_a_restarted_service_keeps_the_session_usage_on_the_same_receipt(repos, 
         assert service.server.recorder.wait_idle(20)
     finally:
         service.stop()
-    time.sleep(1.1)
+    next_second()
     # The replacement service forgot the session; the next turn starts in the worktree.
     service = _Service(env, port=service.port)
     try:
@@ -787,12 +787,12 @@ def test_a_turn_folded_late_counts_only_its_own_usage(repos, receipt_scope):
         claude.reply(input_tokens=100, output_tokens=10)
         claude.edit(platform / "notes.md", "plan\n")
         claude.send("Stop")
-        time.sleep(1.1)
+        next_second()
         claude.send("UserPromptSubmit", prompt="Work in the worktree", cwd=wt)
         claude.reply(input_tokens=1000, output_tokens=100)
         claude.edit(wt / "parser.py", "PARSED = True\n", cwd=wt)
         claude.send("Stop", cwd=wt)
-        time.sleep(1.1)
+        next_second()
         claude.send("UserPromptSubmit", prompt="Finish in the project")
         claude.reply(input_tokens=10, output_tokens=1)
         claude.edit(platform / "notes.md", "done\n")

@@ -35,7 +35,7 @@ from openshard.history.store import load_history
 from openshard.remote import config as rconfig
 from openshard.remote import spool
 from openshard.sync import envelope
-from tests.capture_fixtures import _git, _make_repo
+from tests.capture_fixtures import _git, _make_repo, next_second
 
 SID = "7c7d7e7f-1a2b-4c3d-8e4f-5a6b7c8d9e0f"
 CAPTURE_ID = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
@@ -126,12 +126,6 @@ def _rejection() -> dict:
         {"type": "tool_result", "tool_use_id": "toolu_9", "is_error": True, "content": body}]}}
 
 
-def _wait_next_second() -> None:
-    import time
-
-    time.sleep(1.1)
-
-
 def _cloud_session(repo: Path) -> None:
     """A Claude Code on the web session: a mid-turn message and a rejection in turn 1, an Esc that ends it."""
     _transcript().write_text("", encoding="utf-8")
@@ -141,7 +135,7 @@ def _cloud_session(repo: Path) -> None:
     _log({"type": "queue-operation", "operation": "enqueue", "timestamp": _now_ms(),
           "content": f"also add a CSV option {INTERJECTION_PHRASE} {SECRET}"}, _rejection())
     _cloud_claude(repo, "Stop")  # seals the turn: the log is read in this very fold
-    _wait_next_second()
+    next_second()
     _cloud_claude(repo, "UserPromptSubmit", prompt=f"no, that's wrong, keep the old button {FOLLOW_UP_PHRASE}")
     _log(_user_text("[Request interrupted by user]"))
     _cloud_claude(repo, "SessionEnd", reason="other")  # the VM goes away right after the Esc

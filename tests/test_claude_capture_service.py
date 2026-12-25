@@ -557,7 +557,7 @@ class TestReplayRetryNeverLosesEvidence:
     def test_queue_file_is_kept_not_deleted_while_a_retry_is_pending(self, service, repo, monkeypatch):
         # A much longer backoff than the test needs, so we can inspect the
         # on-disk state *during* the retry window rather than racing it.
-        monkeypatch.setattr(svc, "_RETRY_BACKOFF_SECONDS", 5.0)
+        monkeypatch.setattr(svc, "_RETRY_BACKOFF_SECONDS", 1.0)
 
         def always_fails(reduced, root, *, dedup_id=None, at=None):
             return ch.HookOutcome(event=reduced.event, action="error",
@@ -578,7 +578,7 @@ class TestReplayRetryNeverLosesEvidence:
             # exactly one file happens to exist.
             queued = list(_session_dir(repo).glob("*.queue.*.jsonl"))
             assert len(queued) >= 1, "the failed line(s) must not be discarded while a retry is pending"
-        # Patch lifted: the next retry (well within the 5s backoff having
+        # Patch lifted: the next retry (well within the 1s backoff having
         # already been in flight) uses the real function and succeeds.
         assert _wait_for(lambda: (_e := _first_line(repo)) is not None and _e["capture"]["prompt_count"] == 1, timeout=10)
 
@@ -1213,9 +1213,10 @@ class TestForeignService:
             # the occupant answers /health but refuses our token.
             ours = _Service(other, port=None)
             try:
-                assert ours.port == base + 1
-                assert client.resolve_port(other) == base + 1
-                assert client.ensure_service(other) == (base + 1, "running")
+                # The next *free* port: another program may have taken base + 1 meanwhile.
+                assert base < ours.port < base + svc.PORT_RANGE
+                assert client.resolve_port(other) == ours.port
+                assert client.ensure_service(other) == (ours.port, "running")
                 assert client.ensure_service(capture_env) == (base, "running")
                 log = Path(client.log_path(other)).read_text(encoding="utf-8") if Path(
                     client.log_path(other)).exists() else ""
@@ -1322,7 +1323,7 @@ class TestStaleVersion:
         assert service.server.shutdown_requested.is_set()
         service.thread.join(30)
         # The event was folded before the old service left.
-        assert _wait_for(lambda: bool(_lines(repo)), timeout=10) or _session_dir(repo).exists()
+        assert _wait_for(lambda: bool(_lines(repo)) or _session_dir(repo).exists(), timeout=10)
 
     def test_cli_reports_a_stale_service(self, service, capture_env, monkeypatch):
         from click.testing import CliRunner

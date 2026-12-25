@@ -5832,38 +5832,13 @@ class TestGenerateOSNIntegration(unittest.TestCase):
         if executor.native_meta.osn_loop is not None:
             self.assertIn(executor.native_meta.osn_loop.terminated_reason, _VALID_OSN_STOP_REASONS)
 
-    def test_experimental_flag_no_write_file_in_trace(self):
+    def test_experimental_flag_keeps_write_and_run_tools_out_of_trace(self):
         executor, _ = self._make_executor(native_loop="experimental", with_repo=True)
         executor.generate("fix the bug")
-        for entry in executor.native_meta.tool_trace:
-            tool_name = (
-                entry.get("tool_name", "") if isinstance(entry, dict)
-                else getattr(entry, "tool_name", "")
-            )
-            self.assertNotEqual(tool_name, "write_file",
-                                "write_file must never appear in tool trace from OSN loop")
-
-    def test_experimental_flag_no_run_command_in_trace(self):
-        executor, _ = self._make_executor(native_loop="experimental", with_repo=True)
-        executor.generate("fix the bug")
-        for entry in executor.native_meta.tool_trace:
-            tool_name = (
-                entry.get("tool_name", "") if isinstance(entry, dict)
-                else getattr(entry, "tool_name", "")
-            )
-            self.assertNotEqual(tool_name, "run_command",
-                                "run_command must never appear in tool trace from OSN loop")
-
-    def test_experimental_flag_no_run_verification_in_trace(self):
-        executor, _ = self._make_executor(native_loop="experimental", with_repo=True)
-        executor.generate("fix the bug")
-        for entry in executor.native_meta.tool_trace:
-            tool_name = (
-                entry.get("tool_name", "") if isinstance(entry, dict)
-                else getattr(entry, "tool_name", "")
-            )
-            self.assertNotEqual(tool_name, "run_verification",
-                                "run_verification must never appear in tool trace from OSN loop")
+        tools = [entry["tool"] for entry in executor.native_meta.tool_trace]
+        self.assertTrue(tools)
+        for forbidden in ("write_file", "run_command", "run_verification"):
+            self.assertNotIn(forbidden, tools)
 
     def test_experimental_flag_max_steps_enforced(self):
         executor, _ = self._make_executor(native_loop="experimental", with_repo=True)
