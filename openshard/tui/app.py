@@ -18,6 +18,7 @@ from openshard.tui.ask_mode import answer_ask_mode
 from openshard.tui.commands import TuiCommand, parse_tui_input
 from openshard.tui.markup import escape_markup, styled
 from openshard.tui.plan_mode import answer_plan_mode
+from openshard.tui.transcript import Transcript
 
 _BRAND_ANSI_SHADOW = (
     "██████╗ ██████╗ ███████╗███╗   ██╗███████╗██╗  ██╗ █████╗ ██████╗ ██████╗\n"
@@ -298,7 +299,7 @@ class OpenShardTui(App):
         self._git_info: dict = {}
         self._recent_runs: list[dict] | None = None
         self._guardrails: dict = {}
-        self._output_lines: list[str] = []
+        self._transcript = Transcript()
         self._run_in_progress: bool = False
         self._run_start: float = 0.0
         self._pack_suffix: str = ""
@@ -313,7 +314,10 @@ class OpenShardTui(App):
                 yield Static(TAGLINE, id="header-tagline")
                 yield Static("", id="header-project")
             yield Static(_VERSION, id="header-version")
-        yield ScrollableContainer(Static("", id="output-content"), id="output-panel")
+        output = Static("", id="output-content")
+        # The transcript never holds links, and looking for them visits every row on each redraw.
+        output.auto_links = False
+        yield ScrollableContainer(output, id="output-panel")
         with Horizontal(id="mode-strip"):
             yield Static(_MODE_STRIP_DEFAULT, id="mode-strip-left")
             yield Static("Agent: OpenShard Native (OSN)", id="mode-strip-right")
@@ -575,10 +579,9 @@ class OpenShardTui(App):
             self._refresh_widgets()
 
     def _append_output(self, text: str) -> None:
-        self._output_lines.append(text)
-        self.query_one("#output-content", Static).update("\n".join(self._output_lines))
+        self.query_one("#output-content", Static).update(self._transcript.append(text))
         self.query_one("#output-panel", ScrollableContainer).scroll_end(animate=False)
 
     def _clear_output(self) -> None:
-        self._output_lines.clear()
+        self._transcript = Transcript()
         self.query_one("#output-content", Static).update("")
