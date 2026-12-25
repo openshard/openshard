@@ -538,8 +538,9 @@ never invented evidence.
   environment variables. Prompts are reduced to a secret-scrubbed, 300-char
   excerpt of the *first* prompt (the Shard task); commands to a scrubbed,
   100-char summary. The OpenCode plugin already truncates what it sends
-  (400 chars, so an OpenCode prompt's recorded length is at most 400) and
-  never reads tool output.
+  (400 chars, so an OpenCode prompt's recorded length is at most 400; a shell
+  command is sent whole since plugin v7, so a commit or check at its end is
+  seen) and never reads tool output.
 * **Steering** (`docs/steering-capture.md`): every human prompt, and each
   message an agent's own log shows as sent mid-turn, is classified locally
   into an intent; only the intent, confidence, rule id and length in

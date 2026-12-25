@@ -40,6 +40,8 @@ def _claude(repo: Path, command: str, **fields) -> dict:
 
 AGENTS = {
     "claude_code": (_claude, None),
+    "opencode": (lambda repo, c: {"event": "tool.execute.after", "session_id": "s-1", "directory": str(repo),
+                                  "worktree": str(repo), "tool": "bash", "command": c}, None),
     "hermes": (lambda repo, c: hermes_tool(repo, "terminal", {"command": c}), None),
     "antigravity": (lambda repo, c: antigravity_tool(repo, "run_command", {"CommandLine": c}, error=""), "PostToolUse"),
     "grok_build": (lambda repo, c: grok_tool(repo, "PostToolUse", "run_terminal_command", {"command": c}), "PostToolUse"),

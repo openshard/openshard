@@ -207,7 +207,7 @@ def extract_opencode_payload(data: Mapping[str, Any]) -> HookPayload | StatusPay
         if kind == TOOL_KIND_FILE:
             payload.file_path = _str_or_none(data.get("file_path"), 2_000)
         elif kind == TOOL_KIND_COMMAND:
-            payload.command = _str_or_none(data.get("command"))
+            payload.command = _str_or_none(data.get("command"), None)  # bounded when reduced, not cut here
     elif event == PLUGIN_EVENT_FILE_EDITED:
         payload.file_path = _str_or_none(data.get("file_path"), 2_000)
     elif event == PLUGIN_EVENT_SESSION_DELETED:

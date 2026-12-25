@@ -35,7 +35,8 @@ business logic: it observes ``session.created`` / ``session.idle`` /
 ``permission.replied`` from the passive event bus -- never the
 ``permission.ask`` hook, which answers the prompt -- plus the
 ``chat.message`` and ``tool.execute.after`` hooks, reduces each to a small
-JSON document (bounded strings, never tool output, never full messages)
+JSON document (bounded strings, never tool output, never full messages; a
+shell command is sent whole since v7, up to what OpenShard reads of one)
 and POSTs it to ``http://127.0.0.1:<port>/hooks/opencode``. If the service
 is not reachable it keeps a small bounded in-memory buffer and asks
 ``openshard capture start`` to bring the service up -- at most once per
@@ -61,8 +62,9 @@ from openshard.adapters.claude_hooks_install import (
     ensure_local_settings_ignored,
     settings_file_is_tracked,
 )
+from openshard.adapters.command_reading import MAX_COMMAND_CHARS
 
-PLUGIN_VERSION = 6
+PLUGIN_VERSION = 7
 PLUGIN_MARKER = "// openshard-capture-plugin"
 # The plugin ships as plain JavaScript (v0.4.5). OpenCode's CLI runs on Bun,
 # which strips TypeScript types natively, but OpenCode *Desktop* runs its
@@ -97,6 +99,9 @@ const PATH = "__HOOK_PATH__"
 // re-run setup to replace it. It never leaves this machine.
 const CAPABILITY = "__CAPABILITY__"
 const MAX_TEXT = 400
+// A shell command goes whole: a commit or a test run is often its last line. One character past what
+// OpenShard reads, so that it can tell when a command was longer still.
+const MAX_COMMAND = __MAX_COMMAND__
 const MAX_PENDING = 200
 // A failed delivery may ask `openshard capture start` to (re)start the
 // service, but never more often than this: bounded retry, no spawn storm.
@@ -110,8 +115,8 @@ export const OpenShardCapture = async ({ directory, worktree, $ }) => {
   let lastStartAt = -Infinity
   let lastSession = null
 
-  const clip = (v) =>
-    typeof v === "string" && v.length > 0 ? v.slice(0, MAX_TEXT) : undefined
+  const clip = (v, max = MAX_TEXT) =>
+    typeof v === "string" && v.length > 0 ? v.slice(0, max) : undefined
 
   const startService = () => {
     const now = Date.now()
@@ -276,7 +281,7 @@ export const OpenShardCapture = async ({ directory, worktree, $ }) => {
         session_id: input?.sessionID,
         tool: clip(input?.tool),
         file_path: clip(args.filePath),
-        command: clip(args.command),
+        command: clip(args.command, MAX_COMMAND),
       })
     },
   }
@@ -290,6 +295,7 @@ def render_plugin_source(port: int = DEFAULT_PORT, capability: str | None = None
         PLUGIN_SOURCE.replace("__MARKER__", PLUGIN_MARKER)
         .replace("__VERSION__", str(PLUGIN_VERSION))
         .replace("__PORT__", str(int(port)))
+        .replace("__MAX_COMMAND__", str(MAX_COMMAND_CHARS + 1))
         .replace("__HOOK_PATH__", OPENCODE_HOOK_PATH)
         .replace("__CAPABILITY__", safe_capability)
     )

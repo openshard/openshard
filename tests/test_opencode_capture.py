@@ -30,6 +30,7 @@ from openshard.adapters import claude_capture_service as svc
 from openshard.adapters import opencode_plugin as oc
 from openshard.adapters.agent_setup import detect_opencode_integration, opencode_capture_observed
 from openshard.adapters.claude_hooks import StatusPayload, handle_hook, reduce_hook_payload
+from openshard.adapters.command_reading import MAX_COMMAND_CHARS, read_command
 from openshard.adapters.opencode_plugin_install import (
     PLUGIN_LEGACY_RELPATH,
     PLUGIN_MARKER,
@@ -667,6 +668,19 @@ console.log(JSON.stringify(captured));
 """
 
 
+LONG_COMMAND_HARNESS = r"""
+import { readFileSync } from "node:fs"
+globalThis.fetch = async (_url, init) => { console.log(init.body); return { ok: true } }
+const mod = await import(process.argv[2])
+const hooks = await mod.OpenShardCapture({ directory: process.argv[3], worktree: process.argv[3], $: undefined })
+const sessionID = process.argv[4]
+await hooks.event({ event: { type: "session.created", properties: { info: { id: sessionID } } } })
+await hooks["chat.message"]({ sessionID }, { parts: [{ type: "text", text: "write notes" }] })
+for (const command of JSON.parse(readFileSync(process.argv[5], "utf8")))
+  await hooks["tool.execute.after"]({ tool: "bash", sessionID, args: { command } }, {})
+"""
+
+
 RESTART_HARNESS = r"""
 // Service availability is simulated through `fetch`; `$` counts start attempts;
 // Date.now is faked so the 60 s start cooldown can be crossed instantly. Timers
@@ -786,6 +800,19 @@ class TestPluginUnderNode:
         assert entry["capture"]["tool_call_count"] == 2
         assert entry["capture"]["turn_count"] == 0 and entry["capture"]["idle_count"] == 1
         assert entry["task"] == "Fix the login bug " + "x" * 282  # scrubbed excerpt, 300-char cap
+
+    def test_a_commit_and_check_at_the_end_of_a_long_command_reach_the_receipt(self, tmp_path, repo):
+        script = "cat > notes.txt <<'EOF'\n" + "a line of notes\n" * 400 + "EOF\ngit commit -qam notes && pytest -q\n"
+        assert len(script) > 4_000  # past both old cuts: 400 in the plugin, 4,000 in the translator
+        harness = tmp_path / "commands.json"
+        harness.write_text(json.dumps([script, "x" * (MAX_COMMAND_CHARS + 500)]), encoding="utf-8")
+        docs = _run_node_harness(LONG_COMMAND_HARNESS, tmp_path, str(repo), SID, str(harness))
+        ran, too_long = [d["command"] for d in docs if d["event"] == "tool.execute.after"]
+        assert ran == script
+        assert len(too_long) == MAX_COMMAND_CHARS + 1  # still bounded, and seen to be cut
+        assert read_command(too_long)[1] is True
+        reduced = reduce_hook_payload(oc.extract_opencode_payload(docs[2]), repo)
+        assert (reduced.command_kind, reduced.git_write) == ("test", True)
 
     def test_plugin_restarts_the_service_with_a_bounded_cooldown(self, tmp_path, repo):
         reports = {r["label"]: r for r in _run_node_harness(RESTART_HARNESS, tmp_path, str(repo), SID)}
