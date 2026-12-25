@@ -266,7 +266,7 @@ Run tests in parallel: `python -m pytest -n auto <files>`. Plain `pytest` uses o
 
 
 
-While iterating, run only the test files the change affects, then re-run only the failures. Run the full suite once, on the finished change, in the background, and keep working while it runs.
+While iterating, run only the test files the change affects, then re-run only the failures. Leave the full suite to CI unless you are asked to run it. If you are, run it once, on the finished change, in the background, and keep working while it runs.
 
 
 
@@ -336,7 +336,7 @@ Each rule below exists because agents broke it here more than once. `evals/agent
 
 - Start by running `git rev-parse --show-toplevel` and work from that folder. The package folder has the same name as the repository, so `openshard/openshard` is not the root.
 - Don't run the whole test suite on your machine for a pull request. It has over 13,000 tests, and the Fast PR Gate runs what is needed on several machines at once. Run the tests that can reach your change, then say "whole suite: left to CI". Run it locally only when asked. This is what "broader pytest suite" above means.
-- Send any run longer than a minute to a log file and read the log, so you never repeat a run to see its output: `python -m pytest <files> > /tmp/tests.log 2>&1; echo "exit $?"; tail -40 /tmp/tests.log`.
+- Send any run longer than a minute to a log file and read the log, so you never repeat a run to see its output: `python -m pytest -n auto <files> > /tmp/tests.log 2>&1; echo "exit $?"; tail -40 /tmp/tests.log`.
 - A pipe hides the exit code. Don't judge a check by the exit code of `tail` or `grep`.
 - Commit or push with `&&` after the check, never `;`.
 - To wait for a background command, use the notice you get when it ends, or loop on the file it writes. Never loop on `pgrep -f` and never use `pkill -f`: both match your own shell. Save the process id with `echo $!` and use `kill <pid>`.
