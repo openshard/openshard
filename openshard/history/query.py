@@ -126,6 +126,7 @@ from openshard.history.verification_truth import (
 from openshard.safety.sanitize import is_absolute_path, sanitize_text
 from openshard.verification.post_session import (
     ATTESTATIONS_FILENAME,
+    AttestationIndex,
     latest_for_entry,
     load_attestations,
 )
@@ -188,6 +189,8 @@ class _ShardGroup:
     attempts: list[tuple[int, dict]]  # (file_index, entry)
     # Every ``openshard verify`` attestation in the store; joined per Receipt at read time.
     attestations: list[dict] = field(default_factory=list)
+    # The same attestations by the id they name, shared by every group of one listing.
+    named: AttestationIndex | None = field(default=None, compare=False, repr=False)
 
     @property
     def latest(self) -> tuple[int, dict]:
@@ -222,12 +225,14 @@ def _entry_shard_id(entry: dict, index: int) -> str:
 
 def _group_entries(entries: list[dict], *, attestations: list[dict] | None = None) -> list[_ShardGroup]:
     """Group run entries by shard_id, preserving first-seen order."""
+    attestations = attestations if attestations is not None else []
+    named = AttestationIndex(attestations)
     groups: dict[str, _ShardGroup] = {}
     for idx, entry in enumerate(entries):
         sid = _entry_shard_id(entry, idx)
         group = groups.get(sid)
         if group is None:
-            group = _ShardGroup(shard_id=sid, attempts=[], attestations=attestations if attestations is not None else [])
+            group = _ShardGroup(shard_id=sid, attempts=[], attestations=attestations, named=named)
             groups[sid] = group
         group.attempts.append((idx, entry))
     return list(groups.values())
@@ -342,9 +347,8 @@ def _load_attestations(history_dir: Path) -> list[dict]:
 
 def _receipt_for(group: _ShardGroup, attempt: tuple[int, dict] | None = None) -> ShardReceipt:
     idx, entry = attempt if attempt is not None else group.latest
-    return build_shard_receipt(
-        entry, index=idx, post_session_verification=latest_for_entry(entry, group.attestations),
-    )
+    named = group.attestations if group.named is None else group.named.naming(entry)
+    return build_shard_receipt(entry, index=idx, post_session_verification=latest_for_entry(entry, named))
 
 
 def _shard_for(group: _ShardGroup) -> Shard:
