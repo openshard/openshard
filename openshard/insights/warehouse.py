@@ -10,6 +10,7 @@ never do.
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -26,7 +27,8 @@ from openshard.routing.adaptive.outcome import outcome_from_receipt
 if TYPE_CHECKING:
     import duckdb  # imported where it is used: every CLI command loads this module, few query it
 
-_INSERT_CHUNK_ROWS = 100
+_INSERT_CHUNK_ROWS = 100  # rows bound value by value in one statement
+_JSON_CHUNK_ROWS = 1000  # rows sent as one JSON text
 
 
 def _number(value: object) -> float | None:
@@ -55,11 +57,64 @@ def _rows(cursor: duckdb.DuckDBPyConnection) -> list[dict[str, Any]]:
     return [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
 
 
+# What a column's values must be for JSON to carry them exactly as a bound value would.
+_JSON_VALUES: dict[str, frozenset[type]] = {
+    "VARCHAR": frozenset({str, type(None)}),
+    "TIMESTAMP": frozenset({str, type(None)}),
+    "DOUBLE": frozenset({float, int, type(None)}),
+    "BIGINT": frozenset({int, type(None)}),
+    "BOOLEAN": frozenset({bool, type(None)}),
+}
+
+
 def _insert_rows(
     conn: duckdb.DuckDBPyConnection, table: str, rows: list[tuple[Any, ...]]
 ) -> None:
-    """Insert *rows* in order, many per statement: DuckDB's executemany runs one
-    INSERT per row, which costs far more than building the rows themselves."""
+    """Insert *rows* in order, many per statement.
+
+    Each chunk goes in as one JSON text. DuckDB tries to import pandas for
+    every value bound from Python, and without pandas installed that search is
+    repeated each time and costs far more than the insert. A chunk JSON cannot
+    carry exactly is bound value by value.
+    """
+    if not rows:
+        return
+    columns = conn.execute(
+        "SELECT column_name, data_type FROM information_schema.columns "
+        "WHERE table_name = ? ORDER BY ordinal_position", [table],
+    ).fetchall()
+    for start in range(0, len(rows), _JSON_CHUNK_ROWS):
+        chunk = rows[start:start + _JSON_CHUNK_ROWS]
+        if not _insert_as_json(conn, table, columns, chunk):
+            _insert_bound(conn, table, chunk)
+
+
+def _insert_as_json(
+    conn: duckdb.DuckDBPyConnection, table: str, columns: list[tuple[str, str]], chunk: list[tuple[Any, ...]]
+) -> bool:
+    """Insert *chunk* from one JSON text. False, with nothing inserted, when it cannot be."""
+    import duckdb
+
+    allowed = [_JSON_VALUES.get(data_type, frozenset()) for _name, data_type in columns]
+    if any(type(value) not in types for row in chunk for value, types in zip(row, allowed, strict=True)):
+        return False
+    names = [name for name, _data_type in columns]
+    # Timestamps stay text here so that the INSERT casts them, as it does a bound string.
+    shape = json.dumps([{
+        name: "VARCHAR" if data_type == "TIMESTAMP" else data_type for name, data_type in columns
+    }])
+    try:
+        # NaN and infinity have no JSON form (ValueError); a lone surrogate cannot be bound as text.
+        text = json.dumps([dict(zip(names, row, strict=True)) for row in chunk], ensure_ascii=False, allow_nan=False)
+        conn.execute(
+            f"INSERT INTO {table} SELECT r.* FROM (SELECT unnest(from_json_strict(?, '{shape}')) AS r)", [text]
+        )
+    except (duckdb.Error, RuntimeError, ValueError):
+        return False
+    return True
+
+
+def _insert_bound(conn: duckdb.DuckDBPyConnection, table: str, rows: list[tuple[Any, ...]]) -> None:
     for start in range(0, len(rows), _INSERT_CHUNK_ROWS):
         chunk = rows[start:start + _INSERT_CHUNK_ROWS]
         row_sql = "(" + ", ".join("?" * len(chunk[0])) + ")"
