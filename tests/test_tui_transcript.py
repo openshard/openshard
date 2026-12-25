@@ -41,6 +41,22 @@ def _panel(app) -> Static:
     return app.query_one("#output-content", Static)
 
 
+async def _settle(pilot) -> None:
+    """Wait until Textual has nothing left to resize, lay out, scroll, draw or deliver.
+
+    ``pilot.pause()`` alone waits for the process to look idle. Where the clock is coarse
+    (Windows) that can be before the layout, so the screen would be read half updated.
+    """
+    screen = pilot.app.screen
+    for _ in range(500):
+        await pilot.pause()
+        owed = (pilot.app._resize_event is not None, screen._layout_required, screen._scroll_required,
+                screen._repaint_required, screen._dirty_widgets, screen._callbacks)
+        if not any(owed) and not any(n.message_queue_size for n in (pilot.app, *screen.walk_children(with_self=True))):
+            return
+    raise AssertionError("the screen never settled")
+
+
 def _snapshot(app) -> dict:
     """Everything a person can see or take from the transcript, down to each cell's selection offset."""
     panel = app.query_one("#output-panel")
@@ -66,8 +82,7 @@ async def _session(tmp_path, size) -> list[dict]:
         async def step(action=None):
             if action is not None:
                 action()
-            await pilot.pause()
-            await pilot.pause()
+            await _settle(pilot)
             seen.append(_snapshot(app))
 
         def select(start, end):
@@ -132,7 +147,7 @@ async def _random_transcripts(tmp_path) -> list[dict]:
             app._clear_output()
             for _ in range(6):
                 app._append_output("".join(rng.choice(pieces) for _ in range(rng.randint(0, 30))))
-                await pilot.pause()
+                await _settle(pilot)
             seen.append(_snapshot(app))
     return seen
 
@@ -156,22 +171,22 @@ async def test_an_append_draws_and_measures_only_the_new_entry(tmp_path, monkeyp
     async with app.run_test(size=(80, 24)) as pilot:
         for number in range(40):
             app._append_output(f"entry {number}\n")
-        await pilot.pause()
+        await _settle(pilot)
         drawn.clear()
         wrapped.clear()
         app._append_output("the newest entry\n")
-        await pilot.pause()
+        await _settle(pilot)
         text = [d for d in drawn if "entry" in d]
         assert text == ["the newest entry\n"]
         assert max(wrapped) < 200  # the whole transcript is over 400 characters
         # A width that was drawn before needs only what came since.
         await pilot.resize_terminal(70, 24)
-        await pilot.pause()
+        await _settle(pilot)
         app._append_output("a later entry\n")
-        await pilot.pause()
+        await _settle(pilot)
         drawn.clear()
         await pilot.resize_terminal(80, 24)
-        await pilot.pause()
+        await _settle(pilot)
         assert [d for d in drawn if "entry" in d] == ["a later entry\n"]
 
 
@@ -193,7 +208,7 @@ async def test_an_unexpected_textual_gets_plain_markup(tmp_path, monkeypatch):
     async with app.run_test(size=(80, 24)) as pilot:
         app._append_output("[bold]a[/bold]\n")
         app._append_output("b\n")
-        await pilot.pause()
+        await _settle(pilot)
         assert _panel(app).content == "[bold]a[/bold]\n\nb\n"
 
 
