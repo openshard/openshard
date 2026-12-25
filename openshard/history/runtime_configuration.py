@@ -11,7 +11,7 @@ from typing import Any
 _APPROVAL_POLICIES = ("untrusted", "on-request", "on-failure", "granular", "never")
 _SANDBOX_MODES = ("read-only", "workspace-write", "danger-full-access", "external-sandbox")
 # Claude Code's hooks and Codex's name these alike.
-_CLAUDE_PERMISSION_MODES = ("default", "acceptEdits", "plan", "bypassPermissions", "dontAsk")
+_CLAUDE_PERMISSION_MODES = ("default", "acceptEdits", "plan", "auto", "bypassPermissions", "dontAsk")
 
 
 def runtime_configuration_block(entry: dict) -> dict | None:

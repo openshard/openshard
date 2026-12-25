@@ -7,12 +7,17 @@ import subprocess
 import sys
 from pathlib import Path, PurePosixPath
 
+import jsonschema
 import pytest
 from click.testing import CliRunner
 
 from openshard.guards.model import GuardError, load_guards, load_guards_at, parse_guard
 from openshard.guards.plan import MAX_GUARD_CHECKS, plan_guard_checks
 from openshard.guards.select import guards_for_change, path_matches
+from openshard.sync.evidence import build_evidence_envelope
+
+EVIDENCE_SCHEMA = json.loads(
+    (Path(__file__).parent / "fixtures/platform/verification-evidence-envelope.v1.json").read_text("utf-8"))
 
 GUARD = """\
 id: billing-rounding
@@ -376,6 +381,11 @@ def test_verify_commit_records_a_failed_guard_as_observed_evidence(tmp_path, mon
     assert out["verification"]["artifact_sha"] == head  # bound to the exact commit
     attestation = ps.load_attestations(repo / ".openshard")[-1]
     assert [c["origin"] for c in attestation["checks"] if c["name"] == "guard add-is-int"] == ["guard"]
+    # The Platform is told which check was a guard, and only that one.
+    synced = build_evidence_envelope(entry, 0, [attestation], core_version="0.0.0")
+    jsonschema.validate(synced, EVIDENCE_SCHEMA)
+    sent = {c["name"]: c.get("origin") for c in synced["evidence"][0]["verification"]["checks"]}
+    assert {name for name, origin in sent.items() if origin == "guard"} == {"guard add-is-int"}
 
 
 def test_setup_rule_keeps_guards_committable_and_upgrades_an_older_rule(tmp_path):

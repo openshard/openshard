@@ -240,6 +240,8 @@ from openshard.adapters.claude_transcript_usage import (  # noqa: F401  (re-expo
     read_transcript_usage,
 )
 from openshard.adapters.claude_workspace import note_usage_owner, usage_since
+from openshard.adapters.command_target import command_target
+from openshard.adapters.github_rest import gh_pull_request as _gh_pull_request
 from openshard.history import task_edges
 from openshard.history.capture_completeness import (
     REASON_GIT_OUTCOME_UNAVAILABLE,
@@ -413,7 +415,6 @@ _HOOK_SWEEP_DEADLINE_SECONDS = 2.0  # overall budget of the sweep a session-open
 _LOCK_TIMEOUT_SECONDS = 3.0
 
 _SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,80}$")
-_FIRST_TOKEN_RE = re.compile(r"^[A-Za-z0-9_.+-]{1,40}$")
 
 
 def _now() -> str:
@@ -513,8 +514,8 @@ class HookPayload:
     agent_provider: str | None = None
     effort_level: str | None = None
     # Claude Code's own permission mode on every hook payload (documented
-    # ``permission_mode``: default | acceptEdits | plan | bypassPermissions |
-    # dontAsk). The agent's report of the regime it ran under; OpenShard
+    # ``permission_mode``: default | acceptEdits | plan | auto |
+    # bypassPermissions | dontAsk). The agent's report of the regime it ran under; OpenShard
     # observes it and never enforces it.
     permission_mode: str | None = None
     agent_surface: str | None = None
@@ -634,7 +635,7 @@ def _effort_level(value: object) -> str | None:
     return value if isinstance(value, str) and value in {"low", "medium", "high", "xhigh", "max"} else None
 
 
-PERMISSION_MODES: frozenset[str] = frozenset({"default", "acceptEdits", "plan", "bypassPermissions", "dontAsk"})
+PERMISSION_MODES: frozenset[str] = frozenset({"default", "acceptEdits", "plan", "auto", "bypassPermissions", "dontAsk"})
 
 
 def _permission_mode(value: object) -> str | None:
@@ -1255,8 +1256,7 @@ def _summarize_command(command: str | None, label: str) -> tuple[str, str | None
     kind = classify_check_command(command, shell=shell_for_tool(label)).kind
     collapsed = _scrubbed_command(command)
     safe = sanitize_text(collapsed, _COMMAND_CAP)
-    first = collapsed.split(" ", 1)[0] if collapsed else ""
-    target = first if _FIRST_TOKEN_RE.match(first) else None
+    target = command_target(collapsed)
     if not safe:
         return f"{label} command (redacted)", target, kind, _command_key(collapsed)
     return f"{label}: {safe}", target, kind, _command_key(collapsed)
@@ -1881,11 +1881,9 @@ def _buffer_from_entry(entry: dict, session_id: str) -> dict | None:
         "git_head_commit_hash": entry.get("git_head_commit_hash"),
         "git_dirty": entry.get("git_dirty"),
         "task": entry.get("task") if capture.get("task_source") == "first_user_prompt_excerpt" else None,
-        "prompt_count": int(capture.get("prompt_count") or 0),
-        "tool_call_count": int(capture.get("tool_call_count") or 0),
-        "tool_failure_count": int(capture.get("tool_failure_count") or 0),
-        "command_failure_count": int(capture.get("command_failure_count") or 0),
-        "turn_count": int(capture.get("turn_count") or 0),
+        **{key: int(capture.get(key) or 0) for key in (
+            "prompt_count", "tool_call_count", "read_call_count", "tool_failure_count", "command_failure_count",
+            "turn_count")},
         "hook_files": hook_files,
         "events": hook_events[:_MAX_BUFFERED_EVENTS],
         **fidelity.rebuilt_counters(capture),
@@ -2926,7 +2924,6 @@ def _stamp_task_context(entry: dict, buf: dict) -> None:
 # the commits created during it, and the pull request that carries one.
 # ---------------------------------------------------------------------------
 
-_GH_TIMEOUT_SECONDS = 5.0
 PR_LOOKUP_ENV = "OPENSHARD_PR_LOOKUP"  # "off" disables the ``gh`` pull-request lookup
 
 
@@ -3023,45 +3020,6 @@ def _session_git_outcome(buf: dict, repo_root: Path, previous: dict | None = Non
         return None
 
 
-def _gh_pull_request(repo_root: Path, branch: str, session_commits: set[str]) -> dict | None:
-    """The pull request whose head is one of *session_commits*, as the GitHub CLI reports it.
-
-    One read-only ``gh pr list --head <branch>`` with a short timeout; only
-    a PR whose ``headRefOid`` *is* a commit this session created counts.
-    No ``gh``, no auth, no network, no match -> None. Never raises.
-    """
-    import shutil
-    import subprocess
-
-    from openshard.util.git import NO_WINDOW_KW
-
-    try:
-        exe = shutil.which("gh")
-        if exe is None:
-            return None
-        proc = subprocess.run(
-            [exe, "pr", "list", "--head", branch, "--state", "all",
-             "--json", "number,url,headRefOid", "--limit", "5"],
-            cwd=str(repo_root), capture_output=True, text=True, encoding="utf-8", errors="replace",
-            timeout=_GH_TIMEOUT_SECONDS, check=False, **NO_WINDOW_KW,
-        )
-        if proc.returncode != 0:
-            return None
-        rows = json.loads(proc.stdout or "")
-    except Exception:
-        return None
-    for row in rows if isinstance(rows, list) else []:
-        if not isinstance(row, dict):
-            continue
-        head, url, number = _sha_or_none(row.get("headRefOid")), row.get("url"), row.get("number")
-        if head in session_commits and isinstance(url, str) and re.match(r"^https://[^\s]{1,2040}$", url):
-            return {
-                "url": url, "number": number if isinstance(number, int) and not isinstance(number, bool) else None,
-                "head": head, "source": "gh_observed",
-            }
-    return None
-
-
 def _refresh_git_outcome_on_stop(buf: dict, repo_root: Path) -> None:
     """Capture-service only: record the session's git outcome at a completed turn.
 
@@ -3101,6 +3059,8 @@ def _stamp_reported_counts(entry: dict, buf: dict, model_roles: dict[str, str] |
     if model_roles:
         # Which observed model was the lead's and which a subagent's (transcript-proven); local only.
         entry["capture"]["model_roles"] = model_roles
+    if int(buf.get("read_call_count") or 0):
+        entry["capture"]["read_call_count"] = int(buf["read_call_count"])  # counted, never listed as Events
     invocation_count = int(buf.get("invocation_count") or 0)
     if invocation_count:
         # Model invocations observed (Antigravity PreInvocation); absent for

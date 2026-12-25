@@ -32,6 +32,7 @@ from datetime import UTC, datetime
 from openshard.history.receipt_identity import stored_receipt_id
 from openshard.history.shard_contract import build_shard_receipt
 from openshard.history.shard_schema import SHARD_SCHEMA_VERSION
+from openshard.history.tool_calls import tool_calls_block
 from openshard.history.views import receipt_to_dict
 
 CONTRACT = "openshard.receipt-sync"
@@ -39,6 +40,8 @@ CONTRACT_VERSION = "1"
 SOURCE_PRODUCT = "openshard-core"
 
 QUIESCENT_SECONDS = 60 * 60
+# The Platform refuses a request over 256 KiB. The call list is left out rather than pass this.
+MAX_RECEIPT_BYTES = 200_000
 
 REASON_NO_RECEIPT_ID = "no_receipt_id"
 REASON_SESSION_IN_PROGRESS = "session_in_progress"
@@ -139,10 +142,17 @@ def receipt_payload(entry: dict, index: int, *, multi_agent: bool = False) -> di
     if subagents is not None:
         payload["subagents"] = subagents
     payload.update(host_blocks(entry))
+    calls = tool_calls_block(entry)
+    if calls is not None and _json_size(payload) + _json_size(calls) <= MAX_RECEIPT_BYTES:
+        payload["tool_calls"] = calls  # its size must never cost the Receipt: the counts are sent either way
     commits = session_commit_shas(entry)
     if commits:
         payload["session_commits"] = commits
     return payload
+
+
+def _json_size(value: object) -> int:
+    return len(json.dumps(value, separators=(",", ":"), default=str).encode("utf-8"))
 
 
 def session_commit_shas(entry: dict) -> list[str]:
@@ -212,7 +222,8 @@ def subagents_block(capture: object) -> dict | None:
 
 
 # Receipt keys a Platform that predates them rejects; each is dropped and the receipt resent.
-OPTIONAL_RECEIPT_KEYS = ("subagents", "ran_on", "agent_app", "steering", "session_commits")
+OPTIONAL_RECEIPT_KEYS = ("subagents", "ran_on", "agent_app", "steering", "session_commits", "tool_calls",
+                         "runtime_configuration")
 
 
 def rejected_optional_key(result: object, receipt: dict) -> str | None:
@@ -231,6 +242,19 @@ def rejected_optional_key(result: object, receipt: dict) -> str | None:
             if path == "receipt" and isinstance(message, str) and f'"{key}"' in message:
                 return key
     return None
+
+
+def without_rejected(receipt: dict, key: str) -> None:
+    """Drop from *receipt* what the Platform refused under *key*, and no more.
+
+    A Platform that predates a permission mode (Claude Code's ``auto``) still
+    takes the effort level, so only the mode goes first.
+    """
+    block = receipt.get(key)
+    if key == "runtime_configuration" and isinstance(block, dict) and "permission_mode" in block and "effort" in block:
+        receipt[key] = {k: v for k, v in block.items() if k not in ("permission_mode", "permission_modes_seen")}
+        return
+    receipt.pop(key)
 
 
 def rejected_for_subagents(result: object) -> bool:
@@ -286,5 +310,6 @@ __all__ = [
     "session_commit_shas",
     "rejected_for_subagents",
     "rejected_optional_key",
+    "without_rejected",
     "subagents_block",
 ]

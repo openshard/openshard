@@ -887,7 +887,8 @@ def _attested_check(r: CheckRun) -> VerificationCheck:
     """The verification-block check for *r*: outcome, timing, and setup failure with any reported counts."""
     check = VerificationCheck(name=r.check.name, status=r.status, kind=r.check.kind, exit_code=r.exit_code,
                               duration_seconds=r.duration_seconds, started_at=r.started_at,
-                              output_sha256=r.output_sha256, output_bytes=r.output_bytes)
+                              output_sha256=r.output_sha256, output_bytes=r.output_bytes,
+                              origin=ORIGIN_GUARD if r.check.origin == ORIGIN_GUARD else None)
     if r.setup_failed:
         # Unknown, never failed: the exit code belongs to the setup (VerificationCheck.to_dict keeps the rule).
         check.setup_failed = True

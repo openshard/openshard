@@ -309,6 +309,20 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "origin": {
+                      "description": "guard: a team guard (.openshard/guards) called for this check. Absent means not recorded, never \"not a guard\".",
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "guard"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
