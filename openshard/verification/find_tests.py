@@ -14,8 +14,10 @@ an unfamiliar name is never guessed at.
 
 from __future__ import annotations
 
+import configparser
 import os
 import re
+import tomllib
 from collections.abc import Callable, Iterable
 from pathlib import Path, PurePosixPath
 
@@ -54,6 +56,48 @@ def tested_name(path: str) -> str:
 
 def has_custom_discovery(project_config: str | None) -> bool:
     return bool(project_config and _CUSTOM_DISCOVERY.search(project_config))
+
+
+# Where pytest reads its settings, in its own order: the first file that has them is the only one used.
+_PYTEST_CONFIGS = (("pytest.ini", "pytest"), (".pytest.ini", "pytest"), ("pyproject.toml", ""),
+                   ("tox.ini", "pytest"), ("setup.cfg", "tool:pytest"))
+
+
+def pytest_testpaths(read: Callable[[str], str | None]) -> tuple[str, ...]:
+    """The folders or files the project tells pytest its tests are in (``testpaths``), repo-relative.
+
+    Empty when it names none, or when they can't be compared by name (a pattern, a path outside the
+    repository, settings that don't parse): then no test file is ruled out.
+    """
+    for name, section in _PYTEST_CONFIGS:
+        text = read(name)
+        if text is None:
+            continue
+        try:
+            if section:
+                parser = configparser.ConfigParser(interpolation=None)
+                parser.read_string(text)
+                found = dict(parser[section]) if parser.has_section(section) else None
+                if found is None and section == name.removeprefix(".").removesuffix(".ini"):
+                    found = {}  # a pytest.ini counts even without the section
+            else:
+                found = tomllib.loads(text).get("tool", {}).get("pytest", {}).get("ini_options")
+        except (configparser.Error, tomllib.TOMLDecodeError, AttributeError):
+            return ()
+        if found is None:
+            continue
+        raw: str | list = found.get("testpaths") or []
+        paths = [str(p) for p in (raw.split() if isinstance(raw, str) else raw)]
+        clean = [PurePosixPath(p.replace("\\", "/")) for p in paths]
+        if any(c.is_absolute() or ".." in c.parts or set(str(c)) & set("*?[") for c in clean):
+            return ()
+        return tuple(c.as_posix() for c in clean)
+    return ()
+
+
+def inside(path: str, folders: Iterable[str]) -> bool:
+    """Whether *path* is one of *folders*, or in one."""
+    return any(f == "." or path == f or path.startswith(f + "/") for f in folders)
 
 
 def uses_only_unittest(texts: Iterable[str | None]) -> bool:
@@ -101,8 +145,10 @@ __all__ = [
     "check_scripts",
     "has_custom_discovery",
     "has_python_tests",
+    "inside",
     "is_placeholder",
     "is_python_test",
+    "pytest_testpaths",
     "python_runner",
     "tested_name",
     "uses_only_unittest",
