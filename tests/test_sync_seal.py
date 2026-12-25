@@ -12,14 +12,16 @@ import base64
 import json
 import os
 from collections.abc import Callable
+from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 
 import pytest
 
+from openshard.history import jsonl_store, store
 from openshard.history import receipt_keys as rk
 from openshard.history import receipt_seal_v2 as v2
 from openshard.history import receipt_signing as rs
-from openshard.history import store
 from openshard.history.shard_hash import compute_shard_hash
 from openshard.sync import client, config, envelope, outbox, transport
 from openshard.sync.transport import SendResult
@@ -166,7 +168,7 @@ def _runs(repo: Path) -> Path:
     return repo / ".openshard" / "runs.jsonl"
 
 
-def _load_history_lookup(runs_path: Path, receipt_id: str):
+def _load_history_lookup(runs_path: Path, receipt_id: str, *, sure: bool = False):
     """The lookup ``_seal_for_sync`` made before: parse all of the history."""
     return rs._find(store.load_history(runs_path, coerce=False), receipt_id)
 
@@ -197,12 +199,31 @@ def _restamped(entry: dict, **changes) -> dict:
     return out
 
 
-def _escaped_id(entry: dict) -> bytes:
-    return json.dumps(entry).replace('"rcpt_', '"\\u0072cpt_').encode()
-
-
 def _line(entry: dict) -> bytes:
     return json.dumps(entry).encode()
+
+
+def _escaped_id(entry: dict) -> bytes:
+    return _line(entry).replace(b'"rcpt_', b'"\\u0072cpt_')
+
+
+def _escaped_last_digit(entry: dict) -> bytes:
+    rid = entry["receipt_id"]
+    return _line(entry).replace(rid.encode(), f"{rid[:-1]}\\u00{ord(rid[-1]):02X}".encode())
+
+
+# A newer copy of a record, written so that the key search cannot see it (or cannot see it as load_history does).
+HIDDEN: dict[str, Callable[[dict, dict], bytes]] = {
+    "carriage_return": lambda new, c: _line(c) + b"\r" + _line(new),
+    "form_feed": lambda new, c: _line(c) + b"\x0c" + _line(new),
+    "line_separator": lambda new, c: _line(c) + "\u2028".encode() + _line(new),
+    "next_line": lambda new, c: _line(new) + "\u0085".encode() + _line(c),
+    "no_break_space": lambda new, c: _line(c) + b"\n\xc2\xa0" + _line(new),
+    "unit_separator": lambda new, c: _line(c) + b"\n" + _line(new) + b"\x1f",
+    "inside_a_line_of_another_record": lambda new, c: b'{"parent":\r' + _line(new) + b"\r}\n" + _line(c),
+    "escaped_id": lambda new, c: _escaped_id(new) + b"\n" + _line(c),
+    "escaped_last_digit": lambda new, c: _line(c) + b"\n" + _escaped_last_digit(new),
+}
 
 
 # Each builds the file from three stored records; the second is the one looked up.
@@ -219,9 +240,29 @@ AWKWARD: dict[str, Callable[[dict, dict, dict], bytes]] = {
     "id_named_by_another_record": lambda a, b, c: b"\n".join(map(_line, (a, b, _restamped(c, parent=b["receipt_id"])))),
     "id_spelled_with_an_escape": lambda a, b, c: b"\n".join([_line(a), _escaped_id(b), _line(c)]),
     "changed_without_its_hash": lambda a, b, c: b"\n".join(map(_line, (a, {**b, "task": "edited"}, c))),
+    "newer_copy_after_a_byte_order_mark": lambda a, b, c: b"\n".join([_line(a), _line(b), b"\xef\xbb\xbf" + _line({**b, "task": "edited"})]),
+    "newer_copy_cut_short": lambda a, b, c: b"\n".join([_line(a), _line(b), _line(c), _line(_restamped(b, task="new"))[:-9]]),
+    "older_copy_edited": lambda a, b, c: b"\n".join(map(_line, ({**b, "task": "edited"}, a, b, c))),
+    "undecodable_line_after": lambda a, b, c: b"\n".join([_line(a), _line(b), b"\xff", _line(c)]),
+    "undecodable_line_before": lambda a, b, c: b"\n".join([_line(a), b"\xff", _line(b), _line(c)]),
     "gone": lambda a, b, c: b"\n".join(map(_line, (a, c))),
     "empty": lambda a, b, c: b"",
+    **{f"newer_copy_hidden_by_{name}": lambda a, b, c, hide=hide: b"\n".join([_line(a), _line(b), hide(_restamped(b, task="new"), c)])
+       for name, hide in HIDDEN.items()},
+    # Same content_hash as the older copy, but edited: the older one must not be sealed in its place.
+    **{f"edited_copy_hidden_by_{name}": lambda a, b, c, hide=hide: b"\n".join([_line(a), _line(b), hide({**b, "task": "edited"}, c)])
+       for name, hide in HIDDEN.items()},
 }
+
+
+def _expected(case: str) -> str:
+    if case.startswith("newer_copy_hidden_by_") or case == "newer_copy_last":
+        return "record_changed_since_discovery"
+    if case.startswith("edited_copy_hidden_by_") or case == "changed_without_its_hash":
+        return "content_hash_mismatch"
+    if case.startswith("undecodable_line_"):
+        return "seal_failed:UnicodeDecodeError"
+    return "record_not_found" if case in ("gone", "empty") else v2.SEAL_SYNCED
 
 
 @pytest.mark.parametrize("shard_id", [True, False], ids=["shard_id", "no_shard_id"])
@@ -245,9 +286,49 @@ def test_sealing_for_sync_answers_as_the_whole_history_read_did(repo, monkeypatc
     with monkeypatch.context() as patched:
         patched.setattr(rs, "_find_stored", _load_history_lookup)
         assert keyed == attempt()
-    expected = {"newer_copy_last": "record_changed_since_discovery", "changed_without_its_hash": "content_hash_mismatch",
-                "gone": "record_not_found", "empty": "record_not_found"}
-    assert keyed[1] == expected.get(case, v2.SEAL_SYNCED)
+    assert keyed[1] == _expected(case)
+
+
+@pytest.mark.parametrize("block", [64, 1 << 20])
+def test_what_openshard_writes_never_needs_the_whole_read(repo, monkeypatch, block):
+    a, b, c = _backlog(repo, 3)
+    # Text that only looks like a hidden record: non-ASCII, separators and escapes, as json.dumps writes them.
+    c = _restamped(c, task="caf\u00e9 \u2028 \r \x0c \x7f <\\u003c> " + b["receipt_id"], parent=b["receipt_id"])
+    _runs(repo).write_bytes(b"\r\n".join(map(_line, (a, b, c))) + b" " * 2000 + b"\n")
+    monkeypatch.setattr(jsonl_store, "_SCAN_BLOCK_BYTES", block)
+    monkeypatch.setattr(store, "load_history", lambda *a, **kw: pytest.fail("read the whole history"))
+    for entry in (a, b, c):
+        assert rs.seal_for_sync(repo / ".openshard", entry["receipt_id"], record_hash=entry["content_hash"],
+                                sync_sha256="1" * 64).reason == v2.SEAL_SYNCED
+
+
+def test_an_unreadable_history_is_not_recorded_as_a_signing_failure(repo):
+    [entry] = _backlog(repo, 1)
+    _runs(repo).unlink()
+    _runs(repo).mkdir()  # opening it fails for every user, root included
+    outcome = rs.seal_for_sync(repo / ".openshard", entry["receipt_id"], record_hash=entry["content_hash"],
+                               sync_sha256="1" * 64)
+    assert (outcome.status, outcome.reason) == ("skipped", "record_not_found")
+    assert not (Path(os.environ["OPENSHARD_HOME"]) / rs.FAILURES_FILENAME).exists()
+
+
+def test_a_busy_history_is_read_without_its_lock_and_a_busy_sidecar_defers(repo, monkeypatch):
+    [entry] = _backlog(repo, 1)
+    history, real = repo / ".openshard", jsonl_store.history_file_lock
+    busy = {_runs(repo)}
+
+    @contextmanager
+    def lock(path, *, timeout=None):
+        if Path(path) in busy:
+            raise jsonl_store.LockTimeoutError("busy")
+        with real(path, timeout=timeout):
+            yield
+
+    monkeypatch.setattr(jsonl_store, "history_file_lock", lock)
+    ask = partial(rs.seal_for_sync, history, entry["receipt_id"], record_hash=entry["content_hash"], sync_sha256="1" * 64)
+    assert ask().reason == v2.SEAL_SYNCED
+    busy.add(rs.sidecar_path(history))
+    assert ask().reason == "sidecar_lock_timeout"
 
 
 def test_a_receipt_changed_by_another_process_mid_flush_waits_for_the_next_one(repo, env, link):

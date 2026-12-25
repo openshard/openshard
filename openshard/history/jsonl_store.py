@@ -874,22 +874,65 @@ def _lines_from_end(fh, size: int, needle: bytes | None) -> Iterator[tuple[int, 
         hi = lo + start
 
 
-def _last_record(path: Path, match: Callable[[dict], bool], key: str | None) -> tuple[int, dict] | None:
+# A line that ``load_history`` cannot split, trim or decode differently: what json.dumps writes.
+_PLAIN_LINE = re.compile(rb"[\t -~]*(?:\r?\n|\r)?")
+
+
+class KeySearchUnsureError(ValueError):
+    """A line the key search passed may hold the record for a reader that parses every line."""
+
+
+def _lines_holding(lines: Iterator[tuple[int, bytes]], key: str) -> Iterator[tuple[int, bytes]]:
+    """The *lines* holding *key*, raising :class:`KeySearchUnsureError` at the first line
+    ``load_history`` could find *key* in and this search could not (or the reverse).
+
+    A JSON string can spell the key otherwise only with a ``\\u00XX`` escape.
+    """
+    if not _PLAIN_KEY.fullmatch(key):
+        raise KeySearchUnsureError("the key has more than one JSON spelling")
+    needle = json.dumps(key).encode("utf-8")
+    escaped = re.compile(rb"\\u00(?i:" + "|".join(sorted({f"{ord(c):02x}" for c in key})).encode("ascii") + rb")")
+    for offset, raw in lines:
+        if needle in raw:
+            if not _PLAIN_LINE.fullmatch(raw):
+                raise KeySearchUnsureError("a line holding the key may be split or decoded differently")
+            yield offset, raw
+        elif not raw.isascii() or escaped.search(raw):
+            raise KeySearchUnsureError("a line may spell the key with an escape, or not decode")
+
+
+def _ascii_before(fh, end: int) -> bool:
+    fh.seek(0)
+    while end > 0:
+        chunk = fh.read(min(end, _SCAN_BLOCK_BYTES))
+        if not chunk or not chunk.isascii():
+            return False
+        end -= len(chunk)
+    return True
+
+
+def _last_record(
+    path: Path, match: Callable[[dict], bool], key: str | None, sure: bool = False,
+) -> tuple[int, dict] | None:
     try:
         fh = path.open("rb")
     except FileNotFoundError:
         return None
     with fh:
         needle = json.dumps(key).encode("utf-8") if key is not None and _PLAIN_KEY.fullmatch(key) else None
-        for offset, raw in _lines_from_end(fh, os.fstat(fh.fileno()).st_size, needle):
+        size = os.fstat(fh.fileno()).st_size
+        lines = _lines_from_end(fh, size, None if sure else needle)
+        for offset, raw in _lines_holding(lines, key) if sure and key is not None else lines:
             record = _parse_line(raw)
             if record is not None and match(record):
+                if sure and not _ascii_before(fh, offset):
+                    raise KeySearchUnsureError("an earlier line may not decode")
                 return offset, record
     return None
 
 
 def find_last_record(
-    path: Path, match: Callable[[dict], bool], *, key: str | None = None, timeout: float = 1.0,
+    path: Path, match: Callable[[dict], bool], *, key: str | None = None, timeout: float = 1.0, sure: bool = False,
 ) -> tuple[int, dict] | None:
     """The last well-formed record satisfying *match*, with its byte offset, or None.
 
@@ -901,15 +944,21 @@ def find_last_record(
     history lock so no in-place overwrite is half-seen; the wait is bounded
     by *timeout*, after which (or where the lock cannot be taken) it reads
     without the lock, as ``history.store.load_history`` does.
+
+    With *sure* (and a *key*), the file is also scanned, not parsed, for what
+    could make ``load_history`` answer otherwise: a later match hidden from the
+    key search, or bytes that do not decode. :class:`KeySearchUnsureError` is
+    raised when there is any, and the caller parses the whole history. What
+    OpenShard writes (``json.dumps``, ASCII) never holds any.
     """
     path = Path(path)
     if not path.exists():
         return None  # take no lock and create no directory
     try:
         with history_file_lock(path, timeout=timeout):
-            return _last_record(path, match, key)
+            return _last_record(path, match, key, sure)
     except OSError:  # LockTimeoutError too
-        return _last_record(path, match, key)
+        return _last_record(path, match, key, sure)
 
 
 def _last_line_unterminated(path: Path) -> bool:

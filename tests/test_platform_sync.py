@@ -339,6 +339,20 @@ class TestOutbox:
             assert outcome == jsonl_store.upsert_jsonl(scanned, update, lambda r, rid=rid: r.get("receipt_id") == rid)
             assert keyed.read_bytes() == scanned.read_bytes()
 
+    @pytest.mark.parametrize("hidden", ["carriage_return", "escaped_id"])
+    def test_a_line_the_key_search_misses_never_outlives_a_put(self, tmp_path, hidden):
+        def rec(n: int, state: str) -> dict:
+            return outbox.make_record(f"rcpt_{n:032x}", state, endpoint=ENDPOINT, organisation_id=ORG)
+
+        old, other = (json.dumps(rec(n, outbox.STATE_CONFLICT)).encode() for n in (1, 2))
+        path = outbox.outbox_path(tmp_path)
+        path.parent.mkdir(parents=True)
+        path.write_bytes(old + b"\r" + other + b"\n" if hidden == "carriage_return"
+                         else old.replace(b"rcpt_", b"\\u0072cpt_") + b"\n" + other + b"\n")
+        outbox.put(tmp_path, rec(1, outbox.STATE_SYNCED))
+        states = {rid: r["state"] for rid, r in outbox.load_outbox(tmp_path).items()}
+        assert states == {f"rcpt_{1:032x}": outbox.STATE_SYNCED, f"rcpt_{2:032x}": outbox.STATE_CONFLICT}
+
     def test_malformed_lines_and_unknown_states_are_skipped(self, tmp_path):
         root = tmp_path / "r"
         path = outbox.outbox_path(root)
