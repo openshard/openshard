@@ -483,6 +483,12 @@ never invented evidence.
   Receipt's `Partial` says why. These are the agent's report. OpenShard's
   own idle timeout stays `session_idle_sealed`; a lost VM cannot be observed
   from inside it and is never claimed locally.
+* **A turn that was already running when capture began** (Openshard was
+  installed or enabled while the agent worked) adds the completeness reason
+  `started_partway`: its earlier tokens and cost are on no Receipt, so the
+  recorded ones are a lower bound.
+* **A status-line cost that did not move** is not recorded as `$0`: the cost
+  stays blank, with a reason.
 * **End of session (git)**: at `SessionEnd` (or the idle sweep) capture
   records `git_end_head` and `session_commits` (`git_observed`). A commit
   counts only when it is reachable from the end HEAD but not the start

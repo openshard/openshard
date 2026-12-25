@@ -227,7 +227,9 @@ from openshard.adapters.claude_hook_checks import (
 from openshard.adapters.claude_lead_models import model_roles as _model_roles
 from openshard.adapters.claude_lead_models import transcript_models as _transcript_models
 from openshard.adapters.claude_other_commits import other_agent_commit_paths
-from openshard.adapters.claude_session_fidelity import sweep_stale_buffers  # noqa: F401  (re-exported)
+from openshard.adapters.claude_session_fidelity import (
+    sweep_stale_buffers,  # noqa: F401  (re-exported)
+)
 from openshard.adapters.claude_transcript_usage import (  # noqa: F401  (re-exported for callers and tests)
     _count,
     _new_transcript_state,
@@ -3258,10 +3260,10 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
         # /clear -- see status-line docs). Never the raw whole-session total.
         # For per-message usage reports (OpenCode) the baseline is 0 and the
         # total is the sum over distinct message ids (see _apply_status).
-        estimated_cost = round(max(0.0, float(cost_total) - float(cost_baseline)), 6)
+        estimated_cost = fidelity.reported_cost(buf, float(cost_total), float(cost_baseline))
         # Claude Code's cost is its own estimate (agent_reported), even though
         # its token usage is the provider's (see AgentProfile.cost_provenance).
-        cost_provenance = buf.get("message_cost_source") or profile.cost_provenance or usage_provenance
+        cost_provenance = None if estimated_cost is None else buf.get("message_cost_source") or profile.cost_provenance or usage_provenance
 
     tokens_current = buf.get("tokens_current") if isinstance(buf.get("tokens_current"), dict) else None
     prompt_tokens = completion_tokens = total_tokens = None

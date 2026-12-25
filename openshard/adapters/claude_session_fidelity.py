@@ -94,6 +94,16 @@ def usage_unreadable(buf: Mapping[str, Any], tokens_current: object) -> bool:
     return buf.get("agent") == "claude_code" and not tokens_current and not buf.get("transcript_path")
 
 
+def reported_cost(buf: Mapping[str, Any], total: float, baseline: float) -> float | None:
+    """What the agent's own running cost grew by over this Receipt.
+
+    Claude Code's status line repeats the session's last figure until it redraws, so a figure
+    that did not move is no reading of this work, not proof that it was free: None, never $0.
+    """
+    spent = round(max(0.0, total - baseline), 6)
+    return None if spent == 0 and buf.get("agent") == "claude_code" else spent
+
+
 def cost_reason(tokens_reason: str | None, cost: float | None) -> str | None:
     """Why there is no cost: what hid the tokens hid it too, unless the status line still gave one."""
     return None if tokens_reason == "transcript_unavailable" and cost is not None else tokens_reason

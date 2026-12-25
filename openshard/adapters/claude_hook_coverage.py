@@ -6,7 +6,7 @@ transcript (``~/.claude/projects/<project>/<session>.jsonl``) still records
 the work. Comparing the two finds the silence; it never explains it, and it
 never says OpenShard blocked, allowed or controlled anything.
 
-Two detectors, both lower bounds, both judged only at a settled point (a
+Three detectors, all lower bounds, all judged only at a settled point (a
 turn just ended, the session ended, or an idle buffer was sealed) so a hook
 still in flight is never counted as missing:
 
@@ -22,6 +22,12 @@ still in flight is never counted as missing:
 * ``hook_events_stopped``: when the session ended or was sealed idle, the
   transcript kept recording the conversation more than two minutes after the
   last hook arrived.
+* ``started_partway``: no prompt reached a hook, and the reply before the
+  Receipt's first one was still calling a tool, with no prompt in between: the
+  turn was already running when capture began. Its earlier tokens and cost
+  are on no Receipt, so the ones counted are a lower bound. Not judged for a
+  Receipt that shares its session with other checkouts, whose turn may have
+  started in one of those.
 
 Read incrementally from a byte offset kept on the session buffer, like the
 token-usage reader, always up to the last complete line:
@@ -38,7 +44,7 @@ import json
 import os
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 from openshard.adapters.capture_agents import AGENT_CLAUDE_CODE
 from openshard.adapters.claude_cross_checkout import ATTR as SHARED_ATTR
@@ -52,11 +58,14 @@ from openshard.history.capture_completeness import (
     REASON_HOOK_EVENTS_STOPPED as GAP_HOOKS_STOPPED,
 )
 from openshard.history.capture_completeness import (
+    REASON_STARTED_PARTWAY as GAP_STARTED_PARTWAY,
+)
+from openshard.history.capture_completeness import (
     REASON_TOOL_CALLS_WITHOUT_HOOK as GAP_TOOL_CALLS,
 )
 from openshard.history.capture_completeness import make_reason
 
-GAP_KINDS = frozenset({GAP_TOOL_CALLS, GAP_HOOKS_STOPPED})
+GAP_KINDS = frozenset({GAP_TOOL_CALLS, GAP_HOOKS_STOPPED, GAP_STARTED_PARTWAY})
 
 # Tools every installed PostToolUse matcher has covered (PowerShell joined
 # later, so an older install may not match it; leaving it out keeps the
@@ -66,6 +75,7 @@ STOPPED_AFTER_SECONDS = 120
 _CUTOFF_SLACK_SECONDS = 1  # hook times are whole seconds; transcript times carry milliseconds
 _MAX_PENDING = 256
 _MAX_RESULTS = 5_000
+_LOOKBACK_BYTES = 1_000_000  # the last reply before the window is close to it, except after a huge tool result
 STATE_KEY = "hook_coverage"
 
 
@@ -128,6 +138,49 @@ def _note_line(state: dict[str, Any], rec: dict, since: int | None, root: Path |
                 state["ok"].append(at)
 
 
+def _is_prompt(rec: dict) -> bool:
+    """Whether a transcript ``user`` record is a prompt (or an interruption), not a tool's result."""
+    msg = rec.get("message")
+    content = msg.get("content") if isinstance(msg, dict) else None
+    if isinstance(content, list):
+        return not any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content)
+    return isinstance(content, str)
+
+
+def _calls_a_tool(rec: dict) -> bool:
+    msg = rec.get("message")
+    content = msg.get("content") if isinstance(msg, dict) else None
+    return isinstance(content, list) and any(isinstance(b, dict) and b.get("type") == "tool_use" for b in content)
+
+
+def _began_mid_turn(fh: BinaryIO, offset: int, since: int | None) -> bool:
+    """Whether the reply before the first one at or after *since* was still calling a tool, no prompt in between."""
+    if since is None:
+        return False
+    start = max(0, offset - _LOOKBACK_BYTES)
+    fh.seek(start)
+    if start:
+        fh.readline()  # most likely the middle of a line
+    working = False
+    for line in fh:
+        if b'"assistant"' not in line and b'"user"' not in line:
+            continue
+        try:
+            rec = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        if not isinstance(rec, dict) or rec.get("isMeta") is True or rec.get("isSidechain") is True:
+            continue
+        if rec.get("type") == "user" and _is_prompt(rec):
+            working = False
+        elif rec.get("type") == "assistant":
+            at = _epoch(rec.get("timestamp"))
+            if at is None or at >= since:
+                break
+            working = _calls_a_tool(rec)
+    return working
+
+
 def refresh(buf: dict, repo_root: Path | None = None) -> dict[str, Any] | None:
     """Read what the session's main transcript gained since the last call. Returns the state, or None. Never raises."""
     try:
@@ -153,8 +206,10 @@ def refresh(buf: dict, repo_root: Path | None = None) -> dict[str, Any] | None:
         with path.open("rb") as fh:
             offset = offset or start_offset(fh, _parse_utc(since))  # skip the session's earlier turns
             state["offset"] = offset
-            fh.seek(offset)
             since_at = _epoch(since)
+            if "partway" not in state and not buf.get("prompt_count"):  # a prompt that reached a hook is a start
+                state["partway"] = _began_mid_turn(fh, offset, since_at)
+            fh.seek(offset)
             for whole in fh:  # one line in memory at a time
                 if not whole.endswith(b"\n"):
                     break  # still being written
@@ -201,6 +256,8 @@ def evaluate(buf: dict, state: dict[str, Any] | None) -> list[dict[str, Any]] | 
     reasons: list[dict[str, Any]] = []
     if before > hooks:
         reasons.append(make_reason(GAP_TOOL_CALLS, before - hooks))
+    if state.get("partway") is True and not buf.get("prompt_count") and buf.get(SHARED_ATTR) is not True:
+        reasons.append(make_reason(GAP_STARTED_PARTWAY))
     last_at = state.get("last_at")
     if finished and isinstance(last_at, int) and last_at - last_hook > STOPPED_AFTER_SECONDS:
         after = len(ok)
