@@ -104,6 +104,12 @@ class TestDeriveShardIdentity(unittest.TestCase):
         self.assertEqual(origin, ORIGIN_EXTERNAL_OBSERVED)
         self.assertEqual(capture, CAPTURE_PARTIAL)
 
+    def test_unrecognised_capture_route_is_never_named_openshard(self):
+        named = {"executor": "claude_code_future_route", "import_source": "claude_code"}
+        self.assertEqual(derive_shard_identity(named), ("Claude Code", ORIGIN_UNKNOWN, CAPTURE_UNKNOWN))
+        unnamed = {"executor": "some_future_route", "capture": {"agent": "brand_new_agent"}}
+        self.assertEqual(derive_shard_identity(unnamed), ("Unknown agent", ORIGIN_UNKNOWN, CAPTURE_UNKNOWN))
+
     def test_never_raises_on_empty_entry(self):
         agent, origin, capture = derive_shard_identity({})
         self.assertEqual(agent, "OpenShard")
@@ -198,6 +204,14 @@ class TestBuildShardReceiptHonestIdentity(unittest.TestCase):
         self.assertEqual(receipt.agent, "OpenCode")
         self.assertEqual(receipt.shard.origin, ORIGIN_OPENSHARD_ROUTED)
         self.assertEqual(receipt.shard.capture_depth, CAPTURE_FULL)
+
+
+class TestRecordedAgentNames(unittest.TestCase):
+    def test_names_match_the_capture_profiles(self):
+        from openshard.adapters.capture_agents import AGENT_PROFILES
+        from openshard.history.shard import RECORDED_AGENT_NAMES
+
+        self.assertEqual(RECORDED_AGENT_NAMES, {key: p.label for key, p in AGENT_PROFILES.items()})
 
 
 class TestRendererShowsHonestCapture(unittest.TestCase):

@@ -259,3 +259,68 @@ def test_only_a_stored_receipt_id_blocks_recovery(tmp_path):
     with path.open("a", encoding="utf-8") as stream:
         stream.write(json.dumps({"receipt_id": rid}) + "\n")
     assert cc._already_recorded(tmp_path, rid)
+
+
+# --- a Receipt rebuilt from the transcript names its agent, and its commit is checked --------------
+
+
+def test_a_rebuilt_receipt_names_claude_code_and_stays_marked_as_rebuilt(setup, monkeypatch) -> None:
+    from openshard.history.receipt_evidence import base_commit_value
+    from openshard.history.shard import (
+        CAPTURE_PARTIAL,
+        ORIGIN_HISTORICAL_IMPORT,
+        derive_shard_identity,
+    )
+
+    repo, transcript = setup
+    parent = _git(repo, "rev-parse", "HEAD")
+    _commit(repo, "parser.py", "a = 1\n", "2026-11-01T10:01:00Z", "Add the parser")
+    entry = cc.capture_commit(repo, transcript=transcript, write=True).entry
+
+    agent, origin, depth = derive_shard_identity(entry)
+    assert agent.startswith("Claude Code") and "transcript" in agent
+    assert (origin, depth) == (ORIGIN_HISTORICAL_IMPORT, CAPTURE_PARTIAL)
+    assert base_commit_value(entry) == parent  # the commit's parent is a real base, unlike an old import's
+
+    from openshard.cli.main import cli
+
+    monkeypatch.chdir(repo)
+    shown = CliRunner().invoke(cli, ["last"], catch_exceptions=False)
+    assert "Claude Code" in shown.output
+
+
+def test_the_landed_commit_gets_openshards_own_check_run(setup, monkeypatch) -> None:
+    """Same re-run a hook-captured commit gets, with git's own hook variables left out of it."""
+    import os
+
+    import openshard.adapters.commit_usage_trailers as cut
+    from openshard.verification import auto
+
+    repo, transcript = setup
+    old = _git(repo, "rev-parse", "HEAD")
+    sha = _commit(repo, "parser.py", "a = 1\n", "2026-11-01T10:01:00Z", "Add the parser\n\nOpenshard-Agent: Claude Code")
+    tree = _git(repo, "write-tree")
+    monkeypatch.setattr(cut, "_transcript_roots", lambda: [transcript.parent.parent])
+    monkeypatch.delenv(auto.ENV_DISABLE, raising=False)
+    monkeypatch.setenv("GIT_INDEX_FILE", str(repo / ".git" / "index"))
+    started: list[tuple[list[str], bool]] = []
+    monkeypatch.setattr(auto, "_spawn_detached", lambda argv, cwd: started.append((argv, "GIT_INDEX_FILE" in os.environ)) or True)
+
+    rid = cc.run_after_commit(repo, old, SID, tree, wait=1, sync=False)
+
+    assert len(started) == 1
+    argv, leaked = started[0]
+    assert argv[-6:] == ["--receipt", rid, "--commit", sha, "--auto", "--json"]
+    assert leaked is False
+
+
+def test_the_check_run_honours_the_repositorys_opt_out(setup, monkeypatch) -> None:
+    from openshard.verification import auto
+
+    repo, transcript = setup
+    _commit(repo, "parser.py", "a = 1\n", "2026-11-01T10:01:00Z", "Add the parser")
+    entry = cc.capture_commit(repo, transcript=transcript, write=True).entry
+    monkeypatch.delenv(auto.ENV_DISABLE, raising=False)
+    (repo / ".openshard" / "config.yml").write_text("post_session_verify: off\n", encoding="utf-8")
+    monkeypatch.setattr(auto, "_spawn_detached", lambda *a: pytest.fail("must not start"))
+    cc._schedule_verify(repo, entry)
