@@ -146,7 +146,7 @@ derived from it; each job prints `--durations=15` to refine them):
 | small isolated Python change (one test file, a leaf module) | targeted, 1 shard | Plan, Lint, 1 shard (invariants + affected), Gate | 45 to 60 s |
 | normal Core feature (routing, TUI, scoring ...) | targeted, 2 shards, or full | Plan, Lint, 2 to 3 shards, 2 capture-service jobs, Windows smoke, Gate | 75 to 95 s |
 | capture / verification / evidence-sensitive change | full | Plan, Lint, 3 shards, 2 capture-service jobs, Windows smoke, Gate | 85 to 100 s (measured 1:43 with one service job) |
-| merge to main | Full Main Validation | Lint, 16 parallel jobs covering the whole suite | TIMING |
+| merge to main | Full Main Validation | Lint, 16 parallel jobs covering the whole suite | about 8 min once machines are free, set by the slowest Windows slice |
 | release | Release | verify, 4 matrix jobs, build, publish | unchanged |
 
 Why a "normal Core" change often runs most of the suite: `openshard/cli/main.py`

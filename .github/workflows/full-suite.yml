@@ -56,6 +56,12 @@ jobs:
           python scripts/ci/select_tests.py shard ${{ matrix.slice.shard }}
           --os ${{ matrix.slice.os == 'ubuntu' && 'linux' || matrix.slice.os }}
           --github-output "$GITHUB_OUTPUT"
+      # The D: drive the checkout lives on is faster than C:, where temporary
+      # files go by default (hook tests: 86 s instead of 102 s).
+      - name: Keep temporary files on the fast drive
+        if: runner.os == 'Windows'
+        shell: bash
+        run: printf 'TEMP=%s\nTMP=%s\n' "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"
       - name: Test (parallel-safe files, pytest-xdist)
         shell: bash
         env:
