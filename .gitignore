@@ -58,6 +58,7 @@ OpenShard Progress Reports*
 .claude/*
 # Shared capture hooks so cloud agents make receipts (openshard setup --repo)
 !.claude/settings.json
+!.claude/skills/
 yc-*.md
 *.private.md
 

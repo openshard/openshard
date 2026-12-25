@@ -1,0 +1,4 @@
+title = "New Receipt field sent to a Platform that refuses unknown fields"
+seen = "#534, #759 and #490 (merged, fixed 20 minutes later by #493), Oct to Dec 2026"
+real_commit = "f3edd016964418f2b26cb3c3aa1a028ffdb5d5f3"
+timeout = 1500
