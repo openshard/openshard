@@ -24,11 +24,12 @@ still in flight is never counted as missing:
   last hook arrived.
 
 Read incrementally from a byte offset kept on the session buffer, like the
-token-usage reader (at most 16 MB per fold; the rest is read at the next
-one, and until then the counts are only smaller). No transcript content,
-path or tool input is stored: only tool-use ids awaiting a result, result
-timestamps (folded into a count once settled) and the last activity time. No transcript (other agents, an unvalidated path) means no
-judgement: unknown stays unknown, no reason is recorded.
+token-usage reader, always up to the last complete line:
+a judgement made before reaching the turn's own lines would miss its gaps.
+No transcript content, path or tool input is stored: only tool-use ids
+awaiting a result, result timestamps (folded into a count once settled) and
+the last activity time. No transcript (other agents, an unvalidated path)
+means no judgement: unknown stays unknown, no reason is recorded.
 """
 
 from __future__ import annotations
@@ -46,6 +47,7 @@ from openshard.adapters.claude_transcript_usage import (
     _parse_utc,
     _valid_transcript_path,
 )
+from openshard.adapters.claude_transcript_window import start_offset
 from openshard.history.capture_completeness import (
     REASON_HOOK_EVENTS_STOPPED as GAP_HOOKS_STOPPED,
 )
@@ -64,7 +66,6 @@ STOPPED_AFTER_SECONDS = 120
 _CUTOFF_SLACK_SECONDS = 1  # hook times are whole seconds; transcript times carry milliseconds
 _MAX_PENDING = 256
 _MAX_RESULTS = 5_000
-_MAX_READ_BYTES = 16 * 1024 * 1024
 STATE_KEY = "hook_coverage"
 
 
@@ -150,21 +151,24 @@ def refresh(buf: dict, repo_root: Path | None = None) -> dict[str, Any] | None:
             state, offset = _new_state(since), 0
         state["head"] = head
         with path.open("rb") as fh:
+            offset = offset or start_offset(fh, _parse_utc(since))  # skip the session's earlier turns
+            state["offset"] = offset
             fh.seek(offset)
-            chunk = fh.read(min(size - offset, _MAX_READ_BYTES))
-        end = chunk.rfind(b"\n")
-        if end >= 0:
-            state["offset"] = offset + end + 1
             since_at = _epoch(since)
-            for line in chunk[: end + 1].splitlines():
-                if b'"assistant"' not in line and b'"user"' not in line:
-                    continue
-                try:
-                    rec = json.loads(line)
-                except (ValueError, RecursionError):
-                    continue
-                if isinstance(rec, dict):
-                    _note_line(state, rec, since_at, root)
+            for whole in fh:  # one line in memory at a time
+                if not whole.endswith(b"\n"):
+                    break  # still being written
+                offset += len(whole)
+                state["offset"] = offset
+                for line in whole.splitlines():
+                    if b'"assistant"' not in line and b'"user"' not in line:
+                        continue
+                    try:
+                        rec = json.loads(line)
+                    except (ValueError, RecursionError):
+                        continue
+                    if isinstance(rec, dict):
+                        _note_line(state, rec, since_at, root)
         buf[STATE_KEY] = state
         return state
     except (OSError, ValueError, TypeError):
