@@ -418,19 +418,17 @@ def pr_findings(root: Path, base: str, head: str, title: str | None = None,
     *registry_lookup* (off by default) sends each new dependency's name to its public registry
     (pypi.org, registry.npmjs.org) to read when it was published; 15 s in total.
     """
-    from openshard.util.git import run_git
+    from openshard.util.git import FileReader, run_git
 
     files = changed_files(root, base, head)
     fork = run_git(root, ["merge-base", base, head])
     if files is None or not fork:
         return None
 
-    def show(rev: str, path: str) -> str | None:
-        return run_git(root, ["show", f"{rev}:{path}"])
-
     log = run_git(root, ["log", "--format=%s", f"{fork.strip()}..{head}"]) or ""
     subjects = ([title] if title else []) + log.splitlines()
-    return findings_for(files, show, fork.strip(), head, subjects, registry_lookup)
+    with FileReader(root) as reader:
+        return findings_for(files, reader.show, fork.strip(), head, subjects, registry_lookup)
 
 
 __all__ = [
