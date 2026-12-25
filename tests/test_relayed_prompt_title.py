@@ -30,6 +30,16 @@ def test_another_claudes_cited_words_are_not_the_persons():
     assert "Firefox" not in _title(RELAY + cited + NOTE + END)
 
 
+def test_a_persons_later_message_in_a_wake_is_the_task():
+    wake = (
+        '<wake reason="mention" current-time="2026-12-25T10:30:52Z">\n<project id="chan_01" type="project">\n'
+        '<thread ts="cmsg_01">\n<message trigger="true" from="{}" trust="principal" author="Sam">'
+        "Add a retry to the upload</message>\n</thread>\n</project>\n</wake>"
+    )
+    assert _title(wake.format("human")) == "Add retry to the upload"
+    assert _title(wake.format("agent")) != "Add retry to the upload"
+
+
 def test_ordinary_text_is_unchanged():
     assert sanitize_task_excerpt("Explain how the relay from the server works") == (
         "Explain how the relay from the server works"

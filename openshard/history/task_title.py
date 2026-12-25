@@ -57,11 +57,18 @@ _RE_RELAY_PERSON = re.compile(r"<cited\b[^>]*\bauthor=\"user\"[^>]*>(?P<said>.*?
 _RE_RELAY_NOTE = re.compile(r"<note\b[^>]*>(?P<said>.*?)(?:</note\s*>|\Z)", re.S | re.I)
 
 
+# A person's later message arrives inside ``<wake reason="...">``.
+_RE_WAKE_PERSON = re.compile(
+    r"<wake\s+reason=\"[^\"]*\".*?<message\b[^>]*\bfrom=\"human\"[^>]*>(?P<said>.*?)</message\s*>", re.S | re.I
+)
+
+
 def _strip_relay_frame(text: str) -> str:
     """What a relayed prompt asks: the person's own words, else the note. Other text is unchanged."""
     relay = _RE_RELAY.search(text)
     if relay is None:
-        return text
+        wake = _RE_WAKE_PERSON.search(text)
+        return wake.group("said").strip() or text if wake else text
     body = relay.group("body")
     for part in (_RE_RELAY_PERSON, _RE_RELAY_NOTE):
         said = "\n".join(m.group("said").strip() for m in part.finditer(body)).strip()
