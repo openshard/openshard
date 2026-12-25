@@ -80,6 +80,19 @@ HISTORICAL_IMPORT_LABELS: dict[str, str] = {
 }
 HISTORICAL_IMPORT_EXECUTORS = frozenset(HISTORICAL_IMPORT_LABELS)
 
+# A live session's Receipt rebuilt from the agent's own transcript because its
+# hooks did not run (adapters/claude_transcript_import.py, commit_capture.py).
+# Same origin as an import: the session was not observed live. Kept apart from
+# HISTORICAL_IMPORT_EXECUTORS because a commit capture's
+# ``git_head_commit_hash`` is the commit's parent, a real base.
+TRANSCRIPT_REBUILD_LABELS: dict[str, str] = {
+    "claude_code_transcript_import": "Claude Code (rebuilt from its transcript)",
+}
+# Records that show an agent worked here, never that its hooks delivered.
+RECONSTRUCTED_EXECUTORS = HISTORICAL_IMPORT_EXECUTORS | frozenset(TRANSCRIPT_REBUILD_LABELS)
+
+UNKNOWN_AGENT_LABEL = "Unknown agent"
+
 
 @dataclass
 class Shard:
@@ -116,6 +129,9 @@ def derive_shard_identity(entry: dict) -> tuple[str, str, str]:
     if executor in HISTORICAL_IMPORT_EXECUTORS:
         return HISTORICAL_IMPORT_LABELS[executor], ORIGIN_HISTORICAL_IMPORT, CAPTURE_PARTIAL
 
+    if executor in TRANSCRIPT_REBUILD_LABELS:
+        return TRANSCRIPT_REBUILD_LABELS[executor], ORIGIN_HISTORICAL_IMPORT, CAPTURE_PARTIAL
+
     if workflow in ("native", "osn_loop") or executor in ("native", "osn_loop"):
         return "OpenShard Native", ORIGIN_OPENSHARD_ROUTED, CAPTURE_FULL
 
@@ -131,7 +147,34 @@ def derive_shard_identity(entry: dict) -> tuple[str, str, str]:
     if "retry_triggered" in entry:
         return "OpenShard", ORIGIN_OPENSHARD_ROUTED, CAPTURE_FULL
 
+    # An executor this version does not know, on a record another agent's capture
+    # or import wrote: name the agent the record names, never OpenShard.
+    if entry.get("import_source") or isinstance(entry.get("capture"), dict):
+        return _recorded_agent_label(entry), ORIGIN_UNKNOWN, CAPTURE_UNKNOWN
+
     return "OpenShard", ORIGIN_UNKNOWN, CAPTURE_UNKNOWN
+
+
+# Product names of the agents a record can name. The capture layer has the same
+# names on its profiles; this layer may not import it, so a test keeps them equal.
+RECORDED_AGENT_NAMES: dict[str, str] = {
+    "antigravity": "Google Antigravity",
+    "claude_code": "Claude Code",
+    "codex": "Codex",
+    "cursor": "Cursor",
+    "grok_build": "Grok Build",
+    "hermes": "Hermes Agent",
+    "opencode": "OpenCode",
+}
+
+
+def _recorded_agent_label(entry: dict) -> str:
+    """The product name of the agent *entry* itself names (``capture.agent``, else ``import_source``)."""
+    capture = entry.get("capture")
+    for key in (capture.get("agent") if isinstance(capture, dict) else None, entry.get("import_source")):
+        if isinstance(key, str) and key in RECORDED_AGENT_NAMES:
+            return RECORDED_AGENT_NAMES[key]
+    return UNKNOWN_AGENT_LABEL
 
 
 # Fields only an OpenShard-controlled run can truthfully carry: they say what

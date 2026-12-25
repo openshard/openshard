@@ -15,6 +15,7 @@ class QueueWriter:
 
     def __init__(self) -> None:
         self._queue_sizes: dict[Path, int] = {}
+        self._last_stamps: dict[Path, int] = {}
 
     def append(self, path: Path, queue_key: str, line: dict) -> None:
         blob = (json.dumps(line, separators=(",", ":")) + "\n").encode("utf-8")
@@ -40,9 +41,18 @@ class QueueWriter:
         # appending so a new process cannot extend an existing replay batch.
         try:
             if live.stat().st_size:
-                os.replace(live, live.with_name(f"{session_id}.queue.{time.time_ns()}.jsonl"))
+                os.replace(live, self._batch_name(live, session_id))
             else:
                 live.unlink()
         except FileNotFoundError:
             pass
         self._queue_sizes.pop(live, None)
+
+    def _batch_name(self, live: Path, session_id: str) -> Path:
+        # Two rotations can read the same time: the Windows clock moves about
+        # every 15 ms. Reusing a name would replace a batch not yet replayed.
+        stamp = max(time.time_ns(), self._last_stamps.get(live, 0) + 1)
+        while (batch := live.with_name(f"{session_id}.queue.{stamp}.jsonl")).exists():
+            stamp += 1
+        self._last_stamps[live] = stamp
+        return batch

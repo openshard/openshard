@@ -149,8 +149,13 @@ def _render_readiness(result, link: PlatformLinkStatus) -> None:
         for step in display_next_steps(result):
             click.echo(f"  - {step}")
         return
+    from openshard.adapters.claude_hook_health import trust_warning
+
+    untrusted = trust_warning(getattr(result, "repo_root", None))
     confirmed = link.delivery == DELIVERY_CONFIRMED
-    if result.readiness == "ready" and confirmed:
+    if untrusted:
+        click.echo(f"Local capture is configured for {agents} with limitations (see below).")
+    elif result.readiness == "ready" and confirmed:
         click.echo(f"Openshard is ready. {use_line}")
     elif result.readiness == "ready":
         click.echo(f"Local capture is configured. {use_line}")
@@ -162,5 +167,5 @@ def _render_readiness(result, link: PlatformLinkStatus) -> None:
     click.echo(f"  1. {open_line} in this repository.")
     click.echo("  2. Complete a normal coding task.")
     click.echo("  3. Run `openshard last` to see the captured Receipt.")
-    for step in [note for note in (_restart_note(result),) if note] + display_next_steps(result):
+    for step in [note for note in (untrusted, _restart_note(result)) if note] + display_next_steps(result):
         click.echo(f"  ! {step}")

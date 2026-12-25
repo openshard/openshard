@@ -24,6 +24,7 @@ import pytest
 from openshard.adapters import claude_capture_client as client
 from openshard.adapters import claude_capture_service as svc
 from openshard.adapters import claude_hooks as ch
+from openshard.adapters import claude_queue_writer
 from openshard.adapters.claude_hooks import handle_claude_hook
 from tests.capture_fixtures import (
     SID,
@@ -606,6 +607,19 @@ class TestRecovery:
         state = json.loads((_session_dir(repo) / f"{SID}.json").read_text(encoding="utf-8"))
         assert state["tool_call_count"] == 516
         assert not list(_session_dir(repo).glob("*.queue*.jsonl"))
+
+    def test_batches_sealed_in_the_same_clock_tick_are_all_kept(self, capture_env, repo, monkeypatch):
+        """The Windows clock can stand still across two rotations; the second used to replace the first."""
+        monkeypatch.setattr(claude_queue_writer.time, "time_ns", lambda: 1_000)
+        recorder = svc.CaptureRecorder(instance_id="one")
+        for i in range(130):
+            recorder._queue_line(repo, SID, json.loads(_queue_line(str(i), "PostToolUse", tool_name="Bash")))
+        restarted = svc.CaptureRecorder(instance_id="two")  # does not remember the names used before it
+        restarted._queue_line(repo, SID, json.loads(_queue_line("130", "PostToolUse", tool_name="Bash")))
+        restarted._writer.rotate(_session_dir(repo) / f"{SID}{svc.QUEUE_SUFFIX}", SID)
+        batches = sorted(_session_dir(repo).glob(f"{SID}.queue.*.jsonl"))
+        kept = [json.loads(line)["id"] for path in batches for line in path.read_text(encoding="utf-8").splitlines()]
+        assert kept == [str(i) for i in range(131)]
 
     def test_duplicate_ids_are_applied_once(self, service, repo):
         directory = _session_dir(repo)
