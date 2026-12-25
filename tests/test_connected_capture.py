@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 import json
 import subprocess
+import time
 import urllib.error
 from pathlib import Path
 
@@ -575,6 +576,147 @@ class TestMissingSessionEnd:
         report = collector.flush(client=fake, heartbeat=True, now=state["activity_at"] + 16 * 60)
         assert not report.heartbeat
         assert len(fake.batches) == 1
+
+
+class _IdleService:
+    """The service's flusher loop on a simulated clock, against a fake Platform."""
+
+    def __init__(self, monkeypatch, client) -> None:
+        self.now = time.time()
+        self.last = self.now
+        self.passes: list[float] = []
+        self._woken = False
+        service = self
+
+        class Clock:
+            @staticmethod
+            def time() -> float:
+                return service.now
+
+        class Wake:
+            def wait(self, seconds: float) -> bool:
+                if not service._woken:
+                    service.now += seconds
+                return service._woken
+
+            def set(self) -> None:
+                service._woken = True
+
+            def clear(self) -> None:
+                service._woken = False
+
+        class Stop:
+            def is_set(self) -> bool:
+                return False
+
+            def wait(self, seconds: float) -> None:
+                service.now += seconds
+
+        real_flush = collector.flush
+
+        def flush(env=None, **kwargs):
+            if env is None:  # the loop's own pass, not one session's share of it
+                self.passes.append(self.now)
+            return real_flush(env, **{**kwargs, "client": client})
+
+        self._stop = Stop()
+        monkeypatch.setattr(collector, "time", Clock)
+        monkeypatch.setattr(collector, "_wake", Wake())
+        monkeypatch.setattr(collector, "flush", flush)
+
+    def run(self, seconds: float) -> list[float]:
+        """Tick for *seconds*; the gaps between the passes made, the first measured from the start."""
+        start, seen = self.now, len(self.passes)
+        while self.now < start + seconds:
+            self.last = collector._flush_tick(self._stop, None, self.last)
+        times = [start, *self.passes[seen:]]
+        return [round(b - a) for a, b in zip(times, times[1:])]
+
+
+class TestIdleService:
+    """How often the capture service goes over its sessions when no Event arrives."""
+
+    OTHER_SID = "abababab-3434-4565-8787-909090909090"
+    QUIET = 20 * 60
+
+    def _service(self, monkeypatch, repo, *, sessions: int = 1) -> tuple[_IdleService, FakeConnectedPlatform]:
+        _connected_env(monkeypatch)
+        _work(repo)
+        if sessions == 2:
+            handle_claude_hook({"session_id": self.OTHER_SID, "cwd": str(repo),
+                                "hook_event_name": "SessionStart", "source": "startup"})
+        fake = FakeConnectedPlatform()
+        collector.flush(client=fake)
+        assert spool.pending_count() == 0 and len(spool.connected_envs()) == sessions
+        fake.batches.clear()
+        return _IdleService(monkeypatch, fake), fake
+
+    def _update(self, scoped, **fields) -> None:
+        spool.update_state(scoped, (spool.read_state(scoped) or {})["capture_id"], **fields)
+
+    def test_quiet_sessions_are_gone_over_once_a_minute_and_claim_no_contact(self, home, repo, monkeypatch):
+        service, fake = self._service(monkeypatch, repo, sessions=2)
+        for scoped in spool.connected_envs():
+            self._update(scoped, last_contact_at="2026-01-01T00:00:00Z")
+        service.now += self.QUIET
+        service.last = service.now
+        assert service.run(600) == [60] * 10
+        assert fake.batches == []
+        assert [(spool.read_state(e) or {})["last_contact_at"] for e in spool.connected_envs()] == [
+            "2026-01-01T00:00:00Z"] * 2
+
+    def test_a_failed_heartbeat_is_tried_again_at_the_next_tick(self, home, repo, monkeypatch):
+        service, fake = self._service(monkeypatch, repo)
+        fake.event_results = [SendResult(KIND_UNAVAILABLE, 503)] * 3 + [SendResult(KIND_DUPLICATE, 200)]
+        assert service.run(135) == [60, 5, 5, 5, 60]
+        assert len(fake.batches) == 5
+
+    def test_a_failed_heartbeat_is_not_hidden_by_a_session_that_stopped_for_good(self, home, repo, monkeypatch):
+        service, fake = self._service(monkeypatch, repo, sessions=2)
+        first, _second = spool.connected_envs()
+        self._update(first, stopped=collector.STOP_UNAUTHORIZED)
+        fake.event_results = [SendResult(KIND_UNAVAILABLE, 503)]
+        assert service.run(75) == [60, 5, 5, 5]
+        assert len(fake.batches) == 4  # every one from the session that can still send
+
+    @pytest.mark.parametrize("terminal_first", [False, True])
+    def test_a_busy_session_is_tried_again_at_the_next_tick(self, home, repo, monkeypatch, terminal_first):
+        from openshard.history.jsonl_store import history_file_lock
+
+        service, _fake = self._service(monkeypatch, repo, sessions=2)
+        first, second = spool.connected_envs()
+        if terminal_first:
+            self._update(first, stopped=collector.STOP_UNAUTHORIZED)
+        service.now += self.QUIET
+        service.last = service.now
+        monkeypatch.setattr(collector, "_FLUSH_LOCK_TIMEOUT", 0.01)
+        with history_file_lock(spool.spool_dir(second) / "flush"):
+            assert service.run(70) == [60, 5, 5]
+        assert service.run(65) == [5, 60]
+
+    def test_a_new_event_leaves_promptly_after_an_idle_pass(self, home, repo, monkeypatch):
+        service, fake = self._service(monkeypatch, repo)
+        service.now += self.QUIET
+        service.last = service.now
+        assert service.run(60) == [60]
+        _hook(repo, "UserPromptSubmit", prompt="more work")
+        assert service.run(5) == [5]
+        assert [e["event_type"] for b in fake.batches for e in b["events"]]
+        assert spool.pending_count() == 0
+
+    def test_a_wanted_receipt_is_delivered_without_a_new_event(self, home, repo, monkeypatch):
+        service, fake = self._service(monkeypatch, repo)
+        _hook(repo, "SessionEnd", reason="other")
+        collector.flush(deliver=False)  # the Events leave; the Receipt is still owed
+        scoped = spool.connected_envs()[0]
+        assert spool.pending_count() == 0 and not fake.receipts
+        assert (spool.read_state(scoped) or {})["deliver"] is True
+        collector._wake.clear()
+        service.now += self.QUIET
+        service.last = service.now
+        assert service.run(60) == [60]
+        assert len(fake.receipts) == 1
+        assert (spool.read_state(scoped) or {})["deliver"] is False
 
 
 class TestCursorCloudTurn:

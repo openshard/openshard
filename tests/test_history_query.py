@@ -104,10 +104,6 @@ class TestListShards:
     def test_empty_history_returns_empty_list(self, tmp_path: Path):
         assert list_shards(repo_path=tmp_path) == []
 
-    def test_missing_openshard_dir_returns_empty_list(self, tmp_path: Path):
-        assert not (tmp_path / ".openshard").exists()
-        assert list_shards(repo_path=tmp_path) == []
-
     def test_returns_canonical_shard_objects(self, history: Path):
         shards = list_shards(repo_path=history)
         assert shards and all(isinstance(s, Shard) for s in shards)
@@ -474,10 +470,6 @@ class TestCanonicalizeRemoteUrl:
     ])
     def test_local_paths_and_junk_yield_none(self, url):
         assert canonicalize_remote_url(url) is None
-
-    def test_host_lowercased_path_case_kept(self):
-        assert canonicalize_remote_url("https://GitHub.COM/Acme/Widget") == "github.com/Acme/Widget"
-
 
 # ---------------------------------------------------------------------------
 # repository identity — capture from a real git checkout

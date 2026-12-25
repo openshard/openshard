@@ -215,8 +215,7 @@ class TestOSNLoopSectionSafety(unittest.TestCase):
         meta = _make_native_meta(osn_loop_summary=rec.summary)
         output = _render(meta)
         # result_summary is not shown in recent steps (only step_name/tool_name/status)
-        # and the summary itself is capped to 120 chars by the recorder
-        self.assertLessEqual(len(output), 5000)
+        self.assertNotIn("x" * 20, output)
 
 
 class TestOSNLoopRecentSteps(unittest.TestCase):

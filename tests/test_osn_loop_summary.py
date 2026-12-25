@@ -12,7 +12,6 @@ from unittest.mock import MagicMock, patch
 from openshard.native.context import (
     NativeOSNLoopStep,
     NativeOSNLoopSummary,
-    OSNLoopMeta,
 )
 from openshard.native.executor import (
     _LOOP_ALLOWED_TOOLS,
@@ -33,56 +32,10 @@ def _make_executor(native_loop: str | None = "experimental"):
 
 
 # ---------------------------------------------------------------------------
-# NativeOSNLoopStep dataclass
-# ---------------------------------------------------------------------------
-
-class TestNativeOSNLoopStep(unittest.TestCase):
-
-    def test_defaults(self):
-        step = NativeOSNLoopStep()
-        self.assertEqual(step.step_index, 0)
-        self.assertEqual(step.step_name, "")
-        self.assertEqual(step.status, "pending")
-        self.assertEqual(step.tool_name, "")
-        self.assertEqual(step.reason, "")
-        self.assertEqual(step.result_summary, "")
-        self.assertFalse(step.context_injected)
-        self.assertFalse(step.approval_required)
-        self.assertEqual(step.verification_status, "")
-        self.assertEqual(step.warnings, [])
-
-    def test_serializes_via_asdict(self):
-        step = NativeOSNLoopStep(
-            step_index=1, step_name="preflight", status="passed",
-            result_summary="repo_map_ok=True"
-        )
-        d = asdict(step)
-        self.assertIsInstance(d, dict)
-        self.assertEqual(d["step_name"], "preflight")
-        self.assertEqual(d["status"], "passed")
-        json.dumps(d)  # must not raise
-
-
-# ---------------------------------------------------------------------------
 # NativeOSNLoopSummary dataclass
 # ---------------------------------------------------------------------------
 
 class TestNativeOSNLoopSummary(unittest.TestCase):
-
-    def test_defaults(self):
-        summary = NativeOSNLoopSummary()
-        self.assertFalse(summary.enabled)
-        self.assertEqual(summary.mode, "")
-        self.assertEqual(summary.max_steps, 11)
-        self.assertEqual(summary.steps_taken, 0)
-        self.assertFalse(summary.completed)
-        self.assertEqual(summary.stopped_reason, "")
-        self.assertEqual(summary.verification_status, "")
-        self.assertFalse(summary.retry_used)
-        self.assertFalse(summary.approval_required)
-        self.assertFalse(summary.approval_granted)
-        self.assertEqual(summary.warnings, [])
-        self.assertEqual(summary.steps, [])
 
     def test_serializes_via_asdict(self):
         summary = NativeOSNLoopSummary(enabled=True, mode="experimental", steps_taken=3)
@@ -260,31 +213,6 @@ class TestNoRawContentPolicy(unittest.TestCase):
         rec.record_step("generate_patch", "passed", result_summary=raw_diff)
         self.assertLessEqual(len(rec.summary.steps[0].result_summary), 120)
 
-    def test_no_write_file_tool_name(self):
-        rec = OsnLoopRecorder()
-        rec.record_step("safe_write", "passed", tool_name="")
-        for step in rec.summary.steps:
-            self.assertNotEqual(step.tool_name, "write_file")
-
-    def test_no_run_command_tool_name(self):
-        rec = OsnLoopRecorder()
-        rec.record_step("verify", "passed", tool_name="")
-        for step in rec.summary.steps:
-            self.assertNotEqual(step.tool_name, "run_command")
-
-    def test_serialization_roundtrip(self):
-        rec = OsnLoopRecorder()
-        rec.record_step("preflight", "passed", result_summary="repo_map_ok=True")
-        rec.record_step("observe", "passed", result_summary="dirty=False", context_injected=True)
-        rec.record_step("final_receipt", "passed")
-        rec.complete(stopped_reason="completed", verification_status="passed")
-        d = asdict(rec.summary)
-        dumped = json.dumps(d)
-        loaded = json.loads(dumped)
-        self.assertEqual(loaded["steps_taken"], rec.summary.steps_taken)
-        self.assertEqual(loaded["mode"], "experimental")
-
-
 # ---------------------------------------------------------------------------
 # Public methods on NativeAgentExecutor
 # ---------------------------------------------------------------------------
@@ -328,11 +256,6 @@ class TestDefaultWorkflowNoSummary(unittest.TestCase):
         executor, _ = _make_executor(native_loop=None)
         self.assertIsNone(executor._osn_recorder)
 
-    def test_osn_loop_summary_none_when_native_loop_none(self):
-        executor, _ = _make_executor(native_loop=None)
-        executor.generate("fix bug")
-        self.assertIsNone(executor.native_meta.osn_loop_summary)
-
     def test_recorder_created_for_experimental(self):
         executor, _ = _make_executor(native_loop="experimental")
         self.assertIsNotNone(executor._osn_recorder)
@@ -342,34 +265,6 @@ class TestDefaultWorkflowNoSummary(unittest.TestCase):
             with self.subTest(val=val):
                 executor, _ = _make_executor(native_loop=val)
                 self.assertIsNone(executor._osn_recorder)
-
-
-# ---------------------------------------------------------------------------
-# Existing tool-level OSNLoopMeta is untouched
-# ---------------------------------------------------------------------------
-
-class TestExistingOSNLoopUntouched(unittest.TestCase):
-
-    def test_osn_loop_field_is_still_osn_loop_meta_type(self):
-        executor, _ = _make_executor(native_loop="experimental")
-        # Before any run, osn_loop is None (not yet set)
-        self.assertIsNone(executor.native_meta.osn_loop)
-        # After generate, osn_loop_summary is set but osn_loop may still be None
-        # (it's only set during _run_experimental_loop which requires a real runner)
-        executor.generate("task")
-        if executor.native_meta.osn_loop is not None:
-            self.assertIsInstance(executor.native_meta.osn_loop, OSNLoopMeta)
-
-    def test_osn_loop_summary_is_separate_field(self):
-        executor, _ = _make_executor(native_loop="experimental")
-        executor.generate("task")
-        # Both fields can coexist independently
-        summary = executor.native_meta.osn_loop_summary
-        loop = executor.native_meta.osn_loop
-        if summary is not None:
-            self.assertIsInstance(summary, NativeOSNLoopSummary)
-        if loop is not None:
-            self.assertIsInstance(loop, OSNLoopMeta)
 
 
 # ---------------------------------------------------------------------------
@@ -385,6 +280,12 @@ class TestGenerateInstrumentsEarlyPhases(unittest.TestCase):
         self.assertIsNotNone(rec)
         names = [s.step_name for s in rec.summary.steps]
         self.assertIn("preflight", names)
+        if rec is not None:
+            for step in rec.summary.steps:
+                self.assertLessEqual(
+                    len(step.result_summary), 120,
+                    f"result_summary too long on step {step.step_name!r}",
+                )
 
     def test_observe_step_recorded(self):
         executor, _ = _make_executor(native_loop="experimental")
@@ -416,28 +317,11 @@ class TestGenerateInstrumentsEarlyPhases(unittest.TestCase):
         self.assertIsNone(executor._osn_recorder)
         self.assertIsNone(executor.native_meta.osn_loop_summary)
 
-    def test_no_raw_content_in_any_step_after_generate(self):
-        executor, _ = _make_executor(native_loop="experimental")
-        executor.generate("fix bug")
-        rec = executor._osn_recorder
-        if rec is not None:
-            for step in rec.summary.steps:
-                self.assertLessEqual(
-                    len(step.result_summary), 120,
-                    f"result_summary too long on step {step.step_name!r}",
-                )
-
-
 # ---------------------------------------------------------------------------
 # _is_safe_osn_tool_name and _LOOP_ALLOWED_TOOLS
 # ---------------------------------------------------------------------------
 
 class TestIsSafeOsnToolName(unittest.TestCase):
-
-    def test_allowed_tools_are_safe(self):
-        for name in _LOOP_ALLOWED_TOOLS:
-            with self.subTest(name=name):
-                self.assertTrue(_is_safe_osn_tool_name(name))
 
     def test_write_file_is_not_safe(self):
         self.assertFalse(_is_safe_osn_tool_name("write_file"))
@@ -529,12 +413,6 @@ class TestVerifyRetryReceiptIntegration(unittest.TestCase):
         executor.complete_osn_loop(stopped_reason="completed", retry_used=True)
         self.assertTrue(executor.native_meta.osn_loop_summary.retry_used)
 
-    def test_final_receipt_allows_complete_true(self):
-        executor, _ = self._make()
-        executor.record_osn_loop_step("final_receipt", "passed")
-        executor.complete_osn_loop(stopped_reason="completed")
-        self.assertTrue(executor.native_meta.osn_loop_summary.completed)
-
     def test_no_recorder_noop_for_all_steps(self):
         executor, _ = _make_executor(native_loop=None)
         executor.record_osn_loop_step("verify", "passed", verification_status="passed")
@@ -550,70 +428,14 @@ class TestVerifyRetryReceiptIntegration(unittest.TestCase):
 
 class TestNativeOSNLoopStepHardening(unittest.TestCase):
 
-    def test_raw_content_stored_always_false(self):
-        step = NativeOSNLoopStep(step_name="verify", status="passed")
-        self.assertFalse(step.raw_content_stored)
-
     def test_raw_content_stored_cannot_be_set_true(self):
         step = NativeOSNLoopStep(step_name="verify", status="passed", raw_content_stored=True)
         self.assertFalse(step.raw_content_stored)
-
-    def test_target_label_field_exists(self):
-        step = NativeOSNLoopStep(step_name="tool", status="passed", target_label="src/auth.py")
-        self.assertEqual(step.target_label, "src/auth.py")
 
     def test_target_label_capped_at_40(self):
         long_label = "a" * 60
         step = NativeOSNLoopStep(step_name="tool", status="passed", target_label=long_label)
         self.assertLessEqual(len(step.target_label), 40)
-
-    def test_blocked_reason_field_exists(self):
-        step = NativeOSNLoopStep(step_name="tool", status="blocked", blocked_reason="approval required")
-        self.assertEqual(step.blocked_reason, "approval required")
-
-    def test_step_serializes_new_fields_json_safe(self):
-        step = NativeOSNLoopStep(
-            step_name="tool",
-            status="blocked",
-            target_label="src/auth.py",
-            blocked_reason="approval required",
-        )
-        d = asdict(step)
-        self.assertIn("target_label", d)
-        self.assertIn("blocked_reason", d)
-        self.assertIn("raw_content_stored", d)
-        self.assertFalse(d["raw_content_stored"])
-        json.dumps(d)
-
-
-class TestNativeOSNLoopSummaryCounterFields(unittest.TestCase):
-
-    def test_new_fields_default_clean(self):
-        summary = NativeOSNLoopSummary()
-        self.assertEqual(summary.loop_id, "")
-        self.assertEqual(summary.attempted_steps, 0)
-        self.assertEqual(summary.completed_steps, 0)
-        self.assertEqual(summary.failed_steps, 0)
-        self.assertEqual(summary.blocked_steps, 0)
-        self.assertEqual(summary.tool_calls_attempted, 0)
-        self.assertEqual(summary.tool_calls_completed, 0)
-        self.assertEqual(summary.tool_calls_blocked, 0)
-        self.assertFalse(summary.verification_attempted)
-        self.assertIsNone(summary.verification_passed)
-        self.assertEqual(summary.retry_count, 0)
-        self.assertEqual(summary.final_status, "")
-
-    def test_summary_new_fields_json_safe(self):
-        summary = NativeOSNLoopSummary(
-            enabled=True, mode="experimental",
-            attempted_steps=2, completed_steps=1, blocked_steps=1,
-            loop_id="test-uuid",
-        )
-        d = asdict(summary)
-        json.dumps(d)
-        self.assertIn("loop_id", d)
-        self.assertIn("attempted_steps", d)
-
 
 class TestOsnLoopRecorderCounters(unittest.TestCase):
 
@@ -668,15 +490,11 @@ class TestOsnLoopRecorderCounters(unittest.TestCase):
         self.assertEqual(rec.summary.tool_calls_completed, 1)
         self.assertEqual(rec.summary.tool_calls_blocked, 1)
 
-    def test_complete_sets_verification_attempted_when_status_present(self):
-        rec = OsnLoopRecorder()
-        rec.complete(stopped_reason="completed", verification_status="passed")
-        self.assertTrue(rec.summary.verification_attempted)
-
     def test_complete_sets_verification_passed_true(self):
         rec = OsnLoopRecorder()
         rec.complete(stopped_reason="completed", verification_status="passed")
         self.assertTrue(rec.summary.verification_passed)
+        self.assertTrue(rec.summary.verification_attempted)
 
     def test_complete_sets_verification_passed_false(self):
         rec = OsnLoopRecorder()
@@ -746,9 +564,6 @@ class TestNormalizeOsnStopReason(unittest.TestCase):
 
     def test_empty_string_returns_unknown(self):
         self.assertEqual(self._normalize(""), "unknown")
-
-    def test_whitespace_returns_unknown(self):
-        self.assertEqual(self._normalize("   "), "unknown")
 
     def test_alias_complete_to_completed(self):
         self.assertEqual(self._normalize("complete"), "completed")

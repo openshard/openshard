@@ -253,16 +253,14 @@ class TestReportCLI(unittest.TestCase):
         self.assertIn("[report]", out)
         self.assertIn("total runs:", out)
         self.assertIn("recent runs:", out)
+        self.assertNotIn("profiles:", out)
+        self.assertNotIn("skills (top 5):", out)
 
     def test_profile_section_shown_when_profile_data_present(self):
         e = _entry(execution_profile="native_light", retry_triggered=False, verification_passed=True)
         out = self._run([e])
         self.assertIn("profiles:", out)
         self.assertIn("native_light", out)
-
-    def test_profile_section_hidden_when_no_profile_data(self):
-        out = self._run([_entry()])
-        self.assertNotIn("profiles:", out)
 
     def test_profile_shows_all_three_profiles_when_active(self):
         entries = [
@@ -280,6 +278,7 @@ class TestReportCLI(unittest.TestCase):
         lines = [ln for ln in out.splitlines() if "native_swarm" in ln]
         self.assertEqual(len(lines), 1)
         self.assertIn("0 runs", lines[0])
+        self.assertIn("recent runs:", out)
 
     def test_profile_shows_pass_rate(self):
         e = _entry(execution_profile="native_deep", verification_passed=True)
@@ -316,10 +315,6 @@ class TestReportCLI(unittest.TestCase):
         lines = [ln for ln in out.splitlines() if "native_light" in ln]
         self.assertTrue(any("3 runs" in ln for ln in lines))
 
-    def test_recent_runs_still_shown(self):
-        out = self._run([_entry(execution_profile="native_light")])
-        self.assertIn("recent runs:", out)
-
     def test_old_entries_without_profile_field_no_section(self):
         old_entry = {"task": "old task", "timestamp": "2025-01-01T00:00:00Z"}
         out = self._run([old_entry])
@@ -334,10 +329,6 @@ class TestReportCLI(unittest.TestCase):
         out = self._run([e])
         self.assertIn("skills", out)
         self.assertIn("lint-check", out)
-
-    def test_skills_section_hidden_when_no_skill_data(self):
-        out = self._run([_entry()])
-        self.assertNotIn("skills (top 5):", out)
 
     def test_skills_section_shows_run_count(self):
         entries = [_entry(matched_skills=["my-skill"])] * 3

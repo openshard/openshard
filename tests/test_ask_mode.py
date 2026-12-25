@@ -6,6 +6,7 @@ from openshard.tui.ask_mode import _ASK_FALLBACK, answer_ask_mode
 def test_model_roster_includes_google_provider():
     result = answer_ask_mode("what models do you have")
     assert "Google" in result
+    assert "GPT-5.6 Sol" in result
 
 
 def test_model_roster_count_is_positive():
@@ -35,16 +36,7 @@ def test_commands_includes_help_and_last():
 def test_commands_includes_ask():
     result = answer_ask_mode("what commands can I use")
     assert "/ask" in result
-
-
-def test_commands_includes_plan():
-    result = answer_ask_mode("what commands can I use")
     assert "/plan" in result
-
-
-def test_openshard_description_contains_openshard():
-    result = answer_ask_mode("what is openshard")
-    assert "openshard" in result.lower()
 
 
 def test_openshard_description_for_what_does_openshard():
@@ -80,11 +72,6 @@ def test_experimental_models_not_fallback():
     assert len(result) > 0
 
 
-def test_model_roster_no_cheap_control_role_name():
-    result = answer_ask_mode("what models do you have")
-    assert "cheap_control models:" not in result
-
-
 def test_model_roster_no_duplicate_provider_bracket():
     result = answer_ask_mode("what models do you have")
     assert "Google: Gemini 3.1 Flash Lite (Google)" not in result
@@ -105,11 +92,6 @@ def test_lightweight_routes_to_cheap_control():
     result = answer_ask_mode("lightweight models")
     assert result != _ASK_FALLBACK
     assert "Low-cost" in result
-
-
-def test_model_roster_includes_gpt_5_6_sol():
-    result = answer_ask_mode("what models do you have")
-    assert "GPT-5.6 Sol" in result
 
 
 def test_model_roster_includes_kimi_k2_6():

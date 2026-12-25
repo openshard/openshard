@@ -151,10 +151,6 @@ class TestBlockedModels:
         p = ModelPolicyConfig(blocked_models=frozenset({HAIKU_45}))
         pool = _pool(OPENROUTER_ONLY, policy=p)
         assert all(m.id != HAIKU_45 for m in pool.routable)
-
-    def test_blocked_model_reason_recorded(self):
-        p = ModelPolicyConfig(blocked_models=frozenset({HAIKU_45}))
-        pool = _pool(OPENROUTER_ONLY, policy=p)
         excluded_reasons = {mid: r for mid, r in pool.excluded}
         assert excluded_reasons.get(HAIKU_45) == REASON_POLICY_BLOCKED_MODEL
 
@@ -317,6 +313,10 @@ class TestLifecycleFlags:
     def test_specialist_excluded_by_default(self):
         pool = _pool(OPENROUTER_ONLY, policy=None)
         assert all(m.lifecycle != "active_specialist" for m in pool.routable)
+        assert all(m.lifecycle != "watchlist" for m in pool.routable)
+        assert all(m.lifecycle != "open_weight" for m in pool.routable)
+        assert all(m.lifecycle != "fallback" for m in pool.routable)
+        assert all(m.id != MYTHOS_ID for m in pool.routable)
 
     def test_allow_specialist_includes_specialist_models(self):
         p = ModelPolicyConfig(allow_specialist=True)
@@ -329,10 +329,6 @@ class TestLifecycleFlags:
         p = ModelPolicyConfig(allow_specialist=False)
         pool = _pool(OPENROUTER_ONLY, policy=p)
         assert all(m.lifecycle != "active_specialist" for m in pool.routable)
-
-    def test_watchlist_excluded_by_default(self):
-        pool = _pool(OPENROUTER_ONLY, policy=None)
-        assert all(m.lifecycle != "watchlist" for m in pool.routable)
 
     def test_allow_watchlist_admits_watchlist_lifecycle(self):
         p = ModelPolicyConfig(allow_watchlist=True)
@@ -349,20 +345,12 @@ class TestLifecycleFlags:
         if non_restricted_watchlist:
             assert len(non_mythos_watchlist) > 0
 
-    def test_open_weight_excluded_by_default(self):
-        pool = _pool(OPENROUTER_ONLY, policy=None)
-        assert all(m.lifecycle != "open_weight" for m in pool.routable)
-
     def test_allow_open_weight_includes_open_weight_models(self):
         p = ModelPolicyConfig(allow_open_weight=True)
         pool = _pool(OPENROUTER_ONLY, policy=p)
         assert any(m.lifecycle == "open_weight" for m in pool.routable), (
             "allow_open_weight=True should admit open_weight models"
         )
-
-    def test_fallback_excluded_by_default(self):
-        pool = _pool(OPENROUTER_ONLY, policy=None)
-        assert all(m.lifecycle != "fallback" for m in pool.routable)
 
     def test_allow_fallback_includes_fallback_models(self):
         p = ModelPolicyConfig(allow_fallback=True)
@@ -378,9 +366,6 @@ class TestLifecycleFlags:
 
 
 class TestMythosAccessRestriction:
-    def test_mythos_not_routable_with_default_policy(self):
-        pool = _pool(OPENROUTER_ONLY, policy=None)
-        assert all(m.id != MYTHOS_ID for m in pool.routable)
 
     def test_mythos_not_routable_even_with_watchlist_allowed(self):
         p = ModelPolicyConfig(allow_watchlist=True)

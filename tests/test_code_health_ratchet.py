@@ -55,10 +55,8 @@ MODULE_LINE_BUDGETS = {
     # +2: the compact Receipt names files changed only in another agent's commit (other_commit).
     "openshard/history/shard_contract.py": 1812,
     "openshard/run/pipeline.py": 2827,
-    # +3: a run without --write shows no changed file; the wording lives in cli/run_notes.py.
-    "openshard/cli/run_output.py": 2583,
-    # +7: a refused apply keeps the verified result, and --commit takes only the applied files.
-    "openshard/cli/osn_cmd.py": 2395,
+    "openshard/cli/run_output.py": 2580,
+    "openshard/cli/osn_cmd.py": 2388,
     "openshard/native/executor.py": 1683,
     "openshard/adapters/claude_capture_service.py": 1637,
 }
@@ -89,7 +87,6 @@ FUNCTION_LINE_BUDGETS = {
     ("openshard/review/checks.py", "run_review_checks"): 169,
     ("openshard/adapters/claude_hooks.py", "_buffer_from_entry"): 165,
     ("openshard/insights/query.py", "answer_question"): 159,
-    ("openshard/remote/collector.py", "flush"): 159,
     ("openshard/history/routing_truth.py", "build_routing_truth"): 156,
     ("openshard/adapters/claude_setup.py", "run_setup"): 152,
 }
@@ -119,7 +116,7 @@ COMPLEXITY_BUDGETS = {
     ("openshard/history/verification_truth.py", "interpret_evidence"): 33,
     ("openshard/cli/main.py", "report"): 36,
     ("openshard/cli/run_output.py", "render_post_run"): 35,
-    ("openshard/remote/collector.py", "flush"): 34,
+    ("openshard/remote/collector.py", "flush"): 28,
     ("openshard/adapters/cursor_usage.py", "events_usage_block"): 32,
     ("openshard/history/receipt_render.py", "render_compact_shard_receipt"): 32,
     ("openshard/insights/query.py", "answer_question"): 32,

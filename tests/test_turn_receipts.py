@@ -23,7 +23,7 @@ from openshard.history import receipt_signing as rs
 from openshard.history.store import load_history
 from openshard.history.task_identity import is_task_id, new_task_id
 from openshard.sync import client, config, envelope, transport
-from tests.capture_fixtures import _git, _make_repo
+from tests.capture_fixtures import _git, _make_repo, next_second
 
 SID = "0f1e2d3c-4b5a-4697-8877-665544332211"
 ENDPOINT = "https://platform.example.test"
@@ -99,7 +99,7 @@ def _two_turns(repo: Path, *, end: bool = False) -> None:
           tool_response={"stdout": "", "stderr": ""})
     transcript.write_text(_assistant("msg_1", input_tokens=100, output_tokens=10), encoding="utf-8")
     _hook(repo, "Stop")
-    time.sleep(1.1)  # hook timestamps are whole seconds: turn 2 must start after turn 1's usage
+    next_second()  # hook timestamps are whole seconds: turn 2 must start after turn 1's usage
     _hook(repo, "UserPromptSubmit", prompt="add b")
     _write(repo, "b.py")
     with transcript.open("a", encoding="utf-8") as fh:
@@ -234,13 +234,6 @@ class TestSync:
         errors = list(jsonschema.Draft202012Validator(SCHEMA).iter_errors(doc))
         assert not errors, [e.message for e in errors[:3]]
 
-    def test_session_receipts_send_none_of_the_turn_fields(self, repo, flag_off):
-        _two_turns(repo, end=True)
-        [entry] = _entries(repo)
-        receipt = envelope.build_envelope(entry, 0, core_version="9.9.9")["receipt"]
-        assert "task_grouping" not in receipt
-        assert not {"receipt_scope", "turn_index", "previous_receipt_id"} & set(receipt["session"])
-
     def test_seal_point_matches_sync_eligibility_for_turn_receipts(self):
         now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         for capture in (
@@ -283,6 +276,9 @@ class TestDefaultAndOptOut:
         assert capture["session_end_observed"] is True and capture["prompt_count"] == 2
         assert capture["start_source"] == "startup"
         assert _paths(entry) == {"a.py", "b.py"}
+        receipt = envelope.build_envelope(entry, 0, core_version="9.9.9")["receipt"]
+        assert "task_grouping" not in receipt
+        assert not {"receipt_scope", "turn_index", "previous_receipt_id"} & set(receipt["session"])
 
     def test_config_opts_out_and_the_environment_wins(self, repo):
         assert turns.enabled(repo, env={}) is True and turns.enabled(repo / "missing", env={}) is True

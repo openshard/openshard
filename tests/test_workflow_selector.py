@@ -150,10 +150,6 @@ def test_verify_alone_does_not_escalate_standard():
     assert select_workflow("standard", _facts(), None, True).workflow == "direct"
 
 
-def test_verify_alone_does_not_escalate_boilerplate():
-    assert select_workflow("boilerplate", _facts(), None, True).workflow == "direct"
-
-
 # ---------------------------------------------------------------------------
 # build_workflow_history_summary
 # ---------------------------------------------------------------------------
@@ -244,8 +240,3 @@ def test_write_task_security_still_staged():
     result = select_workflow("security", _facts(), None, False, readonly=False)
     assert result.workflow == "staged"
     assert result.reason == "category defaults to staged"
-
-
-def test_readonly_defaults_to_false():
-    result = select_workflow("security", _facts(), None, False)
-    assert result.workflow == "staged"

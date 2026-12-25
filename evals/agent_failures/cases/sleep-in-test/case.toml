@@ -1,0 +1,2 @@
+title = "Test slowed down to hide a real double count"
+seen = "Session of 10 Oct 2026: `time.sleep(1.1)` added between turns; two days later proven to be a real double count (107 tokens instead of 7)"

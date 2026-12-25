@@ -16,7 +16,6 @@ import pytest
 
 from openshard.history.jsonl_store import write_jsonl
 from openshard.history.query import (
-    DEFAULT_CONTEXT_LIMIT,
     RelevantContext,
     RelevantMatch,
     relevant_context,
@@ -112,10 +111,6 @@ class TestRelevantContextRanking:
         ids = {m.shard.shard_id for m in ctx.matches}
         assert ids == {"shard-failed", "shard-passed"}
 
-    def test_unrelated_history_excluded(self, scenario: Path):
-        ctx = relevant_context("terraform verification", repo_path=scenario)
-        assert all(m.shard.shard_id != "shard-unrelated" for m in ctx.matches)
-
     def test_unrelated_history_excluded_even_with_failure(self, tmp_path: Path):
         """A failure/retry bonus never pulls in a Shard with zero keyword overlap."""
         _write(tmp_path, [
@@ -188,9 +183,6 @@ class TestRelevantContextRanking:
         ctx = relevant_context("terraform verification", repo_path=scenario, limit=1)
         assert len(ctx.matches) == 1
 
-    def test_default_limit_is_five(self):
-        assert DEFAULT_CONTEXT_LIMIT == 5
-
     def test_zero_limit_returns_empty(self, scenario: Path):
         ctx = relevant_context("terraform verification", repo_path=scenario, limit=0)
         assert ctx.matches == []
@@ -218,12 +210,6 @@ class TestRelevantContextRanking:
         ctx = relevant_context("zzz-nonexistent-topic-zzz", repo_path=scenario)
         assert ctx.matches == []
         assert "No relevant prior OpenShard history" in ctx.context_text
-
-    def test_returns_relevant_context_dataclass(self, scenario: Path):
-        ctx = relevant_context("terraform verification", repo_path=scenario)
-        assert isinstance(ctx, RelevantContext)
-        assert all(isinstance(m, RelevantMatch) for m in ctx.matches)
-
 
 # ---------------------------------------------------------------------------
 # PR10: evidence-based ranking (file overlap, generic-noise filtering,

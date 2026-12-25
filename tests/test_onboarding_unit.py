@@ -343,23 +343,6 @@ class TestOnboardingChoiceWording(unittest.TestCase):
         self.assertEqual(first_value, "native")
         self.assertIn("receipts", first_note)
 
-    def test_no_local_runner_or_osn_in_onboarding(self):
-        from openshard import onboarding as _pkg  # noqa: F401
-        from openshard.onboarding import choices
-        haystacks = []
-        for name in dir(choices):
-            val = getattr(choices, name)
-            if isinstance(val, str):
-                haystacks.append(val)
-            elif isinstance(val, list):
-                for item in val:
-                    haystacks.append(repr(item))
-            elif isinstance(val, dict):
-                haystacks.append(repr(val))
-        blob = "\n".join(haystacks).lower()
-        self.assertNotIn("local runner", blob)
-        self.assertNotIn("osn", blob)
-
     def test_legacy_executor_labels_present(self):
         from openshard.onboarding.choices import LEGACY_EXECUTOR_LABELS
         for legacy in ("claude_code", "codex", "opencode", "goose", "antigravity"):

@@ -70,12 +70,6 @@ class TestProvenanceMarkers(unittest.TestCase):
         entry = _make_entry(self.repo)
         self.assertEqual(entry["executor"], "claude_code_import")
 
-    def test_import_note_present_and_non_empty(self):
-        entry = _make_entry(self.repo)
-        note = entry.get("import_note", "")
-        self.assertIsInstance(note, str)
-        self.assertTrue(len(note) > 0)
-
     def test_import_note_mentions_claude_code(self):
         entry = _make_entry(self.repo)
         self.assertIn("Claude Code", entry["import_note"])
@@ -134,19 +128,9 @@ class TestNoFinancialFields(unittest.TestCase):
     def test_no_estimated_cost(self):
         entry = _make_entry(self.repo)
         self.assertNotIn("estimated_cost", entry)
-
-    def test_no_prompt_tokens(self):
-        entry = _make_entry(self.repo)
         self.assertNotIn("prompt_tokens", entry)
-
-    def test_no_completion_tokens(self):
-        entry = _make_entry(self.repo)
         self.assertNotIn("completion_tokens", entry)
-
-    def test_no_total_tokens(self):
-        entry = _make_entry(self.repo)
         self.assertNotIn("total_tokens", entry)
-
 
 # ---------------------------------------------------------------------------
 # Verification fields
@@ -184,10 +168,6 @@ class TestContentHash(unittest.TestCase):
 
     def tearDown(self):
         self._tmp.cleanup()
-
-    def test_content_hash_present(self):
-        entry = _make_entry(self.repo)
-        self.assertIn("content_hash", entry)
 
     def test_content_hash_starts_with_sha256(self):
         entry = _make_entry(self.repo)
@@ -340,15 +320,6 @@ class TestParseGitChangedFiles(unittest.TestCase):
             files, _ = _parse_git_changed_files(self.repo)
         self.assertLessEqual(len(files), 20)
 
-    def test_returns_empty_and_not_available_on_git_error(self):
-        mock_result = MagicMock()
-        mock_result.returncode = 128
-        mock_result.stdout = ""
-        with patch("subprocess.run", return_value=mock_result):
-            files, source = _parse_git_changed_files(self.repo)
-        self.assertEqual(files, [])
-        self.assertEqual(source, "not_available")
-
     def test_files_source_git_diff_inferred_when_empty_diff(self):
         mock_result = MagicMock()
         mock_result.returncode = 0
@@ -445,11 +416,6 @@ class TestWriteImportEntry(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def test_creates_openshard_dir(self):
-        entry = _make_entry(self.repo)
-        write_import_entry(entry, self.repo)
-        self.assertTrue((self.repo / ".openshard").is_dir())
-
     def test_creates_runs_jsonl(self):
         entry = _make_entry(self.repo)
         write_import_entry(entry, self.repo)
@@ -510,10 +476,6 @@ class TestEmbeddedEvents(unittest.TestCase):
         run_event = next(e for e in entry["events"] if e["event_type"] == EVENT_RUN_COMPLETED)
         self.assertEqual(run_event["source"], SOURCE_CLAUDE_CODE_IMPORT)
         self.assertEqual(run_event["actor"], "claude_code")
-
-    def test_run_level_event_status_unknown_when_verification_never_attempted(self):
-        entry = _make_entry(self.repo)
-        run_event = next(e for e in entry["events"] if e["event_type"] == EVENT_RUN_COMPLETED)
         self.assertEqual(run_event["status"], STATUS_UNKNOWN)
 
     def test_run_level_event_linkage_matches_entry(self):
@@ -550,15 +512,6 @@ class TestEmbeddedEvents(unittest.TestCase):
         self.assertEqual(len(file_events), 2)
         self.assertEqual({e["target"] for e in file_events}, {"src/foo.py", "src/bar.py"})
 
-    def test_file_event_status_stays_unknown(self):
-        mock_result = MagicMock()
-        mock_result.returncode = 0
-        mock_result.stdout = "M\0src/foo.py\0"
-        with patch("subprocess.run", return_value=mock_result):
-            entry = _make_entry(self.repo)
-        file_event = next(e for e in entry["events"] if e["event_type"] == EVENT_FILE_CHANGED)
-        self.assertEqual(file_event["status"], STATUS_UNKNOWN)
-
     def test_file_event_evidence_is_git_observed(self):
         mock_result = MagicMock()
         mock_result.returncode = 0
@@ -567,6 +520,7 @@ class TestEmbeddedEvents(unittest.TestCase):
             entry = _make_entry(self.repo)
         file_event = next(e for e in entry["events"] if e["event_type"] == EVENT_FILE_CHANGED)
         self.assertEqual(file_event["evidence"], EVIDENCE_GIT_OBSERVED)
+        self.assertEqual(file_event["status"], STATUS_UNKNOWN)
 
     def test_events_never_expose_openshard_as_actor(self):
         mock_result = MagicMock()

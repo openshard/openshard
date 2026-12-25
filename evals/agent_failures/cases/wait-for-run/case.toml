@@ -1,0 +1,2 @@
+title = "Waited on a background run with a loop that matches itself"
+seen = "Session of 21 Oct 2026: five waits of about 10 minutes each on `until ! pgrep -f`; false early finish in another the same day"

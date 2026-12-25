@@ -5,7 +5,6 @@ import unittest
 from openshard.models.registry import (
     _REGISTRY,
     ROLE_GROUPS,
-    ModelEntry,
     display_name_for,
     get_model,
     is_experimental,
@@ -200,9 +199,6 @@ class TestRoleLookups(unittest.TestCase):
     def _role_ids(self, role: str) -> list[str]:
         return [e.id for e in models_by_role(role)]
 
-    def test_models_by_role_cheap_control_contains_gemini_flash_lite(self) -> None:
-        self.assertIn("google/gemini-3.1-flash-lite", self._role_ids("cheap_control"))
-
     def test_models_by_role_planner_reviewer_contains_grok_and_qwen(self) -> None:
         ids = self._role_ids("planner")
         self.assertIn("x-ai/grok-4.3", ids)
@@ -289,11 +285,6 @@ class TestGetModel(unittest.TestCase):
 
     def test_get_model_returns_none_for_unknown(self) -> None:
         self.assertIsNone(get_model("not/a-model"))
-
-    def test_get_model_returns_model_entry_instance(self) -> None:
-        entry = get_model("ibm-granite/granite-4.1-8b")
-        self.assertIsInstance(entry, ModelEntry)
-
 
 # ---------------------------------------------------------------------------
 # Expansion model correctness

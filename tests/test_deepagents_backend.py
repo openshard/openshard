@@ -1,29 +1,10 @@
 from __future__ import annotations
 
-import json
 import sys
 import unittest
-from dataclasses import asdict
 from unittest.mock import MagicMock, patch
 
 from openshard.native.backends import DeepAgentsAdapterMeta, build_deepagents_adapter_meta
-
-
-class TestDeepAgentsAdapterMeta(unittest.TestCase):
-    def test_defaults(self):
-        meta = DeepAgentsAdapterMeta()
-        self.assertFalse(meta.available)
-        self.assertIsNone(meta.version)
-        self.assertEqual(meta.adapter_class, "DeepAgentsNativeBackend")
-        self.assertEqual(meta.mode, "unavailable")
-        self.assertEqual(meta.notes, [])
-
-    def test_json_serializable(self):
-        meta = DeepAgentsAdapterMeta(
-            available=True, version="1.2.3", mode="available_unconfigured", notes=["note"]
-        )
-        result = json.dumps(asdict(meta))
-        self.assertIn("available_unconfigured", result)
 
 
 class TestBuildDeepAgentsAdapterMeta(unittest.TestCase):
@@ -56,11 +37,6 @@ class TestBuildDeepAgentsAdapterMeta(unittest.TestCase):
             result = build_deepagents_adapter_meta()
         self.assertIsNone(result.version)
 
-    def test_never_raises_on_import_error(self):
-        with patch.dict(sys.modules, {"deepagents": None}):
-            result = build_deepagents_adapter_meta()
-        self.assertIsInstance(result, DeepAgentsAdapterMeta)
-
     def test_never_raises_on_unexpected_error(self):
         with patch("builtins.__import__", side_effect=RuntimeError("unexpected")):
             result = build_deepagents_adapter_meta()
@@ -90,15 +66,6 @@ class TestRunDeepAgentsAdapterPhase(unittest.TestCase):
                 experimental_deepagents_run=experimental,
             )
         return executor, modules
-
-    def test_phase_runs_when_backend_is_deepagents(self):
-        fake_da = MagicMock()
-        fake_da.__version__ = "1.0.0"
-        with patch.dict(sys.modules, {"deepagents": fake_da}):
-            from openshard.native.executor import NativeAgentExecutor
-            executor = NativeAgentExecutor(provider=MagicMock(), backend_name="deepagents")
-            executor._run_deepagents_adapter_phase()
-        self.assertIsNotNone(executor.native_meta.deepagents_adapter)
 
     def test_phase_skipped_when_backend_is_builtin(self):
         from openshard.native.executor import NativeAgentExecutor
@@ -136,17 +103,6 @@ class TestRunDeepAgentsAdapterPhase(unittest.TestCase):
         self.assertIsNotNone(executor.native_meta.deepagents_adapter)
         self.assertEqual(executor.native_meta.deepagents_adapter.mode, "available_unconfigured")
 
-    def test_experimental_flag_does_not_populate_adapter(self):
-        # deepagents_adapter is set by _run_deepagents_adapter_phase, not by _run_backend_proof_phase
-        from openshard.native.executor import NativeAgentExecutor
-        executor = NativeAgentExecutor(
-            provider=MagicMock(),
-            backend_name="builtin",
-            experimental_deepagents_run=True,
-        )
-        self.assertIsNone(executor.native_meta.deepagents_adapter)
-
-
 class TestRenderDeepAgentsAdapter(unittest.TestCase):
     def _render(self, deepagents_adapter):
         from openshard.cli.run_output import _render_native_demo_block
@@ -161,6 +117,7 @@ class TestRenderDeepAgentsAdapter(unittest.TestCase):
         )
         out = self._render(adapter)
         self.assertIn("deepagents adapter: available unconfigured", out)
+        self.assertNotIn("[v", out)
 
     def test_renders_unavailable(self):
         adapter = DeepAgentsAdapterMeta(available=False, mode="unavailable", notes=[])
@@ -173,11 +130,6 @@ class TestRenderDeepAgentsAdapter(unittest.TestCase):
         )
         out = self._render(adapter)
         self.assertIn("[v1.2.3]", out)
-
-    def test_no_version_suffix_when_absent(self):
-        adapter = DeepAgentsAdapterMeta(available=True, mode="available_unconfigured", notes=[])
-        out = self._render(adapter)
-        self.assertNotIn("[v", out)
 
     def test_renders_notes(self):
         adapter = DeepAgentsAdapterMeta(

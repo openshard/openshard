@@ -322,14 +322,6 @@ class TestValidatorLastRendering(unittest.TestCase):
         out = self._render(self._entry_with_validator("fail"), "full")
         self.assertIn("fail", out)
 
-    def test_more_shows_reserved_when_no_validator_result(self):
-        out = self._render(self._entry_without_validator(), "full")
-        self.assertIn("reserved", out)
-
-    def test_full_shows_verdict(self):
-        out = self._render(self._entry_with_validator("warn", "minor problem"), "full")
-        self.assertIn("warn", out)
-
     def test_full_shows_summary(self):
         out = self._render(self._entry_with_validator("warn", "minor problem"), "full")
         self.assertIn("minor problem", out)

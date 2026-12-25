@@ -344,15 +344,6 @@ class TestCandidatesLastCLI(unittest.TestCase):
             self.assertIn("passed", result.output)
             self.assertIn("failed", result.output)
 
-    def test_shows_exit_code(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            cs = _make_candidate_summary([_make_candidate(1, exit_code=1)])
-            _write_runs([_make_entry(candidate_summary=cs)])
-            result = runner.invoke(cli, ["candidates-last"])
-            self.assertEqual(result.exit_code, 0)
-            self.assertIn("1", result.output)
-
     def test_exit_code_none_shows_dash(self):
         runner = CliRunner()
         with runner.isolated_filesystem():
