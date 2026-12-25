@@ -121,7 +121,7 @@ def test_commit_is_not_bound_when_the_tree_is_dirty_and_says_so(tmp_path, monkey
 
 
 def test_commit_title_prefers_what_the_run_recorded_and_stays_short():
-    from openshard.cli.osn_cmd import _commit_title
+    from openshard.cli.osn_commit import _commit_title
 
     long_task = "In openshard/osn/run_entry.py, build_osn_run_entry mints shard_id with `_make_shard_id(entry['timestamp'], None)`, so every Receipt gets 0001. Fix it."
     entry = {"osn_loop": {"attempts": [{"final_note": "Implemented OSN shard ids from the receipt count."}],

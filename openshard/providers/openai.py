@@ -91,7 +91,8 @@ class OpenAIProvider(BaseProvider):
 
         kwargs: dict = {"model": native_model, "messages": messages}
         if max_tokens is not None:
-            kwargs["max_tokens"] = max_tokens
+            # ``max_tokens`` is deprecated and GPT-5 and o-series models refuse it.
+            kwargs["max_completion_tokens"] = max_tokens
         try:
             response = self._client.chat.completions.create(**kwargs)
         except _sdk.AuthenticationError as exc:

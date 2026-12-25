@@ -336,7 +336,10 @@ def resolve_routing_model_for_context(
     # If openrouter is available, all registry models are reachable, so the
     # specialist model is correct and enforcement should not override it.
     # For direct providers, check if the unconstrained model's vendor matches.
-    if not filtered and lifecycle != "active_default":
+    # A specialist the policy or the user excluded is never called this way.
+    _why_excluded = dict(pool.excluded).get(unconstrained, "")
+    _refused = _why_excluded.startswith("policy:") or _why_excluded == "user_blocked"
+    if not filtered and lifecycle != "active_default" and not _refused:
         available_providers = pool.available_providers  # ('openrouter',) etc.
         if "openrouter" in available_providers:
             # OpenRouter reaches every registry model — no enforcement needed.

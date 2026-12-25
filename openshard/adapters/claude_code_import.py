@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+from collections.abc import Collection
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -55,7 +56,9 @@ def _list_untracked_files(repo_path: Path) -> list[str] | None:
     """Untracked, not-ignored file paths from ``git ls-files``; None on error. Never raises."""
     try:
         result = subprocess.run(
-            ["git", "ls-files", "--others", "--exclude-standard"],
+            # -z: names exactly as they are. Without it git quotes any name with an
+            # accent or a quote in it, and the quoted form is not a path.
+            ["git", "ls-files", "--others", "--exclude-standard", "-z"],
             cwd=repo_path,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -74,10 +77,10 @@ def _list_untracked_files(repo_path: Path) -> list[str] | None:
     # is a separate checkout with its own Receipt, never a file this one
     # created.
     return [
-        ln.strip() for ln in result.stdout.splitlines()
-        if ln.strip()
-        and not ln.strip().endswith("/")
-        and not ln.strip().startswith(_UNTRACKED_EXCLUDED_PREFIXES)
+        path for path in result.stdout.split("\0")
+        if path.strip()
+        and not path.endswith("/")
+        and not path.startswith(_UNTRACKED_EXCLUDED_PREFIXES)
     ]
 
 
@@ -86,6 +89,7 @@ def _parse_git_changed_files(
     base_ref: str = "HEAD",
     include_untracked: bool = False,
     max_files: int = _MAX_FILES,
+    skip_untracked: Collection[str] | None = None,
 ) -> tuple[list[dict], str]:
     """Return changed files from ``git diff <base_ref> --name-status`` in *repo_path*.
 
@@ -102,7 +106,8 @@ def _parse_git_changed_files(
     (``git ls-files --others --exclude-standard``) as ``create`` -- plain
     ``git diff`` never lists a brand-new file, which is the common case for
     an external agent session. OpenShard's own ``.openshard/`` and Claude
-    Code's ``.claude/`` state are excluded.
+    Code's ``.claude/`` state are excluded, and so is every path in
+    ``skip_untracked`` (files the caller knows were there before the session).
 
     File paths are stored relative to the repo root.  At most _MAX_FILES
     entries are returned.
@@ -110,7 +115,7 @@ def _parse_git_changed_files(
     ref = base_ref if isinstance(base_ref, str) and base_ref.strip() else "HEAD"
     try:
         result = subprocess.run(
-            ["git", "diff", "--no-renames", ref, "--name-status"],
+            ["git", "--no-optional-locks", "diff", "--no-renames", "-z", ref, "--name-status"],
             cwd=repo_path,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -122,28 +127,27 @@ def _parse_git_changed_files(
         )
         if result.returncode != 0:
             return [], "not_available"
-        lines = [ln.strip() for ln in result.stdout.splitlines() if ln.strip()]
+        # -z output alternates status, path, status, path (--no-renames: always one path).
+        fields = result.stdout.split("\0")
+        changes = [(s.strip(), p) for s, p in zip(fields[::2], fields[1::2], strict=False) if p.strip()]
     except Exception:
         return [], "not_available"
 
     if include_untracked:
         for path in _list_untracked_files(repo_path) or []:
-            lines.append(f"A\t{path}")
+            if not skip_untracked or path not in skip_untracked:
+                changes.append(("A", path))
 
-    if not lines:
+    if not changes:
         return [], "git_diff_inferred"
 
     from openshard.safety.sanitize import sanitize_path
 
     files: list[dict] = []
     seen: set[str] = set()
-    for line in lines:
+    for status_raw, path_raw in changes:
         if len(files) >= max_files:
             break
-        parts = line.split("\t", maxsplit=1)
-        if len(parts) < 2:
-            continue
-        status_raw, path_raw = parts[0].strip(), parts[1].strip()
         status_code = status_raw[0] if status_raw else "M"
         change_type = _STATUS_TO_CHANGE_TYPE.get(status_code, "update")
         # path_raw is repo-relative (git diff/ls-files never emit absolute

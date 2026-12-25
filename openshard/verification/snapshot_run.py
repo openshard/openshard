@@ -151,8 +151,14 @@ def verify_snapshot(
     on_plan: Callable[[list[PlannedCheck]], None] | None = None,
     on_start: Callable[[PlannedCheck], None] | None = None,
     lock_wait: float | None = UNATTENDED_LOCK_WAIT_SECONDS,
+    skip_attested: bool = True,
 ) -> CommitRun:
-    """Snapshot the checkout and run the change's safe checks on an isolated copy of it."""
+    """Snapshot the checkout and run the change's safe checks on an isolated copy of it.
+
+    *skip_attested* (capture's unattended runs) does nothing when this exact
+    snapshot was already checked, whatever the outcome was. A person who asks
+    gets the checks run again.
+    """
     from openshard.history.jsonl_store import history_file_lock
 
     with history_file_lock(history_dir / "verify-commit.state", timeout=lock_wait):
@@ -163,7 +169,7 @@ def verify_snapshot(
             # Nothing uncommitted: whatever the session changed is already in a commit,
             # which commit verification covers.
             return CommitRun(STATUS_NO_CHANGE)
-        if snapshot_attested(load_attestations(history_dir), entry, snap.tree):
+        if skip_attested and snapshot_attested(load_attestations(history_dir), entry, snap.tree):
             return CommitRun(STATUS_ALREADY_VERIFIED)
         planned, truncated = plan_commit(repo_root, config, entry, snap.commit, snap.base)
         if on_plan is not None:

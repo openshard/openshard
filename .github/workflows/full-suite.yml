@@ -1,7 +1,7 @@
 name: Full Suite
 
 # Every test on every OS x Python combination, split over parallel jobs.
-# Called by main.yml after a merge. Nothing is selected or skipped here:
+# Called by main.yml after a merge and by release.yml for a tag. Nothing is selected or skipped here:
 # `select_tests.py shard I/N` deals every test file into exactly one of N
 # slices, balanced on measured timings (scripts/ci/test_timings.json).
 #
@@ -10,6 +10,11 @@ name: Full Suite
 
 on:
   workflow_call:
+    inputs:
+      macos-runner:
+        description: Machine for the macOS slices. Blacksmith ones are paid by the minute.
+        type: string
+        default: macos-latest
 
 permissions:
   contents: read
@@ -21,7 +26,7 @@ env:
 jobs:
   test:
     name: ${{ matrix.slice.os }}, py${{ matrix.python-version }}, ${{ matrix.slice.shard }}
-    runs-on: ${{ matrix.slice.os }}-latest
+    runs-on: ${{ matrix.slice.os == 'macos' && inputs.macos-runner || format('{0}-latest', matrix.slice.os) }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
