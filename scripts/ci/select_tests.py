@@ -33,6 +33,7 @@ Usage::
     python scripts/ci/select_tests.py plan --base <sha> --head <sha>
     python scripts/ci/select_tests.py plan --changed-files changed.txt --json
     python scripts/ci/select_tests.py explain tests/test_foo.py openshard/x.py
+    python scripts/ci/select_tests.py shard 2/4 --os windows   # one slice of everything
     python scripts/ci/select_tests.py check   # curated lists still resolve
 """
 from __future__ import annotations
@@ -235,6 +236,13 @@ SHARD_WEIGHTS: dict[str, float] = {
 # (Sept 2026), so a full run gets 3 shards, a half-size targeted run 2, and
 # anything under ~1.5 MB runs as a single job.
 BYTES_PER_SHARD = 1_500_000
+
+# Seconds per test file on each platform, read off Full Main Validation logs.
+# Only used to balance the full-suite shards: a stale or missing entry makes a
+# shard slower, never drops a test.
+TIMINGS_PATH = Path(__file__).resolve().parent / "test_timings.json"
+PLATFORMS: tuple[str, ...] = ("linux", "windows", "macos")
+DEFAULT_FILE_SECONDS = 0.5
 
 _DOTTED_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+$")
 
@@ -499,6 +507,49 @@ def split_shards(files: list[str], max_shards: int, root: Path | None = None) ->
     return _balance(files, n, root)
 
 
+def all_test_files(root: Path | None = None) -> list[str]:
+    """Every test file bare ``pytest`` would collect (its default name patterns)."""
+    root = root or REPO_ROOT
+    return sorted({
+        p.relative_to(root).as_posix()
+        for pattern in ("test_*.py", "*_test.py")
+        for p in (root / "tests").rglob(pattern)
+        if "__pycache__" not in p.parts
+    })
+
+
+def load_timings(platform: str) -> dict[str, float]:
+    """Measured seconds per test file on *platform* (files under 2 s are left out)."""
+    return json.loads(TIMINGS_PATH.read_text(encoding="utf-8"))[platform]
+
+
+def full_suite_shard(index: int, total: int, platform: str, root: Path | None = None) -> tuple[list[str], list[str]]:
+    """Slice *index* of *total* (1-based) of the whole suite: ``(parallel-safe, serial service)``.
+
+    Nothing is selected or skipped: the slices together are exactly
+    ``all_test_files``, each file once. Both groups are balanced on the
+    platform's measured timings, and the service files stay in their own
+    serial group.
+    """
+    if not 1 <= index <= total:
+        raise ValueError(f"shard {index}/{total} is out of range")
+    timings = load_timings(platform)
+    service = set(SERVICE_TEST_FILES)
+    groups = []
+    for files in (
+        [f for f in all_test_files(root) if f not in service],
+        [f for f in all_test_files(root) if f in service],
+    ):
+        bins: list[list[str]] = [[] for _ in range(total)]
+        loads = [0.0] * total
+        for f in sorted(files, key=lambda f: (-timings.get(f, DEFAULT_FILE_SECONDS), f)):
+            i = loads.index(min(loads))
+            bins[i].append(f)
+            loads[i] += timings.get(f, DEFAULT_FILE_SECONDS)
+        groups.append(sorted(bins[index - 1]))
+    return groups[0], groups[1]
+
+
 def all_fast_files(graph: ModuleGraph) -> list[str]:
     service = set(SERVICE_TEST_FILES)
     return sorted(rel for rel in graph.test_modules().values() if rel not in service)
@@ -668,6 +719,11 @@ def main(argv: list[str] | None = None) -> int:
     e = sub.add_parser("explain", help="which tests would run for these changed paths, and why")
     e.add_argument("paths", nargs="+")
 
+    s = sub.add_parser("shard", help="the test files of one slice of the whole suite")
+    s.add_argument("shard", help="which slice, as I/N")
+    s.add_argument("--os", choices=PLATFORMS, required=True)
+    s.add_argument("--github-output", help="append outputs to this $GITHUB_OUTPUT file")
+
     sub.add_parser("check", help="verify the curated lists resolve to real files")
 
     args = ap.parse_args(argv)
@@ -685,6 +741,15 @@ def main(argv: list[str] | None = None) -> int:
         for pr in problems:
             print(f"error: {pr}", file=sys.stderr)
         return 2
+
+    if args.cmd == "shard":
+        index, _, total = args.shard.partition("/")
+        fast, service = full_suite_shard(int(index), int(total), args.os)
+        print(f"shard {args.shard} ({args.os}): {len(fast)} parallel-safe, {len(service)} serial service files")
+        if args.github_output:
+            with open(args.github_output, "a", encoding="utf-8") as fh:
+                fh.write(f"files={' '.join(fast)}\nservice_files={' '.join(service)}\n")
+        return 0
 
     if args.cmd == "explain":
         graph = ModuleGraph.build()

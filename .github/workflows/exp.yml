@@ -1,0 +1,58 @@
+name: CI timing experiment
+on:
+  push:
+    branches: [claude/project-thread-nr63u1]
+concurrency: {group: ci-exp, cancel-in-progress: true}
+permissions: {contents: read}
+env: {PYTHONUNBUFFERED: "1", UV_SYSTEM_PYTHON: "1"}
+jobs:
+  win:
+    name: win ${{ matrix.shard }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: {shard: ["1/4", "2/4", "3/4", "4/4"]}
+    steps: &steps
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.12"}
+      - uses: astral-sh/setup-uv@v10.2.0
+        with: {enable-cache: true, cache-dependency-glob: pyproject.toml}
+      - run: uv pip install -e ".[dev]"
+      - id: s
+        shell: bash
+        run: python scripts/ci/select_tests.py shard ${{ matrix.shard }} --os ${{ runner.os == 'Windows' && 'windows' || 'linux' }} --github-output "$GITHUB_OUTPUT"
+      - shell: bash
+        run: python -m pytest -n auto --durations=15 ${{ steps.s.outputs.files }}
+      - shell: bash
+        if: "!cancelled()"
+        run: python -m pytest --durations=8 ${{ steps.s.outputs.service_files }}
+  linux:
+    name: linux ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: {shard: ["1/2", "2/2"]}
+    steps: *steps
+  winprobe:
+    name: win probe
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.12"}
+      - uses: astral-sh/setup-uv@v10.2.0
+        with: {enable-cache: true, cache-dependency-glob: pyproject.toml}
+      - run: uv pip install -e ".[dev]"
+      - name: info
+        shell: pwsh
+        run: |
+          echo "TEMP=$env:TEMP cores=$env:NUMBER_OF_PROCESSORS"; Get-Volume | Format-Table; Get-MpComputerStatus | Select RealTimeProtectionEnabled,AntivirusEnabled; Get-MpPreference | Select ExclusionPath,DisableRealtimeMonitoring
+      - {name: baseline, shell: bash, run: "python -m pytest -q -n auto tests/test_claude_hooks.py | tail -3"}
+      - {name: temp on D, shell: bash, run: "mkdir -p /d/t && TEMP='D:\\t' TMP='D:\\t' python -m pytest -q -n auto tests/test_claude_hooks.py | tail -3"}
+      - {name: defender off, shell: pwsh, run: "Set-MpPreference -DisableRealtimeMonitoring $true; Get-MpComputerStatus | Select RealTimeProtectionEnabled; python -m pytest -q -n auto tests/test_claude_hooks.py | Select -Last 3"}
+      - {name: both, shell: bash, run: "TEMP='D:\\t' TMP='D:\\t' python -m pytest -q -n auto tests/test_claude_hooks.py | tail -3"}
+      - {name: n8, shell: bash, run: "TEMP='D:\\t' TMP='D:\\t' python -m pytest -q -n 8 tests/test_claude_hooks.py | tail -3"}
