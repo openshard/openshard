@@ -24,6 +24,7 @@ from typing import Any
 
 from openshard.history.run_cost import run_total_cost, stored_retry_attempts
 from openshard.history.runtime_configuration import runtime_configuration_block
+from openshard.history.text_safety import unsafe_text
 from openshard.models.pricing import priced_models
 
 MAX_TEXT = 300
@@ -39,33 +40,6 @@ _AGENT_SESSION_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 SESSION_NONCE_RE = re.compile(r"^[a-z2-7]{26}$")
 _REASON_CODE_RE = re.compile(r"^[a-z_]{1,64}$")
 _ROLES = ("planner", "executor", "validator")
-
-
-# The Platform rejects a whole receipt when any string leaf looks like an
-# absolute path or a secret, so a free-text value that does is dropped here
-# (that one field becomes ``None``; the rest of its block is kept).
-_SECRET_PATTERNS = tuple(
-    re.compile(p, flags)
-    for p, flags in (
-        (r"sk-[A-Za-z0-9_-]{8,}", 0),
-        (r"AKIA[0-9A-Z]{8,}", 0),
-        (r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}", 0),
-        (r"github_pat_[A-Za-z0-9_]{20,}", 0),
-        (r"xox[abpr]-[A-Za-z0-9-]{10,}", 0),
-        (r"-----BEGIN [A-Z ]*PRIVATE KEY-----", 0),
-        (r"\b(?:api[_-]?key|token|secret|password)\s*[=:]\s*\S+", re.IGNORECASE),
-        (r"\bbearer\s+\S+", re.IGNORECASE),
-    )
-)
-_DRIVE_PATH_RE = re.compile(r"^[A-Za-z]:[/\\]")
-
-
-def unsafe_text(value: str) -> bool:
-    """True when *value* looks like an absolute path or carries a secret-shaped token."""
-    v = value.strip()
-    if v.startswith(("/", "\\")) or v.lower().startswith("file://") or _DRIVE_PATH_RE.match(v):
-        return True
-    return any(p.search(v) for p in _SECRET_PATTERNS)
 
 
 def _text(value: Any, limit: int) -> str | None:

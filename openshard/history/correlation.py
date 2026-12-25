@@ -13,8 +13,8 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
-from openshard.history.receipt_evidence import unsafe_text
 from openshard.history.task_identity import is_task_id, launch_parent_task_id
+from openshard.history.text_safety import unsafe_text
 
 CONTEXT_ENV = "OPENSHARD_CORRELATION_CONTEXT"
 MAX_CONTEXT_BYTES = 8192
@@ -96,6 +96,8 @@ def launch_correlation(env: Mapping[str, str] | None = None) -> dict | None:
     parent_task = launch_parent_task_id(mapping)
     if parent_task is not None:
         explicit = correlation_block({**(explicit or {}), "parent_task_id": parent_task})
+    if mapping.get("HERDR_ENV") != "1":  # herdr.launch_context adds nothing; skip its import on every hook
+        return explicit
     try:
         from openshard.util import herdr
 
