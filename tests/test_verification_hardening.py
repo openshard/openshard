@@ -581,7 +581,7 @@ class TestCIBinding:
 
         runs, error = ci.fetch_github_check_runs(repo, SHA_A, runner=runner)
         assert error == "" and runs is not None and len(runs) == 1
-        assert calls[0][:2] == ["gh", "api"] and calls[0][-1].endswith(f"/commits/{SHA_A}/check-runs?per_page=100")
+        assert calls[0][:2] == ["gh", "api"] and calls[0][-1].endswith(f"/commits/{SHA_A}/check-runs?per_page=100&page=1")
         assert "-X" not in calls[0] and "--method" not in calls[0]
 
         def failing(argv, **kwargs):

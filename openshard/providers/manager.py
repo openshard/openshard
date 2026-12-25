@@ -6,7 +6,7 @@ import sys
 import time
 from dataclasses import dataclass
 
-from openshard.providers.base import BaseProvider, ModelInfo, ProviderAuthError, ProviderError
+from openshard.providers.base import BaseProvider, ModelInfo, ProviderError
 from openshard.providers.cache import build_cache_entry, is_stale, load_cache, save_cache
 
 
@@ -65,7 +65,7 @@ class ProviderManager:
                 continue
             try:
                 self.providers[name] = _make_provider(name, key)
-            except ProviderAuthError as exc:
+            except ProviderError as exc:  # no key, or the provider's optional package is not installed
                 print(f"warning: {name} skipped ({exc})", file=sys.stderr)
 
     def get_inventory(self, refresh: bool = False) -> UnifiedInventory:
