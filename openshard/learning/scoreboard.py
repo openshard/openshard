@@ -294,18 +294,30 @@ def pair_observations(entries: Iterable[object]) -> list[PairObservation]:
     return out
 
 
-def build_rows(observations: Iterable[PairObservation]) -> list[PairRow]:
-    rows: dict[tuple[str, str | None, str], PairRow] = {}
-    for o in observations:
-        for category in (ALL_CLASSES, o.task_category or "unclassified"):
-            key = (o.agent, o.model, category)
-            if key not in rows:
-                rows[key] = PairRow(agent=o.agent, model=o.model, task_category=category)
-            rows[key].add(o)
+RowsByClass = dict[str, dict[tuple[str, str | None], PairRow]]
+
+
+def add_to_rows(rows: RowsByClass, o: PairObservation) -> None:
+    """Count *o* in its pair's ``all`` row and in its task-class row."""
+    for category in (ALL_CLASSES, o.task_category or "unclassified"):
+        by_pair = rows.setdefault(category, {})
+        if o.pair not in by_pair:
+            by_pair[o.pair] = PairRow(agent=o.agent, model=o.model, task_category=category)
+        by_pair[o.pair].add(o)
+
+
+def sorted_rows(rows: Iterable[PairRow]) -> list[PairRow]:
     return sorted(
-        rows.values(),
+        rows,
         key=lambda r: (r.task_category != ALL_CLASSES, r.task_category, -r.receipts, r.agent, r.model or ""),
     )
+
+
+def build_rows(observations: Iterable[PairObservation]) -> list[PairRow]:
+    rows: RowsByClass = {}
+    for o in observations:
+        add_to_rows(rows, o)
+    return sorted_rows(r for by_pair in rows.values() for r in by_pair.values())
 
 
 def build_scoreboard(
@@ -346,10 +358,12 @@ __all__ = [
     "PairObservation",
     "PairRow",
     "Scoreboard",
+    "add_to_rows",
     "agent_for",
     "build_rows",
     "build_scoreboard",
     "claimed_outcome_for",
     "pair_observation",
     "pair_observations",
+    "sorted_rows",
 ]
