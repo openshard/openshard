@@ -249,7 +249,7 @@ def _lines_for(history_dir: Path, receipt_id: str) -> list[dict]:
     return [ln for ln in rs.read_sidecar(history_dir) if rs._line_receipt_id(ln) == receipt_id]
 
 
-def verify_local(runs_path: Path, stored_entry: dict, index: int) -> SignatureVerdict:
+def verify_local(runs_path: Path, stored_entry: dict, index: int | None) -> SignatureVerdict:
     """Check one stored record against this repository's sidecar and the keys
     trusted here. Never creates a key."""
     history_dir = Path(runs_path).parent
@@ -271,7 +271,7 @@ def status_label(result: SignatureVerdict) -> str:
     return rs.signature_label(rs.SignatureCheck(verdict, result.reason, result.keyid))
 
 
-def signature_status(runs_path: Path, stored_entry: dict, index: int) -> dict:
+def signature_status(runs_path: Path, stored_entry: dict, index: int | None) -> dict:
     """``signature_status`` for ``last --json`` and ``history --json`` rows. Never raises."""
     try:
         result = verify_local(runs_path, stored_entry, index)
@@ -302,7 +302,7 @@ def attach_signature_status(rows: list[dict], runs_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def build_bundle(runs_path: Path, stored_entry: dict, index: int, *, include_record: bool,
+def build_bundle(runs_path: Path, stored_entry: dict, index: int | None, *, include_record: bool,
                  reveal: tuple[str, ...] = ()) -> dict:
     """A file a third party can check offline: this Receipt's sidecar lines, the
     public keys of its seals and the projection (the ``history --json`` row).

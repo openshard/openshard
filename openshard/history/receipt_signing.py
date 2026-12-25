@@ -767,7 +767,7 @@ def reseal_after_attestation(history_dir: Path, attestation: dict) -> list[SealO
 # ---------------------------------------------------------------------------
 
 
-def signature_status(runs_path: Path, stored_entry: dict, index: int) -> SignatureCheck:
+def signature_status(runs_path: Path, stored_entry: dict, index: int | None) -> SignatureCheck:
     """The current seal verdict for one stored record: the whole seal chain,
     checked against the keys trusted here (``receipt_verify.verify_local``,
     the same check ``openshard verify --signature`` runs). Never raises;

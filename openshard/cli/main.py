@@ -2109,20 +2109,20 @@ def last(more: bool, full: bool, as_json: bool):
     if as_json:
         from openshard.history.shard_contract import build_shard_receipt
 
-        entries = _load_run_entries(log_path)
-        if not entries:
+        latest = _load_latest_run(log_path)
+        if latest is None:
             click.echo(json.dumps(
                 _machine_envelope("last", "not_found", run=None, repo=loc.to_dict()), indent=2,
             ))
             return
-        entry = entries[-1]
+        index, entry = latest
         # Verification v2: the latest ``openshard verify`` attestation
         # (sidecar, OpenShard-executed); None when never re-verified. It is
         # carried on the receipt so trust, proof and quality all read it.
         _post = _post_session_verification_for(entry, log_path)
         _usage_atts = _usage_attestations_for(entry, log_path)
         receipt = build_shard_receipt(
-            entry, index=len(entries) - 1, post_session_verification=_post, usage_attestations=_usage_atts,
+            entry, index=index, post_session_verification=_post, usage_attestations=_usage_atts,
         )
         from openshard.history import receipt_verify as _rv
         from openshard.history.proof_contract import build_shard_proof_contract
@@ -2154,7 +2154,7 @@ def last(more: bool, full: bool, as_json: bool):
             verification_view=build_verification_view(receipt),
             post_session_verification=_post,
             usage=receipt.usage,
-            signature_status=_rv.signature_status(log_path, entry, len(entries) - 1),
+            signature_status=_rv.signature_status(log_path, entry, index),
             capture_witness=witness_for_entry(entry),
             **_content_hash_fields(entry),
         )
@@ -2166,38 +2166,42 @@ def last(more: bool, full: bool, as_json: bool):
         for line in no_history_lines(loc):
             click.echo(line)
         return
-    entries = _load_run_entries(log_path)
-    if not entries:
+    from openshard.history.feedback import _FEEDBACK_PATH
+
+    # feedback.jsonl names a run by its position, which --more and --full look up.
+    latest = _load_latest_run(log_path, numbered=detail != "default" and Path(_FEEDBACK_PATH).exists())
+    if latest is None:
         click.echo("No runs recorded yet.")
         return
+    index, entry = latest
     for line in repo_note_lines(loc):
         click.echo(line)
-    _post_verification = _post_session_verification_for(entries[-1], log_path)
+    _post_verification = _post_session_verification_for(entry, log_path)
     from openshard.adapters.temporary_machine import echo_warning
     from openshard.cli.receipt_card import echo_card, echo_verification_view
     from openshard.history.receipt_signing import signature_label, signature_status
 
-    _usage_atts = _usage_attestations_for(entries[-1], log_path)
-    _signature = signature_label(signature_status(log_path, entries[-1], len(entries) - 1))
+    _usage_atts = _usage_attestations_for(entry, log_path)
+    _signature = signature_label(signature_status(log_path, entry, index))
     if detail == "default":
         from openshard.history.shard_contract import build_shard_receipt
         from openshard.verification.live import check_in_progress, start_waiting_check
 
         _repo_root = log_path.parent.parent
-        _checking = start_waiting_check(_repo_root, entries[-1]) or check_in_progress(_repo_root, entries[-1])
-        echo_card(entries[-1], build_shard_receipt(
-            entries[-1], index=len(entries) - 1, post_session_verification=_post_verification,
+        _checking = start_waiting_check(_repo_root, entry) or check_in_progress(_repo_root, entry)
+        echo_card(entry, build_shard_receipt(
+            entry, index=index, post_session_verification=_post_verification,
             usage_attestations=_usage_atts,
         ), signature=_signature, post=_post_verification, checking=_checking)
         echo_warning(click.echo)
         return
     _render_log_entry(
-        entries[-1], detail, index=len(entries) - 1, post_session_verification=_post_verification,
+        entry, detail, index=index, post_session_verification=_post_verification,
         usage_attestations=_usage_atts, signature=_signature,
     )
-    echo_verification_view(entries[-1], len(entries) - 1, _post_verification)
+    echo_verification_view(entry, index, _post_verification)
     if full:
-        click.echo(f"\nCapture witness: {witness_line(witness_for_entry(entries[-1]))}")
+        click.echo(f"\nCapture witness: {witness_line(witness_for_entry(entry))}")
     if _post_verification is not None and _post_verification.get("verification") is not None:
         from openshard.verification.post_session import display_heading, display_line
 
@@ -2228,13 +2232,12 @@ def _usage_attestations_for(entry: dict, log_path: Path) -> list[dict]:
         return []
 
 
-def _select_entry(entries: list[dict], ref: str | None) -> dict | None:
+def _select_entry(runs_path: Path, ref: str | None) -> dict | None:
     """The latest entry, or the newest one whose receipt_id / shard_id / run_id equals *ref*."""
-    if not entries:
-        return None
     if not ref:
-        return entries[-1]
-    for entry in reversed(entries):
+        latest = _load_latest_run(runs_path)
+        return latest[1] if latest is not None else None
+    for entry in reversed(_load_run_entries(runs_path)):
         if ref in (entry.get("receipt_id"), entry.get("shard_id"), entry.get("run_id")):
             return entry
     return None
@@ -2320,8 +2323,7 @@ def verify(receipt_ref: str | None, from_observed: bool, approve: bool, dry_run:
         sweep_stale_buffers(repo_root)
     except Exception:
         pass
-    entries = _load_run_entries(loc.runs_path)
-    entry = _select_entry(entries, receipt_ref)
+    entry = _select_entry(loc.runs_path, receipt_ref)
     if entry is None:
         message = (f"No receipt matches {receipt_ref!r}." if receipt_ref
                    else "No receipt to verify yet: run or capture an agent task first.")
@@ -2594,8 +2596,8 @@ def trust_last(as_json: bool) -> None:
     from openshard.history.trust_score import evaluate_trust_score, format_human, to_payload
 
     log_path = _locate_history().runs_path
-    entries = _load_run_entries(log_path)
-    if not entries:
+    latest = _load_latest_run(log_path)
+    if latest is None:
         if as_json:
             click.echo(json.dumps(
                 _machine_envelope("trust last", "not_found", score=None, signals={}, penalties=[]),
@@ -2605,9 +2607,9 @@ def trust_last(as_json: bool) -> None:
             click.echo("No run history found. Run a task first with 'openshard run'.")
         return
 
-    entry = entries[-1]
+    index, entry = latest
     receipt = build_shard_receipt(
-        entry, index=len(entries) - 1,
+        entry, index=index,
         post_session_verification=_post_session_verification_for(entry, log_path),
     )
     ts = evaluate_trust_score(
@@ -2770,8 +2772,8 @@ def _proof_verify_last(as_json: bool) -> None:
     from openshard.history.shard_contract import build_shard_receipt
 
     log_path = _locate_history().runs_path
-    entries = _load_run_entries(log_path)
-    if not entries:
+    latest = _load_latest_run(log_path)
+    if latest is None:
         if as_json:
             payload = _machine_envelope(
                 "proof last", "error",
@@ -2784,9 +2786,9 @@ def _proof_verify_last(as_json: bool) -> None:
             click.echo("No run history found. Run a task first with 'openshard run'.")
         sys.exit(1)
 
-    entry = entries[-1]
+    index, entry = latest
     _post = _post_session_verification_for(entry, log_path)
-    receipt = build_shard_receipt(entry, index=len(entries) - 1, post_session_verification=_post)
+    receipt = build_shard_receipt(entry, index=index, post_session_verification=_post)
     contract = build_shard_proof_contract(entry, post_session_verification=_post)
     errors = validate_shard_proof_contract(contract)
     overall = contract.get("overall_status", "unknown")
@@ -4019,14 +4021,15 @@ def reflect_last(as_json: bool) -> None:
     from openshard.reflection.reflector import build_run_reflection, render_run_reflection
 
     log_path = Path.cwd() / _LOG_PATH
-    entries = _load_run_entries(log_path)
-    if not entries:
+    latest = _load_latest_run(log_path)
+    if latest is None:
         if as_json:
             click.echo(json.dumps(_machine_envelope("reflect last", "not_found", reflection=None), indent=2))
         else:
             click.echo("No run history found. Run a task first with 'openshard run'.")
         return
-    receipt = build_shard_receipt(entries[-1], index=len(entries) - 1)
+    index, entry = latest
+    receipt = build_shard_receipt(entry, index=index)
     reflection = build_run_reflection(receipt)
     if as_json:
         from dataclasses import asdict
@@ -4067,9 +4070,9 @@ def pr_comment(output: str | None, as_json: bool, github_step_summary: bool, git
     from openshard.history.shard_contract import build_shard_receipt
 
     log_path = Path.cwd() / _LOG_PATH
-    entries = _load_run_entries(log_path)
+    latest = _load_latest_run(log_path)
 
-    if not entries:
+    if latest is None:
         ss_available = ss_written = go_available = go_written = False
         if github_output:
             go_available, go_written = _write_github_output(
@@ -4093,8 +4096,8 @@ def pr_comment(output: str | None, as_json: bool, github_step_summary: bool, git
             _warn_missing_github_env(github_step_summary, ss_available, github_output, go_available)
         return
 
-    entry = entries[-1]
-    receipt = build_shard_receipt(entry, index=len(entries) - 1)
+    index, entry = latest
+    receipt = build_shard_receipt(entry, index=index)
     summary = build_pr_comment_summary(entry, receipt)
     markdown = render_pr_comment(summary)
 
@@ -4181,9 +4184,9 @@ def ci_check(as_json: bool, strict: bool, github_output: bool) -> None:
     from openshard.history.shard_contract import build_shard_receipt
 
     log_path = Path.cwd() / _LOG_PATH
-    entries = _load_run_entries(log_path)
+    latest = _load_latest_run(log_path)
 
-    if not entries:
+    if latest is None:
         reasons = ["No OpenShard run found to evaluate."]
         if as_json:
             body: dict = {
@@ -4212,12 +4215,12 @@ def ci_check(as_json: bool, strict: bool, github_output: bool) -> None:
                     )
         sys.exit(0)
 
-    entry = entries[-1]
+    index, entry = latest
     # Later evidence (an ``openshard verify`` re-run, CI) is the current
     # state, as on ``last`` and ``proof``; without it this gate would keep
     # judging the session's first account.
     receipt = build_shard_receipt(
-        entry, index=len(entries) - 1,
+        entry, index=index,
         post_session_verification=_post_session_verification_for(entry, log_path),
     )
     result = evaluate_ci_check(entry, receipt, strict=strict)
@@ -4628,12 +4631,12 @@ def apply_last(dry_run: bool, include_files: tuple[str, ...], exclude_files: tup
     )
 
     log_path = Path.cwd() / _LOG_PATH
-    entries = _load_run_entries(log_path)
-    if not entries:
+    latest = _load_latest_run(log_path)
+    if latest is None:
         click.echo("No run history found. Run a task first with 'openshard run'.")
         return
 
-    entry = entries[-1]
+    _, entry = latest
 
     if entry.get("executor") != "native":
         click.echo("Latest run is not a native run.")
@@ -4739,12 +4742,12 @@ def candidates_last() -> None:
     from openshard.native.sandbox_apply import get_candidate_records_from_entry
 
     log_path = Path.cwd() / _LOG_PATH
-    entries = _load_run_entries(log_path)
-    if not entries:
+    latest = _load_latest_run(log_path)
+    if latest is None:
         click.echo("No run history found.")
         return
 
-    entry = entries[-1]
+    _, entry = latest
     if entry.get("executor") != "native":
         click.echo("Latest run is not a native run.")
         return
@@ -4785,12 +4788,12 @@ def diff_last(show_full: bool, candidate_index: int | None) -> None:
         click.echo("No run history found.")
         return
 
-    entries = _load_run_entries(log_path)
-    if not entries:
+    latest = _load_latest_run(log_path)
+    if latest is None:
         click.echo("No runs recorded yet.")
         return
 
-    entry = entries[-1]
+    _, entry = latest
 
     if entry.get("executor") != "native":
         click.echo("Latest run is not a native run.")
@@ -4872,12 +4875,12 @@ def resume_last() -> None:
     from openshard.native.sandbox_apply import extract_sandbox_path_from_entry
 
     log_path = Path.cwd() / _LOG_PATH
-    entries = _load_run_entries(log_path)
-    if not entries:
+    newest = _load_latest_run(log_path)
+    if newest is None:
         click.echo("No run history found.")
         return
 
-    entry = entries[-1]
+    _, entry = newest
     if entry.get("executor") != "native":
         click.echo("Latest run is not a native run.")
         return
@@ -4912,6 +4915,13 @@ def _load_run_entries(log_path: Path) -> list[dict]:
     from openshard.history.store import load_history
 
     return load_history(log_path, coerce=False)
+
+
+def _load_latest_run(log_path: Path, *, numbered: bool = False) -> tuple[int | None, dict] | None:
+    """The last of :func:`_load_run_entries` without loading the rest (see ``history.store.latest_record``)."""
+    from openshard.history.store import latest_record
+
+    return latest_record(log_path, coerce=False, numbered=numbered)
 
 
 def _content_hash_fields(entry: dict) -> dict:
@@ -6531,9 +6541,9 @@ def eval_create_from_last(as_json: bool, output: str | None, force: bool) -> Non
 
     command = "eval create-from-last"
     log_path = Path.cwd() / _LOG_PATH
-    entries = _load_run_entries(log_path)
+    latest = _load_latest_run(log_path)
 
-    if not entries:
+    if latest is None:
         if as_json:
             payload = _machine_envelope(
                 command, "not_eligible",
@@ -6546,8 +6556,8 @@ def eval_create_from_last(as_json: bool, output: str | None, force: bool) -> Non
             click.echo("No eval case created because there is no run history.")
         return
 
-    entry = entries[-1]
-    receipt = build_shard_receipt(entry, index=len(entries) - 1)
+    index, entry = latest
+    receipt = build_shard_receipt(entry, index=index)
     classification = classify_failure(entry, receipt)
 
     if not is_eligible(classification):
