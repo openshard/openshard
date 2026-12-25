@@ -433,6 +433,25 @@ def flush(
         return report
 
 
+# ``evidence_inputs`` -> ``evidence_hash`` of evidence the Platform already decided, so the
+# timer's next pass over an unchanged history does not build every envelope again.
+_DECIDED_EVIDENCE: dict[str, str] = {}
+_MAX_DECIDED_EVIDENCE = 50_000
+
+
+def _already_decided(inputs: str | None, record: dict) -> bool:
+    decided = _DECIDED_EVIDENCE.get(inputs) if inputs is not None else None
+    return decided is not None and decided == record.get("evidence_hash")
+
+
+def _remember_decided(inputs: str | None, digest: str) -> None:
+    if inputs is None:
+        return
+    if len(_DECIDED_EVIDENCE) >= _MAX_DECIDED_EVIDENCE:
+        _DECIDED_EVIDENCE.clear()
+    _DECIDED_EVIDENCE[inputs] = digest
+
+
 def _flush_evidence(
     root: Path,
     link: PlatformLink,
@@ -457,12 +476,13 @@ def _flush_evidence(
     send_evidence = getattr(sender, "send_evidence", None)
     if not callable(send_evidence):
         return
-    from openshard.sync.evidence import build_evidence_envelope, evidence_hash
-    from openshard.verification.post_session import load_attestations
+    from openshard.sync.evidence import build_evidence_envelope, evidence_hash, evidence_inputs
+    from openshard.verification.post_session import AttestationIndex, load_attestations
 
     attestations = load_attestations(root / HISTORY_RELPATH.parent)
     if not attestations:
         return
+    named = AttestationIndex(attestations)
     records = _outbox.load_outbox(root)
     entries = load_history(root / HISTORY_RELPATH, coerce=True, reuse=reuse)
     budget = max(0, int(limit))
@@ -481,8 +501,12 @@ def _flush_evidence(
         current_hash = stored_shard_hash(entry)
         if isinstance(synced_hash, str) and current_hash is not None and current_hash != synced_hash:
             continue  # changed locally since sync: the hosted Receipt is a different one
+        naming = named.naming(entry)
+        inputs = evidence_inputs(entry, index, naming, core_version=version)
+        if _already_decided(inputs, record):
+            continue
         try:
-            envelope = build_evidence_envelope(entry, index, attestations, core_version=version)
+            envelope = build_evidence_envelope(entry, index, naming, core_version=version)
         except Exception as exc:  # same as receipts: skip it, keep it pending, carry on
             report.note_unbuildable(rid, exc)
             continue
@@ -490,6 +514,7 @@ def _flush_evidence(
             continue
         digest = evidence_hash(envelope)
         if record.get("evidence_hash") == digest:
+            _remember_decided(inputs, digest)
             continue  # already decided for exactly this evidence
         result = send_evidence(rid, envelope)
         budget -= 1
@@ -586,6 +611,7 @@ def _flush_usage(
         return
     from openshard.history.usage_evidence import load_usage_attestations
     from openshard.sync.usage import build_usage_envelope, usage_hash
+    from openshard.verification.post_session import AttestationIndex
 
     records = _outbox.load_outbox(root)
     entries = load_history(root / HISTORY_RELPATH, coerce=True, reuse=reuse)
@@ -593,6 +619,7 @@ def _flush_usage(
     attestations = load_usage_attestations(root / HISTORY_RELPATH.parent)
     if not attestations:
         return
+    named = AttestationIndex(attestations)
     budget = max(0, int(limit))
     for entry in entries:
         if budget <= 0:
@@ -609,7 +636,7 @@ def _flush_usage(
         current_hash = stored_shard_hash(entry)
         if isinstance(synced_hash, str) and current_hash is not None and current_hash != synced_hash:
             continue
-        envelope = build_usage_envelope(entry, attestations, core_version=version)
+        envelope = build_usage_envelope(entry, named.naming(entry), core_version=version)
         if envelope is None:
             continue
         digest = usage_hash(envelope)

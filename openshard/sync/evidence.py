@@ -37,6 +37,7 @@ import re
 from typing import Any
 
 from openshard.history.shard_contract import build_shard_receipt
+from openshard.history.shard_hash import integrity_as_stored, stored_shard_hash
 from openshard.history.verification import SOURCES, STATUSES
 from openshard.history.verification_truth import BASIS_CI, BASIS_POST_SESSION, interpret_receipt
 from openshard.verification.post_session import KIND_CI, KIND_POST_SESSION, latest_for_entry
@@ -195,11 +196,24 @@ def evidence_hash(envelope: dict) -> str:
     return "sha256:" + hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
 
+def evidence_inputs(entry: dict, index: int, named: list[dict], *, core_version: str) -> str | None:
+    """One digest of everything ``build_evidence_envelope`` reads, *named* being the attestations naming *entry*.
+
+    None when the record's own hash does not vouch for its content: then only
+    building the envelope can tell whether it changed.
+    """
+    if integrity_as_stored(entry) != "valid":
+        return None
+    blob = json.dumps([stored_shard_hash(entry), index, core_version, named])
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
 __all__ = [
     "CONTRACT",
     "CONTRACT_VERSION",
     "build_evidence_envelope",
     "evidence_hash",
+    "evidence_inputs",
     "evidence_items",
     "verification_state",
 ]
