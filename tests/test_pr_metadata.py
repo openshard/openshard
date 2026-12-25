@@ -38,6 +38,8 @@ def test_gate_checks_the_same_metadata_on_edits():
     # The exact line GitHub access from Claude Code adds is accepted, and only that line.
     ("Report missing checks", f"{BODY}\n\n---\n{CLAUDE_FOOTER}", True),
     ("Report missing checks", f"{BODY}\r\n\r\n---\r\n{CLAUDE_FOOTER}\r\n", True),
+    ("Report missing checks", f"{BODY}\n{CLAUDE_FOOTER.replace('/code)', '/code/session_01Abc)')}", True),
+    ("Report missing checks", f"{BODY}\n{CLAUDE_FOOTER.replace('/code)', '/code/other)')}", False),
     ("Report missing checks", f"{BODY}\n{CLAUDE_FOOTER} and more", False),
     ("Report missing checks", f"{BODY}\n{CLAUDE_FOOTER}\nGenerated with a tool", False),
     ("Report missing checks", f"{BODY}\n{CLAUDE_FOOTER.replace('Claude Code', 'Another Tool')}", False),
