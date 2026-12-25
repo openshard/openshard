@@ -7,10 +7,13 @@ scan). This module is that one call site.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
+from typing import Any
 
 DEFAULT_TIMEOUT_SECONDS = 5.0
 
@@ -73,6 +76,145 @@ def run_git(
     except Exception:
         return None
     return result.stdout if result.returncode == 0 else None
+
+
+# Printable ASCII only: a line break would end a batch request early, and git
+# on macOS re-composes accented names in arguments but not on stdin.
+_BATCH_SPEC = re.compile(r"[ -~]+")
+
+
+class FileReader:
+    """``git show <rev>:<path>`` for many files, read through one ``git cat-file --batch``.
+
+    ``show`` returns exactly what ``run_git(root, ["show", ...])`` returns.
+    Anything the batch process cannot answer with certainty goes to that call
+    instead: a name the two commands may read differently, an entry that is
+    not a file, or a batch process that failed, answered oddly or took longer
+    than *timeout* on one file (it is then not used again). Only git's own
+    "missing" answer is ``None`` without asking twice. Use as a context
+    manager; the process starts at the first read. Never raises.
+    """
+
+    def __init__(self, root: Path, *, timeout: float = DEFAULT_TIMEOUT_SECONDS) -> None:
+        self._root = root
+        self._timeout = timeout
+        self._proc: subprocess.Popen[bytes] | None = None
+        self._selector: Any = None
+        self._buffer = bytearray()
+        # Pipes cannot be waited on with a time limit on Windows.
+        self._usable = sys.platform != "win32"
+
+    def __enter__(self) -> FileReader:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self._stop(kill=False)
+
+    def show(self, rev: str, path: str) -> str | None:
+        """The text of *path* at *rev*, or ``None`` when git cannot give it."""
+        spec = f"{rev}:{path}"
+        if self._usable and self._same_in_batch(spec):
+            try:
+                known, data = self._ask(spec.encode("ascii"))
+            except Exception:
+                self._stop(kill=True)
+            else:
+                if known:
+                    return None if data is None else _text(data)
+        return run_git(self._root, ["show", spec])
+
+    def _same_in_batch(self, spec: str) -> bool:
+        # ``show`` also reads its argument as an option, a range (``a..b``) or
+        # a parent shorthand (``^-``), and refuses one that names a file too.
+        return (
+            _BATCH_SPEC.fullmatch(spec) is not None
+            and not spec.startswith("-")
+            and ".." not in spec
+            and "^" not in spec
+            and not os.path.lexists(os.path.join(self._root, spec))
+        )
+
+    def _ask(self, spec: bytes) -> tuple[bool, bytes | None]:
+        """``(True, content, or None if missing)``, or ``(False, None)`` when only ``show`` can say."""
+        deadline = time.monotonic() + self._timeout
+        if self._proc is None:
+            self._start()
+        assert self._proc is not None and self._proc.stdin is not None
+        self._proc.stdin.write(spec + b"\n")
+        header = self._line(deadline)
+        if header == spec + b" missing":
+            # ``show`` takes an unknown name with a wildcard for a path filter and prints nothing.
+            return not (spec.startswith(b":") or any(c in spec for c in b"*?[\\")), None
+        if re.fullmatch(rb"[0-9a-f]+ submodule", header):
+            return False, None  # newer git's answer for a submodule that is not checked out here
+        _oid, kind, size = header.split(b" ")
+        body = self._take(int(size) + 1, deadline)
+        if body[-1:] != b"\n":
+            raise ValueError("unexpected batch output")
+        return (True, body[:-1]) if kind == b"blob" else (False, None)
+
+    def _start(self) -> None:
+        import selectors
+
+        self._proc = subprocess.Popen(
+            ["git", *GIT_OBSERVE_FLAGS, "cat-file", "--batch"],
+            cwd=str(self._root),
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            bufsize=0,
+        )
+        self._selector = selectors.DefaultSelector()
+        self._selector.register(self._proc.stdout, selectors.EVENT_READ)
+
+    def _more(self, deadline: float) -> None:
+        assert self._proc is not None and self._proc.stdout is not None
+        left = deadline - time.monotonic()
+        if left <= 0 or not self._selector.select(left):
+            raise TimeoutError("git cat-file did not answer in time")
+        chunk = os.read(self._proc.stdout.fileno(), 1 << 20)
+        if not chunk:
+            raise EOFError("git cat-file ended")
+        self._buffer += chunk
+
+    def _line(self, deadline: float) -> bytes:
+        while (end := self._buffer.find(b"\n")) < 0:
+            self._more(deadline)
+        return self._take(end + 1, deadline)[:-1]
+
+    def _take(self, size: int, deadline: float) -> bytes:
+        while len(self._buffer) < size:
+            self._more(deadline)
+        data = bytes(self._buffer[:size])
+        del self._buffer[:size]
+        return data
+
+    def _stop(self, *, kill: bool) -> None:
+        self._usable = False
+        proc, self._proc = self._proc, None
+        if self._selector is not None:
+            self._selector.close()
+            self._selector = None
+        if proc is None:
+            return
+        try:
+            if kill:
+                proc.kill()
+            for pipe in (proc.stdin, proc.stdout):
+                if pipe is not None:
+                    pipe.close()
+            try:
+                proc.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+        except OSError:
+            pass
+
+
+def _text(data: bytes) -> str:
+    """*data* as ``run_git`` returns it: UTF-8 with replacement, line ends as ``\\n``."""
+    return data.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n")
 
 
 # ---------------------------------------------------------------------------

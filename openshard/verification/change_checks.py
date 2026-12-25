@@ -354,15 +354,16 @@ def select_checks(
         changed = changed_paths(root, base, commit) or []
     if not changed:
         return []
-    show = git_show or _git_show_factory(root)
-    if list_files is None:
-        from openshard.util.git import run_git
+    from openshard.util.git import FileReader, run_git
 
+    if list_files is None:
         def list_files(rev: str) -> list[str]:
             out = run_git(root, ["ls-tree", "-r", "--name-only", "-z", rev])
             return [p for p in (out or "").split("\0") if p]
 
-    checks = _js_checks(root, changed, show, base, commit) + _python_checks(root, changed, show, list_files, commit)
+    with FileReader(root) as reader:
+        show = git_show or reader.show
+        checks = _js_checks(root, changed, show, base, commit) + _python_checks(root, changed, show, list_files, commit)
     order = {"typecheck": 0, "lint": 1, "build": 2, "test": 3}
     return sorted(checks, key=lambda c: order.get(c.kind, 4))
 
