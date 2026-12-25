@@ -32,14 +32,17 @@ _TOOLING_EXIT_CODES = frozenset({126, 127})
 
 _MAX_SCAN_CHARS = 20_000
 
+# Line starts here are ``^[^\S\n]*``, not ``^\s*``: ``\s`` runs on over blank lines,
+# so every blank line in a long gap would scan the rest of the gap again.
+
 # `<path>/python3.12: No module named pytest`  /  `C:\...\python.exe: No module named pytest`
 _MISSING_MODULE = re.compile(
-    r"^\s*(?:.*[\\/])?python[\w.\-]*(?:\.exe)?: No module named ['\"]?[\w.\-]+['\"]?\s*$",
+    r"^(?:.*[\\/]|[^\S\n]*)python[\w.\-]*(?:\.exe)?: No module named ['\"]?[\w.\-]+['\"]?\s*$",
     re.IGNORECASE | re.MULTILINE,
 )
 # `bash: pytest: command not found`, `sh: 1: foo: not found`
 _SHELL_NOT_FOUND = re.compile(
-    r"^\s*(?:[\w.\-]+: )?(?:ba|z|da)?sh(?:\.exe)?: (?:line \d+: |\d+: )?[^\n]*: (?:command )?not found\s*$",
+    r"^[^\S\n]*(?:[\w.\-]+: )?(?:ba|z|da)?sh(?:\.exe)?: (?:line \d+: |\d+: )?[^\n]*: (?:command )?not found\s*$",
     re.IGNORECASE | re.MULTILINE,
 )
 # Windows cmd.exe: `'pytest' is not recognized as an internal or external command`
@@ -47,7 +50,7 @@ _WINDOWS_NOT_RECOGNIZED = re.compile(
     r"is not recognized as an internal or external command", re.IGNORECASE
 )
 # OpenShard's own runner when the executable could not be started at all.
-_RUNNER_NOT_FOUND = re.compile(r"^\s*\[[^\]\n]*\] not found\s*$", re.IGNORECASE | re.MULTILINE)
+_RUNNER_NOT_FOUND = re.compile(r"^[^\S\n]*\[[^\]\n]*\] not found\s*$", re.IGNORECASE | re.MULTILINE)
 
 
 def detect_setup_failure(exit_code: int | None, output: str | None) -> str | None:
@@ -166,14 +169,14 @@ _INCOMPLETE_INSTALL: tuple[tuple[re.Pattern[str], str], ...] = (
 _TEST_RESULTS: tuple[re.Pattern[str], ...] = (
     re.compile(r"^=+ .*test session starts", re.MULTILINE),  # pytest
     re.compile(r"^=+ .*\b\d+ (?:passed|failed|errors?|skipped|deselected)\b", re.MULTILINE),  # pytest
-    re.compile(r"^\s*Test Suites:\s+.*\d+ total", re.MULTILINE),  # jest
-    re.compile(r"^\s*Tests:\s+.*\d+ total", re.MULTILINE),  # jest
-    re.compile(r"^\s*Test Files\s+.*\d+ (?:passed|failed|skipped)", re.MULTILINE),  # vitest
-    re.compile(r"^\s*Tests\s+.*\d+ (?:passed|failed|skipped)", re.MULTILINE),  # vitest
-    re.compile(r"^\s*\d+ (?:passing|failing|pending)\b", re.MULTILINE),  # mocha
+    re.compile(r"^[^\S\n]*Test Suites:\s+.*\d+ total", re.MULTILINE),  # jest
+    re.compile(r"^[^\S\n]*Tests:\s+.*\d+ total", re.MULTILINE),  # jest
+    re.compile(r"^[^\S\n]*Test Files\s+.*\d+ (?:passed|failed|skipped)", re.MULTILINE),  # vitest
+    re.compile(r"^[^\S\n]*Tests\s+.*\d+ (?:passed|failed|skipped)", re.MULTILINE),  # vitest
+    re.compile(r"^[^\S\n]*\d+ (?:passing|failing|pending)\b", re.MULTILINE),  # mocha
     re.compile(r"^#\s*(?:tests|pass|fail)\s+\d+", re.MULTILINE),  # node --test / TAP
     re.compile(r"^(?:not )?ok \d+\b", re.MULTILINE),  # TAP
-    re.compile(r"^\s*\d+ (?:passed|failed|flaky)\b", re.MULTILINE),  # playwright
+    re.compile(r"^[^\S\n]*\d+ (?:passed|failed|flaky)\b", re.MULTILINE),  # playwright
     re.compile(r"^test result: ", re.MULTILINE),  # cargo
     re.compile(r"^(?:--- FAIL|FAIL\s+\S+|ok\s+\S+\s+[\d.]+s)", re.MULTILINE),  # go test
     re.compile(r"^Ran \d+ tests? in ", re.MULTILINE),  # unittest
@@ -181,7 +184,7 @@ _TEST_RESULTS: tuple[re.Pattern[str], ...] = (
 
 _BARE_PACKAGE = r"(?P<pkg>(?:@[\w.\-]+/)?[\w][\w.\-]*)(?:/[^'\"\s]*)?"
 _NODE_MISSING_PACKAGE = re.compile(
-    r"^\s*(?:Uncaught )?(?:\w*Error)?(?: \[ERR_MODULE_NOT_FOUND\])?:? ?Cannot find (?:module|package) "
+    r"^[^\S\n]*(?:Uncaught )?(?:\w*Error)?(?: \[ERR_MODULE_NOT_FOUND\])?:? ?Cannot find (?:module|package) "
     r"['\"]" + _BARE_PACKAGE + r"['\"]",
     re.MULTILINE,
 )
@@ -275,16 +278,16 @@ REPORTED_RUNNERS: frozenset[str] = frozenset({"vitest", "jest", "pytest", "mocha
 
 _COUNT = re.compile(r"(\d+) (passed|failed|skipped|todo|errors?)\b")
 _VITEST_TESTS = re.compile(
-    r"^\s*Tests\s{2,}(?P<body>[^\n(]*\d+ (?:passed|failed|skipped)[^\n(]*)\(\d+\)\s*$", re.MULTILINE
+    r"^[^\S\n]*Tests\s{2,}(?P<body>[^\n(]*\d+ (?:passed|failed|skipped)[^\n(]*)\(\d+\)\s*$", re.MULTILINE
 )
-_VITEST_BAD = re.compile(r"^\s*(?:Test Files\s{2,}[^\n]*\d+ failed|Errors\s{2,}\d+ errors?)", re.MULTILINE)
-_JEST_TESTS = re.compile(r"^\s*Tests:\s+(?P<body>[^\n]*\d+ total)\s*$", re.MULTILINE)
-_JEST_BAD = re.compile(r"^\s*Test Suites:\s+[^\n]*\d+ failed", re.MULTILINE)
+_VITEST_BAD = re.compile(r"^[^\S\n]*(?:Test Files\s{2,}[^\n]*\d+ failed|Errors\s{2,}\d+ errors?)", re.MULTILINE)
+_JEST_TESTS = re.compile(r"^[^\S\n]*Tests:\s+(?P<body>[^\n]*\d+ total)\s*$", re.MULTILINE)
+_JEST_BAD = re.compile(r"^[^\S\n]*Test Suites:\s+[^\n]*\d+ failed", re.MULTILINE)
 _PYTEST_FINAL = re.compile(
     r"^(?:=+ )?(?P<body>\d+ (?:passed|failed|errors?|skipped)\b[^=\n]*?) in [\d.]+s(?: \([^)\n]*\))?(?: =+)?\s*$",
     re.MULTILINE,
 )
-_MOCHA = re.compile(r"^\s*(?P<n>\d+) (?P<word>passing|failing|pending)\b", re.MULTILINE)
+_MOCHA = re.compile(r"^[^\S\n]*(?P<n>\d+) (?P<word>passing|failing|pending)\b", re.MULTILINE)
 _NODE_TEST = re.compile(r"^(?:#|ℹ)\s*(?P<word>pass|fail|cancelled|skipped)\s+(?P<n>\d+)\s*$", re.MULTILINE)
 
 

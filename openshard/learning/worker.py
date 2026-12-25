@@ -327,8 +327,10 @@ def refresh_snapshot(runs: Path) -> str:
     # Decoded as the live readers decode: leniently for signals (``read_entries``);
     # routing history only if strict UTF-8 where ``load_history_evidence`` reads.
     lines = io.TextIOWrapper(io.BytesIO(data), encoding="utf-8", errors="replace").readlines()
+    routing_readable = _strict_utf8_head(data)
+    del data  # a second copy of the whole history, not needed while deriving
     snapshot = build_snapshot(lines, repo=repo_key(root), harness=HARNESS, now=datetime.now(UTC),
-                              identity=identity, source=source, routing_readable=_strict_utf8_head(data))
+                              identity=identity, source=source, routing_readable=routing_readable)
     return publish_snapshot(store, snapshot)
 
 

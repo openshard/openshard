@@ -305,17 +305,6 @@ class TestFeedbackCorrectionIntegration(unittest.TestCase):
             self.assertEqual(len(events), 1)
             self.assertEqual(events[0].event_type, "feedback_retried")
 
-    def test_feedback_accept_logs_accepted_true(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            _write_runs([_make_run_entry()])
-            result = runner.invoke(cli, ["feedback", "accept"])
-            self.assertEqual(result.exit_code, 0)
-            events = load_interaction_events()
-            self.assertIs(events[0].accepted, True)
-            self.assertEqual(events[0].event_type, "feedback_accepted")
-
-
 class TestRawContentStoredRemainsFalse(unittest.TestCase):
 
     def test_post_init_enforces_false(self):

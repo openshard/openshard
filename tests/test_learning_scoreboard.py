@@ -2,13 +2,18 @@
 from __future__ import annotations
 
 import json
+import math
+import random
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from itertools import count
 
+import pytest
 from click.testing import CliRunner
 
 from openshard.cli.main import cli
 from openshard.history.verification import build_verification
+from openshard.learning import scoreboard, shadow
 from openshard.learning.scoreboard import (
     AGENT_NATIVE,
     AGENT_OPENSHARD_RUN,
@@ -213,6 +218,88 @@ def test_replay_never_sees_the_receipt_it_is_picking_for():
     assert last.agreed is False and last.verified_success is True
     summary = report.to_dict()
     assert summary["mode"] == "shadow" and summary["switches"] == 1 and summary["receipts"] == 13
+
+
+def _awkward_history(seed: int, n: int = 160) -> list[dict]:
+    """Ties, window edges, missing, bad and out-of-order dates, repeated ids, odd costs and classes."""
+    rng = random.Random(seed)
+    pairs = [CLAUDE, CODEX, ("claude_code", "gpt-6.1-sol"), ("opencode", "unknown")]
+    days = [90 - rng.choice((0, 0, 1, 15, 30)) for _ in range(6)] + [40, 30, 10, 0]
+    # One unknown cost hides a pair's cost for good, so every third history knows them
+    # all and rarely fails: pairs then differ by cost, not by pass rate.
+    level = seed % 3 == 0
+    odd_costs = (0.5, 2.0) if level else (None, 0.0, 0.5)
+    outcomes = ("passed",) * 30 + ("failed", None) if level else ("passed", "passed", "failed", None)
+    entries: list[dict] = []
+    for _ in range(n):
+        pair = rng.choice(pairs)
+        entry = receipt(
+            pair, rng.choice(outcomes),
+            source=rng.choice(("directly_observed", "directly_observed", "agent_reported")),
+            cost=rng.choice(odd_costs) if rng.random() < 0.1 else rng.random() * (0.2 if pair == CODEX else 1),
+            days_ago=rng.choice(days) + rng.choice((0, 0, 1, -1)) / 86400,
+            task=rng.choice((LAYOUT, LOGIN)), retried=rng.random() < (0.02 if level else 0.2),
+        )
+        if rng.random() < 0.08:
+            entry["timestamp"] = rng.choice((None, "garbage", "", "2026-11-01T09:00:00+05:30"))
+        if rng.random() < 0.3:
+            entry["routing_provenance"] = {"context": {"task_category": rng.choice((ALL_CLASSES, "auth", "odd"))}}
+        if entries and rng.random() < 0.05:
+            entry["receipt_id"] = rng.choice(entries)["receipt_id"]
+        entries.append(entry)
+    return entries
+
+
+@pytest.mark.parametrize("sort", [True, False])
+@pytest.mark.parametrize("seed", range(12))
+def test_replay_makes_the_same_pick_as_pick_pair_at_every_step(seed, sort):
+    entries = _awkward_history(seed)
+    if sort:  # long runs in time order, as real files are
+        entries.sort(key=lambda e: e["timestamp"] or "")
+    observations = pair_observations(entries)
+    steps = replay(entries).steps
+    assert [s.receipt_id for s in steps] == [o.receipt_id for o in observations]
+    for i, (o, step) in enumerate(zip(observations, steps, strict=True)):
+        assert step.pick == pick_pair(observations[:i], o.task_category, o.timestamp), i
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_running_picks_match_pick_pair_when_a_cost_is_not_a_number(seed):
+    # Receipts never yield a NaN cost, so it is put on the observations themselves.
+    observations = [replace(o, cost_usd=math.nan) if i % 23 == 0 else o
+                    for i, o in enumerate(pair_observations(_awkward_history(seed)))]
+    prior = shadow._RunningPrior()
+    for i, o in enumerate(observations):
+        # repr, because NaN never equals itself
+        assert (repr(prior.pick(o.task_category, o.timestamp))
+                == repr(pick_pair(observations[:i], o.task_category, o.timestamp))), i
+        prior.add(o)
+
+
+def test_the_awkward_histories_reach_every_reason():
+    reached = {reason for seed in range(12) for reason in replay(_awkward_history(seed)).reasons}
+    assert reached == {REASON_CHEAPER, REASON_DEFAULT_UNPROVEN, REASON_HIGHER_RATE, REASON_NOT_BETTER,
+                       REASON_NO_HISTORY, REASON_NO_RIVAL, REASON_NO_VERIFIED}
+
+
+def test_a_full_tie_goes_to_the_pair_the_window_saw_first():
+    # Codex was used first overall, but that use has left the window by the last task.
+    entries = [receipt(CODEX, days_ago=40), receipt(CLAUDE, days_ago=5), receipt(CODEX, days_ago=5), receipt(days_ago=1)]
+    assert replay(entries).steps[-1].pick.default == CLAUDE
+
+
+def test_a_use_exactly_thirty_days_old_is_still_in_the_window():
+    assert replay([receipt(CODEX, days_ago=31), receipt(days_ago=1)]).steps[-1].pick.default == CODEX
+    late = replay([receipt(CODEX, days_ago=31 + 1 / 86400), receipt(days_ago=1)])
+    assert late.steps[-1].pick.reason == REASON_NO_HISTORY
+
+
+def test_replay_counts_each_receipt_once(monkeypatch):
+    counted: list[str] = []
+    add = scoreboard.PairRow.add
+    monkeypatch.setattr(scoreboard.PairRow, "add", lambda row, o: (counted.append(o.receipt_id), add(row, o))[1])
+    replay(history(CLAUDE, 30) + history(CODEX, 30))
+    assert len(counted) == 2 * 60  # its ``all`` row and its task-class row
 
 
 # --- CLI ---------------------------------------------------------------------

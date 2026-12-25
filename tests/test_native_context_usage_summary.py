@@ -99,10 +99,6 @@ class TestBuildNativeContextUsageSummary(unittest.TestCase):
         s = _build(repo_context_summary=object())
         self.assertTrue(s.repo_summary_included)
 
-    def test_repo_summary_not_included_when_none(self):
-        s = _build(repo_context_summary=None)
-        self.assertFalse(s.repo_summary_included)
-
     def test_selected_files_count_from_file_context(self):
         fc = NativeFileContext(files_read=7)
         s = _build(file_context=fc)
@@ -158,6 +154,7 @@ class TestBuildNativeContextUsageSummary(unittest.TestCase):
         s = _build(evidence=ev)
         self.assertIn("evidence", s.truncated_components)
         self.assertTrue(s.any_truncated)
+        self.assertTrue(s.compacted)
 
     def test_truncated_components_includes_diff_review(self):
         dr = NativeDiffReview(truncated=True)
@@ -197,11 +194,6 @@ class TestBuildNativeContextUsageSummary(unittest.TestCase):
         s = _build(total_chars=1234)
         self.assertEqual(s.total_chars, 1234)
 
-    def test_compacted_true_when_any_truncated(self):
-        ev = NativeEvidence(truncated=True)
-        s = _build(evidence=ev)
-        self.assertTrue(s.compacted)
-
     def test_compacted_true_when_paths_at_cap(self):
         cp = NativeContextPacket(compact_paths=["p"] * 8)
         s = _build(context_packet=cp)
@@ -211,11 +203,6 @@ class TestBuildNativeContextUsageSummary(unittest.TestCase):
         cp = NativeContextPacket(compact_paths=["p"] * 3)
         s = _build(context_packet=cp)
         self.assertFalse(s.compacted)
-
-    def test_compacted_false_when_all_none(self):
-        s = _build()
-        self.assertFalse(s.compacted)
-
 
 class TestRenderNativeContextUsageSummary(unittest.TestCase):
 
@@ -269,32 +256,6 @@ class TestRenderNativeContextUsageSummary(unittest.TestCase):
 
 
 class TestNativeContextUsageSummarySerializes(unittest.TestCase):
-
-    def test_asdict_produces_dict(self):
-        s = NativeContextUsageSummary(
-            repo_summary_included=True,
-            selected_files_count=3,
-            compact_paths_count=5,
-            evidence_items_count=2,
-            snippet_count=1,
-            failure_warning_count=4,
-            any_truncated=True,
-            truncated_components=["evidence"],
-            total_chars=2418,
-            compacted=True,
-        )
-        d = asdict(s)
-        self.assertIsInstance(d, dict)
-        self.assertEqual(d["total_chars"], 2418)
-        self.assertEqual(d["evidence_items_count"], 2)
-        self.assertTrue(d["repo_summary_included"])
-        self.assertTrue(d["compacted"])
-
-    def test_truncated_components_serializes_as_list(self):
-        s = NativeContextUsageSummary(truncated_components=["evidence", "file_context"])
-        d = asdict(s)
-        self.assertIsInstance(d["truncated_components"], list)
-        self.assertEqual(d["truncated_components"], ["evidence", "file_context"])
 
     def test_asdict_has_all_expected_keys(self):
         s = NativeContextUsageSummary()

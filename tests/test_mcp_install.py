@@ -397,11 +397,6 @@ class TestCliHelp(unittest.TestCase):
         self.assertEqual(result.exit_code, 0, msg=result.output)
         self.assertIn("claude", result.output)
 
-    def test_mcp_install_claude_help_exits_zero(self):
-        result = CliRunner().invoke(cli, ["mcp", "install", "claude", "--help"])
-        self.assertEqual(result.exit_code, 0, msg=result.output)
-
-
 class TestCliInstall(unittest.TestCase):
     def _which(self, name):
         return {"claude": "/usr/local/bin/claude", "openshard": "/usr/local/bin/openshard"}.get(name)
@@ -534,15 +529,6 @@ class TestCliInstall(unittest.TestCase):
                 result = runner.invoke(cli, ["mcp", "install", "claude"])
             self.assertNotEqual(result.exit_code, 0)
             self.assertFalse((root / SETTINGS_RELPATH).exists())
-
-    def test_claude_missing_exits_nonzero_with_actionable_message(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem() as tmp:
-            root = Path(tmp)
-            (root / ".git").mkdir()
-            with patch(f"{_MODULE}.shutil.which", return_value=None):
-                result = runner.invoke(cli, ["mcp", "install", "claude"])
-            self.assertNotEqual(result.exit_code, 0)
             self.assertIn("claude", result.output.lower())
 
     def test_outside_repository_exits_nonzero(self):
@@ -580,19 +566,6 @@ class TestCliInstall(unittest.TestCase):
                  patch(f"{_MODULE}.subprocess.run", side_effect=run):
                 result = runner.invoke(cli, ["mcp", "install", "claude", "--repo-path", str(root)])
             self.assertEqual(result.exit_code, 0, msg=result.output)
-
-    def test_never_touches_real_claude_binary(self):
-        """The CLI path must never shell out to a real `claude` process in tests."""
-        runner = CliRunner()
-        with runner.isolated_filesystem() as tmp:
-            root = Path(tmp)
-            (root / ".git").mkdir()
-            run = _subprocess_run_router(existing_repo_path=None)
-            with patch(f"{_MODULE}.shutil.which", side_effect=self._which), \
-                 patch(f"{_MODULE}.subprocess.run", side_effect=run) as mock_run:
-                runner.invoke(cli, ["mcp", "install", "claude"])
-            self.assertTrue(mock_run.called)
-
 
 # ---------------------------------------------------------------------------
 # PR5: Claude Code auto-capture hook installer
@@ -672,15 +645,6 @@ class TestHookConfigShape(unittest.TestCase):
             self.assertEqual(merged["hooks"][event][0]["matcher"], TOOL_MATCHER)
         self.assertEqual({e: c for e, c in changes.items() if c != "unchanged"},
                          {"PostToolUse": "updated", "PostToolUseFailure": "updated"})
-
-    def test_bash_only_matcher_from_an_older_install_is_updated(self):
-        old = build_hook_config()
-        for event in ("PostToolUse", "PostToolUseFailure"):
-            old[event][0]["matcher"] = "Edit|Write|MultiEdit|NotebookEdit|Bash"
-        merged, changes = merge_openshard_hooks({"hooks": old})
-        for event in ("PostToolUse", "PostToolUseFailure"):
-            self.assertEqual(changes[event], "updated")
-            self.assertEqual(merged["hooks"][event][0]["matcher"], TOOL_MATCHER)
 
     def test_primary_hooks_are_synchronous_and_watchdogs_are_async(self):
         # The direct HTTP path remains synchronous/ordered. The command

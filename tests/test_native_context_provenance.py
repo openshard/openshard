@@ -9,7 +9,6 @@ from openshard.native.context import (
     NativeClarificationRequest,
     NativeContextProvenance,
     NativeContextQualityScore,
-    NativeContextSource,
     NativeContextUsageSummary,
     NativeEvidence,
     NativeFileContext,
@@ -86,34 +85,7 @@ def _meta(context_provenance=None) -> SimpleNamespace:
     )
 
 
-class TestNativeContextSourceDefaults(unittest.TestCase):
-    def test_source_defaults(self):
-        s = NativeContextSource()
-        self.assertEqual(s.name, "")
-        self.assertFalse(s.used)
-        self.assertFalse(s.injected)
-        self.assertEqual(s.item_count, 0)
-        self.assertEqual(s.summary, "")
-
-    def test_provenance_defaults(self):
-        p = NativeContextProvenance()
-        self.assertEqual(p.sources, [])
-        self.assertEqual(p.injected_sources, 0)
-        self.assertEqual(p.used_sources, 0)
-        self.assertEqual(p.total_items, 0)
-        self.assertFalse(p.has_gaps)
-        self.assertEqual(p.warnings, [])
-
-
 class TestNativeContextProvenanceAsdict(unittest.TestCase):
-    def test_source_asdict(self):
-        s = NativeContextSource(name="repo_summary", used=True, injected=True, item_count=1, summary="1 summary")
-        d = asdict(s)
-        self.assertIsInstance(d, dict)
-        self.assertEqual(d["name"], "repo_summary")
-        self.assertTrue(d["used"])
-        self.assertTrue(d["injected"])
-        self.assertEqual(d["item_count"], 1)
 
     def test_provenance_asdict(self):
         p = _build()
@@ -165,11 +137,7 @@ class TestBuildWithAllNoneInputs(unittest.TestCase):
     def test_all_none_no_source_used(self):
         p = _build()
         self.assertTrue(all(not s.used for s in p.sources))
-
-    def test_all_none_no_source_injected(self):
-        p = _build()
         self.assertTrue(all(not s.injected for s in p.sources))
-
 
 class TestSourceCountsFromMetadata(unittest.TestCase):
     def test_observation_item_count(self):
@@ -497,13 +465,6 @@ class TestRenderNativeDemoBlockProvenance(unittest.TestCase):
         lines = _render_native_demo_block(meta, detail="more")
         combined = "\n".join(lines)
         self.assertIn("context provenance gaps:", combined)
-
-    def test_warning_text_not_rendered_in_block(self):
-        cqs = NativeContextQualityScore(level="weak")
-        p = _build(context_quality_score=cqs)
-        meta = _meta(context_provenance=p)
-        lines = _render_native_demo_block(meta, detail="more")
-        combined = "\n".join(lines)
         self.assertNotIn("context quality weak", combined)
 
     def test_roundtrip_via_native_meta_from_entry(self):

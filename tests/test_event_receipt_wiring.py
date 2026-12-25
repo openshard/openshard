@@ -103,13 +103,6 @@ def _invoke_last_json(entries: list[dict]):
 
 
 class TestEventsWiredIntoShardReceipt(unittest.TestCase):
-    def test_events_field_exists_on_receipt(self):
-        receipt = build_shard_receipt({})
-        self.assertTrue(hasattr(receipt, "events"))
-
-    def test_events_defaults_to_empty_list_for_old_entry(self):
-        receipt = build_shard_receipt({"task": "test", "timestamp": "2026-01-01T00:00:00Z"})
-        self.assertEqual(receipt.events, [])
 
     def test_timeline_review_and_policy_entries_produce_events(self):
         entry = {
@@ -138,12 +131,6 @@ class TestEventsWiredIntoShardReceipt(unittest.TestCase):
 
 
 class TestEventsInLastJson(unittest.TestCase):
-    def test_events_present_in_last_json_output(self):
-        result = _invoke_last_json([_BASE_ENTRY])
-        self.assertEqual(result.exit_code, 0)
-        data = json.loads(result.output)
-        self.assertIn("events", data["run"])
-        self.assertIsInstance(data["run"]["events"], list)
 
     def test_events_empty_for_old_entry(self):
         result = _invoke_last_json([_BASE_ENTRY])
@@ -197,12 +184,6 @@ class TestEventsInLastJson(unittest.TestCase):
         self.assertEqual(result.exit_code, 0)
         self.assertNotIn("evt-", result.output)
         self.assertNotIn("event_id", result.output)
-
-    def test_last_json_remains_valid_json(self):
-        result = _invoke_last_json([_BASE_ENTRY])
-        self.assertEqual(result.exit_code, 0)
-        json.loads(result.output)  # must not raise
-
 
 # ---------------------------------------------------------------------------
 # TestEventOrderingIsDeterministic

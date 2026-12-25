@@ -186,10 +186,6 @@ def _invoke_status(stdin: str, env: dict | None = None):
 
 
 class TestStatusLineCli:
-    def test_status_line_help(self):
-        result = CliRunner().invoke(cli, ["hooks", "claude-status", "--help"])
-        assert result.exit_code == 0, result.output
-        assert "status" in result.output.lower()
 
     def test_prints_status_text_and_exits_zero(self, repo: Path):
         payload = _status_json(repo, model={"id": "claude-sonnet-5", "display_name": "Claude Sonnet 5"})

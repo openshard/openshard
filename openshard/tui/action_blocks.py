@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from openshard.tui.markup import escape_markup, styled
+
 if TYPE_CHECKING:
     from openshard.history.shard_contract import FileEvidence, ShardReceipt
 
@@ -15,10 +17,10 @@ _ROLE_LABELS: dict[str, str] = {
 }
 
 
-def render_action_block(title: str, detail: str | None = None) -> str:
-    lines = [f"  {title}"]
+def render_action_block(title: str, detail: str | None = None, *, icon_markup: str = "") -> str:
+    lines = [f"  {icon_markup}{escape_markup(title)}"]
     if detail:
-        lines.append(f"    ↳ [dim]{detail}[/dim]")
+        lines.append(f"    ↳ {styled('dim', detail)}")
     return "\n".join(lines)
 
 
@@ -72,7 +74,7 @@ def render_check_actions_section(checks: list[dict]) -> str:
         else:
             icon = " "
             detail = status or None
-        lines.append(render_action_block(f"{icon} {name}", detail))
+        lines.append(render_action_block(name, detail, icon_markup=f"{icon} "))
     if len(lines) == 1:
         return ""
     return "\n".join(lines) + "\n"
@@ -95,7 +97,7 @@ def render_evidence_section(evidence: list[FileEvidence]) -> str:
                 title = f"Changed {fe.path}"
             lines.append(render_action_block(title, _ROLE_LABELS[role]))
         else:
-            lines.append(f"  {fe.path}")
+            lines.append(f"  {escape_markup(fe.path)}")
             for role in fe.roles:
                 lines.append(f"    ↳ [dim]{_ROLE_LABELS[role]}[/dim]")
         lines.append("")

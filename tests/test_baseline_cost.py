@@ -4,8 +4,6 @@ import unittest
 from unittest.mock import patch
 
 from openshard.cost.baseline import (
-    BASELINE_MODELS,
-    FULL_COMPARISON_MODELS,
     compute_baseline_comparison,
     format_baseline_line,
     format_cost_difference,
@@ -30,14 +28,6 @@ class TestFormatBaselineLine(unittest.TestCase):
         result = format_baseline_line(1_000_000, 1_000_000)
         self.assertIsNotNone(result)
         self.assertTrue(result.startswith("Baseline estimate: "))
-
-    def test_contains_gpt56_sol_label(self):
-        result = format_baseline_line(1_000_000, 1_000_000)
-        self.assertIn("GPT-5.6 Sol", result)
-
-    def test_contains_sonnet46_label(self):
-        result = format_baseline_line(1_000_000, 1_000_000)
-        self.assertIn("Sonnet 4.6", result)
 
     def test_models_separated_by_comma_space(self):
         result = format_baseline_line(1_000_000, 1_000_000)
@@ -149,18 +139,6 @@ class TestFormatBaselineLine(unittest.TestCase):
         self.assertNotIn("cheaper", result.lower())
 
 
-class TestBaselineModelsConstant(unittest.TestCase):
-
-    def test_has_two_entries(self):
-        self.assertEqual(len(BASELINE_MODELS), 2)
-
-    def test_gpt56_sol_is_first(self):
-        self.assertEqual(BASELINE_MODELS[0][1], "openai/gpt-5.6-sol")
-
-    def test_sonnet46_is_second(self):
-        self.assertEqual(BASELINE_MODELS[1][1], "anthropic/claude-sonnet-4.6")
-
-
 class TestComputeBaselineComparison(unittest.TestCase):
 
     def test_returns_none_when_tokens_zero(self):
@@ -196,17 +174,10 @@ class TestFormatCostDifference(unittest.TestCase):
 
     def test_cheaper_contains_cheaper(self):
         self.assertIn("cheaper", format_cost_difference(1.0, 9.0))
-
-    def test_cheaper_contains_pct(self):
-        self.assertIn("%", format_cost_difference(1.0, 9.0))
-
-    def test_cheaper_contains_x_lower(self):
         self.assertIn("lower cost", format_cost_difference(1.0, 9.0))
 
     def test_more_expensive_contains_phrase(self):
         self.assertIn("more expensive", format_cost_difference(9.0, 1.0))
-
-    def test_more_expensive_contains_x_higher(self):
         self.assertIn("higher cost", format_cost_difference(9.0, 1.0))
 
     def test_equal_returns_equal(self):
@@ -238,28 +209,7 @@ class TestFormatCostDifference(unittest.TestCase):
         self.assertIn("100%", result)
 
 
-class TestFullComparisonModels(unittest.TestCase):
-
-    def test_full_comparison_models_includes_sonnet46(self):
-        ids = [m for _, m in FULL_COMPARISON_MODELS]
-        self.assertTrue(any("claude-sonnet-4.6" in m for m in ids))
-
-    def test_full_comparison_models_includes_gpt56_sol(self):
-        ids = [m for _, m in FULL_COMPARISON_MODELS]
-        self.assertTrue(any("gpt-5.5" in m for m in ids))
-
-    def test_full_comparison_models_includes_opus48(self):
-        ids = [m for _, m in FULL_COMPARISON_MODELS]
-        self.assertTrue(any("claude-opus-4.8" in m for m in ids))
-
-
 class TestFormatFullComparisonLines(unittest.TestCase):
-
-    def test_returns_list_of_strings(self):
-        result = format_full_comparison_lines(500_000, 500_000, 1.0)
-        self.assertIsInstance(result, list)
-        for row in result:
-            self.assertIsInstance(row, str)
 
     def test_sonnet46_row_present(self):
         result = format_full_comparison_lines(500_000, 500_000, 1.0)

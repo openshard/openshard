@@ -1,0 +1,4 @@
+title = "Fix pushed a file past its size budget"
+seen = "10 of 72 failed first CI runs since 24 Sep 2026; this one is #708"
+real_commit = "510ca4d23a2f26fa202650b92caf0e2176ad1586"
+timeout = 1500

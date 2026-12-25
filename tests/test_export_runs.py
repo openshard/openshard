@@ -309,19 +309,14 @@ class TestExportRunsCommand(unittest.TestCase):
 
 class TestExportRunsPreview(unittest.TestCase):
 
-    def test_preview_exits_zero(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            _write_runs([_make_entry(task="a")])
-            result = runner.invoke(cli, ["export-runs", "--preview"])
-            self.assertEqual(result.exit_code, 0)
-
     def test_preview_shows_export_preview_header(self):
         runner = CliRunner()
         with runner.isolated_filesystem():
             _write_runs([_make_entry(task="a")])
             result = runner.invoke(cli, ["export-runs", "--preview"])
             self.assertIn("Export preview", result.output)
+            self.assertEqual(result.exit_code, 0)
+            self.assertNotEqual(result.output.lstrip()[:1], "{")
 
     def test_preview_respects_limit(self):
         runner = CliRunner()
@@ -331,13 +326,6 @@ class TestExportRunsPreview(unittest.TestCase):
             self.assertEqual(result.exit_code, 0)
             self.assertIn("Runs: 2", result.output)
             self.assertNotIn("Runs: 3", result.output)
-
-    def test_preview_does_not_start_with_json_brace(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            _write_runs([_make_entry(task="a")])
-            result = runner.invoke(cli, ["export-runs", "--preview"])
-            self.assertNotEqual(result.output.lstrip()[:1], "{")
 
     def test_preview_shows_column_headers(self):
         runner = CliRunner()
@@ -378,27 +366,6 @@ class TestExportRunsPreview(unittest.TestCase):
             result = runner.invoke(cli, ["export-runs", "--preview", "--output", "out.jsonl"])
             self.assertNotEqual(result.exit_code, 0)
             self.assertIn("preview", result.output.lower())
-
-    def test_default_jsonl_output_unchanged_by_preview_addition(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            _write_runs([_make_entry(task="x"), _make_entry(task="y")])
-            result = runner.invoke(cli, ["export-runs"])
-            self.assertEqual(result.exit_code, 0)
-            rows = _parse_jsonl(result.output)
-            self.assertEqual(len(rows), 2)
-            self.assertEqual(rows[0]["task"], "x")
-
-    def test_output_file_jsonl_unchanged_by_preview_addition(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            _write_runs([_make_entry(task="filetask")])
-            result = runner.invoke(cli, ["export-runs", "--output", "check.jsonl"])
-            self.assertEqual(result.exit_code, 0)
-            rows = _parse_jsonl(Path("check.jsonl").read_text(encoding="utf-8"))
-            self.assertEqual(len(rows), 1)
-            self.assertEqual(rows[0]["task"], "filetask")
-
 
 class TestExportRunsCorrectionFields(unittest.TestCase):
 

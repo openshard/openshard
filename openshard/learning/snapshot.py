@@ -80,9 +80,11 @@ from openshard.learning.routing import ScopedHistoryEvidence
 from openshard.learning.signals import (
     KINDS,
     LEARNING_SIGNAL_VERSION,
+    MAX_ENTRIES_SCANNED,
     STALE,
     STRENGTH_MODERATE,
     STRENGTH_STRONG,
+    TEST_SIGNAL_MAX_TERMS,
     LearningIndex,
     LearningSignal,
     derive_signals,
@@ -92,9 +94,13 @@ from openshard.learning.signals import (
     task_category_for,
 )
 from openshard.routing.adaptive.history_evidence import (
+    MAX_ENTRIES_SCANNED as MAX_ROUTING_ENTRIES,
+)
+from openshard.routing.adaptive.history_evidence import (
     HistoryEvidence,
     ModelHistory,
     build_history_evidence,
+    history_evidence_from_entries,
     history_evidence_from_lines,
 )
 
@@ -275,6 +281,13 @@ def build_snapshot(lines: list[str], *, repo: str, harness: str, now: datetime |
         # error; the lookup does the same when this is set.
         scoped, scoped_error, scoped_truncated = {}, True, False
 
+    # Signals read the newest lines and routing the first ones. Up to both limits
+    # those are the same lines, already parsed above: do not parse them again.
+    if len(lines) <= min(MAX_ENTRIES_SCANNED, MAX_ROUTING_ENTRIES):
+        broad = history_evidence_from_entries(entries, harness=harness)
+    else:
+        broad = history_evidence_from_lines(lines, harness=harness)
+
     return {
         "format": SNAPSHOT_FORMAT,
         "version": SNAPSHOT_VERSION,
@@ -298,7 +311,7 @@ def build_snapshot(lines: list[str], *, repo: str, harness: str, now: datetime |
         # signal staler, so only the surfaceable ones are worth storing.
         "signals": [_signal_to_dict(s) for s in index.signals if s.surfaceable],
         "routing": {
-            "broad": _history_to_dict(history_evidence_from_lines(lines, harness=harness)),
+            "broad": _history_to_dict(broad),
             "scoped": scoped,
             "scoped_error": scoped_error,
             "scoped_truncated": scoped_truncated,
@@ -470,7 +483,7 @@ def _signal(raw: object, now_ts: float) -> LearningSignal:
     return LearningSignal(
         sid, kind, repo, category, subject, samples, stats, strength, freshness,
         _str_list(sources, limit=8), _str_list(receipts, limit=10), _str_list(shards, limit=10),
-        first_seen, last_seen, _str_list(terms, limit=16, item_limit=24), _str_list(areas, limit=6),
+        first_seen, last_seen, _str_list(terms, limit=TEST_SIGNAL_MAX_TERMS, item_limit=24), _str_list(areas, limit=6),
         summary,
     )
 

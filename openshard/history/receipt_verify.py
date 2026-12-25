@@ -268,7 +268,7 @@ def _read_local_seals(history_dir: Path) -> _LocalSeals:
 
 
 def verify_local(
-    runs_path: Path, stored_entry: dict, index: int, *, local: _LocalSeals | None = None,
+    runs_path: Path, stored_entry: dict, index: int | None, *, local: _LocalSeals | None = None,
 ) -> SignatureVerdict:
     """Check one stored record against this repository's sidecar and the keys
     trusted here (*local* when the caller already read them). Never creates a key."""
@@ -295,7 +295,7 @@ def status_label(result: SignatureVerdict) -> str:
 
 
 def signature_status(
-    runs_path: Path, stored_entry: dict, index: int, *, local: _LocalSeals | None = None,
+    runs_path: Path, stored_entry: dict, index: int | None, *, local: _LocalSeals | None = None,
 ) -> dict:
     """``signature_status`` for ``last --json`` and ``history --json`` rows. Never raises."""
     try:
@@ -337,7 +337,7 @@ def attach_signature_status(rows: list[dict], runs_path: Path, stored: list[dict
 # ---------------------------------------------------------------------------
 
 
-def build_bundle(runs_path: Path, stored_entry: dict, index: int, *, include_record: bool,
+def build_bundle(runs_path: Path, stored_entry: dict, index: int | None, *, include_record: bool,
                  reveal: tuple[str, ...] = ()) -> dict:
     """A file a third party can check offline: this Receipt's sidecar lines, the
     public keys of its seals and the projection (the ``history --json`` row).

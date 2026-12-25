@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from openshard.verification.failed_tests import _ANSI
 
 _MAX_CHARS = 400_000
+# Line starts are ``^[^\S\n]*``: ``^\s*`` would scan a gap of blank lines again from each one.
 _PYTEST_WORDS = "passed|failed|errors?|skipped|deselected|xfailed|xpassed|warnings?|subtests passed"
 _PYTEST = re.compile(
     rf"^(?:=+ )?(?P<body>\d+ (?:{_PYTEST_WORDS})(?:, \d+ (?:{_PYTEST_WORDS}))*) in [\d.]+s(?: \([^)\n]*\))?(?: =+)?\s*$",
@@ -25,11 +26,11 @@ _PYTEST = re.compile(
 )
 _PYTEST_COLLECTED = re.compile(r"^(?:=+ )?(?P<n>\d+)(?:/\d+)? tests? collected\b[^\n]* in [\d.]+s(?: =+)?\s*$", re.MULTILINE)
 _PYTEST_NONE = re.compile(r"^(?:=+ )?no tests (?:ran|collected)[^\n]* in [\d.]+s(?: =+)?\s*$", re.MULTILINE)
-_UNITTEST = re.compile(r"^Ran (?P<ran>\d+) tests? in [\d.]+s\s*\n+(?P<verdict>OK|NO TESTS RAN)(?: \((?P<detail>[^)\n]*)\))?", re.MULTILINE)
-_VITEST = re.compile(r"^\s*Tests\s{2,}(?P<body>[^\n(]*\d+ (?:passed|failed|skipped|todo)[^\n(]*)\(\d+\)\s*$", re.MULTILINE)
-_JEST = re.compile(r"^\s*Tests:\s+(?P<body>[^\n]*\d+ total)\s*$", re.MULTILINE)
-_JS_NONE = re.compile(r"^\s*No test(?:s| files)? found, exiting with code 0", re.MULTILINE | re.IGNORECASE)
-_MOCHA = re.compile(r"^\s*(?P<n>\d+) (?P<word>passing|pending)\b", re.MULTILINE)
+_UNITTEST = re.compile(r"^Ran (?P<ran>\d+) tests? in [\d.]+s\s*\n(?P<verdict>OK|NO TESTS RAN)(?: \((?P<detail>[^)\n]*)\))?", re.MULTILINE)
+_VITEST = re.compile(r"^[^\S\n]*Tests\s{2,}(?P<body>[^\n(]*\d+ (?:passed|failed|skipped|todo)[^\n(]*)\(\d+\)\s*$", re.MULTILINE)
+_JEST = re.compile(r"^[^\S\n]*Tests:\s+(?P<body>[^\n]*\d+ total)\s*$", re.MULTILINE)
+_JS_NONE = re.compile(r"^[^\S\n]*No test(?:s| files)? found, exiting with code 0", re.MULTILINE | re.IGNORECASE)
+_MOCHA = re.compile(r"^[^\S\n]*(?P<n>\d+) (?P<word>passing|pending)\b", re.MULTILINE)
 _NODE = re.compile(r"^(?:#|ℹ)\s*(?P<word>pass|skipped|todo)\s+(?P<n>\d+)\s*$", re.MULTILINE)
 _CARGO = re.compile(r"^test result: ok\. (?P<passed>\d+) passed; \d+ failed; (?P<ignored>\d+) ignored", re.MULTILINE)
 _GO = re.compile(r"^(?:ok|\?)\s+\S+\s+[^\n]*$", re.MULTILINE)

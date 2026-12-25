@@ -59,6 +59,7 @@ from openshard.osn.actions import (
     TurnResult,
 )
 from openshard.osn.budget import BudgetExhausted, BudgetLedger
+from openshard.osn.files import list_files
 from openshard.policy.decision import make_deny
 from openshard.policy.file_mutation import FileMutationGate, is_protected_path
 from openshard.security.paths import UnsafePathError, resolve_safe_repo_path
@@ -352,9 +353,7 @@ def run_attempt_turns(
     changed: list[str] = list(changed_so_far)
     action_index = 0
     last_verification: str | None = None
-    files = repo_files if repo_files is not None else sorted(
-        p.relative_to(sandbox).as_posix() for p in sandbox.rglob("*") if p.is_file()
-    )
+    files = repo_files if repo_files is not None else list_files(sandbox)
 
     def model_name() -> str | None:
         try:

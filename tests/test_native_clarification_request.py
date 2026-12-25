@@ -70,6 +70,7 @@ class TestBuildNativeClarificationRequest(unittest.TestCase):
     def test_not_needed_when_task_type_known(self):
         cr = _build(task_type="feature")
         self.assertFalse(cr.needed)
+        self.assertFalse(cr.allows_custom)
 
     def test_not_needed_returns_no_question(self):
         cr = _build(task_type="bugfix")
@@ -82,26 +83,10 @@ class TestBuildNativeClarificationRequest(unittest.TestCase):
     def test_needed_when_task_type_unknown(self):
         cr = _build(task_type="unknown")
         self.assertTrue(cr.needed)
-
-    def test_needed_sets_question(self):
-        cr = _build(task_type="unknown")
         self.assertIsNotNone(cr.question)
         self.assertGreater(len(cr.question), 0)
-
-    def test_needed_sets_options(self):
-        cr = _build(task_type="unknown")
         self.assertGreater(len(cr.options), 0)
-
-    def test_allows_custom_true_when_needed(self):
-        cr = _build(task_type="unknown")
         self.assertTrue(cr.allows_custom)
-
-    def test_allows_custom_false_when_not_needed(self):
-        cr = _build(task_type="feature")
-        self.assertFalse(cr.allows_custom)
-
-    def test_task_field_set_when_unknown(self):
-        cr = _build(task_type="unknown")
         self.assertEqual(cr.task_field, "task_type")
 
     def test_task_field_none_when_not_needed(self):

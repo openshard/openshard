@@ -176,6 +176,35 @@ def test_a_receipt_sharing_its_session_counts_only_its_own_checkouts_calls(repo,
     assert [(r["kind"], r["count"]) for r in reasons] == [("tool_calls_without_hook", 4)]
 
 
+def test_missed_calls_are_found_behind_a_long_transcript(repo, monkeypatch):
+    """A long session's turn was judged before its own lines were reached, and read as complete."""
+    monkeypatch.setattr(coverage, "_MAX_READ_BYTES", 20_000, raising=False)  # the limit there used to be
+    transcript = Transcript()
+    for _ in range(1_000):
+        transcript.text(_now() - timedelta(hours=1))
+    assert transcript.path.stat().st_size > 10 * 20_000
+    _run(repo, "SessionStart", source="resume")
+    _run(repo, "UserPromptSubmit", prompt="Tidy the module")
+    transcript.tool("Edit", _now())
+    transcript.tool("Bash", _now())
+    _run(repo, "Stop", stop_hook_active=False)
+    entry = _entry(repo)
+    assert entry["capture"]["completeness"]["status"] == "incomplete"
+    assert _reasons(entry)["tool_calls_without_hook"]["count"] == 2
+
+
+def test_a_very_long_line_does_not_stop_the_reader(repo, monkeypatch):
+    monkeypatch.setattr(coverage, "_MAX_READ_BYTES", 1_000, raising=False)  # the limit there used to be
+    transcript = Transcript()
+    at = _now()
+    transcript._append({"type": "user", "timestamp": _stamp(at), "message": {"role": "user", "content": "y" * 5_000}})
+    transcript.tool("Bash", at)
+    state = coverage.refresh({"agent": "claude_code", "session_id": SID, "transcript_path": str(transcript.path),
+                              "started_at": _stamp(at)[:19] + "Z"})
+    assert state is not None and len(state["ok"]) == 1
+    assert state["offset"] == transcript.path.stat().st_size
+
+
 def test_gap_reaches_openshard_last_and_history_json(repo, monkeypatch):
     from click.testing import CliRunner
 

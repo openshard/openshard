@@ -6,7 +6,6 @@ import io
 import json
 import os
 import subprocess
-import time
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -16,6 +15,7 @@ from click.testing import CliRunner
 from openshard.adapters import claude_user_hooks as uh
 from openshard.adapters.claude_hooks_install import HOOK_EVENTS
 from openshard.cli.main import cli
+from tests.capture_fixtures import _sealed, _wait_for, next_second
 
 EXE = "/opt/tools/bin/openshard"
 
@@ -358,7 +358,7 @@ def chat(tmp_path, monkeypatch, service):
     repos = {n: _git_repo(tmp_path / n) for n in ("alpha", "beta")}
     for repo in repos.values():
         _commit_all(repo, "old.py")
-    time.sleep(1.1)  # hook and git times are whole seconds: the old commits are before the chat
+    next_second()  # hook and git times are whole seconds: the old commits are before the chat
     env = {**service.env, "CLAUDE_PROJECT_DIR": str(folder)}
 
     class Chat:
@@ -388,8 +388,6 @@ def chat(tmp_path, monkeypatch, service):
 
 
 def _finished(chat, *repos: Path) -> None:
-    from tests.capture_fixtures import _sealed, _wait_for
-
     _wait_for(lambda: all((rows := chat.receipts(repo)) and all(_sealed(row) for row in rows) for repo in repos), timeout=15)
 
 
@@ -426,7 +424,7 @@ def test_a_chats_later_turn_in_another_repository_is_priced_there_and_only_there
     chat.hook("PostToolUse", tool_name="Write", tool_input={"file_path": str(chat.alpha / "a.py")}, tool_response={})
     chat.hook("Stop")
     _finished(chat, chat.alpha)
-    time.sleep(1.1)
+    next_second()
     chat.hook("UserPromptSubmit", prompt="now beta")
     chat.says(10)
     (chat.beta / "b.py").write_text("1", encoding="utf-8")

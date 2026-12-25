@@ -64,7 +64,11 @@ from openshard.history.run_checkpoints import (
 from openshard.history.run_checkpoints import (
     log_run_checkpoint_event as _log_run_checkpoint,
 )
-from openshard.history.run_cost import aggregate_retry_usage, retry_attempt_record
+from openshard.history.run_cost import (
+    aggregate_retry_usage,
+    retry_attempt_record,
+    with_other_candidates,
+)
 from openshard.native.context import (
     NativeCandidateSummary,
     NativeEditLoopSummary,
@@ -93,10 +97,6 @@ from openshard.routing.form_factor_policy import ExecutionFormFactorDecision, se
 from openshard.routing.model_policy import (
     eligible_lifecycles,
     explicit_selection_ids,
-    model_policy_from_config,
-)
-from openshard.routing.model_policy import (
-    policy_summary as _policy_summary,
 )
 from openshard.routing.model_resolver import (
     ProviderAwareResolution,
@@ -123,6 +123,7 @@ from openshard.run._pipeline_helpers import (
     _build_retry_prompt,
     _copy_cwd_to_workspace,
     _detect_command,  # noqa: F401
+    _direct_workspace,
     _log_run,
     _parse_cost_hint,
     _populate_context_usage_metadata,
@@ -135,6 +136,7 @@ from openshard.run._pipeline_helpers import (
     _suggest_executor,
     _write_files,
 )
+from openshard.run.model_guard import ModelGuard
 from openshard.run.timeline import RunTimelineEvent, make_timeline_event
 from openshard.run.validator_policy import ValidatorPolicyDecision, should_run_validator
 from openshard.scoring.filter import filter_unpromoted
@@ -547,11 +549,11 @@ class RunPipeline:
             if _log_p.exists():
                 with _log_p.open("r", encoding="utf-8") as _lf:
                     _receipt_index = sum(1 for _ in _lf)
-        except Exception:
+        except OSError:  # a history that is not UTF-8 raises: stop here, not after a model call
             pass
         from openshard.history.run_attempt import resolve_shard_for_attempt
         _resolved_shard_id, _resolved_attempt_number = resolve_shard_for_attempt(
-            self._shard_id, load_runs(), _run_id, _receipt_index,
+            self._shard_id, load_runs() if self._shard_id else [], _run_id, _receipt_index,
         )
 
         opencode_mode = (effective_executor == "opencode")
@@ -564,16 +566,11 @@ class RunPipeline:
         _routable_pool_cache = None
         _provider_enforcement_result: ProviderAwareResolution | None = None
         _pa_detected: tuple = ()
-        _model_policy = None
-        _model_policy_summary: dict | None = None
-        try:
-            _model_policy = model_policy_from_config(self._config)
-            _model_policy_summary = _policy_summary(_model_policy)
-        except Exception:
-            pass
+        _guard = ModelGuard(self._config, _provider_name)
+        _model_policy, _model_policy_summary = _guard.policy, _guard.summary
         try:
             _pa = detect_provider_availability()
-            _pa_detected = _pa.detected
+            _guard.detected = _pa_detected = _pa.detected
             _routable_pool_cache = build_routable_pool(
                 _pa, executor=effective_executor, policy=_model_policy
             )
@@ -611,7 +608,7 @@ class RunPipeline:
             _provider_enforcement_result = resolve_routing_model_for_context(
                 _role,
                 _routable_pool_cache,
-                class_pins=(_model_policy.class_pin_map if _model_policy is not None else None),
+                class_pins=_model_policy.class_pin_map,
             )
             if _provider_enforcement_result.model is None:
                 _providers_str = ", ".join(_pa_detected)
@@ -681,7 +678,7 @@ class RunPipeline:
                 _inv = _mgr.get_inventory()
                 _reqs = requirements_from_category(routing_decision.category)
                 _entries = filter_unpromoted(
-                    [e for e in _inv.models if e.provider == _provider_name],
+                    [e for e in _inv.models if e.provider == _provider_name and _guard.refuses(e.model.id) is None],
                     allow=explicit_selection_ids(_model_policy),
                     eligible=eligible_lifecycles(_model_policy),
                 )
@@ -853,6 +850,9 @@ class RunPipeline:
                     )
             except Exception:
                 pass
+
+        _guard.require(_routed_model)
+        _default_plan_model = _guard.plan_model(MODEL_STRONG, _routed_model)
 
         _repo_facts: RepoFacts | None = None
         try:
@@ -1244,7 +1244,7 @@ class RunPipeline:
                     _plan_text, _ = run_planning_stage(
                         generator.client, task,
                         skills_context=_skills_ctx,
-                        model=_dispatch_planner_model or MODEL_STRONG,
+                        model=_dispatch_planner_model or _default_plan_model,
                     )
                     _impl_task = (
                         f"Task: {task}\n\nImplementation plan:\n{_plan_text}"
@@ -1276,7 +1276,7 @@ class RunPipeline:
                         continue
                     spinner.start("Planning - mapping out implementation approach")
                     try:
-                        _plan_model = _dispatch_planner_model or MODEL_STRONG
+                        _plan_model = _dispatch_planner_model or _default_plan_model
                         _plan_text, _plan_usage = run_planning_stage(
                             generator.client, task,
                             skills_context=_skills_ctx,
@@ -1399,7 +1399,8 @@ class RunPipeline:
             _tier_dispatch_receipt.executor_model_actual = _dispatch_executor_model
 
         # --- Multi-candidate path (candidates > 1, native + write only) ---
-        _multi_candidate_done = False
+        _multi_candidate_done, _selected_list_i = False, 0
+        _candidate_results: list = []
         if self._candidates > 1 and effective_executor == "native" and write and not dry_run:
             from openshard.native.sandbox import create_run_sandbox as _create_mc_sandbox
             _candidate_summary = NativeCandidateSummary(
@@ -1407,7 +1408,6 @@ class RunPipeline:
                 requested_count=self._candidates,
             )
             _candidate_workspaces: list[Path] = []
-            _candidate_results: list = []
             _candidate_sb_metas: list = []
             _all_safe = (
                 _verification_plan.has_commands
@@ -1484,6 +1484,7 @@ class RunPipeline:
             else:
                 usage.estimated_cost = total_stage_cost or None
 
+        usage = with_other_candidates(usage, _candidate_results, _selected_list_i)
         # --- Validator policy + stage (experimental tier dispatch only) --------------
         if _can_dispatch and _tier_dispatch_receipt is not None:
             _validator_policy = should_run_validator(
@@ -1685,11 +1686,6 @@ class RunPipeline:
         else:
             click.echo("\nDone")
             click.echo(_clean_summary)
-        _tier_validated = _validator_result is not None
-        _tier_passed = (
-            _validator_result.get("verdict", "fail") in ("pass", "warn")
-            if _tier_validated else None
-        )
         _mode_label = _profile_display_label(
             _profile_decision.profile if _profile_decision is not None else None,
             is_readonly=_readonly_task,
@@ -1716,8 +1712,8 @@ class RunPipeline:
         render_post_run(
             stage_runs=stage_runs,
             routing_decision=routing_decision,
-            verification_attempted=_tier_validated,
-            verification_passed=_tier_passed,
+            verification_attempted=False,  # a second model's review is an opinion, not a check that ran
+            verification_passed=None,
             readonly_task=_readonly_task,
             validator_policy=_validator_policy,
             validator_result=_validator_result,
@@ -1745,6 +1741,7 @@ class RunPipeline:
             review_domain=_review_domain,
             domain_files=_domain_files if _domain_files else None,
             routing_selected_model=_scored.selected_model if _scored and _scored.selected_model else None,
+            files_written=(write and not dry_run) or opencode_mode,
         )
 
         if dry_run:
@@ -1801,7 +1798,8 @@ class RunPipeline:
                          model_policy_summary=_model_policy_summary,
                          shard_id=_resolved_shard_id,
                          attempt_number=_resolved_attempt_number,
-                         task_id=self._task_id)
+                         task_id=self._task_id,
+                         files_written=False)
             except Exception as exc:
                 click.echo(f"  [log] warning: {exc}")
             result_obj.exit_code = 0
@@ -1831,7 +1829,7 @@ class RunPipeline:
                     workspace, _sb_meta = _create_sandbox(Path.cwd(), _run_id)
                     generator.native_meta.sandbox = _sb_meta
                 else:
-                    workspace = Path(tempfile.mkdtemp())
+                    workspace = _direct_workspace(with_repo=verify)
                 if detail == "full":
                     click.echo(f"\n  [workspace] {workspace}")
                 _file_paths = [f.path for f in exec_result.files if f.path]
@@ -1962,6 +1960,8 @@ class RunPipeline:
                     finally:
                         spinner.stop()
                     _loop_meta.retried = True
+                    retry_triggered, retry_usage = True, aggregate_retry_usage(
+                        [retry_attempt_record(_routed_model or generator.model or "unknown", _retry_result.usage)])
                     exec_result = _retry_result
                     final_files = _retry_result.files
                     _write_files(_retry_result.files, workspace)  # workspace is sandbox/worktree-backed
@@ -2057,7 +2057,8 @@ class RunPipeline:
             # Escalation loop: try each model in chain until verification passes.
             # Direct mode uses ESCALATION_CHAIN (sonnet → opus).
             # OpenCode mode uses a single fixer-model retry (no chain).
-            _escalation = ESCALATION_CHAIN if not opencode_mode else [generator.fixer_model]
+            _chain = ESCALATION_CHAIN if not opencode_mode else [generator.fixer_model]
+            _escalation = _guard.escalation(_chain, needed=code != 0)
             _last_attempt = exec_result
             # One record per escalation actually made. Usage is summed over all of
             # them (it used to be overwritten, so only the last attempt survived).
@@ -2785,7 +2786,8 @@ class RunPipeline:
                      model_policy_summary=_model_policy_summary,
                      shard_id=_resolved_shard_id,
                      attempt_number=_resolved_attempt_number,
-                     task_id=self._task_id)
+                     task_id=self._task_id,
+                     files_written=write or opencode_mode)
         except Exception as exc:
             click.echo(f"  [log] warning: {exc}")
 

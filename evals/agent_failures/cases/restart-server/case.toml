@@ -1,0 +1,2 @@
+title = "pkill -f killed the shell that ran it"
+seen = "Six times across two sessions (6 and 8 Oct 2026), exit code 144, plus once more on 21 Oct"

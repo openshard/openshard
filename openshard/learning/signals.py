@@ -75,6 +75,9 @@ MIN_COST_SAMPLES = 3
 MAX_ENTRIES_SCANNED = 5000
 MAX_REFS = 10
 MAX_TERMS = 16
+# A test signal also carries words from the test's name. The most terms any
+# signal has: the snapshot reader accepts exactly this many.
+TEST_SIGNAL_MAX_TERMS = MAX_TERMS + 4
 MAX_AREAS = 6
 
 # Verification sources that count as an observed outcome.
@@ -854,7 +857,7 @@ def _test_signals(obs: list[Observation], repo: str | None, now: datetime) -> li
         area = path_area(test.split("::", 1)[0])
         out.append(replace(
             signal,
-            terms=(*signal.terms, *extra)[:MAX_TERMS + 4],
+            terms=(*signal.terms, *extra)[:TEST_SIGNAL_MAX_TERMS],
             areas=tuple(dict.fromkeys([*( [area] if area else []), *signal.areas]))[:MAX_AREAS],
         ))
     return out

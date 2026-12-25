@@ -433,6 +433,9 @@ def _note_prompt(buf: dict, facts: dict | None, repo_root: Path, now: str, promp
     if while_busy and earlier and state.get("turn_open") is not False:
         _busy_message(buf, facts, now, prompt_event)
         return
+    # Esc on a permission prompt fires no hook. A new prompt means that one was not allowed,
+    # so the same tool running later is not its answer.
+    state.pop("pending_permission", None)
     event: dict[str, Any] = {"at": now, "turn_index": _turn_index(buf, opening=True), "source": SOURCE_HOOK}
     if not earlier and buf.get("start_source") not in ("turn", "resume"):
         event.update(kind=KIND_INITIAL, after="none")
@@ -891,6 +894,10 @@ def _scan(buf: dict, path: Path, agent: str) -> None:
     log = {"path": str(path), "offset": offset, **{k: v for k, v in log.items() if k in _LOG_STATE_KEYS}}
     window = _parse(buf.get("started_at"))
     with path.open("rb") as stream:
+        if offset == 0 and agent == AGENT_CLAUDE_CODE:  # a new turn: skip the lines proven older than it
+            from openshard.adapters.claude_transcript_window import start_offset
+
+            offset = log["offset"] = start_offset(stream, window)
         stream.seek(offset)
         while True:
             chunk = stream.read(_LOG_READ_BYTES)  # bounded memory; the whole new part is read

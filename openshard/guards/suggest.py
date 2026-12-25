@@ -23,6 +23,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -112,7 +113,8 @@ def _removed_ranges(repo_root: Path, parent: str, sha: str) -> dict[str, list[tu
     hunks = 0
     for line in (diff or "").splitlines():
         if line.startswith("--- "):
-            path = line[6:] if line.startswith("--- a/") else None
+            # git ends the header with a tab when the name has a space; a tab in a name is always quoted.
+            path = line[6:].removesuffix("\t") if line.startswith("--- a/") else None
         elif line.startswith("@@") and path:
             m = _HUNK.match(line)
             if not m:
@@ -131,11 +133,50 @@ def _blamed(repo_root: Path, parent: str, path: str, start: int, count: int) -> 
     from openshard.util.git import run_git
 
     out = run_git(Path(repo_root), ["blame", "--porcelain", "-L", f"{start},+{count}", parent, "--", path])
+    return _count_owners(out or "")
+
+
+def _count_owners(porcelain: str) -> dict[str, int]:
     owners: dict[str, int] = {}
-    for line in (out or "").splitlines():
+    for line in porcelain.splitlines():
         head = line.split(" ", 1)[0]
         if len(head) == 40 and all(c in "0123456789abcdef" for c in head) and len(line.split()) >= 3:
             owners[head] = owners.get(head, 0) + 1
+    return owners
+
+
+def _oldest_stamp(repo_root: Path, tip: str, before: str) -> int | None:
+    """Earliest commit time (Unix) among commits *tip* reaches and *before* does not; None when git cannot say."""
+    from openshard.util.git import run_git
+
+    out = run_git(Path(repo_root), ["rev-list", "--timestamp", tip, f"^{before}"])
+    try:
+        return min((int(line.split(" ", 1)[0]) for line in (out or "").splitlines()), default=None)
+    except ValueError:
+        return None
+
+
+def _blamed_ranges(repo_root: Path, parent: str, path: str, ranges: list[tuple[int, int]],
+                   since: int | None) -> dict[str, int]:
+    """:func:`_blamed` summed over *ranges*, in one call.
+
+    Blame stops at the first commit older than *since* and credits it with
+    the lines it did not write. When the call fails, each range is read on
+    its own: one bad range or a slow file must not hide the others.
+    Overlapping ranges are too, because git would merge them.
+    """
+    from openshard.util.git import run_git
+
+    if all(a + n <= b for (a, n), (b, _) in pairwise(ranges)):
+        spans = [arg for start, count in ranges for arg in ("-L", f"{start},+{count}")]
+        stop = [f"--max-age={since}"] if since is not None else []
+        out = run_git(Path(repo_root), ["blame", "--porcelain", *stop, *spans, parent, "--", path])
+        if out is not None or len(ranges) == 1:
+            return _count_owners(out or "")
+    owners: dict[str, int] = {}
+    for start, count in ranges:
+        for owner, n in _blamed(repo_root, parent, path, start, count).items():
+            owners[owner] = owners.get(owner, 0) + n
     return owners
 
 
@@ -147,22 +188,27 @@ def find_corrections(
     agent_commits = {c.sha: c for c in commits if c.agent}
     if not agent_commits:
         return []
+    # Only lines these agent commits wrote matter. Each descends from the oldest one, so a line's way back to its
+    # agent commit never leaves the commits that the oldest one's parent cannot reach. Blame may stop at anything
+    # older than all of those, and commits made before the oldest agent commit cannot be corrections.
+    oldest = max(i for i, c in enumerate(commits) if c.agent)
+    parents = commits[oldest].parents
+    since = _oldest_stamp(repo_root, commits[0].sha, parents[0]) if oldest and parents else None
     found: list[Correction] = []
-    for c in commits:
+    for c in commits[:oldest]:
         if c.agent or len(c.parents) != 1:
             continue  # agent commits and merges are never corrections
         hits: dict[str, int] = {}
         files: set[str] = set()
         for path, ranges in _removed_ranges(repo_root, c.parents[0], c.sha).items():
-            for start, count in ranges:
-                for owner, n in _blamed(repo_root, c.parents[0], path, start, count).items():
-                    a = agent_commits.get(owner)
-                    if a is None:
-                        continue
-                    age = (c.when - a.when).total_seconds() / 86400
-                    if 0 <= age <= window_days:
-                        hits[owner] = hits.get(owner, 0) + n
-                        files.add(path)
+            for owner, n in _blamed_ranges(repo_root, c.parents[0], path, ranges, since).items():
+                a = agent_commits.get(owner)
+                if a is None:
+                    continue
+                age = (c.when - a.when).total_seconds() / 86400
+                if 0 <= age <= window_days:
+                    hits[owner] = hits.get(owner, 0) + n
+                    files.add(path)
         if not hits:
             continue
         bad = max(hits, key=lambda s: agent_commits[s].when)

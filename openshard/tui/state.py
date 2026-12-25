@@ -32,54 +32,6 @@ def load_git_info(path: Path) -> dict:
     return {"project_name": name, "branch": branch, "state": state}
 
 
-def load_recent_runs(path: Path, limit: int = 5) -> list[dict]:
-    jsonl_path = path / ".openshard" / "runs.jsonl"
-    if not jsonl_path.exists():
-        return []
-
-    raw: list[dict] = []
-    for line in jsonl_path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            raw.append(json.loads(line))
-        except json.JSONDecodeError:
-            continue
-
-    recent = raw[-limit:] if len(raw) > limit else raw
-    recent = list(reversed(recent))
-
-    result = []
-    for entry in recent:
-        task = str(entry.get("task") or "untitled")[:48]
-        ts = str(entry.get("timestamp") or "")[:16]
-
-        dur_val = entry.get("duration_seconds")
-        duration = f"{dur_val:.1f}s" if isinstance(dur_val, (int, float)) else "-"
-
-        vp = entry.get("verification_passed")
-        if vp is True:
-            status = "passed"
-        elif vp is False:
-            status = "failed"
-        elif (entry.get("form_factor") or {}).get("read_only") is True:
-            status = "read-only"
-        elif (
-            vp is None
-            and entry.get("files_created", -1) == 0
-            and entry.get("files_updated", -1) == 0
-            and entry.get("files_deleted", -1) == 0
-        ):
-            status = "read-only"
-        else:
-            status = "unknown"
-
-        result.append({"task": task, "timestamp": ts, "duration": duration, "status": status})
-
-    return result
-
-
 def load_last_run_entry(path: Path) -> dict | None:
     jsonl_path = path / ".openshard" / "runs.jsonl"
     if not jsonl_path.exists():

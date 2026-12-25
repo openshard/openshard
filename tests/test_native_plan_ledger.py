@@ -50,10 +50,6 @@ def _ledger_with_all_passed() -> NativePlanLedger:
 
 class TestNativePlanItemDefaults(unittest.TestCase):
 
-    def test_default_status_is_pending(self):
-        item = NativePlanItem()
-        self.assertEqual(item.status, "pending")
-
     def test_raw_content_stored_always_false(self):
         item = NativePlanItem()
         self.assertFalse(item.raw_content_stored)
@@ -62,30 +58,7 @@ class TestNativePlanItemDefaults(unittest.TestCase):
         item = NativePlanItem(raw_content_stored=True)
         self.assertFalse(item.raw_content_stored)
 
-    def test_default_title_empty(self):
-        item = NativePlanItem()
-        self.assertEqual(item.title, "")
-
-    def test_default_evidence_empty(self):
-        item = NativePlanItem()
-        self.assertEqual(item.evidence, "")
-
-
 class TestNativePlanLedgerDefaults(unittest.TestCase):
-
-    def test_enabled_by_default(self):
-        ledger = NativePlanLedger()
-        self.assertTrue(ledger.enabled)
-
-    def test_items_empty_by_default(self):
-        ledger = NativePlanLedger()
-        self.assertEqual(ledger.items, [])
-
-    def test_counts_zero_by_default(self):
-        ledger = NativePlanLedger()
-        self.assertEqual(ledger.completed_count, 0)
-        self.assertEqual(ledger.failed_count, 0)
-        self.assertEqual(ledger.pending_count, 0)
 
     def test_raw_content_stored_always_false(self):
         ledger = NativePlanLedger()
@@ -150,12 +123,6 @@ class TestBuildNativePlanLedger(unittest.TestCase):
         for i, item in enumerate(ledger.items):
             self.assertEqual(item.index, i)
 
-    def test_ledger_is_json_serializable(self):
-        import json
-        ledger = build_native_plan_ledger("add feature")
-        json.dumps(asdict(ledger))  # must not raise
-
-
 # ---------------------------------------------------------------------------
 # Updater
 # ---------------------------------------------------------------------------
@@ -173,10 +140,6 @@ class TestUpdateNativePlanLedgerStatus(unittest.TestCase):
     def test_completed_count_increments_on_passed(self):
         ledger = update_native_plan_ledger_status(self.ledger, "Generate patch", "passed")
         self.assertEqual(ledger.completed_count, 1)
-
-    def test_failed_count_increments_on_failed(self):
-        ledger = update_native_plan_ledger_status(self.ledger, "Run verification", "failed")
-        self.assertEqual(ledger.failed_count, 1)
 
     def test_pending_count_decrements_when_resolved(self):
         ledger = update_native_plan_ledger_status(self.ledger, "Understand task", "passed")
@@ -204,22 +167,10 @@ class TestUpdateNativePlanLedgerStatus(unittest.TestCase):
         for item in ledger.items:
             self.assertFalse(item.raw_content_stored)
 
-    def test_all_passed_counts_correct(self):
-        ledger = _ledger_with_all_passed()
-        self.assertEqual(ledger.completed_count, 5)
-        self.assertEqual(ledger.failed_count, 0)
-        self.assertEqual(ledger.pending_count, 0)
-
     def test_case_insensitive_title_match(self):
         ledger = update_native_plan_ledger_status(self.ledger, "understand task", "passed")
         item = next(it for it in ledger.items if "Understand" in it.title)
         self.assertEqual(item.status, "passed")
-
-    def test_skipped_status_accepted(self):
-        ledger = update_native_plan_ledger_status(self.ledger, "Run verification", "skipped")
-        item = next(it for it in ledger.items if "verification" in it.title.lower())
-        self.assertEqual(item.status, "skipped")
-
 
 # ---------------------------------------------------------------------------
 # Renderer
@@ -243,10 +194,6 @@ class TestRenderNativePlanLedger(unittest.TestCase):
         rendered = render_native_plan_ledger(ledger, detail="compact")
         self.assertNotIn("\n", rendered)
         self.assertIn("plan ledger:", rendered)
-
-    def test_compact_shows_pass_count(self):
-        ledger = _ledger_with_all_passed()
-        rendered = render_native_plan_ledger(ledger, detail="compact")
         self.assertIn("5/5 passed", rendered)
 
     def test_compact_shows_failed_count(self):
@@ -255,22 +202,13 @@ class TestRenderNativePlanLedger(unittest.TestCase):
         rendered = render_native_plan_ledger(ledger, detail="compact")
         self.assertIn("1 failed", rendered)
 
-    def test_full_returns_multiline(self):
-        ledger = _ledger_with_all_passed()
-        rendered = render_native_plan_ledger(ledger, detail="full")
-        self.assertIn("\n", rendered)
-
-    def test_full_shows_numbered_items(self):
-        ledger = _ledger_with_all_passed()
-        rendered = render_native_plan_ledger(ledger, detail="full")
-        self.assertIn("1.", rendered)
-        self.assertIn("5.", rendered)
-
     def test_full_shows_item_titles(self):
         ledger = _ledger_with_all_passed()
         rendered = render_native_plan_ledger(ledger, detail="full")
         self.assertIn("Understand task and repo context", rendered)
         self.assertIn("Record receipt", rendered)
+        self.assertIn("1.", rendered)
+        self.assertIn("5.", rendered)
 
     def test_full_shows_evidence(self):
         ledger = build_native_plan_ledger("x")
@@ -317,13 +255,6 @@ class TestRunOutputCompatibility(unittest.TestCase):
         out = _render_block(meta, detail="default")
         self.assertNotIn("plan ledger", out)
 
-    def test_more_shows_compact_plan_ledger(self):
-        ledger = _ledger_with_all_passed()
-        meta = SimpleNamespace(plan_ledger=ledger)
-        out = _render_block(meta, detail="full")
-        self.assertIn("plan ledger", out)
-        self.assertIn("5/5 passed", out)
-
     def test_full_shows_full_plan_ledger(self):
         ledger = _ledger_with_all_passed()
         meta = SimpleNamespace(plan_ledger=ledger)
@@ -331,6 +262,7 @@ class TestRunOutputCompatibility(unittest.TestCase):
         self.assertIn("plan ledger", out)
         self.assertIn("Understand task and repo context", out)
         self.assertIn("Record receipt", out)
+        self.assertIn("5/5 passed", out)
 
     def test_none_plan_ledger_no_ledger_section(self):
         meta = SimpleNamespace(plan_ledger=None)

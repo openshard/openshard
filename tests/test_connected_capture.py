@@ -4,6 +4,8 @@ from __future__ import annotations
 import io
 import json
 import subprocess
+import threading
+import time
 import urllib.error
 from pathlib import Path
 
@@ -575,6 +577,319 @@ class TestMissingSessionEnd:
         report = collector.flush(client=fake, heartbeat=True, now=state["activity_at"] + 16 * 60)
         assert not report.heartbeat
         assert len(fake.batches) == 1
+
+
+class _IdleService:
+    """The service's flusher loop on a simulated clock, against a fake Platform."""
+
+    def __init__(self, monkeypatch, client) -> None:
+        self.now = time.time()
+        self.last = self.now
+        self.passes: list[float] = []
+        self._woken = False
+        service = self
+
+        class Clock:
+            @staticmethod
+            def time() -> float:
+                return service.now
+
+        class Wake:
+            def wait(self, seconds: float) -> bool:
+                if not service._woken:
+                    service.now += seconds
+                return service._woken
+
+            def set(self) -> None:
+                service._woken = True
+
+            def clear(self) -> None:
+                service._woken = False
+
+        class Stop:
+            def is_set(self) -> bool:
+                return False
+
+            def wait(self, seconds: float) -> None:
+                service.now += seconds
+
+        real_flush = collector.flush
+
+        def flush(env=None, **kwargs):
+            if env is None:  # the loop's own pass, not one session's share of it
+                self.passes.append(self.now)
+            return real_flush(env, **{**kwargs, "client": client})
+
+        self._stop = Stop()
+        monkeypatch.setattr(collector, "time", Clock)
+        monkeypatch.setattr(collector, "_wake", Wake())
+        monkeypatch.setattr(collector, "flush", flush)
+
+    def run(self, seconds: float) -> list[float]:
+        """Tick for *seconds*; the gaps between the passes made, the first measured from the start."""
+        start, seen = self.now, len(self.passes)
+        while self.now < start + seconds:
+            self.last = collector._flush_tick(self._stop, None, self.last)
+        times = [start, *self.passes[seen:]]
+        return [round(b - a) for a, b in zip(times, times[1:])]
+
+
+class TestIdleService:
+    """How often the capture service goes over its sessions when no Event arrives."""
+
+    OTHER_SID = "abababab-3434-4565-8787-909090909090"
+    QUIET = 20 * 60
+
+    def _service(self, monkeypatch, repo, *, sessions: int = 1) -> tuple[_IdleService, FakeConnectedPlatform]:
+        _connected_env(monkeypatch)
+        _work(repo)
+        if sessions == 2:
+            handle_claude_hook({"session_id": self.OTHER_SID, "cwd": str(repo),
+                                "hook_event_name": "SessionStart", "source": "startup"})
+        fake = FakeConnectedPlatform()
+        collector.flush(client=fake)
+        assert spool.pending_count() == 0 and len(spool.connected_envs()) == sessions
+        fake.batches.clear()
+        return _IdleService(monkeypatch, fake), fake
+
+    def _update(self, scoped, **fields) -> None:
+        spool.update_state(scoped, (spool.read_state(scoped) or {})["capture_id"], **fields)
+
+    def test_quiet_sessions_are_gone_over_once_a_minute_and_claim_no_contact(self, home, repo, monkeypatch):
+        service, fake = self._service(monkeypatch, repo, sessions=2)
+        for scoped in spool.connected_envs():
+            self._update(scoped, last_contact_at="2026-01-01T00:00:00Z")
+        service.now += self.QUIET
+        service.last = service.now
+        assert service.run(600) == [60] * 10
+        assert fake.batches == []
+        assert [(spool.read_state(e) or {})["last_contact_at"] for e in spool.connected_envs()] == [
+            "2026-01-01T00:00:00Z"] * 2
+
+    def test_a_failed_heartbeat_is_tried_again_at_the_next_tick(self, home, repo, monkeypatch):
+        service, fake = self._service(monkeypatch, repo)
+        fake.event_results = [SendResult(KIND_UNAVAILABLE, 503)] * 3 + [SendResult(KIND_DUPLICATE, 200)]
+        assert service.run(135) == [60, 5, 5, 5, 60]
+        assert len(fake.batches) == 5
+
+    def test_a_failed_heartbeat_is_not_hidden_by_a_session_that_stopped_for_good(self, home, repo, monkeypatch):
+        service, fake = self._service(monkeypatch, repo, sessions=2)
+        first, _second = spool.connected_envs()
+        self._update(first, stopped=collector.STOP_UNAUTHORIZED)
+        fake.event_results = [SendResult(KIND_UNAVAILABLE, 503)]
+        assert service.run(75) == [60, 5, 5, 5]
+        assert len(fake.batches) == 4  # every one from the session that can still send
+
+    @pytest.mark.parametrize("terminal_first", [False, True])
+    def test_a_busy_session_is_tried_again_at_the_next_tick(self, home, repo, monkeypatch, terminal_first):
+        from openshard.history.jsonl_store import history_file_lock
+
+        service, _fake = self._service(monkeypatch, repo, sessions=2)
+        first, second = spool.connected_envs()
+        if terminal_first:
+            self._update(first, stopped=collector.STOP_UNAUTHORIZED)
+        service.now += self.QUIET
+        service.last = service.now
+        monkeypatch.setattr(collector, "_FLUSH_LOCK_TIMEOUT", 0.01)
+        with history_file_lock(spool.spool_dir(second) / "flush"):
+            assert service.run(70) == [60, 5, 5]
+        assert service.run(65) == [5, 60]
+
+    def test_a_new_event_leaves_promptly_after_an_idle_pass(self, home, repo, monkeypatch):
+        service, fake = self._service(monkeypatch, repo)
+        service.now += self.QUIET
+        service.last = service.now
+        assert service.run(60) == [60]
+        _hook(repo, "UserPromptSubmit", prompt="more work")
+        assert service.run(5) == [5]
+        assert [e["event_type"] for b in fake.batches for e in b["events"]]
+        assert spool.pending_count() == 0
+
+    def test_a_wanted_receipt_is_delivered_without_a_new_event(self, home, repo, monkeypatch):
+        service, fake = self._service(monkeypatch, repo)
+        _hook(repo, "SessionEnd", reason="other")
+        collector.flush(deliver=False)  # the Events leave; the Receipt is still owed
+        scoped = spool.connected_envs()[0]
+        assert spool.pending_count() == 0 and not fake.receipts
+        assert (spool.read_state(scoped) or {})["deliver"] is True
+        collector._wake.clear()
+        service.now += self.QUIET
+        service.last = service.now
+        assert service.run(60) == [60]
+        assert len(fake.receipts) == 1
+        assert (spool.read_state(scoped) or {})["deliver"] is False
+
+
+class TestLookingForReceipts:
+    """Looking for a finished Receipt parses the whole history: when that is skipped, and when it never is."""
+
+    OTHER_SID = "abababab-3434-4565-8787-909090909090"
+
+    @pytest.fixture
+    def fake(self, home, repo, monkeypatch) -> FakeConnectedPlatform:
+        """One open session whose Receipt exists, looked for once and found unfinished."""
+        _connected_env(monkeypatch)
+        fake = FakeConnectedPlatform()
+        _work(repo)
+        assert collector.flush(client=fake).receipts["in_progress"] == 1
+        return fake
+
+    @pytest.fixture
+    def looks(self, fake, monkeypatch) -> list[str]:
+        """The session each later look was for."""
+        seen: list[str] = []
+        real = collector._deliver
+        monkeypatch.setattr(collector, "_deliver", lambda env, link, client, state, history: (
+            seen.append(state["capture_id"]), real(env, link, client, state, history))[1])
+        return seen
+
+    def _tool(self, repo) -> None:
+        _hook(repo, "PostToolUse", tool_name="Bash", tool_input={"command": "ls"}, tool_response={"stdout": ""})
+
+    def _shut_down(self, monkeypatch, fake) -> None:
+        """The service's last pass and nothing else."""
+        real = collector.flush
+        monkeypatch.setattr(collector, "flush", lambda env=None, **k: real(env, **{**k, "client": fake}))
+        stop = threading.Event()
+        stop.set()
+        collector.flush_periodically(stop)
+
+    def _state(self) -> dict:
+        return spool.read_state(spool.connected_envs()[0]) or {}
+
+    def test_tool_calls_in_an_open_session_do_not_parse_the_history(self, repo, fake, monkeypatch):
+        from openshard.sync import client as sync_client
+
+        parses: list[int] = []
+        real = sync_client.load_history
+        monkeypatch.setattr(sync_client, "load_history", lambda *a, **k: parses.append(1) or real(*a, **k))
+        for _ in range(5):
+            self._tool(repo)
+            report = collector.flush(client=fake)
+            assert report.events_sent and report.receipts is None  # the Event left; nothing is said of a Receipt
+            assert self._state()["deliver"] is True  # still owed
+        assert parses == []
+        _hook(repo, "Stop")
+        assert collector.flush(client=fake).receipts["created"] == 1
+        assert parses
+
+    @pytest.mark.parametrize("then", ["wake", "shutdown"])
+    def test_a_look_between_the_history_write_and_the_buffer_delete_does_not_hide_the_receipt(
+        self, repo, fake, looks, monkeypatch, then,
+    ):
+        from openshard.adapters import claude_hooks
+
+        real_fold = claude_hooks._fold
+
+        def fold(*args, **kwargs):
+            result = real_fold(*args, **kwargs)
+            collector.flush(client=fake, heartbeat=True)  # finished on disk, but its buffer is still there
+            return result
+
+        monkeypatch.setattr(claude_hooks, "_fold", fold)
+        if then == "shutdown":  # and the hook never gets to ask
+            monkeypatch.setattr(claude_hooks, "_remote_capture_record", lambda *a, **k: None)
+        _hook(repo, "Stop")
+        assert len(looks) == 1 and fake.receipts == []
+        if then == "wake":
+            collector.flush(client=fake)
+        else:
+            self._shut_down(monkeypatch, fake)
+        assert len(fake.receipts) == 1
+
+    def test_a_turn_finished_while_the_last_one_is_being_delivered_is_delivered_too(self, repo, fake, monkeypatch):
+        _hook(repo, "Stop")
+        real = collector._deliver
+        during = [lambda: (_hook(repo, "UserPromptSubmit", prompt="next turn"), _hook(repo, "Stop"))]
+
+        def deliver(*args):
+            result = real(*args)
+            if during:
+                during.pop()()
+            return result
+
+        monkeypatch.setattr(collector, "_deliver", deliver)
+        collector.flush(client=fake)
+        assert len(fake.receipts) == 1
+        collector.flush(client=fake)
+        assert len(fake.receipts) == 2
+
+    def test_a_change_nobody_signals_is_found_within_a_minute_of_the_last_look(self, repo, fake, looks, monkeypatch):
+        from openshard.adapters import claude_hooks
+
+        service = _IdleService(monkeypatch, fake)
+        self._tool(repo)
+        collector._wake.clear()
+        service.run(5)
+        assert looks == []
+        with monkeypatch.context() as quiet:
+            quiet.setattr(claude_hooks, "_remote_capture_record", lambda *a, **k: None)
+            _hook(repo, "Stop")
+        fake.batches.clear()
+        for n in range(9):  # Events keep leaving, so no heartbeat pass is due for a minute after them
+            spool.append(spool.connected_envs()[0], self._state()["capture_id"], [
+                {"event_id": f"evt-late-{n}", "event_type": "tool.completed"}])
+            service.run(5)
+        assert len(fake.batches) == 9 and looks == [] and fake.receipts == []
+        service.run(20)
+        assert len(looks) == 1 and len(fake.receipts) == 1
+
+    def test_a_request_from_verify_looks_at_once(self, repo, fake, looks):
+        self._tool(repo)
+        collector.flush(client=fake)
+        assert looks == []
+        assert collector.request_delivery(repo_root=repo) is True
+        collector.flush(client=fake)
+        assert len(looks) == 1
+
+    def test_a_receipt_that_could_not_be_sent_is_tried_at_every_flush(self, repo, fake, looks, monkeypatch):
+        from openshard.sync import transport as sync_transport
+
+        accept = fake.send
+        monkeypatch.setattr(fake, "send", lambda envelope: SendResult(KIND_UNAVAILABLE, 503))
+        _hook(repo, "Stop")
+        for n in (1, 2, 3):
+            assert collector.flush(client=fake).receipts["stopped"] == "paused: unavailable"
+            assert len(looks) == n
+        monkeypatch.setattr(fake, "send", accept)
+        sync_transport.clear_backoff(None)
+        assert collector.flush(client=fake).receipts["created"] == 1
+        assert self._state()["deliver"] is False
+
+    def test_a_detached_flusher_keeps_looking_while_usage_is_owed(self, repo, fake, monkeypatch):
+        answers = [1, 1, 1, 0]
+        monkeypatch.setattr(collector, "_deliver", lambda *a: {"in_progress": 0, "usage_pending": answers.pop(0)})
+        monkeypatch.setattr(collector.time, "sleep", lambda seconds: None)
+        real = collector.flush
+        monkeypatch.setattr(collector, "flush", lambda env=None, **k: real(env, **{**k, "client": fake}))
+        _hook(repo, "Stop")
+        collector.run_background_flusher(settle_seconds=0)
+        assert answers == []
+        assert self._state()["deliver"] is False
+
+    def test_two_sessions_in_one_repository_are_looked_for_apart(self, repo, fake, looks):
+        def other(event: str, **extra) -> None:
+            handle_claude_hook({"session_id": self.OTHER_SID, "cwd": str(repo), "hook_event_name": event, **extra})
+
+        other("SessionStart", source="startup")
+        other("UserPromptSubmit", prompt="something else")
+        (repo / "other.py").write_text("y = 1\n", encoding="utf-8")
+        other("PostToolUse", tool_name="Write", tool_input={"file_path": str(repo / "other.py")},
+              tool_response={"success": True})
+        collector.flush(client=fake)
+        [second] = set(looks)
+        looks.clear()
+        self._tool(repo)
+        collector.flush(client=fake)
+        assert looks == []
+        _hook(repo, "Stop")
+        collector.flush(client=fake)
+        assert len(looks) == 1 and looks[0] != second
+        assert len(fake.receipts) == 1
+        other("Stop")
+        collector.flush(client=fake)
+        assert looks[1:] == [second]
+        assert len({json.dumps(r, sort_keys=True) for r in fake.receipts}) == 2
 
 
 class TestCursorCloudTurn:

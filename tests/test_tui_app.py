@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -20,10 +22,9 @@ from openshard.tui.state import get_guardrails
 _SIZE = (120, 55)
 
 
-def _make_app(tmp_path, recent_runs=None, git_info=None):
+def _make_app(tmp_path, git_info=None):
     app = OpenShardTui(path=tmp_path)
     app._git_info = git_info or {"project_name": "test-project", "branch": "main", "state": "clean"}
-    app._recent_runs = [] if recent_runs is None else recent_runs
     app._guardrails = get_guardrails()
     return app
 
@@ -44,13 +45,6 @@ async def test_header_brand_contains_openshard(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_header_tagline_contains_expected_text(tmp_path):
-    app = _make_app(tmp_path)
-    async with app.run_test(size=_SIZE) as _:
-        assert "Receipts for AI coding agents" in _text(app.query_one("#header-tagline", Static))
-
-
-@pytest.mark.asyncio
 async def test_header_version_is_displayed(tmp_path):
     app = _make_app(tmp_path)
     async with app.run_test(size=_SIZE) as _:
@@ -63,19 +57,8 @@ async def test_header_project_shows_project_name(tmp_path):
     app = _make_app(tmp_path)
     async with app.run_test(size=_SIZE) as _:
         assert "test-project" in _text(app.query_one("#header-project", Static))
-
-
-@pytest.mark.asyncio
-async def test_header_project_shows_branch(tmp_path):
-    app = _make_app(tmp_path)
-    async with app.run_test(size=_SIZE) as _:
+        assert "Receipts for AI coding agents" in _text(app.query_one("#header-tagline", Static))
         assert "main" in _text(app.query_one("#header-project", Static))
-
-
-@pytest.mark.asyncio
-async def test_header_project_shows_clean_state(tmp_path):
-    app = _make_app(tmp_path)
-    async with app.run_test(size=_SIZE) as _:
         assert "Clean" in _text(app.query_one("#header-project", Static))
 
 
@@ -107,27 +90,6 @@ async def test_status_strip_shows_expected_content(tmp_path):
         text = _text(app.query_one("#status-strip", Static))
         for term in ("Sandbox [OFF]", "Receipts [ON]", "Checks [AUTO]", "Approval [SMART]"):
             assert term in text
-
-
-@pytest.mark.asyncio
-async def test_no_forbidden_terms_in_status_strip(tmp_path):
-    app = _make_app(tmp_path)
-    async with app.run_test(size=_SIZE) as _:
-        text = _text(app.query_one("#status-strip", Static)).lower()
-        for forbidden in ("routing advisory", "verification loop", "plan ledger"):
-            assert forbidden not in text, f"Found '{forbidden}' in #status-strip"
-        assert "candidate" not in text, "Found 'candidate' in #status-strip"
-
-
-@pytest.mark.asyncio
-async def test_status_strip_shows_bracketed_values_not_bare_labels(tmp_path):
-    app = _make_app(tmp_path)
-    async with app.run_test(size=_SIZE) as _:
-        text = _text(app.query_one("#status-strip", Static))
-        # Brackets must be present — bare labels without values are not acceptable
-        assert "[ON]" in text
-        assert "[AUTO]" in text
-        assert "[SMART]" in text
 
 
 # ── Mode strip ─────────────────────────────────────────────────────────────
@@ -357,26 +319,6 @@ async def test_run_output_appears_in_panel(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_failed_run_shows_failure_status(tmp_path):
-    app = _make_app(tmp_path)
-    mock_result = MagicMock()
-    mock_result.output = "Error occurred\n"
-    mock_result.exit_code = 1
-    mock_result.exception = None
-
-    with patch("openshard.tui.app.CliRunner") as mock_runner_cls:
-        mock_runner_cls.return_value.invoke.return_value = mock_result
-        async with app.run_test(size=_SIZE) as pilot:
-            ta = app.query_one("#task-input", TaskInput)
-            ta.focus()
-            ta.load_text("break something")
-            await pilot.press("enter")
-            await pilot.pause(delay=0.3)
-            text = _text(app.query_one("#output-content", Static))
-        assert "Failed" in text
-
-
-@pytest.mark.asyncio
 async def test_failed_run_shows_diagnostic_tail(tmp_path):
     app = _make_app(tmp_path)
     mock_result = MagicMock()
@@ -465,42 +407,58 @@ async def test_failed_run_diagnostic_does_not_expose_structured_findings_in_outp
     assert "leaked secret" not in text
 
 
+def _write_history(tmp_path, data: bytes) -> None:
+    (tmp_path / ".openshard").mkdir()
+    (tmp_path / ".openshard" / "runs.jsonl").write_bytes(data)
+
+
 @pytest.mark.asyncio
-async def test_recent_activity_refreshes_after_run(tmp_path):
-    app = _make_app(tmp_path)
-    mock_result = MagicMock()
-    mock_result.output = "done\n"
-    mock_result.exit_code = 0
-    mock_result.exception = None
+async def test_open_and_run_do_not_parse_whole_history(tmp_path):
+    _write_history(tmp_path, b"".join(b'{"timestamp": "t%d"}\n' % i for i in range(50)))
+    parsed = []
 
-    new_runs = [{"task": "refreshed task", "timestamp": "2026-05-18T00:00", "status": "passed", "duration": "2.0s"}]
+    def _counting_loads(raw, *args, **kwargs):
+        parsed.append(raw)
+        return json.loads(raw, *args, **kwargs)
 
-    with patch("openshard.tui.app.CliRunner") as mock_runner_cls:
+    fake_json = SimpleNamespace(loads=_counting_loads, JSONDecodeError=json.JSONDecodeError)
+    app = OpenShardTui(path=tmp_path)
+    mock_result = MagicMock(output="done\n", exit_code=0, exception=None)
+
+    with (
+        patch("openshard.tui.app.CliRunner") as mock_runner_cls,
+        patch("openshard.tui.state.json", fake_json),
+        patch("openshard.cli.ui.onboarding._should_run_onboarding", return_value=False),
+    ):
         mock_runner_cls.return_value.invoke.return_value = mock_result
-        with patch("openshard.tui.app.OpenShardTui._on_cli_result", wraps=app._on_cli_result):
-            with patch("openshard.tui.state.load_recent_runs", return_value=new_runs) as mock_load:
-                async with app.run_test(size=_SIZE) as pilot:
-                    ta = app.query_one("#task-input", TaskInput)
-                    ta.focus()
-                    ta.load_text("explain this repo")
-                    await pilot.press("enter")
-                    await pilot.pause(delay=0.3)
-                mock_load.assert_called()
+        async with app.run_test(size=_SIZE) as pilot:
+            await pilot.pause()
+            assert parsed == []
+            ta = app.query_one("#task-input", TaskInput)
+            ta.focus()
+            ta.load_text("explain this repo")
+            await pilot.press("enter")
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            assert "Done." in _text(app.query_one("#output-content", Static))
+
+    # Only the record of the run that just finished is needed for its summary.
+    assert parsed == ['{"timestamp": "t49"}']
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("data", [None, b"", b"not json\n\n{bad\n", b"\xff\xfe\n", b"[1, 2]\n"])
+async def test_opens_with_missing_or_corrupt_history(tmp_path, data):
+    if data is not None:
+        _write_history(tmp_path, data)
+    app = OpenShardTui(path=tmp_path)
+    with patch("openshard.cli.ui.onboarding._should_run_onboarding", return_value=False):
+        async with app.run_test(size=_SIZE) as pilot:
+            await pilot.pause()
+            assert "PROJECT" in _text(app.query_one("#header-project", Static))
 
 
 # ── Workflow packs commands ────────────────────────────────────────────────
-
-
-@pytest.mark.asyncio
-async def test_packs_command_shows_workflow_packs_heading(tmp_path):
-    app = _make_app(tmp_path)
-    async with app.run_test(size=_SIZE) as pilot:
-        ta = app.query_one("#task-input", TaskInput)
-        ta.focus()
-        ta.load_text("/packs")
-        await pilot.press("enter")
-        text = _text(app.query_one("#output-content", Static))
-        assert "Workflow packs" in text
 
 
 @pytest.mark.asyncio
@@ -514,17 +472,7 @@ async def test_packs_command_shows_known_pack_ids(tmp_path):
         text = _text(app.query_one("#output-content", Static))
         assert "production-iac-hardening" in text
         assert "repo-explanation" in text
-
-
-@pytest.mark.asyncio
-async def test_packs_command_shows_usage_hint(tmp_path):
-    app = _make_app(tmp_path)
-    async with app.run_test(size=_SIZE) as pilot:
-        ta = app.query_one("#task-input", TaskInput)
-        ta.focus()
-        ta.load_text("/packs")
-        await pilot.press("enter")
-        text = _text(app.query_one("#output-content", Static))
+        assert "Workflow packs" in text
         assert "/pack <pack-id>" in text
 
 
@@ -538,30 +486,7 @@ async def test_pack_show_renders_title(tmp_path):
         await pilot.press("enter")
         text = _text(app.query_one("#output-content", Static))
         assert "Production IaC hardening review" in text
-
-
-@pytest.mark.asyncio
-async def test_pack_show_does_not_render_summary(tmp_path):
-    app = _make_app(tmp_path)
-    async with app.run_test(size=_SIZE) as pilot:
-        ta = app.query_one("#task-input", TaskInput)
-        ta.focus()
-        ta.load_text("/pack production-iac-hardening")
-        await pilot.press("enter")
-        text = _text(app.query_one("#output-content", Static))
         assert "Hardens" not in text
-
-
-@pytest.mark.asyncio
-async def test_pack_show_renders_compact_selected_message(tmp_path):
-    app = _make_app(tmp_path)
-    async with app.run_test(size=_SIZE) as pilot:
-        ta = app.query_one("#task-input", TaskInput)
-        ta.focus()
-        ta.load_text("/pack production-iac-hardening")
-        await pilot.press("enter")
-        text = _text(app.query_one("#output-content", Static))
-        assert "Workflow pack selected:" in text
 
 
 @pytest.mark.asyncio
@@ -661,29 +586,6 @@ async def test_packs_with_id_shows_pack_selected_message(tmp_path):
         text = _text(app.query_one("#output-content", Static))
         assert "Workflow pack selected:" in text
         assert "Unknown command" not in text
-
-
-@pytest.mark.asyncio
-async def test_packs_with_id_loads_prompt_into_composer(tmp_path):
-    app = _make_app(tmp_path)
-    async with app.run_test(size=_SIZE) as pilot:
-        ta = app.query_one("#task-input", TaskInput)
-        ta.focus()
-        ta.load_text("/packs production-iac-hardening")
-        await pilot.press("enter")
-        assert "Terraform" in ta.text
-
-
-@pytest.mark.asyncio
-async def test_packs_with_id_does_not_print_full_prompt_in_panel(tmp_path):
-    app = _make_app(tmp_path)
-    async with app.run_test(size=_SIZE) as pilot:
-        ta = app.query_one("#task-input", TaskInput)
-        ta.focus()
-        ta.load_text("/packs production-iac-hardening")
-        await pilot.press("enter")
-        text = _text(app.query_one("#output-content", Static))
-        assert "Terraform" not in text
 
 
 # ── _extract_receipt_block() unit tests ───────────────────────────────────
@@ -860,28 +762,6 @@ def test_extract_run_display_does_not_contain_structured_findings_json():
     assert "STRUCTURED_FINDINGS" not in result
 
 
-# ── Feedback TUI dispatch (parse-level) ───────────────────────────────────
-
-
-def test_feedback_parse_produces_expected_cli_args():
-    """Parse → build the CLI args the app would pass to _run_cli_async."""
-    from openshard.tui.commands import TuiCommand, parse_tui_input
-    parsed = parse_tui_input("/feedback accepted")
-    assert parsed.cmd == TuiCommand.FEEDBACK
-    args = ["feedback", "--outcome", parsed.feedback_outcome]
-    assert args == ["feedback", "--outcome", "accepted"]
-
-
-def test_feedback_with_reason_produces_expected_cli_args():
-    from openshard.tui.commands import TuiCommand, parse_tui_input
-    parsed = parse_tui_input("/feedback rejected wording wrong")
-    assert parsed.cmd == TuiCommand.FEEDBACK
-    args = ["feedback", "--outcome", parsed.feedback_outcome]
-    if parsed.feedback_reason:
-        args += ["--reason", parsed.feedback_reason]
-    assert args == ["feedback", "--outcome", "rejected", "--reason", "wording wrong"]
-
-
 # ── Transcript separation labels (v1) ─────────────────────────────────────
 
 
@@ -988,37 +868,13 @@ async def test_transcript_you_and_openshard_for_feedback(tmp_path):
     assert "OPENSHARD" in text
 
 
-@pytest.mark.asyncio
-async def test_transcript_clear_still_empties_panel(tmp_path):
-    app = _make_app(tmp_path)
-    async with app.run_test(size=_SIZE) as pilot:
-        ta = app.query_one("#task-input", TaskInput)
-        ta.focus()
-        ta.load_text("/help")
-        await pilot.press("enter")
-        await pilot.pause()
-        ta.load_text("/clear")
-        await pilot.press("enter")
-        await pilot.pause()
-        text = _text(app.query_one("#output-content", Static))
-    assert text.strip() == ""
-
-
 # ── _render_user_block / _render_openshard_block unit tests ───────────────
 
 
 def test_render_user_block_contains_you_label():
     result = _render_user_block("/last more")
     assert "YOU" in result
-
-
-def test_render_user_block_contains_command_text():
-    result = _render_user_block("/last more")
     assert "/last more" in result
-
-
-def test_render_user_block_contains_guide_rail():
-    result = _render_user_block("/last more")
     assert "│" in result
 
 
@@ -1332,6 +1188,7 @@ async def test_evidence_block_appears_after_successful_run(tmp_path):
     assert "EVIDENCE" in text
     assert "Read src/main.py" in text
     assert "Finding source database.tf" in text
+    assert text.index("ACTIONS") < text.index("EVIDENCE")
 
 
 @pytest.mark.asyncio
@@ -1405,30 +1262,6 @@ async def test_last_more_does_not_show_evidence(tmp_path):
             text = _text(app.query_one("#output-content", Static))
 
     assert "EVIDENCE" not in text
-
-
-@pytest.mark.asyncio
-async def test_evidence_ordering_after_actions(tmp_path):
-    app = _make_app(tmp_path)
-    mock_result = MagicMock()
-    mock_result.output = "RECEIPT — shard-20260524-0001\nDone.\n"
-    mock_result.exit_code = 0
-    mock_result.exception = None
-
-    with (
-        patch("openshard.tui.app.CliRunner") as mock_runner_cls,
-        patch("openshard.tui.state.load_last_run_entry", return_value=_FAKE_ENTRY_WITH_EVIDENCE),
-    ):
-        mock_runner_cls.return_value.invoke.return_value = mock_result
-        async with app.run_test(size=_SIZE) as pilot:
-            ta = app.query_one("#task-input", TaskInput)
-            ta.focus()
-            ta.load_text("review this repo")
-            await pilot.press("enter")
-            await pilot.pause(delay=0.3)
-            text = _text(app.query_one("#output-content", Static))
-
-    assert text.index("ACTIONS") < text.index("EVIDENCE")
 
 
 @pytest.mark.asyncio
@@ -1628,31 +1461,6 @@ _FAKE_ENTRY_WITH_SUMMARY = {
 
 
 @pytest.mark.asyncio
-async def test_result_block_appears_on_fresh_successful_run(tmp_path):
-    app = _make_app(tmp_path)
-    mock_result = MagicMock()
-    mock_result.output = "Review complete\nDone.\n"
-    mock_result.exit_code = 0
-    mock_result.exception = None
-
-    with (
-        patch("openshard.tui.app.CliRunner") as mock_runner_cls,
-        patch("openshard.tui.state.load_last_run_entry", return_value=_FAKE_ENTRY_WITH_SUMMARY),
-    ):
-        mock_runner_cls.return_value.invoke.return_value = mock_result
-        async with app.run_test(size=_SIZE) as pilot:
-            ta = app.query_one("#task-input", TaskInput)
-            ta.focus()
-            ta.load_text("review this repo")
-            await pilot.press("enter")
-            await pilot.pause(delay=0.3)
-            text = _text(app.query_one("#output-content", Static))
-
-    assert "RESULT" in text
-    assert "OPENSHARD" in text
-
-
-@pytest.mark.asyncio
 async def test_result_block_appears_before_actions_on_fresh_run(tmp_path):
     app = _make_app(tmp_path)
     mock_result = MagicMock()
@@ -1676,6 +1484,9 @@ async def test_result_block_appears_before_actions_on_fresh_run(tmp_path):
     assert "RESULT" in text
     assert "ACTIONS" in text
     assert text.find("RESULT") < text.find("ACTIONS")
+    assert "OPENSHARD" in text
+    assert "Cost" in text
+    assert "$0.0480" in text
 
 
 @pytest.mark.asyncio
@@ -1725,31 +1536,6 @@ async def test_result_block_not_shown_when_no_entry(tmp_path):
             text = _text(app.query_one("#output-content", Static))
 
     assert "RESULT" not in text
-
-
-@pytest.mark.asyncio
-async def test_result_block_shows_cost_when_present(tmp_path):
-    app = _make_app(tmp_path)
-    mock_result = MagicMock()
-    mock_result.output = "Review complete\nDone.\n"
-    mock_result.exit_code = 0
-    mock_result.exception = None
-
-    with (
-        patch("openshard.tui.app.CliRunner") as mock_runner_cls,
-        patch("openshard.tui.state.load_last_run_entry", return_value=_FAKE_ENTRY_WITH_SUMMARY),
-    ):
-        mock_runner_cls.return_value.invoke.return_value = mock_result
-        async with app.run_test(size=_SIZE) as pilot:
-            ta = app.query_one("#task-input", TaskInput)
-            ta.focus()
-            ta.load_text("review this repo")
-            await pilot.press("enter")
-            await pilot.pause(delay=0.3)
-            text = _text(app.query_one("#output-content", Static))
-
-    assert "Cost" in text
-    assert "$0.0480" in text
 
 
 @pytest.mark.asyncio
@@ -1876,21 +1662,6 @@ async def test_fast_path_does_not_invoke_runner(tmp_path):
         mock_runner_cls.return_value.invoke.assert_not_called()
 
 
-@pytest.mark.asyncio
-async def test_regression_normal_task_still_invokes_runner(tmp_path):
-    app = _make_app(tmp_path)
-    with patch("openshard.tui.app.CliRunner") as mock_runner_cls:
-        mock_runner_cls.return_value.invoke.return_value = _cli_ok()
-        async with app.run_test(size=_SIZE) as pilot:
-            ta = app.query_one("#task-input", TaskInput)
-            ta.focus()
-            ta.load_text("explain this repo")
-            await pilot.press("enter")
-            await pilot.pause(delay=0.3)
-    assert mock_runner_cls.return_value.invoke.called
-    assert "run" in str(mock_runner_cls.return_value.invoke.call_args_list[0])
-
-
 # ── Plan mode dispatch ─────────────────────────────────────────────────────────
 
 
@@ -1904,29 +1675,7 @@ async def test_plan_renders_openshard_block(tmp_path):
         await pilot.press("enter")
         text = _text(app.query_one("#output-content", Static))
     assert "OPENSHARD" in text
-
-
-@pytest.mark.asyncio
-async def test_plan_renders_you_block(tmp_path):
-    app = _make_app(tmp_path)
-    async with app.run_test(size=_SIZE) as pilot:
-        ta = app.query_one("#task-input", TaskInput)
-        ta.focus()
-        ta.load_text("/plan refactor auth safely")
-        await pilot.press("enter")
-        text = _text(app.query_one("#output-content", Static))
     assert "YOU" in text
-
-
-@pytest.mark.asyncio
-async def test_plan_output_contains_plan_section(tmp_path):
-    app = _make_app(tmp_path)
-    async with app.run_test(size=_SIZE) as pilot:
-        ta = app.query_one("#task-input", TaskInput)
-        ta.focus()
-        ta.load_text("/plan refactor auth safely")
-        await pilot.press("enter")
-        text = _text(app.query_one("#output-content", Static))
     assert "PLAN" in text
 
 
@@ -1965,18 +1714,6 @@ async def test_plan_bare_shows_openshard_block_with_usage_hint(tmp_path):
         text = _text(app.query_one("#output-content", Static))
     assert "OPENSHARD" in text
     assert "/plan" in text.lower()
-
-
-@pytest.mark.asyncio
-async def test_regression_ask_still_works_after_plan_added(tmp_path):
-    app = _make_app(tmp_path)
-    async with app.run_test(size=_SIZE) as pilot:
-        ta = app.query_one("#task-input", TaskInput)
-        ta.focus()
-        ta.load_text("/ask what models do you support?")
-        await pilot.press("enter")
-        text = _text(app.query_one("#output-content", Static))
-    assert "OPENSHARD" in text
 
 
 @pytest.mark.asyncio

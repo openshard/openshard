@@ -87,7 +87,6 @@ FUNCTION_LINE_BUDGETS = {
     ("openshard/review/checks.py", "run_review_checks"): 169,
     ("openshard/adapters/claude_hooks.py", "_buffer_from_entry"): 165,
     ("openshard/insights/query.py", "answer_question"): 159,
-    ("openshard/remote/collector.py", "flush"): 159,
     ("openshard/history/routing_truth.py", "build_routing_truth"): 156,
     ("openshard/adapters/claude_setup.py", "run_setup"): 152,
 }
@@ -117,7 +116,7 @@ COMPLEXITY_BUDGETS = {
     ("openshard/history/verification_truth.py", "interpret_evidence"): 33,
     ("openshard/cli/main.py", "report"): 36,
     ("openshard/cli/run_output.py", "render_post_run"): 35,
-    ("openshard/remote/collector.py", "flush"): 34,
+    ("openshard/remote/collector.py", "flush"): 28,
     ("openshard/adapters/cursor_usage.py", "events_usage_block"): 32,
     ("openshard/history/receipt_render.py", "render_compact_shard_receipt"): 32,
     ("openshard/insights/query.py", "answer_question"): 32,
@@ -140,7 +139,7 @@ COMPLEXITY_BUDGETS = {
 
 BROAD_EXCEPT_BUDGETS = {
     "openshard/adapters/claude_hooks.py": 26,
-    "openshard/run/pipeline.py": 27,
+    "openshard/run/pipeline.py": 25,
     "openshard/adapters/claude_capture_client.py": 19,
     "openshard/run/_pipeline_helpers.py": 17,
     "openshard/cli/main.py": 14,

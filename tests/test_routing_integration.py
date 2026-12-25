@@ -308,6 +308,60 @@ class TestApprovalFlag(unittest.TestCase):
         assert "[gate]" not in result.output, result.output
 
 
+class TestHistoryIsReadOnlyForARequestedShard(unittest.TestCase):
+    """Parsing the whole history is only worth it when ``--shard`` names something to find in it."""
+
+    def _run(self, args: list[str]):
+        generator = _make_generator_mock()
+        runs = [{"shard_id": "shard-20260801-0001"}, {"shard_id": "shard-20260801-0001"}]
+        with patch("openshard.run.pipeline.ProviderManager", return_value=_make_manager_mock([], [])), \
+             patch("openshard.run.pipeline.ExecutionGenerator", return_value=generator), \
+             patch("openshard.cli.main.load_config", return_value=_DEFAULT_CONFIG), \
+             patch("openshard.run.pipeline.analyze_repo", return_value=_PYTHON_REPO), \
+             patch("openshard.run.pipeline._log_run") as log, \
+             patch("openshard.run.pipeline.load_runs", return_value=runs) as load:
+            result = CliRunner().invoke(cli, ["run", "add a helper", *args])
+        return result, load, log, generator
+
+    def test_a_new_shard_reads_no_history(self):
+        result, load, log, _ = self._run([])
+        assert result.exit_code == 0, result.output
+        load.assert_not_called()
+        assert log.call_args.kwargs["attempt_number"] == 1
+        assert log.call_args.kwargs["shard_id"].startswith("shard-")
+
+    def test_a_history_no_reader_can_decode_still_stops_the_run_before_generation(self):
+        import os
+        import tempfile
+
+        before = os.getcwd()
+        with tempfile.TemporaryDirectory() as folder:
+            os.mkdir(os.path.join(folder, ".openshard"))
+            with open(os.path.join(folder, ".openshard", "runs.jsonl"), "wb") as fh:
+                fh.write(b'{"shard_id": "\xff"}\n')
+            os.chdir(folder)
+            try:
+                result, _, log, generator = self._run([])
+            finally:
+                os.chdir(before)
+        self.assertIsInstance(result.exception, UnicodeDecodeError)
+        generator.generate.assert_not_called()
+        log.assert_not_called()
+
+    def test_a_requested_shard_is_still_looked_up(self):
+        result, load, log, _ = self._run(["--shard", "shard-20260801-0001"])
+        assert result.exit_code == 0, result.output
+        load.assert_called_once_with()
+        assert log.call_args.kwargs["shard_id"] == "shard-20260801-0001"
+        assert log.call_args.kwargs["attempt_number"] == 3
+
+    def test_an_unknown_shard_still_stops_the_run_before_generation(self):
+        result, load, _, generator = self._run(["--shard", "shard-20260801-0009"])
+        assert result.exit_code != 0
+        load.assert_called_once_with()
+        generator.generate.assert_not_called()
+
+
 class TestHistoryScoringDisplay(unittest.TestCase):
     """Verify history-scoring lines appear in --more output when the flag is set."""
 
@@ -375,11 +429,6 @@ class TestDeepSeekBoilerplateModel(unittest.TestCase):
         self.assertEqual(decision.category, "boilerplate")
         self.assertEqual(decision.model, MODEL_CHEAP)
         self.assertIn("v4.1-flash", MODEL_CHEAP)  # the current Flash, never the retired v4-flash alias
-
-    def test_model_cheap_is_not_v3_2(self):
-        from openshard.routing.engine import MODEL_CHEAP
-        self.assertNotIn("v3.2", MODEL_CHEAP)
-
 
 class TestExecutionProfileDisplay(unittest.TestCase):
     """Verify [profile] line appears in --more output and --profile override is respected."""

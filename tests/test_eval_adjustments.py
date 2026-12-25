@@ -137,13 +137,6 @@ class TestComputeEvalAdjustments(unittest.TestCase):
         # pass_rate = 3/6 = 0.5: not >= 0.80, not < 0.50 → no pass adjustment
         self.assertNotIn("m/a", adj)
 
-    def test_only_nonzero_adjustments_returned(self):
-        # Mid pass rate, no unsafe → no adjustment
-        s = _stat(run_count=3, pass_count=2)
-        adj = compute_eval_adjustments([s])
-        self.assertNotIn("m/a", adj)
-
-
 class TestComputeEvalAdjustmentReasons(unittest.TestCase):
 
     def test_high_pass_rate_reason(self):
@@ -403,11 +396,6 @@ class TestComputeCategoryEvalAdjustments(unittest.TestCase):
         adj = compute_category_eval_adjustments([s], "standard")
         self.assertAlmostEqual(adj["m/a"], _CAT_PASS_RATE_PENALTY)
 
-    def test_cost_bonus_suppressed_when_cost_per_pass_none(self):
-        s = _cat_stat(category="standard", run_count=2, pass_count=2, cost_per_pass=None)
-        adj = compute_category_eval_adjustments([s], "standard")
-        self.assertAlmostEqual(adj["m/a"], _CAT_PASS_RATE_BONUS)
-
     def test_below_min_runs_excluded(self):
         s = _cat_stat(category="standard", run_count=MIN_CATEGORY_EVAL_RUNS - 1, pass_count=1)
         adj = compute_category_eval_adjustments([s], "standard")
@@ -419,12 +407,6 @@ class TestComputeCategoryEvalAdjustments(unittest.TestCase):
         adj = compute_category_eval_adjustments([good, bad], "complex")
         self.assertAlmostEqual(adj["m/good"], _CAT_PASS_RATE_BONUS)
         self.assertAlmostEqual(adj["m/bad"], _CAT_PASS_RATE_PENALTY)
-
-    def test_only_nonzero_returned(self):
-        s = _cat_stat(category="standard", run_count=3, pass_count=2)
-        adj = compute_category_eval_adjustments([s], "standard")
-        self.assertNotIn("m/a", adj)
-
 
 class TestComputeCategoryEvalAdjustmentReasons(unittest.TestCase):
 

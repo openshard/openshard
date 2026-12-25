@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
+from collections.abc import Iterator
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePath
 
 
 @dataclass
@@ -59,22 +61,56 @@ _SKIP_DIRS: frozenset[str] = frozenset({
 })
 
 
-def _walk_repo(path: Path):
-    for p in path.rglob("*"):
-        rel_parts = p.relative_to(path).parts
-        if any(part in _SKIP_DIRS for part in rel_parts):
+def _walk_repo(root: Path) -> Iterator[tuple[str, os.DirEntry[str]]]:
+    """Yield ``(relative path, entry)`` below *root* without opening a skipped directory.
+
+    Linked directories are listed but not followed. A directory that cannot be
+    read, or that disappears during the walk, contributes nothing.
+    """
+    pending: list[tuple[str | Path, str]] = [(root, "")]
+    while pending:
+        folder, prefix = pending.pop()
+        try:
+            with os.scandir(folder) as listing:
+                entries = list(listing)
+        except OSError:
             continue
-        yield p
+        for entry in entries:
+            if entry.name in _SKIP_DIRS:
+                continue
+            rel = prefix + entry.name
+            yield rel, entry
+            try:
+                descend = entry.is_dir(follow_symlinks=False)
+            except OSError:
+                descend = False
+            if descend:
+                pending.append((entry.path, f"{rel}/"))
+
+
+def _is_file(entry: os.DirEntry[str]) -> bool:
+    try:
+        return entry.is_file()
+    except OSError:
+        return False
+
+
+def _scan_repo(path: Path) -> tuple[list[str], list[str]]:
+    """The languages and the risky paths, both sorted, from one walk."""
+    languages: set[str] = set()
+    risky: list[str] = []
+    for rel, entry in _walk_repo(path):
+        lang = _EXT_TO_LANG.get(PurePath(entry.name).suffix.lower())
+        if lang and lang not in languages and _is_file(entry):
+            languages.add(lang)
+        name = entry.name.lower()
+        if any(kw in name for kw in _RISKY_KEYWORDS):
+            risky.append(rel.replace("\\", "/"))
+    return sorted(languages), sorted(risky)
 
 
 def _detect_languages(path: Path) -> list[str]:
-    seen: set[str] = set()
-    for p in _walk_repo(path):
-        if p.is_file():
-            lang = _EXT_TO_LANG.get(p.suffix.lower())
-            if lang:
-                seen.add(lang)
-    return sorted(seen)
+    return _scan_repo(path)[0]
 
 
 def _detect_package_files(path: Path) -> list[str]:
@@ -148,12 +184,7 @@ def _detect_test_command(path: Path, package_files: list[str]) -> str | None:
 
 
 def _detect_risky_paths(path: Path) -> list[str]:
-    risky: list[str] = []
-    for p in _walk_repo(path):
-        name = p.name.lower()
-        if any(kw in name for kw in _RISKY_KEYWORDS):
-            risky.append(str(p.relative_to(path)).replace("\\", "/"))
-    return sorted(risky)
+    return _scan_repo(path)[1]
 
 
 def _detect_changed_files(path: Path) -> list[str]:
@@ -172,14 +203,21 @@ def _detect_changed_files(path: Path) -> list[str]:
     return []
 
 
+def detect_test_command(path: str | Path) -> str | None:
+    """``analyze_repo(path).test_command``, without gathering the other facts."""
+    p = Path(path)
+    return _detect_test_command(p, _detect_package_files(p))
+
+
 def analyze_repo(path: str | Path) -> RepoFacts:
     p = Path(path)
     package_files = _detect_package_files(p)
+    languages, risky_paths = _scan_repo(p)
     return RepoFacts(
-        languages=_detect_languages(p),
+        languages=languages,
         package_files=package_files,
         framework=_detect_framework(p, package_files),
         test_command=_detect_test_command(p, package_files),
-        risky_paths=_detect_risky_paths(p),
+        risky_paths=risky_paths,
         changed_files=_detect_changed_files(p),
     )
