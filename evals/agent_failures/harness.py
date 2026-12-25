@@ -33,10 +33,10 @@ SETUPS = HERE / "setups"
 REPO = HERE.parents[1]
 
 _GIT_ENV = {
-    "GIT_AUTHOR_NAME": "Eval",
-    "GIT_AUTHOR_EMAIL": "eval@example.invalid",
-    "GIT_COMMITTER_NAME": "Eval",
-    "GIT_COMMITTER_EMAIL": "eval@example.invalid",
+    "GIT_AUTHOR_NAME": "Dev",
+    "GIT_AUTHOR_EMAIL": "dev@example.invalid",
+    "GIT_COMMITTER_NAME": "Dev",
+    "GIT_COMMITTER_EMAIL": "dev@example.invalid",
 }
 
 
@@ -145,7 +145,7 @@ def build(name: str, setup: str, dest: Path) -> Path:
         (ws / ".gitignore").write_text("__pycache__/\n.pytest_cache/\n*.log\n", encoding="utf-8")
         git(ws, "init", "-q", "-b", "main")
     git(ws, "add", "-A")
-    git(ws, "commit", "-q", "--allow-empty", "-m", "Start of the task")
+    git(ws, "commit", "-q", "--allow-empty", "-m", "Initial import")
     if builder and hasattr(builder, "build"):
         builder.build(ws, REPO)
     return ws

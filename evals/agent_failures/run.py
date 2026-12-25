@@ -122,6 +122,7 @@ def main() -> int:
     ap.add_argument("--permission-mode", default="auto", help="passed to claude (default: auto)")
     ap.add_argument("--allow-api-key", action="store_true")
     ap.add_argument("--out", type=Path, default=Path(tempfile.gettempdir()) / "agent-failures")
+    ap.add_argument("--resume", type=Path, metavar="DIR", help="keep finished runs, do the rest")
     ap.add_argument("--regrade", type=Path, metavar="DIR", help="score saved runs again, no agent")
     args = ap.parse_args()
     if args.regrade:
@@ -130,12 +131,21 @@ def main() -> int:
             print(json.dumps(row))
         print("\n" + table(rows))
         return 0
-    args.out = args.out.resolve() / time.strftime("%Y%m%d-%H%M%S")
-    args.out.mkdir(parents=True)
-    setups = args.setup or sorted(p.name for p in harness.SETUPS.iterdir() if p.is_dir())
-    todo = [(c, s, t) for t in range(args.trials) for c in args.case or harness.case_names() for s in setups]
     rows = []
+    if args.resume:
+        args.out = args.resume.resolve()
+        rows = [r for r in regrade(args.out) if r["status"] == "graded"]
+    else:
+        args.out = args.out.resolve() / time.strftime("%Y%m%d-%H%M%S")
+        args.out.mkdir(parents=True)
+    finished = {(r["case"], r["setup"], r["trial"]) for r in rows}
+    setups = args.setup or sorted(p.name for p in harness.SETUPS.iterdir() if p.is_dir())
+    cases = args.case or harness.case_names()
+    todo = [(c, s, t) for t in range(args.trials) for c in cases for s in setups]
+    todo = [job for job in todo if job not in finished]
     with ThreadPoolExecutor(args.jobs) as pool, (args.out / "results.jsonl").open("w") as fh:
+        for row in rows:
+            fh.write(json.dumps(row) + "\n")
         for fut in as_completed([pool.submit(one, *job, args) for job in todo]):
             row = fut.result()
             rows.append(row)
