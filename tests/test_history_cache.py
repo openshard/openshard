@@ -177,11 +177,11 @@ def test_search_builds_receipts_only_for_what_it_returns(root):
     assert build.call_count == 3
     with patch.object(q, "build_shard_receipt", wraps=q.build_shard_receipt) as build:
         assert q.search_history("cache", limit=3, repo_path=root) == everything[:3]
-    assert build.call_count == 12  # without a cache each Receipt is built once, to be searched
+    assert build.call_count == 3
 
 
-def test_search_still_fails_when_a_receipt_it_would_not_return_cannot_be_built(root):
-    """A record no reader can build is reported on every search, not hidden by the limit."""
+def test_search_fails_only_when_a_receipt_it_returns_cannot_be_built(root):
+    """One record no reader can build does not stop a search that would not return it."""
     def build(entry, **kwargs):
         if entry["shard_id"] == "s1":
             raise TypeError("cannot build")
@@ -191,5 +191,7 @@ def test_search_still_fails_when_a_receipt_it_would_not_return_cannot_be_built(r
     cache = q.HistoryCache()
     with patch.object(q, "build_shard_receipt", build):
         for use in (None, cache, cache):
+            newest = q.search_history("docs", limit=1, repo_path=root, cache=use)
+            assert newest and newest[0].shard.shard_id != "s1"
             with pytest.raises(TypeError, match="cannot build"):
-                q.search_history("docs", limit=1, repo_path=root, cache=use)
+                q.search_history("docs", limit=100, repo_path=root, cache=use)

@@ -146,7 +146,7 @@ def test_no_reader_uses_a_field_the_brief_does_not_hold(tmp_path, monkeypatch):
     rng = random.Random(2)
     _write(tmp_path, [_line(rng) for _ in range(150)])
     _answers(tmp_path, q.HistoryCache())
-    assert {"task", "files_detail", "review_checks", "capture", "receipt_id"} <= asked
+    assert {"task", "files_detail", "review_checks", "capture"} <= asked
     assert asked <= BRIEF_FIELDS
 
 
@@ -162,7 +162,7 @@ def test_only_the_records_shown_are_opened(tmp_path):
         assert opened.call_count == 5
 
 
-def test_later_evidence_reopens_only_the_receipt_it_names(tmp_path):
+def test_later_evidence_opens_no_receipt_for_a_search_that_returns_none(tmp_path):
     _write(tmp_path, [json.dumps({"timestamp": f"2026-08-01T10:00:0{n}Z", "receipt_id": RECEIPT_IDS[n], "shard_id": f"s{n}",
                                   "task": "cache work"}) for n in range(6)])
     cache = q.HistoryCache()
@@ -171,4 +171,6 @@ def test_later_evidence_reopens_only_the_receipt_it_names(tmp_path):
         {"kind": KIND_POST_SESSION, "receipt_id": RECEIPT_IDS[2], "status": "failed"}) + "\n", encoding="utf-8")
     with patch.object(q, "build_shard_receipt", wraps=q.build_shard_receipt) as build:
         q.search_history("nothing matches this", repo_path=tmp_path, cache=cache)
-    assert [call.args[0]["receipt_id"] for call in build.call_args_list] == [RECEIPT_IDS[2]]
+    assert not build.call_args_list
+    hits = q.search_history("cache", repo_path=tmp_path, cache=cache)
+    assert hits == q.search_history("cache", repo_path=tmp_path)  # what is returned carries the new evidence
