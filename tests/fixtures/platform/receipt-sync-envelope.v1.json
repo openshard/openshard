@@ -5743,6 +5743,13 @@
                           "review_commented",
                           "agent_mention"
                         ]
+                      },
+                      "origin": {
+                        "description": "Another agent wrote this message; it is not in the human counts. Absent = not shown to be an agent's.",
+                        "type": "string",
+                        "enum": [
+                          "agent"
+                        ]
                       }
                     },
                     "required": [
