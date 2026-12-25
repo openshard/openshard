@@ -294,7 +294,7 @@ def _tool_payload(payload: HookPayload, data: Mapping[str, Any], extra: Mapping[
     if status in ("error", "blocked", "cancelled"):
         payload.event = EVENT_POST_TOOL_USE_FAILURE
     if kind == TOOL_KIND_COMMAND:
-        payload.command = _str_or_none(args.get("command"))
+        payload.command = _str_or_none(args.get("command"), None)
         # A blocked or cancelled command never produced a result: a failed
         # tool call, but never a failed *check*. ``ok`` stays no outcome --
         # Hermes documents it as "Tool completed normally", not "exited 0".
@@ -394,5 +394,5 @@ def extract_hermes_payload(
         payload.attrs = _subagent_attrs(name, extra)
     elif name in ("pre_approval_request", "post_approval_response"):
         payload.attrs = _approval_attrs(name, extra)
-        payload.command = _str_or_none(extra.get("command"))
+        payload.command = _str_or_none(extra.get("command"), None)
     return payload

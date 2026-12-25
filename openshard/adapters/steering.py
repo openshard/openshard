@@ -56,6 +56,7 @@ from openshard.adapters.capture_agents import (
     AGENT_HERMES,
     AGENT_OPENCODE,
 )
+from openshard.adapters.prompt_origin import ORIGIN_AGENT, prompt_origin
 from openshard.adapters.steering_intent import CONFIDENCES, INTENTS, METHOD, classify_intent
 
 VERSION = 1
@@ -262,11 +263,14 @@ _CLAUDE_REJECTION = "The user doesn't want to proceed with this tool use"
 
 
 def prompt_facts(prompt: object) -> dict[str, Any] | None:
-    """``{intent, confidence, rule, chars}`` for a human prompt; the text itself is not kept."""
+    """``{intent, confidence, rule, chars}`` for a prompt, plus ``origin`` when another agent wrote it
+    (``prompt_origin``); the text itself is not kept."""
     if not isinstance(prompt, str) or not prompt.strip():
         return None
     result = classify_intent(prompt)
-    return {"intent": result.intent, "confidence": result.confidence, "rule": result.rule, "chars": len(prompt)}
+    facts = {"intent": result.intent, "confidence": result.confidence, "rule": result.rule, "chars": len(prompt)}
+    origin = prompt_origin(prompt)
+    return {**facts, "origin": origin} if origin else facts
 
 
 def valid_prompt_facts(raw: object) -> dict[str, Any] | None:
@@ -280,7 +284,12 @@ def valid_prompt_facts(raw: object) -> dict[str, Any] | None:
         return None
     if isinstance(chars, bool) or not isinstance(chars, int) or chars < 0:
         return None
-    return {"intent": intent, "confidence": confidence, "rule": rule, "chars": chars}
+    facts = {"intent": intent, "confidence": confidence, "rule": rule, "chars": chars}
+    return {**facts, "origin": ORIGIN_AGENT} if raw.get("origin") == ORIGIN_AGENT else facts
+
+
+def _origin(facts: Mapping[str, Any]) -> dict[str, str]:
+    return {"origin": facts["origin"]} if "origin" in facts else {}
 
 
 # ---------------------------------------------------------------------------
@@ -453,6 +462,7 @@ def _note_prompt(buf: dict, facts: dict | None, repo_root: Path, now: str, promp
                     event["think_capped"] = True
     if facts is not None:
         event["prompt_chars"] = facts["chars"]
+        event.update(_origin(facts))
         if event["kind"] == KIND_FOLLOW_UP:
             event.update(intent=facts["intent"], intent_confidence=facts["confidence"], intent_rule=facts["rule"])
     elif event["kind"] == KIND_FOLLOW_UP:
@@ -494,7 +504,7 @@ def _busy_message(buf: dict, facts: dict | None, now: str, prompt_event: dict | 
                              "after": _after_activity(buf, now), "source": SOURCE_HOOK}
     if facts is not None:
         event.update(intent=facts["intent"], intent_confidence=facts["confidence"], intent_rule=facts["rule"],
-                     prompt_chars=facts["chars"])
+                     prompt_chars=facts["chars"], **_origin(facts))
     else:
         event.update(intent="unknown", intent_confidence="low", intent_rule="no_prompt_text")
     _add(buf, event)
@@ -1107,7 +1117,7 @@ def _interjection(buf: dict, at: str, text: str | None, **marks: Any) -> None:
                              "after": _after_activity(buf, at), "source": SOURCE_TRANSCRIPT, **marks}
     if facts is not None:
         event.update(intent=facts["intent"], intent_confidence=facts["confidence"], intent_rule=facts["rule"],
-                     prompt_chars=facts["chars"])
+                     prompt_chars=facts["chars"], **_origin(facts))
     else:
         event.update(intent="unknown", intent_confidence="low", intent_rule="no_prompt_text")
     if _add(buf, event):
