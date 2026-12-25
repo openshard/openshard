@@ -303,6 +303,43 @@ jobs:
                 echo "::notice::$sha names Claude cloud session $claude_session; asking OpenShard to corroborate it with a captured Receipt."
               fi
             fi
+            # A squash merge drops the trailers of the commits it squashes. When every one of the
+            # pull request's own commits names the same agent (or the same Claude cloud session),
+            # the merge is that agent's work too. Mixed, unmarked or cut-off lists stay unknown.
+            # Usage stays on the branch commits' own Receipts, so it is never counted twice.
+            merge_fallback=false
+            if [[ -z "$agent" && -z "$claude_session" && "$GITHUB_EVENT_NAME" == push &&
+                  "${GITHUB_REF:-}" == refs/heads/main && "$sha" == "$GITHUB_SHA" && "${pr_number:-}" =~ ^[0-9]+$ ]] &&
+               jq -e --arg sha "$sha" 'any(.[]; .merged_at != null and .merge_commit_sha == $sha and .base.ref == "main")' <<<"$prs" >/dev/null; then
+              pr_commits=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/${GITHUB_REPOSITORY}/pulls/${pr_number}/commits?per_page=100" || echo '[]')
+              pr_marks=$(jq -c '
+                def mark($re): [split("\n")[] | capture($re; "i").v | sub("[[:space:]]+$"; "")] | last // "";
+                def same: if (unique | length) == 1 then .[0] else "" end;
+                if length == 0 or length >= 100 then {} else
+                  [.[] | select((.parents | length) < 2) | .commit.message] as $m
+                  | { agent: ([$m[] | mark("^Openshard-Agent:[[:space:]]*(?<v>.+)$")] | same),
+                      model: ([$m[] | mark("^Openshard-Model:[[:space:]]*(?<v>.+)$")] | same),
+                      provider: ([$m[] | mark("^Openshard-Provider:[[:space:]]*(?<v>.+)$")] | same),
+                      surface: ([$m[] | mark("^Openshard-Surface:[[:space:]]*(?<v>.+)$")] | same),
+                      session: ([$m[] | mark("^Claude-Session:[[:space:]]*https://claude\\.ai/code/(?<v>session_[A-Za-z0-9]{8,128})[[:space:]]*$")] | same) }
+                end' <<<"$pr_commits" 2>/dev/null || echo '{}')
+              agent=$(jq -r '.agent // ""' <<<"$pr_marks")
+              if [[ -n "$agent" ]]; then
+                model=$(jq -r '.model // ""' <<<"$pr_marks")
+                provider=$(jq -r '.provider // ""' <<<"$pr_marks")
+                surface=$(jq -r '.surface // ""' <<<"$pr_marks")
+                cost="" tokens_in="" tokens_out="" tokens_cache_read="" tokens_cache_creation="" tokens_cache_creation_1h=""
+                echo "::notice::Every commit of pull request #$pr_number names $agent; recording its merge $sha as that agent's work."
+              else
+                claude_session=$(jq -r '.session // ""' <<<"$pr_marks")
+                if [[ -n "$claude_session" ]]; then
+                  merge_fallback=true
+                  model="" provider="" surface="" cost="" tokens_in="" tokens_out="" tokens_cache_read="" tokens_cache_creation="" tokens_cache_creation_1h=""
+                  echo "::notice::Every commit of pull request #$pr_number names Claude cloud session $claude_session; asking OpenShard to corroborate it."
+                fi
+              fi
+            fi
             record_merge=false
             if [[ -z "$agent" && -z "$claude_session" && "$GITHUB_EVENT_NAME" == push &&
                   "${GITHUB_REF:-}" == refs/heads/main && "$sha" == "$GITHUB_SHA" ]] &&
@@ -467,6 +504,13 @@ jobs:
               [[ -n "$oidc_token" && "$oidc_token" != "null" ]] || exit 1
               delivery_rc=0
               deliver_receipt || delivery_rc=$?
+              if [[ "$delivery_rc" -eq 3 && "${merge_fallback:-false}" == true ]]; then
+                # Capture never saw that session: keep the merge's CI evidence, agent unknown.
+                echo "::notice::Claude cloud session $claude_session was not observed by OpenShard capture; recording merge evidence for $sha only."
+                merge_fallback=false claude_session="" unattributed=true
+                payload=$(jq -c 'del(.claude_session_id) | .record_merge = true' <<<"$payload")
+                continue
+              fi
               if [[ "$delivery_rc" -ne 3 || "$session_wait_attempts" -le 0 ]]; then break; fi
               session_wait_attempts=$((session_wait_attempts - 1))
               sleep "${OPENSHARD_SESSION_WAIT_SECONDS:-60}"

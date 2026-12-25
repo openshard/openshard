@@ -41,13 +41,33 @@ _RE_NOISE_BLOCK = re.compile(
 )
 
 def strip_transport_blocks(text: str) -> str:
-    """*text* without whole transport wrappers (``<system-reminder>…</system-reminder>`` and command echoes).
+    """*text* without whole transport wrappers (``<system-reminder>…</system-reminder>``, command echoes, a relay's frame).
 
     Callers that cut a prompt short must do this first: a cut that lands inside
     a wrapper loses its closing tag, and the wrapper's words are then read as
     the task.
     """
-    return _RE_NOISE_BLOCK.sub(" ", text)
+    return _strip_relay_frame(_RE_NOISE_BLOCK.sub(" ", text))
+
+
+# A Claude project thread gets its work inside ``<relay from="...">``: the person's own
+# messages as ``<cited author="user">``, then a coordinator's ``<note>``.
+_RE_RELAY = re.compile(r"<relay\s+from=\"[^\"]*\"[^>]*>(?P<body>.*?)(?:</relay\s*>|\Z)", re.S | re.I)
+_RE_RELAY_PERSON = re.compile(r"<cited\b[^>]*\bauthor=\"user\"[^>]*>(?P<said>.*?)</cited\s*>", re.S | re.I)
+_RE_RELAY_NOTE = re.compile(r"<note\b[^>]*>(?P<said>.*?)(?:</note\s*>|\Z)", re.S | re.I)
+
+
+def _strip_relay_frame(text: str) -> str:
+    """What a relayed prompt asks: the person's own words, else the note. Other text is unchanged."""
+    relay = _RE_RELAY.search(text)
+    if relay is None:
+        return text
+    body = relay.group("body")
+    for part in (_RE_RELAY_PERSON, _RE_RELAY_NOTE):
+        said = "\n".join(m.group("said").strip() for m in part.finditer(body)).strip()
+        if said:
+            return said
+    return text
 
 
 _RE_TAG = re.compile(r"</?[A-Za-z][\w:-]*(?:\s[^<>]*)?/?>")
