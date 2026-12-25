@@ -980,7 +980,7 @@ def _claude_queue_operation(buf: dict, record: Mapping[str, Any], at: str, *, be
         text = content if isinstance(content, str) else None
         if text is not None and text.lstrip().startswith(("<", "/")):
             return  # a slash command or harness plumbing, not a message to the agent
-        if not _turn_running(buf, at):
+        if not _turn_running(buf, at) or _opened_the_turn(state, at, text):
             # The prompt that opens the next turn, passed through the queue (``claude -p``, ``--continue``):
             # it is that turn's initial prompt or follow-up, already recorded from the hook.
             idle = state.get("idle_enqueues")
@@ -997,6 +997,14 @@ def _claude_queue_operation(buf: dict, record: Mapping[str, Any], at: str, *, be
                 waiting.remove(queued)  # that prompt taken off the queue: not a message typed mid-turn
                 return
         state["dequeues"] = (state["dequeues"] + [at])[-_MAX_DEQUEUES:]
+
+
+def _opened_the_turn(state: Mapping[str, Any], at: str, text: str | None) -> bool:
+    """Whether the message queued at *at* is the prompt a hook recorded in that same second. Hook times are
+    whole seconds, so a prompt queued just before its hook can look as if it came after it."""
+    return text is not None and any(
+        e.get("kind") in (KIND_INITIAL, KIND_FOLLOW_UP) and e.get("prompt_chars") == len(text)
+        and str(e.get("at"))[:19] == at[:19] for e in state["events"])
 
 
 def _turn_running(buf: dict, at: str) -> bool:

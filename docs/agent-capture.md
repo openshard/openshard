@@ -115,7 +115,12 @@ skips hooks until trusted or approved) leaves no trace, and a plugin can fail
 to load. `openshard doctor` therefore shows a separate `Capture verified`
 line per agent, green only once a session from that agent is recorded in the
 repository's `.openshard/runs.jsonl`, and reports a configured agent with no
-recorded session as `Configured but unverified` with what to check.
+recorded session as `Configured but unverified` with what to check. A Receipt
+rebuilt from a transcript or imported from history does not count: no hook
+delivered it. Claude's cloud containers set `CLAUDE_CODE_IGNORE_PERSISTED_TRUST`,
+which makes Claude Code skip a repository's own hooks; `setup` and `doctor` say
+so. Such a session's commits still get Receipts, rebuilt from Claude Code's
+transcript and labelled that way, and Openshard re-runs their checks itself.
 
 **Agents stay fail-open.** A refused or unreachable service never blocks
 the agent: command hooks exit 0 (Cursor still receives its decision reply),

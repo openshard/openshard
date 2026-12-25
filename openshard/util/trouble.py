@@ -33,6 +33,7 @@ WORDS = {
     "upload": "sending Receipts to the dashboard",
     "cloud_capture": "sending a cloud session",
     "cloud_capture_refused": "sending a cloud session (the dashboard refused this credential)",
+    "cloud_capture_limit": "sending a session's later Receipts (one session can send 500)",
     "check": "re-running checks",
     "background_start": "starting background work",
 }
@@ -41,7 +42,15 @@ WORDS = {
 FIXES = {
     "cloud_capture_refused": "rebuild the plugin for the organisation the credential was created in: "
                              "openshard plugin claude --token-file <file> --org <organisation>",
+    "cloud_capture_limit": "start a new session; the Receipts that were not sent are still on this machine",
 }
+
+
+LIMIT_KIND = "cloud_capture_limit"
+
+
+class SessionReceiptLimit(Exception):
+    """One session made more Receipts than the dashboard takes from a session."""
 
 
 class CaptureRefused(Exception):
@@ -147,5 +156,5 @@ def trouble_lines(rows: list[dict], *, now: float | None = None) -> list[str]:
     return out
 
 
-__all__ = ["CaptureRefused", "FIXES", "carry_on", "clear_trouble", "note_trouble", "read_trouble", "recent_trouble",
-           "trouble_lines"]
+__all__ = ["CaptureRefused", "FIXES", "LIMIT_KIND", "SessionReceiptLimit", "carry_on", "clear_trouble",
+           "note_trouble", "read_trouble", "recent_trouble", "trouble_lines"]

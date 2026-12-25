@@ -26,7 +26,8 @@ Truth rules
   session's previous captured commit ended (a state file per session under
   the Openshard home) and ends at this commit's time.
 * Verification is not claimed here. The checks the agent ran are listed as
-  its tool calls; the verdict comes from the independent CI run.
+  its tool calls; the verdict comes from Openshard's own re-run of the commit
+  (started once the Receipt is written) or the independent CI run.
 """
 from __future__ import annotations
 
@@ -346,6 +347,8 @@ def capture_commit(repo_path: Path, *, rev: str = "HEAD", session_id: str | None
 DISABLE_ENV = "OPENSHARD_COMMIT_CAPTURE"
 WAIT_SECONDS = 120.0
 _POLL_SECONDS = 0.5
+_GIT_HOOK_ENV = frozenset({"GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX", "GIT_COMMON_DIR",
+                           "GIT_OBJECT_DIRECTORY", "GIT_EXEC_PATH", "GIT_EDITOR"})
 
 
 def _log(line: str) -> None:
@@ -356,6 +359,22 @@ def _log(line: str) -> None:
             fh.write(f"{datetime.now(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')} {line}\n")
     except OSError:
         pass
+
+
+def _schedule_verify(repo: Path, entry: dict | None) -> None:
+    """Openshard's own re-run of the commit's checks, as a hook-captured commit gets
+    (``verification/auto.py``; same opt-outs). The run syncs its own result."""
+    from openshard.verification.auto import _spawn_detached, schedule_commit_verify
+
+    def spawn(argv: list[str], cwd: Path) -> bool:
+        # This process descends from ``git commit``: git's own GIT_INDEX_FILE / GIT_DIR
+        # would point the re-run's git at the commit in progress instead of its copy.
+        for name in [n for n in os.environ if n in _GIT_HOOK_ENV]:
+            del os.environ[name]
+        return _spawn_detached(argv, cwd)
+
+    if schedule_commit_verify(repo, entry, spawner=spawn):
+        _log(f"{repo}: checks re-run started")
 
 
 def run_after_commit(repo: Path, old_head: str, session_id: str, expected_tree: str, *, wait: float = WAIT_SECONDS,
@@ -397,6 +416,8 @@ def run_after_commit(repo: Path, old_head: str, session_id: str, expected_tree: 
 
             result = flush(repo)
             _log(f"{repo}: sync sent {getattr(result, 'sent', '?')} ({getattr(result, 'stopped', None) or 'ok'})")
+        if report.status == "written":
+            _schedule_verify(repo, report.entry)
         return report.receipt_id
     except CaptureUnavailable as exc:
         _log(f"{repo}: not recorded: {exc}")
