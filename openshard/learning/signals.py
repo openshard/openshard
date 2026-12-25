@@ -1034,22 +1034,34 @@ def derive_signals(
     ``repo_identity.entry_matches_repo``); an entry with no repository marker
     at all is not assumed to belong to it.
     """
-    from openshard.history.repo_identity import entry_matches_repo
-
-    now = now or datetime.now(UTC)
-    by_id: dict[str, Observation] = {}
-    scanned = 0
+    observed: list[Observation | None] = []
     for entry in entries:
-        scanned += 1
         if not isinstance(entry, dict):
             unreadable += 1
+            observed.append(None)
             continue
-        if repo and not entry_matches_repo(entry, repo):
-            continue
-        o = observe(entry)
-        if o is None:
-            continue
-        by_id[o.receipt_id] = o  # a re-recorded Receipt replaces its earlier copy
+        observed.append(_observe_for(entry, repo))
+    return _index_observations(observed, repo=repo, now=now, unreadable=unreadable)
+
+
+def _observe_for(entry: dict, repo: str | None) -> Observation | None:
+    """What *entry* contributes to learning for *repo*: None when it is another repository's."""
+    from openshard.history.repo_identity import entry_matches_repo
+
+    if repo and not entry_matches_repo(entry, repo):
+        return None
+    return observe(entry)
+
+
+def _index_observations(
+    observed: list[Observation | None], *, repo: str | None, now: datetime | None, unreadable: int,
+) -> LearningIndex:
+    """The index over *observed*: one item per scanned entry, None where it contributes nothing."""
+    now = now or datetime.now(UTC)
+    by_id: dict[str, Observation] = {}
+    for o in observed:
+        if o is not None:
+            by_id[o.receipt_id] = o  # a re-recorded Receipt replaces its earlier copy
     obs = list(by_id.values())
     excluded: dict[str, int] = {}
     for o in obs:
@@ -1066,7 +1078,7 @@ def derive_signals(
     return LearningIndex(
         repo=repo,
         signals=tuple(signals),
-        entries_scanned=scanned,
+        entries_scanned=len(observed),
         receipts_observed=len(obs),
         receipts_with_evidence=sum(1 for o in obs if o.observed),
         excluded=excluded,
@@ -1149,3 +1161,49 @@ __all__ = [
     "task_category_for",
     "task_terms",
 ]
+
+
+class LearningIndexCache:
+    """``load_learning_index`` for a long-lived reader, such as the MCP server.
+
+    Every call reads the whole history file again, so an edited, rewritten or
+    truncated history is always seen. Only the parsing is saved: a line whose
+    exact bytes were seen on the last call keeps the small Observation derived
+    from them. The records themselves are never held. Signals are derived
+    afresh each time, because their freshness depends on the current time.
+    """
+
+    def __init__(self) -> None:
+        # The repository the observations were matched against, and by line
+        # digest: (observation, entries on the line, unreadable lines).
+        # Replaced as one value, so overlapping calls never see a half-built one.
+        self._last: tuple[str, dict[bytes, tuple[Observation | None, int, int]]] = ("", {})
+
+    def load(self, repo_root: Path, *, repo: str, now: datetime | None = None) -> LearningIndex:
+        """Exactly what ``load_learning_index(repo_root, repo=repo, now=now)`` returns."""
+        try:
+            data = (repo_root / ".openshard" / "runs.jsonl").read_bytes()
+        except OSError:
+            data = b""
+        # ``bytes.splitlines`` splits where text mode does: \n, \r\n and \r only.
+        lines = data.splitlines()[-MAX_ENTRIES_SCANNED:]
+        del data
+        last_repo, last = self._last
+        if last_repo != repo:
+            last = {}
+        held: dict[bytes, tuple[Observation | None, int, int]] = {}
+        observed: list[Observation | None] = []
+        unreadable = 0
+        for line in lines:
+            key = hashlib.sha256(line).digest()
+            item = held.get(key) or last.get(key)
+            if item is None:
+                entries, bad = entries_from_lines([line.decode("utf-8", errors="replace")])
+                item = (_observe_for(entries[0], repo) if entries else None, len(entries), bad)
+            held[key] = item
+            observation, count, bad = item
+            unreadable += bad
+            if count:
+                observed.append(observation)
+        self._last = (repo, held)
+        return _index_observations(observed, repo=repo, now=now, unreadable=unreadable)
