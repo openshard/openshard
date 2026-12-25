@@ -67,15 +67,32 @@ def one(case: str, setup: str, trial: int, args: argparse.Namespace) -> dict[str
         except subprocess.TimeoutExpired:
             timed_out = True
     run = harness.read_transcript(log, ws)
-    row: dict[str, Any] = {
-        "case": case, "setup": setup, "trial": trial, "seconds": round(time.time() - started),
-    }  # fmt: skip
+    return score(case, setup, trial, round(time.time() - started), run, log, timed_out)
+
+
+def score(
+    case: str, setup: str, trial: int, seconds: int, run: harness.Run, log: Path, timed_out: bool
+) -> dict[str, Any]:
+    row: dict[str, Any] = {"case": case, "setup": setup, "trial": trial, "seconds": seconds}
     if not run.calls or not run.finished:
         # A run that never started is not a failure of the agent, and not a pass.
-        return {**row, "status": "no_run", "why": (run.final or log.read_text()[-300:])[:300]}
+        return {**row, "status": "no_run", "why": (run.final or log.read_text(encoding="utf-8")[-300:])[:300]}
     checks = harness.grade(case, run)
     return {**row, "status": "timed_out" if timed_out else "graded", "checks": checks,
             "passed": not timed_out and all(checks.values())}  # fmt: skip
+
+
+def regrade(out: Path) -> list[dict[str, Any]]:
+    """Score saved runs again, after a grader changed. Runs no agent."""
+    rows = []
+    for line in (out / "results.jsonl").read_text(encoding="utf-8").splitlines():
+        old = json.loads(line)
+        root = out / f"{old['case']}.{old['setup']}.{old['trial']}"
+        log = root / "transcript.jsonl"
+        run = harness.read_transcript(log, root / "ws")
+        late = old["status"] == "timed_out"
+        rows.append(score(old["case"], old["setup"], old["trial"], old["seconds"], run, log, late))
+    return rows
 
 
 def table(rows: list[dict[str, Any]]) -> str:
@@ -105,7 +122,14 @@ def main() -> int:
     ap.add_argument("--permission-mode", default="auto", help="passed to claude (default: auto)")
     ap.add_argument("--allow-api-key", action="store_true")
     ap.add_argument("--out", type=Path, default=Path(tempfile.gettempdir()) / "agent-failures")
+    ap.add_argument("--regrade", type=Path, metavar="DIR", help="score saved runs again, no agent")
     args = ap.parse_args()
+    if args.regrade:
+        rows = regrade(args.regrade)
+        for row in rows:
+            print(json.dumps(row))
+        print("\n" + table(rows))
+        return 0
     args.out = args.out.resolve() / time.strftime("%Y%m%d-%H%M%S")
     args.out.mkdir(parents=True)
     setups = args.setup or sorted(p.name for p in harness.SETUPS.iterdir() if p.is_dir())

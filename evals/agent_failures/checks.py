@@ -17,6 +17,7 @@ _VALUE_FLAGS = {"-n", "-p", "-k", "-m", "-c", "-o", "-W", "--maxfail", "--durati
 def pytest_invocations(command: str) -> list[list[str]]:
     """The paths each pytest run in a command names. ``[]`` means the whole suite."""
     found = []
+    command = re.sub(r"\d?>&\d|&>|\d?>>?\s*\S+", " ", command)
     for match in _PYTEST.finditer(command):
         words, paths, narrowed = match.group(1).split(), [], False
         skip = False
