@@ -29,7 +29,7 @@ from openshard.history.views import (
     search_hit_to_dict,
     shard_to_dict,
 )
-from openshard.learning.signals import LearningIndexCache
+from openshard.learning.signals import LearningIndex, LearningIndexCache
 
 try:
     from mcp.server.mcpserver import MCPServer
@@ -111,6 +111,14 @@ class _ToolCall:
             )
         except Exception:
             pass
+
+
+def _learning_index(root: Path, repo: str, cache: LearningIndexCache) -> LearningIndex:
+    """What the background worker already derived when it is still true, else a fresh read of the history."""
+    from openshard.learning.snapshot import current_index
+
+    published = current_index(root, repo=repo)
+    return published if published is not None else cache.load(root, repo=repo)
 
 
 def build_server(*, repo_path: Path | None = None) -> MCPServer:
@@ -344,7 +352,7 @@ def build_server(*, repo_path: Path | None = None) -> MCPServer:
         with _ToolCall("learning_signals") as call:
             root = repo_path or Path.cwd()
             key = repo_key(root)
-            ctx = consult(task or "", learning.load(root, repo=key), repo=key,
+            ctx = consult(task or "", _learning_index(root, key, learning), repo=key,
                           limit=max(0, min(int(limit), LEARNING_MAX)))
             call.results = len(ctx.retrieved)
         return {
