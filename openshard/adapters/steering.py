@@ -488,6 +488,19 @@ def _note_prompt(buf: dict, facts: dict | None, repo_root: Path, now: str, promp
     note_work_resumed(buf, repo_root, now)
 
 
+def note_opening_ask(buf: dict, facts: dict | None, at: str) -> None:
+    """The first prompt, read from the session's log because no hook carried it (``opening_ask``)."""
+    state = _state(buf)
+    if state.get("prompts_before") or any(e.get("kind") in (KIND_INITIAL, KIND_FOLLOW_UP) for e in state["events"]):
+        return
+    turn = _turn_index(buf, opening=True) if buf.get("receipt_scope") == "turn" else 1
+    event: dict[str, Any] = {"at": at, "turn_index": turn, "source": SOURCE_TRANSCRIPT,
+                             "kind": KIND_INITIAL, "after": "none"}
+    if facts is not None:
+        event.update(prompt_chars=facts["chars"], **_origin(facts))
+    _add(buf, event)
+
+
 def note_work_resumed(buf: dict, repo_root: Path, now: str) -> None:
     """The session works again after a turn end: anything changed meanwhile was not this agent.
 
@@ -1368,6 +1381,7 @@ __all__ = [
     "inherit",
     "note_interrupt",
     "note_model_invocation",
+    "note_opening_ask",
     "note_permission",
     "note_prompt",
     "observe",
