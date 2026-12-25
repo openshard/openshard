@@ -14,6 +14,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from openshard.verification.check_command import (
+    echoed_exits,
     item_outcome,
     runner_summary_outcome,
     shell_for_tool,
@@ -53,6 +54,34 @@ def claude_test_summary(event: str, data: Mapping[str, Any], tool_input: Mapping
     return runner_summary_outcome(command, output, shell=shell_for_tool(tool_name if isinstance(tool_name, str) else None))
 
 
+# Claude Code shortens longer output, so an echoed line could be missing from it.
+_WHOLE_STDOUT_CHARS = 30_000
+_WHOLE_ERROR_CHARS = 10_000
+
+
+def claude_echoed_exits(event: str, data: Mapping[str, Any], tool_input: Mapping[str, Any]) -> dict[int, int]:
+    """Exit statuses a Claude shell call printed for its own checks (``check_command.echoed_exits``).
+
+    Empty when the reported output is not the whole output. Only the numbers are kept.
+    """
+    command = tool_input.get("command")
+    if not isinstance(command, str) or "$?" not in command:
+        return {}
+    if event == "PostToolUse":
+        response = data.get("tool_response")
+        if not isinstance(response, Mapping) or response.get("persistedOutputPath"):
+            return {}
+        output, limit = response.get("stdout"), _WHOLE_STDOUT_CHARS
+    elif event == "PostToolUseFailure":
+        output, limit = data.get("error"), _WHOLE_ERROR_CHARS
+    else:
+        return {}
+    if not isinstance(output, str) or len(output) >= limit:
+        return {}
+    tool_name = data.get("tool_name")
+    return echoed_exits(command, output, shell=shell_for_tool(tool_name if isinstance(tool_name, str) else None))
+
+
 def record_checks(buf: dict, payload: Any, action: str, outcome: str, at: str) -> None:
     """Record each check one command ran, with the outcome that is provably its own.
 
@@ -67,11 +96,13 @@ def record_checks(buf: dict, payload: Any, action: str, outcome: str, at: str) -
     for index, item in enumerate(items):
         status, reason = item_outcome(item, outcome)
         key = payload.command_key if len(items) == 1 or not payload.command_key else f"{payload.command_key[:14]}{index:02d}"
+        # The number the line printed is the check's own exit status.
+        echoed = status != "unknown" and bool(item.get("unattributed")) and "echoed_exit" in item
         # An outcome read off pytest's summary line has no exit code of its own
         # (the command's belongs to the program after it).
         own_exit = status != "unknown" and not (item.get("unattributed") and item.get("summary_outcome"))
         _record_check(buf, item["name"], item["kind"], status=status, at=at,
-                      exit_code=payload.command_exit_code if own_exit else None,
+                      exit_code=item["echoed_exit"] if echoed else payload.command_exit_code if own_exit else None,
                       key=key, unattributed=reason, suite=item.get("suite"))
         note_masked_check(buf, item["name"], item.get("exit_masked"))  # a test line that cannot fail
 

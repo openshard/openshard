@@ -9,6 +9,12 @@ title are the task's first title plus the turn number (``"Revamp website hero
 that ended (a branch change, its pull request merged or closed) is not
 continued: the next prompt starts a new task and may name it.
 
+A task no prompt has opened yet has no first title to carry: a cloud thread's
+first turn can start on a status event the harness sent, with the person's
+message nowhere in the hooks. Its Receipts are marked ``capture.task_unnamed``
+and the first real prompt after them is the task's first prompt, so it names
+the task.
+
 Stored on such a Receipt: ``capture.task_source: task_title_and_turn``,
 ``capture.task_base_title`` (the task's first title, already on the task's
 first Receipt) and ``capture.task_turn`` (the turn this Receipt opened with;
@@ -52,6 +58,25 @@ def inherit(buf: dict, persisted: Mapping[str, Any]) -> None:
         prompts = _count(capture.get("prompt_count")) or 0
         turn = before + prompts if before is not None and prompts else None  # no prompts seen: not known
     buf["task_continued"] = {"base_title": normalize_title_candidate(base), "turn": turn or None}
+    if _unnamed(capture):
+        buf["task_continued"]["unnamed"] = True
+
+
+def _unnamed(capture: Mapping[str, Any]) -> bool:
+    """No prompt of this task has reached a hook, on that Receipt or before it."""
+    if capture.get("prompt_count") != 0:
+        return False
+    if capture.get("task_source") == TASK_SOURCE_CONTINUED:
+        return capture.get("task_unnamed") is True
+    return capture.get("task_source") == "not_captured" and capture.get("start_source") != "resume"
+
+
+def name_unnamed(buf: dict) -> None:
+    """The first real prompt of a task that has none yet: it names the task, so this is no continuation."""
+    info = buf.get("task_continued")
+    if isinstance(info, dict) and info.get("unnamed") is True:
+        buf.pop("task_continued")
+        buf["task_opened_by_prompt"] = True  # steering: this prompt is the task's first, not a follow-up
 
 
 def restore(buf: dict, capture: Mapping[str, Any]) -> None:
@@ -59,6 +84,8 @@ def restore(buf: dict, capture: Mapping[str, Any]) -> None:
     if capture.get("task_source") == TASK_SOURCE_CONTINUED:
         buf["task_continued"] = {"base_title": normalize_title_candidate(capture.get("task_base_title")),
                                  "turn": _count(capture.get("task_turn")) or None}
+        if _unnamed(capture):
+            buf["task_continued"]["unnamed"] = True
 
 
 def continued(buf: Mapping[str, Any]) -> bool:
@@ -79,6 +106,8 @@ def stamp(entry: dict, buf: Mapping[str, Any]) -> None:
         capture["task_base_title"] = info["base_title"]
     if _count(info.get("turn")):
         capture["task_turn"] = info["turn"]
+    if info.get("unnamed") is True:
+        capture["task_unnamed"] = True
 
 
-__all__ = ["continued", "inherit", "restore", "stamp"]
+__all__ = ["continued", "inherit", "name_unnamed", "restore", "stamp"]

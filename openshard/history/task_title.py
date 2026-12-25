@@ -23,6 +23,7 @@ unless a caller supplies one.
 
 from __future__ import annotations
 
+import html
 import re
 import threading
 from collections.abc import Callable, Mapping
@@ -66,16 +67,18 @@ _RE_WAKE_PERSON = re.compile(
 
 
 def _strip_relay_frame(text: str) -> str:
-    """What a relayed prompt asks: the person's own words, else the note. Other text is unchanged."""
+    """What a relayed prompt asks: the person's own words, else the note.
+
+    The frame escapes them (``Let&#39;s``). Other text is unchanged."""
     relay = _RE_RELAY.search(text)
     if relay is None:
         wake = _RE_WAKE_PERSON.search(text)
-        return wake.group("said").strip() or text if wake else text
+        return html.unescape(wake.group("said").strip()) or text if wake else text
     body = relay.group("body")
     for part in (_RE_RELAY_PERSON, _RE_RELAY_NOTE):
         said = "\n".join(m.group("said").strip() for m in part.finditer(body)).strip()
         if said:
-            return said
+            return html.unescape(said)
     return text
 
 

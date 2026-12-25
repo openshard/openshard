@@ -346,7 +346,13 @@ title are the task's first title plus the turn number (`Revamp website hero
 `capture.task_turn` (`adapters/task_continuation.py`). Sync sends no
 `session.task_source` for it (the value is not in the Platform contract yet:
 unknown, never mislabelled). A later prompt in the same Receipt never
-becomes its task either, even when the first had no text. A task that ended
+becomes its task either, even when the first had no text. A cloud thread can
+open on several queued messages, and its prompt hook then fires only for the
+last, a status event nobody wrote. The ask is read from the session's own
+transcript instead, from the messages before the agent's first reply
+(`adapters/opening_ask.py`); when that can't be read, the Receipt has no name
+(`capture.task_unnamed` on the turns after it) and the first prompt a hook
+does carry names the task. A task that ended
 (a branch change, its pull request merged or closed) is not continued: the
 next prompt starts a new task and names it. Receipts sealed before this rule
 keep the excerpt they were sealed with; nothing is rewritten. GitHub-derived
