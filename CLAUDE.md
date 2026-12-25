@@ -254,6 +254,18 @@ Use pyproject.toml and repository CI configuration as the source of truth for ex
 
 
 
+Run tests with `python scripts/run_tests.py`: it picks the tests closest to the change and runs them in parallel. Do not run a plain `python -m pytest` over the whole suite. It runs about 14,000 tests one at a time, and the pull request gate runs the wider set. Use `--all` when the change needs every test locally. Report how many test files were not run.
+
+
+
+After a failure, re-run only the tests that failed while you fix them.
+
+
+
+Write the final title and description when you open a pull request. Every later edit to them restarts the gate.
+
+
+
 If something cannot be verified, state that explicitly.
 
 
