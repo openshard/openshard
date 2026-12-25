@@ -1,6 +1,6 @@
-"""Commands that show only the newest Receipt read it from the end of ``runs.jsonl``.
+"""Commands that show only the newest Receipt parse only that record of ``runs.jsonl``.
 
-``history.store.latest_record`` and ``load_history(...)[-1]`` must name the
+``history.store.newest_record`` and ``load_history(...)[-1]`` must name the
 same record for any file, or ``openshard last`` and ``openshard history``
 would disagree about which Receipt is the latest.
 """
@@ -23,7 +23,7 @@ from openshard.history.feedback import build_feedback_record, log_feedback_recor
 from openshard.history.jsonl_store import history_file_lock, upsert_jsonl
 from openshard.history.receipt_signing import receipt_projection
 from openshard.history.shard_hash import INTEGRITY_AS_STORED_FIELD, compute_shard_hash
-from openshard.history.store import latest_record, load_history
+from openshard.history.store import latest_record, load_history, newest_record
 
 
 def _rec(n: int, *, shard: bool = True, **extra) -> dict:
@@ -79,12 +79,14 @@ def _write(tmp_path: Path, content: str | bytes) -> Path:
     return runs
 
 
-def _assert_same_as_whole_load(runs: Path, coerce: bool) -> None:
-    whole = load_history(runs, coerce=coerce)
-    got = latest_record(runs, coerce=coerce)
+def _assert_same_as_whole_load(runs: Path) -> None:
+    whole = load_history(runs, coerce=False)
+    numbered = newest_record(runs, numbered=True)
+    got = newest_record(runs)
     if not whole:
-        assert got is None
+        assert got is None and numbered is None
         return
+    assert numbered == (len(whole) - 1, whole[-1])
     assert got is not None
     index, record = got
     assert record == whole[-1] and list(record) == list(whole[-1])
@@ -95,70 +97,76 @@ def _assert_same_as_whole_load(runs: Path, coerce: bool) -> None:
         assert index == len(whole) - 1
 
 
-@pytest.mark.parametrize("block", [7, 256, 1 << 20])
 @pytest.mark.parametrize("name", list(HISTORIES))
-def test_latest_record_is_the_last_one_load_history_returns(tmp_path, monkeypatch, name, block) -> None:
-    monkeypatch.setattr(jsonl_store, "_SCAN_BLOCK_BYTES", block)
-    runs = _write(tmp_path, HISTORIES[name])
-    for coerce in (False, True):
-        _assert_same_as_whole_load(runs, coerce)
+def test_newest_record_is_the_last_one_load_history_returns(tmp_path, name) -> None:
+    _assert_same_as_whole_load(_write(tmp_path, HISTORIES[name]))
 
 
-def test_latest_record_matches_on_random_histories(tmp_path, monkeypatch) -> None:
+def test_newest_record_matches_on_random_histories(tmp_path) -> None:
     rng = random.Random(7)
     pieces = [A, B, BARE, TAMPERED, "{}", "[1]", "junk", "", "  ", "\u00e9", "\ufeff", A[:40], B[40:]]
     seps = ["\n"] * 6 + ["\r\n", "\r", "\x0b", "\x0c", "\x1c", "\x85", "\u2028", " "]
     for _ in range(400):
-        monkeypatch.setattr(jsonl_store, "_SCAN_BLOCK_BYTES", rng.choice([5, 64, 500, 1 << 20]))
         text = "".join(rng.choice(pieces) + rng.choice(seps) for _ in range(rng.randrange(8)))
-        _assert_same_as_whole_load(_write(tmp_path, text), rng.random() < 0.5)
+        _assert_same_as_whole_load(_write(tmp_path, text))
 
 
-def test_bytes_that_are_not_utf8(tmp_path) -> None:
-    """At or after the newest record they raise, as a whole load does; before it they are not read."""
+def test_a_huge_line_anywhere(tmp_path) -> None:
+    huge = json.dumps(_rec(4, note="x" * 3_000_000))
+    for lines in ([A, huge], [huge, A], [A, huge[:-1]]):
+        _assert_same_as_whole_load(_write(tmp_path, "\n".join(lines) + "\n"))
+
+
+@pytest.mark.parametrize("at", ["before", "inside", "after"])
+def test_bytes_that_are_not_utf8_raise_as_a_whole_load_does(tmp_path, at) -> None:
+    """Also far before the newest record: damage is not passed over in silence."""
     a, b = A.encode(), B.encode()
-    for content in (a + b"\n" + b + b"\n\xff\n", a + b"\n" + b[:-1] + b"\xff}\n", a + b"\n" + b + b"\n\xed\xa0\x80\n"):
-        runs = _write(tmp_path, content)
-        for read in (load_history, latest_record):
-            with pytest.raises(UnicodeDecodeError):
-                read(runs)
-    runs = _write(tmp_path, a + b"\n\xff\n" + b + b"\n")
-    with pytest.raises(UnicodeDecodeError):
-        load_history(runs)
-    assert latest_record(runs, coerce=False) == (None, json.loads(B))
+    runs = _write(tmp_path, {"before": b"\xff\n" + a + b"\n" + b, "inside": a + b"\n" + b[:-1] + b"\xff}\n",
+                             "after": a + b"\n" + b + b"\n\xed\xa0\x80\n"}[at])
+    for read in (load_history, newest_record):
+        with pytest.raises(UnicodeDecodeError):
+            read(runs)
+
+
+def test_an_older_line_that_breaks_the_json_parser_does_not_hide_the_newest(tmp_path) -> None:
+    """The one input where the two differ: a whole load raises RecursionError on such a line."""
+    assert newest_record(_write(tmp_path, '{"a":' * 200_000 + "\n" + B + "\n")) == (None, json.loads(B))
+
+
+def test_latest_record_still_always_gives_the_index(tmp_path) -> None:
+    assert latest_record(_write(tmp_path, A + "\n" + B + "\n"), coerce=False) == (1, json.loads(B))
 
 
 def test_a_missing_or_unreadable_history_is_none_and_creates_nothing(tmp_path) -> None:
-    assert latest_record(tmp_path / ".openshard" / "runs.jsonl") is None
+    assert newest_record(tmp_path / ".openshard" / "runs.jsonl") is None
     assert not (tmp_path / ".openshard").exists()
     (tmp_path / "d" / "runs.jsonl").mkdir(parents=True)  # a directory where the file should be
-    assert latest_record(tmp_path / "d" / "runs.jsonl") is None
+    assert newest_record(tmp_path / "d" / "runs.jsonl") is None
 
 
 def test_the_read_holds_the_lock_and_goes_ahead_without_it_after_the_wait(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(store, "_READ_LOCK_TIMEOUT_SECONDS", 0.05)
     runs = _write(tmp_path, A + "\n" + B + "\n")
     held: list[bool] = []
-    real = store._newest_stored
+    real = Path.read_text
 
-    def spy(path: Path) -> dict | None:
+    def spy(path: Path, *args, **kwargs) -> str:
         held.append(jsonl_store._intra_process_lock(jsonl_store._lock_path_for(path)).locked())
-        return real(path)
+        return real(path, *args, **kwargs)
 
-    monkeypatch.setattr(store, "_newest_stored", spy)
-    assert latest_record(runs, coerce=False) == (None, json.loads(B))
+    monkeypatch.setattr(Path, "read_text", spy)
+    assert newest_record(runs) == (None, json.loads(B))
     assert held == [True]
     with history_file_lock(runs):
-        assert latest_record(runs, coerce=False) == (None, json.loads(B))
+        assert newest_record(runs) == (None, json.loads(B))
 
 
 @pytest.mark.parametrize(("content", "numbered"), [(BARE, False), (B, True)])
-def test_the_index_is_computed_in_the_same_lock_hold(tmp_path, content, numbered) -> None:
-    """One wait for the lock at most, and the index and the record come from the same state of the file."""
+def test_the_index_and_the_record_come_from_one_read(tmp_path, content, numbered) -> None:
     runs = _write(tmp_path, A + "\n" + content + "\n")
-    with patch.object(store, "history_file_lock", wraps=history_file_lock) as lock:
-        assert latest_record(runs, coerce=False, numbered=numbered) == (1, json.loads(content))
-    assert lock.call_count == 1
+    with patch.object(store, "_read_settled", wraps=store._read_settled) as read:
+        assert newest_record(runs, numbered=numbered) == (1, json.loads(content))
+    assert read.call_count == 1
 
 
 def test_an_interrupted_overwrite_is_redone_before_the_read(tmp_path) -> None:
@@ -168,7 +176,7 @@ def test_an_interrupted_overwrite_is_redone_before_the_read(tmp_path) -> None:
     meta = {"offset": len(A) + 1, "length": len(line), "sha256": hashlib.sha256(line).hexdigest(),
             "dev": st.st_dev, "ino": st.st_ino}
     jsonl_store._redo_path(runs).write_bytes(json.dumps(meta).encode() + b"\n" + line)
-    got = latest_record(runs, coerce=False)
+    got = newest_record(runs)
     assert got is not None and got[1]["note"] == "n"
     assert not jsonl_store._redo_path(runs).exists()
 
@@ -177,9 +185,9 @@ def test_a_record_another_writer_updated_or_appended_is_seen(tmp_path) -> None:
     runs = _write(tmp_path, A + "\n" + B + "\n")
     changed = _rec(2, note="longer than before")
     upsert_jsonl(runs, changed, lambda r: r.get("receipt_id") == changed["receipt_id"], key=changed["receipt_id"])
-    assert latest_record(runs, coerce=False) == (None, changed)
+    assert newest_record(runs) == (None, changed)
     jsonl_store.append_jsonl(runs, _rec(9))
-    assert latest_record(runs, coerce=False) == (None, _rec(9))
+    assert newest_record(runs) == (None, _rec(9))
 
 
 # ---------------------------------------------------------------------------
@@ -188,9 +196,7 @@ def test_a_record_another_writer_updated_or_appended_is_seen(tmp_path) -> None:
 
 COMMANDS = [
     "last", "last --more", "last --full", "last --json", "trust last", "trust last --json", "proof last",
-    "proof last --json", "shard verify last", "reflect last", "reflect last --json", "pr comment", "pr comment --json",
-    "ci check", "ci check --json", "ci check --strict", "apply-last", "candidates-last", "diff-last", "resume-last",
-    "eval create-from-last", "eval create-from-last --json", "verify --dry-run", "verify --dry-run --json",
+    "proof last --json", "shard verify last", "verify --dry-run", "verify --dry-run --json",
     "verify --signature", "verify --signature --json",
 ]
 
@@ -214,13 +220,12 @@ def test_a_command_on_the_newest_receipt_parses_one_record(repo: Path, command: 
 @pytest.mark.parametrize("command", COMMANDS)
 @pytest.mark.parametrize("name", ["empty", "only_malformed", "trailing_malformed", "no_shard_id", "tampered"])
 def test_a_command_prints_what_a_whole_load_gives(repo: Path, command: str, name: str) -> None:
-    def whole(path: Path, *, coerce: bool = True, numbered: bool = False) -> tuple[int, dict] | None:
-        records = load_history(path, coerce=coerce)
-        return (len(records) - 1, records[-1]) if records else None
+    def whole(path: Path, *, numbered: bool = False) -> tuple[int, dict] | None:
+        return latest_record(path, coerce=False)
 
     _write(repo, HISTORIES[name])
     now = CliRunner().invoke(cli, command.split())
-    with patch.object(store, "latest_record", whole):
+    with patch.object(store, "newest_record", whole):
         before = CliRunner().invoke(cli, command.split())
     assert (now.output, now.exit_code) == (before.output, before.exit_code)
 
@@ -232,7 +237,7 @@ def test_feedback_filed_under_the_records_position_is_still_shown(repo: Path, fl
     _write(repo, A + "\n{bad\n" + json.dumps(entry) + "\n")
     log_feedback_record(build_feedback_record(entry, 1, "accepted", "clean result"))
     assert "clean result" in CliRunner().invoke(cli, ["last", flag]).output
-    assert latest_record(repo / ".openshard" / "runs.jsonl", coerce=False, numbered=True) == (1, entry)
+    assert newest_record(repo / ".openshard" / "runs.jsonl", numbered=True) == (1, entry)
 
 
 def test_a_record_without_a_shard_id_is_still_numbered_by_its_position(repo: Path) -> None:

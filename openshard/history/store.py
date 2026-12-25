@@ -57,12 +57,10 @@ from __future__ import annotations
 import copy
 import datetime
 import json
-import os
 from collections.abc import Callable
 from pathlib import Path
-from typing import TypeVar
 
-from openshard.history.jsonl_store import _lines_from_end, amend_last_jsonl, history_file_lock
+from openshard.history.jsonl_store import amend_last_jsonl, history_file_lock
 from openshard.history.shard_hash import (
     INTEGRITY_AS_STORED_FIELD,
     SHARD_HASH_FIELD,
@@ -91,11 +89,10 @@ def _parse_record(line: str) -> dict | None:
 
 
 _READ_LOCK_TIMEOUT_SECONDS = 1.0
-_T = TypeVar("_T")
 
 
-def _read_settled(runs_path: Path, read: Callable[[Path], _T]) -> _T:
-    """``read(runs_path)`` under the history lock, so no in-place line update is half-seen.
+def _read_settled(runs_path: Path) -> str:
+    """The file's text, read under the history lock so no in-place line update is half-seen.
 
     An upsert can overwrite a record's line where it is (``jsonl_store``); a
     reader without the lock could catch that line mid-write. The wait is
@@ -104,40 +101,9 @@ def _read_settled(runs_path: Path, read: Callable[[Path], _T]) -> _T:
     """
     try:
         with history_file_lock(runs_path, timeout=_READ_LOCK_TIMEOUT_SECONDS):
-            return read(runs_path)
+            return runs_path.read_text(encoding="utf-8")
     except OSError:  # LockTimeoutError is an OSError too
-        return read(runs_path)
-
-
-def _read_text(runs_path: Path) -> str:
-    return runs_path.read_text(encoding="utf-8")
-
-
-def _newest_stored(runs_path: Path) -> dict | None:
-    """The last well-formed record as stored, read from the file's end.
-
-    A block of lines is split and parsed as :func:`load_history` does it
-    (``str.splitlines`` also ends a line at U+2028, a form feed and others),
-    so both agree on which record is last. Bytes that are not UTF-8 raise, as
-    there, but only when they come at or after that record.
-    """
-    with runs_path.open("rb") as fh:
-        for _, raw in _lines_from_end(fh, os.fstat(fh.fileno()).st_size, None):
-            for line in reversed(raw.decode("utf-8").splitlines()):
-                record = _parse_record(line)
-                if record is not None:
-                    return record
-    return None
-
-
-def _presented(parsed: dict, coerce: bool) -> dict:
-    """A parsed record as :func:`load_history` returns it (see there)."""
-    parsed.pop(INTEGRITY_AS_STORED_FIELD, None)
-    if not coerce:
-        return parsed
-    record = coerce_shard_entry(parsed, stamp_hash=False)
-    record[INTEGRITY_AS_STORED_FIELD] = verify_shard_hash(parsed)["status"]
-    return record
+        return runs_path.read_text(encoding="utf-8")
 
 
 def load_history(
@@ -175,16 +141,9 @@ def load_history(
     try:
         if not runs_path.exists():
             return []
-        text = _read_settled(runs_path, _read_text)
+        text = _read_settled(runs_path)
     except OSError:
         return []
-    return _records_in(text, coerce, previous, reuse)
-
-
-def _records_in(
-    text: str, coerce: bool, previous: dict[str, dict], reuse: dict[str, dict] | None,
-) -> list[dict]:
-    """The records of a history's *text*, oldest first (:func:`load_history`)."""
     records: list[dict] = []
     for line in text.splitlines():
         known = previous.get(line)
@@ -195,44 +154,62 @@ def _records_in(
         parsed = _parse_record(line)
         if parsed is None:
             continue
-        record = _presented(parsed, coerce)
-        records.append(record)
-        if coerce and reuse is not None:
-            reuse[line] = record
+        parsed.pop(INTEGRITY_AS_STORED_FIELD, None)
+        if coerce:
+            record = coerce_shard_entry(parsed, stamp_hash=False)
+            record[INTEGRITY_AS_STORED_FIELD] = verify_shard_hash(parsed)["status"]
+            records.append(record)
+            if reuse is not None:
+                reuse[line] = record
+        else:
+            records.append(parsed)
     return records
 
 
-def latest_record(
-    runs_path: Path, *, coerce: bool = True, numbered: bool = False,
-) -> tuple[int | None, dict] | None:
-    """The last record of :func:`load_history`, and its index there when that is needed.
+def latest_record(runs_path: Path, *, coerce: bool = True) -> tuple[int, dict] | None:
+    """The newest well-formed record and its index among well-formed records.
 
-    Read from the end of the file without parsing the rest. A receipt uses the
-    index only to name a record that has no ``shard_id``
-    (``build_shard_receipt``), so only then is the history loaded to compute
-    it; otherwise it is ``None``. A caller that needs the position itself
-    passes *numbered*. The whole result is ``None`` when there is no history.
+    The index is the record's position in :func:`load_history` -- the value
+    ``shard_id`` derivation and the receipt renderers already use. ``None``
+    when there is no history.
+    """
+    records = load_history(runs_path, coerce=coerce)
+    if not records:
+        return None
+    return len(records) - 1, records[-1]
+
+
+def newest_record(runs_path: Path, *, numbered: bool = False) -> tuple[int | None, dict] | None:
+    """The last record of ``load_history(runs_path, coerce=False)``, parsing no other when it can.
+
+    The text is read exactly as :func:`load_history` reads it, then walked from
+    its end. The index is the record's position there; finding it means parsing
+    every line, so it is ``None`` unless something can use it: *numbered* asks
+    for it, and a record with no ``shard_id`` is named by it
+    (``build_shard_receipt``). The whole result is ``None`` when there is no history.
     """
     runs_path = Path(runs_path)
-
-    def read(path: Path) -> dict | str | None:
-        """The newest stored record, or the whole text (in the same lock hold) when an index is needed."""
-        if not numbered:
-            stored = _newest_stored(path)
-            if stored is None or (isinstance(stored.get("shard_id"), str) and stored["shard_id"]):
-                return stored
-        return _read_text(path)
-
     try:
         if not runs_path.exists():
             return None
-        found = _read_settled(runs_path, read)
+        text = _read_settled(runs_path)
     except OSError:
         return None
-    if isinstance(found, dict):
-        return None, _presented(found, coerce)
-    records = _records_in(found or "", coerce, {}, None)
-    return (len(records) - 1, records[-1]) if records else None
+    end = len(text)
+    while end > 0:
+        start = text.rfind("\n", 0, end - 1) + 1
+        # splitlines, as load_history: it also ends a line at U+2028 and others.
+        for line in reversed(text[start:end].splitlines()):
+            record = _parse_record(line)
+            if record is None:
+                continue
+            index = None
+            if numbered or not record.get("shard_id"):
+                index = sum(_parse_record(each) is not None for each in text.splitlines()) - 1
+            record.pop(INTEGRITY_AS_STORED_FIELD, None)
+            return index, record
+        end = start
+    return None
 
 
 def _utc_now_iso() -> str:
