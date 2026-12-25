@@ -25,6 +25,8 @@ from openshard.insights.economics import canonical_surface
 from openshard.learning.signals import task_category_for
 from openshard.routing.adaptive.outcome import outcome_from_receipt
 
+_INSERT_CHUNK_ROWS = 100
+
 
 def _number(value: object) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -50,6 +52,20 @@ def _dict(value: object) -> dict[str, Any]:
 def _rows(cursor: duckdb.DuckDBPyConnection) -> list[dict[str, Any]]:
     names = [d[0] for d in cursor.description]
     return [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
+
+
+def _insert_rows(
+    conn: duckdb.DuckDBPyConnection, table: str, rows: list[tuple[Any, ...]]
+) -> None:
+    """Insert *rows* in order, many per statement: DuckDB's executemany runs one
+    INSERT per row, which costs far more than building the rows themselves."""
+    for start in range(0, len(rows), _INSERT_CHUNK_ROWS):
+        chunk = rows[start:start + _INSERT_CHUNK_ROWS]
+        row_sql = "(" + ", ".join("?" * len(chunk[0])) + ")"
+        conn.execute(
+            f"INSERT INTO {table} VALUES " + ", ".join([row_sql] * len(chunk)),
+            [value for row in chunk for value in row],
+        )
 
 
 class ReceiptWarehouse:
@@ -228,17 +244,10 @@ class ReceiptWarehouse:
                 if rid and decision:
                     policy_rows.append((rid, decision, area))
 
-        if receipt_rows:
-            self.conn.executemany(
-                "INSERT INTO receipts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                receipt_rows,
-            )
-        if file_rows:
-            self.conn.executemany("INSERT INTO files VALUES (?, ?, ?, ?)", file_rows)
-        if check_rows:
-            self.conn.executemany("INSERT INTO checks VALUES (?, ?, ?, ?)", check_rows)
-        if policy_rows:
-            self.conn.executemany("INSERT INTO policies VALUES (?, ?, ?)", policy_rows)
+        _insert_rows(self.conn, "receipts", receipt_rows)
+        _insert_rows(self.conn, "files", file_rows)
+        _insert_rows(self.conn, "checks", check_rows)
+        _insert_rows(self.conn, "policies", policy_rows)
 
     def overview(self) -> dict[str, Any]:
         row = self.conn.execute(
