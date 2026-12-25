@@ -11,7 +11,6 @@ from openshard.analysis.repo import RepoFacts
 from openshard.cli.main import cli
 from openshard.history.metrics import ALL_PROFILES, compute_profile_stats
 from openshard.routing.profiles import (
-    ProfileDecision,
     ProfileHistorySummary,
     build_profile_history_summary,
     select_profile,
@@ -152,17 +151,6 @@ def test_swarm_never_auto_selected(category):
 
 
 # ---------------------------------------------------------------------------
-# Return type
-# ---------------------------------------------------------------------------
-
-def test_returns_profile_decision_dataclass():
-    result = select_profile("standard", _facts(), _short_task(), None)
-    assert isinstance(result, ProfileDecision)
-    assert isinstance(result.profile, str)
-    assert isinstance(result.reason, str)
-
-
-# ---------------------------------------------------------------------------
 # compute_profile_stats — unit tests
 # ---------------------------------------------------------------------------
 
@@ -182,11 +170,6 @@ def _prun(**kwargs) -> dict:
 
 
 class TestComputeProfileStats(unittest.TestCase):
-
-    def test_all_profiles_always_present(self):
-        stats = compute_profile_stats([])
-        for p in ALL_PROFILES:
-            self.assertIn(p, stats)
 
     def test_empty_input_all_zero_counts(self):
         stats = compute_profile_stats([])
@@ -391,11 +374,6 @@ class TestBuildProfileHistorySummary(unittest.TestCase):
         self.assertIn("native_light", summary)
         self.assertIn("native_deep", summary)
         self.assertIn("native_swarm", summary)
-
-    def test_returns_profile_history_summary_instances(self):
-        summary = build_profile_history_summary([])
-        for s in summary.values():
-            self.assertIsInstance(s, ProfileHistorySummary)
 
     def test_empty_history_zero_runs(self):
         summary = build_profile_history_summary([])

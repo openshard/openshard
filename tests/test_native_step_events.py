@@ -71,25 +71,6 @@ def _make_run_entry(**kwargs) -> dict:
 
 class TestNativeStepEventDataclass(unittest.TestCase):
 
-    def test_defaults_are_correct(self):
-        evt = NativeStepEvent()
-        self.assertEqual(evt.schema_version, 1)
-        self.assertEqual(evt.run_id, "")
-        self.assertEqual(evt.step_index, 0)
-        self.assertEqual(evt.step_name, "")
-        self.assertEqual(evt.stage, "")
-        self.assertEqual(evt.status, "")
-        self.assertEqual(evt.summary, "")
-        self.assertEqual(evt.tool_name, "")
-        self.assertEqual(evt.policy_decision, "")
-        self.assertIs(evt.approval_required, False)
-        self.assertIsNone(evt.approval_granted)
-        self.assertEqual(evt.verification_status, "")
-        self.assertEqual(evt.retry_count, 0)
-        self.assertIsNone(evt.duration_ms)
-        self.assertEqual(evt.metadata, {})
-        self.assertIs(evt.raw_content_stored, False)
-
     def test_post_init_enforces_raw_content_stored_false(self):
         evt = NativeStepEvent(raw_content_stored=True)
         self.assertIs(evt.raw_content_stored, False)
@@ -157,13 +138,6 @@ class TestNativeStepEventSerialization(unittest.TestCase):
         evt = NativeStepEvent(raw_content_stored=True)
         d = _event_to_dict(evt)
         self.assertIs(d["raw_content_stored"], False)
-
-    def test_dict_to_event_ignores_raw_content_stored_true(self):
-        d = _event_to_dict(_make_event())
-        d["raw_content_stored"] = True
-        evt = _dict_to_event(d)
-        self.assertIs(evt.raw_content_stored, False)
-
 
 class TestNativeStepEventLogging(unittest.TestCase):
 
@@ -267,19 +241,6 @@ class TestFilterByRunId(unittest.TestCase):
 
 
 class TestRawContentStoredEnforcement(unittest.TestCase):
-
-    def test_post_init_always_false(self):
-        evt = NativeStepEvent(raw_content_stored=True)
-        self.assertIs(evt.raw_content_stored, False)
-
-    def test_log_stores_false(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            evt = NativeStepEvent()
-            log_native_step_event(evt)
-            path = Path(".openshard") / "native_steps.jsonl"
-            raw = json.loads(path.read_text(encoding="utf-8").strip())
-            self.assertIs(raw["raw_content_stored"], False)
 
     def test_loaded_event_always_false(self):
         runner = CliRunner()

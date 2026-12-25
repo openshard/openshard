@@ -32,11 +32,6 @@ def _invoke_run(args: list[str]):
 
 class TestPacksRunBasic(unittest.TestCase):
 
-    def test_unknown_pack_exits_nonzero(self):
-        runner = CliRunner()
-        result = runner.invoke(cli, ["packs", "run", "does-not-exist"])
-        self.assertNotEqual(result.exit_code, 0)
-
     def test_unknown_pack_shows_pack_id_in_error(self):
         runner = CliRunner()
         result = runner.invoke(cli, ["packs", "run", "does-not-exist"])
@@ -46,27 +41,14 @@ class TestPacksRunBasic(unittest.TestCase):
         runner = CliRunner()
         result = runner.invoke(cli, ["packs", "run", "does-not-exist"])
         self.assertIn("repo-explanation", result.output)
-
-    def test_valid_pack_exits_zero(self):
-        result, _, _ = _invoke_run(["repo-explanation"])
-        self.assertEqual(result.exit_code, 0, msg=result.output)
+        self.assertNotEqual(result.exit_code, 0)
 
     def test_shows_pack_title_in_output(self):
         result, _, _ = _invoke_run(["repo-explanation"])
         self.assertIn("Explain this repo", result.output)
-
-    def test_shows_category_in_output(self):
-        result, _, _ = _invoke_run(["repo-explanation"])
+        self.assertEqual(result.exit_code, 0, msg=result.output)
         self.assertIn("repo_review", result.output)
-
-    def test_shows_safety_notes_in_output(self):
-        result, _, _ = _invoke_run(["repo-explanation"])
         self.assertIn("Read-only", result.output)
-
-    def test_help_exits_zero(self):
-        runner = CliRunner()
-        result = runner.invoke(cli, ["packs", "run", "--help"])
-        self.assertEqual(result.exit_code, 0)
 
     def test_help_shows_pack_id_arg(self):
         runner = CliRunner()
@@ -156,15 +138,11 @@ class TestPacksRunFlags(unittest.TestCase):
 class TestPacksRegressions(unittest.TestCase):
     """Ensure existing packs subcommands still work."""
 
-    def test_packs_list_exits_zero(self):
-        runner = CliRunner()
-        result = runner.invoke(cli, ["packs", "list"])
-        self.assertEqual(result.exit_code, 0)
-
     def test_packs_list_shows_repo_explanation(self):
         runner = CliRunner()
         result = runner.invoke(cli, ["packs", "list"])
         self.assertIn("repo-explanation", result.output)
+        self.assertEqual(result.exit_code, 0)
 
     def test_packs_show_exits_zero(self):
         runner = CliRunner()

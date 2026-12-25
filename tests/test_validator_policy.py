@@ -235,6 +235,7 @@ class TestValidatorPolicyPipelineIntegration(unittest.TestCase):
         vp = extra["validator_policy"]
         self.assertFalse(vp["run"])
         self.assertIn("read-only", vp["reason"])
+        self.assertNotIn("validator_result", extra)
 
     def test_readonly_task_does_not_call_validator_client(self):
         generator = _make_generator_mock()
@@ -282,15 +283,6 @@ class TestValidatorPolicyPipelineIntegration(unittest.TestCase):
         log_mock = self._run("implement a feature", [])
         extra = self._extra(log_mock)
         self.assertNotIn("validator_policy", extra)
-
-    def test_cost_fields_unaffected_when_validator_skipped(self):
-        log_mock = self._run(
-            "what does this function do?",
-            ["--experimental-tier-dispatch"],
-        )
-        extra = self._extra(log_mock)
-        self.assertNotIn("validator_result", extra)
-
 
 class TestValidatorPolicyRendering(unittest.TestCase):
     """Verify skip reason surfaces correctly in --more/--full output."""

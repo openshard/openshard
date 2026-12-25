@@ -122,15 +122,6 @@ def test_feedback_reject_creates_memory_entry_with_reason():
         assert entry["reason"] == "wrong file"
 
 
-def test_memory_list_exits_zero(tmp_path):
-    runner = CliRunner()
-    from unittest.mock import patch
-    with patch("openshard.cli.main.Path.cwd", return_value=tmp_path):
-        with patch("openshard.history.memory.Path.cwd", return_value=tmp_path):
-            result = runner.invoke(cli, ["memory", "list"])
-    assert result.exit_code == 0
-
-
 def test_memory_list_shows_entries(tmp_path):
     _write_run(tmp_path)
     entry = build_memory_entry(_RUN_ENTRY, "accepted", None)
@@ -142,15 +133,6 @@ def test_memory_list_shows_entries(tmp_path):
             result = runner.invoke(cli, ["memory", "list"])
     assert result.exit_code == 0
     assert "accepted" in result.output
-
-
-def test_memory_stats_exits_zero(tmp_path):
-    runner = CliRunner()
-    from unittest.mock import patch
-    with patch("openshard.cli.main.Path.cwd", return_value=tmp_path):
-        with patch("openshard.history.memory.Path.cwd", return_value=tmp_path):
-            result = runner.invoke(cli, ["memory", "stats"])
-    assert result.exit_code == 0
 
 
 def test_memory_stats_counts_outcomes(tmp_path):

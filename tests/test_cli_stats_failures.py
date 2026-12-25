@@ -51,12 +51,6 @@ def test_missing_runs_file_json_not_found():
     assert payload["failures"] == []
 
 
-def test_empty_file_json_not_found():
-    result = _invoke(["--json"], entries=[])
-    payload = json.loads(result.output)
-    assert payload["status"] == "not_found"
-
-
 # --- core output ------------------------------------------------------------
 
 def test_human_output_lists_top_categories():

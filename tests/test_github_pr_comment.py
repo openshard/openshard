@@ -109,14 +109,6 @@ def test_lists_are_independent_per_instance():
     assert b.checks == []
 
 
-def test_text_fields_exist_and_are_strings():
-    s = PRCommentSummary()
-    assert isinstance(s.title, str)
-    assert isinstance(s.run_status, str)
-    assert isinstance(s.risk, str)
-    assert isinstance(s.recommended_next_step, str)
-
-
 def test_json_safe_via_asdict():
     s = PRCommentSummary(run_status="completed", risk="low", files_changed=3)
     d = dataclasses.asdict(s)
@@ -403,11 +395,6 @@ def test_markdown_includes_status():
     assert "**Status:** failed" in md
 
 
-def test_markdown_includes_files_changed():
-    md = render_pr_comment(_summary_with(files_changed=5))
-    assert "**Files changed:** 5" in md
-
-
 def test_markdown_includes_manual_review():
     md = render_pr_comment(_summary_with(manual_review_required=True))
     assert "**Manual review:** yes" in md
@@ -506,11 +493,6 @@ def test_pr_comment_renders_markdown_for_latest_run():
     assert result.exit_code == 0
     assert "## OpenShard Run Summary" in result.output
     assert "Generated locally by OpenShard. Advisory only." in result.output
-
-
-def test_pr_comment_output_has_no_em_dash():
-    result = _invoke(["comment"])
-    assert result.exit_code == 0
     assert "—" not in result.output
 
 
@@ -540,11 +522,6 @@ def test_pr_comment_does_not_call_network():
     with patch.object(socket.socket, "connect", _fail):
         result = _invoke(["comment"])
     assert result is not None
-    assert result.exit_code == 0
-
-
-def test_reflect_last_still_works():
-    result = _invoke(["--help"])
     assert result.exit_code == 0
 
 

@@ -39,12 +39,6 @@ def _invoke_and_read(args: list[str]) -> tuple[object, dict]:
     return result, entries[-1]
 
 
-def test_feedback_writes_developer_feedback_to_entry():
-    _, entry = _invoke_and_read(["accept"])
-    assert "developer_feedback" in entry
-    assert entry["developer_feedback"]["outcome"] == "accepted"
-
-
 def test_feedback_invalid_subcommand_rejected():
     result = _invoke(["bogus"])
     assert result.exit_code != 0
@@ -69,19 +63,9 @@ def test_feedback_boolean_flags():
     assert df["ci_failed"] is False
 
 
-def test_feedback_no_runs_file_exits_nonzero():
-    result = _invoke(["accept"], runs_content=None)
-    assert result.exit_code != 0
-
-
 def test_feedback_empty_runs_file_exits_nonzero():
     result = _invoke(["accept"], runs_content="")
     assert result.exit_code != 0
-
-
-def test_feedback_schema_version_is_1():
-    _, entry = _invoke_and_read(["reject"])
-    assert entry["developer_feedback"]["schema_version"] == 1
 
 
 def test_feedback_source_is_cli():

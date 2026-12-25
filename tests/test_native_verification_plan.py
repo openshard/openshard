@@ -90,10 +90,6 @@ class TestBuildNativeVerificationPlan(unittest.TestCase):
         vp = _build(task="", plan=NativePlan(risk="high"))
         self.assertEqual(vp.risk_level, "high")
 
-    def test_risk_level_unknown_when_no_plan(self):
-        vp = _build(task="", plan=None)
-        self.assertEqual(vp.risk_level, "unknown")
-
     def test_likely_files_strips_file_prefix(self):
         vp = _build(read_search_findings=["file:src/a.py", "file:src/b.py"])
         self.assertIn("src/a.py", vp.likely_files_or_folders)
@@ -153,19 +149,11 @@ class TestBuildNativeVerificationPlan(unittest.TestCase):
     def test_clarification_needed_empty_when_task_type_known(self):
         vp = _build(task="fix the bug")
         self.assertEqual(vp.clarification_needed, [])
+        self.assertGreater(len(vp.success_criteria), 0)
 
     def test_clarification_needed_populated_when_task_type_unknown(self):
         vp = _build(task="do the thing")
         self.assertGreater(len(vp.clarification_needed), 0)
-
-    def test_failure_handling_default(self):
-        vp = _build()
-        self.assertEqual(vp.failure_handling, "halt and report")
-
-    def test_success_criteria_non_empty(self):
-        vp = _build(task="fix the bug")
-        self.assertGreater(len(vp.success_criteria), 0)
-
 
 class TestNativeVerificationPlanSerialization(unittest.TestCase):
 

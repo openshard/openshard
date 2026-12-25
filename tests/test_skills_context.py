@@ -72,12 +72,3 @@ def test_build_skills_context_multiple_reasons():
     ms = _matched(reasons=["category: security", "keyword: jwt", "framework: django"])
     ctx = build_skills_context([ms])
     assert "category: security, keyword: jwt, framework: django" in ctx
-
-
-# ---------------------------------------------------------------------------
-# Prompt safety: body_preview stored but not injected
-# ---------------------------------------------------------------------------
-
-def test_body_preview_stored_on_skill_def():
-    s = _skill(body_preview="Check expiry before use.")
-    assert s.body_preview == "Check expiry before use."

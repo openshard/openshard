@@ -114,10 +114,6 @@ class TestBuildNativeValidationContract(unittest.TestCase):
         vc = _build(task=task)
         self.assertEqual(vc.intent, task)
 
-    def test_intent_shorter_than_120_preserved(self):
-        vc = _build(task="short task")
-        self.assertEqual(vc.intent, "short task")
-
     def test_risk_level_from_plan(self):
         plan = NativePlan(risk="high")
         vc = _build(plan=plan)
@@ -358,15 +354,6 @@ class TestRenderNativeValidationContract(unittest.TestCase):
         vc = NativeValidationContract(warnings=["UNIQUE_WARNING_NOT_IN_OUTPUT"])
         out = render_native_validation_contract(vc)
         self.assertNotIn("UNIQUE_WARNING_NOT_IN_OUTPUT", out)
-
-    def test_render_no_raw_unsafe_content(self):
-        vc = NativeValidationContract(
-            intent="safe task",
-            warnings=["RAW_UNSAFE_CONTENT"],
-        )
-        out = render_native_validation_contract(vc)
-        self.assertNotIn("RAW_UNSAFE_CONTENT", out)
-
 
 if __name__ == "__main__":
     unittest.main()

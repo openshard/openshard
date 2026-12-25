@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import json
 import subprocess
-import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import jsonschema
 import pytest
@@ -245,18 +245,19 @@ class TestBudget:
         _both_sides(repo)
         real = subprocess.run
         timeouts: list[float] = []
+        clock = [0.0]  # only the slow blame spends budget, however loaded the machine is
 
         def run(cmd, **kwargs):
             timeouts.append(kwargs["timeout"])
             if "blame" in cmd:  # a slow blame: it uses up the rest of the budget
-                time.sleep(kwargs["timeout"])
+                clock[0] += kwargs["timeout"]
                 raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
             return real(cmd, **kwargs)
 
+        monkeypatch.setattr(mc, "time", SimpleNamespace(monotonic=lambda: clock[0]))
         monkeypatch.setattr(mc.subprocess, "run", run)
-        started = time.monotonic()
         block = mc.check(repo, budget=1.0)
-        assert time.monotonic() - started < 1.0 + 0.5
+        assert clock[0] <= 1.0
         assert timeouts and all(0 < t <= 1.0 for t in timeouts)
         assert block is not None
         assert block["conflicts"] == [{"path": "src/app.py", "lines": [10, 20], "base_author": None, "base_sha": None}]

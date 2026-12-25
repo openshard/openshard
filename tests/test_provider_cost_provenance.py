@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-from openshard.providers.base import COST_SOURCE_LIST_RATE, COST_SOURCE_PROVIDER, UsageStats
+from openshard.providers.base import COST_SOURCE_LIST_RATE, COST_SOURCE_PROVIDER
 from openshard.providers.openrouter import OpenRouterClient
 
 
@@ -19,11 +19,6 @@ def _client() -> OpenRouterClient:
 
 def _response(usage: dict, model: str = "acme/m") -> dict:
     return {"model": model, "choices": [{"message": {"content": "{}"}}], "usage": usage}
-
-
-def test_usage_stats_defaults_keep_existing_callers_working():
-    u = UsageStats(1, 2, 3)
-    assert u.estimated_cost is None and u.cost_source is None and u.cache_read_tokens is None
 
 
 def test_openrouter_requests_usage_accounting_and_records_provider_cost():

@@ -70,11 +70,5 @@ class TestNewPacksCLI(unittest.TestCase):
             result = runner.invoke(cli, ["packs", "show", pack_id])
             self.assertEqual(result.exit_code, 0, f"packs show {pack_id!r} exited {result.exit_code}: {result.output}")
 
-    def test_packs_run_help_exits_zero(self):
-        runner = CliRunner()
-        result = runner.invoke(cli, ["packs", "run", "--help"])
-        self.assertEqual(result.exit_code, 0)
-
-
 if __name__ == "__main__":
     unittest.main()

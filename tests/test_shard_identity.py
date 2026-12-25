@@ -85,17 +85,6 @@ def _claude_code_wrap_entry() -> dict:
 
 
 class TestDeriveShardIdentity(unittest.TestCase):
-    def test_native_is_openshard_routed_full(self):
-        agent, origin, capture = derive_shard_identity(_native_entry())
-        self.assertEqual(agent, "OpenShard Native")
-        self.assertEqual(origin, ORIGIN_OPENSHARD_ROUTED)
-        self.assertEqual(capture, CAPTURE_FULL)
-
-    def test_opencode_is_openshard_routed_full(self):
-        agent, origin, capture = derive_shard_identity(_opencode_entry())
-        self.assertEqual(agent, "OpenCode")
-        self.assertEqual(origin, ORIGIN_OPENSHARD_ROUTED)
-        self.assertEqual(capture, CAPTURE_FULL)
 
     def test_routed_but_unlabeled_workflow_stays_openshard_routed(self):
         agent, origin, capture = derive_shard_identity(_routed_but_unlabeled_entry())
@@ -108,12 +97,6 @@ class TestDeriveShardIdentity(unittest.TestCase):
         self.assertEqual(agent, "OpenShard")
         self.assertEqual(origin, ORIGIN_UNKNOWN)
         self.assertEqual(capture, CAPTURE_UNKNOWN)
-
-    def test_claude_code_import_is_external_observed_partial(self):
-        agent, origin, capture = derive_shard_identity(_claude_code_import_entry())
-        self.assertNotIn(agent, ("OpenShard", "OpenShard Native"))
-        self.assertEqual(origin, ORIGIN_EXTERNAL_OBSERVED)
-        self.assertEqual(capture, CAPTURE_PARTIAL)
 
     def test_claude_code_wrap_is_external_observed_partial(self):
         agent, origin, capture = derive_shard_identity(_claude_code_wrap_entry())

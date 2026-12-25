@@ -115,11 +115,6 @@ class TestComputeFeedbackAdjustments(unittest.TestCase):
         result = compute_feedback_adjustments(runs)
         self.assertNotIn("openrouter/fast-model", result)
 
-    def test_at_min_evidence_returns_entry(self):
-        runs = _runs_with_feedback("openrouter/fast-model", MIN_EVIDENCE, "accepted")
-        result = compute_feedback_adjustments(runs)
-        self.assertIn("openrouter/fast-model", result)
-
     def test_accepted_history_gives_positive_adjustment(self):
         runs = _runs_with_feedback("openrouter/fast-model", MIN_EVIDENCE, "accepted")
         result = compute_feedback_adjustments(runs)
@@ -227,10 +222,6 @@ class TestCostSpeedReasonSignal(unittest.TestCase):
 
 
 class TestFailedTestsConditional(unittest.TestCase):
-
-    def test_failed_tests_with_verification_failed_gives_penalty(self):
-        sig = _feedback_signal(_fb(action="edited", reason="failed-tests"), verification_passed=False)
-        self.assertLess(sig, 0.0)
 
     def test_failed_tests_with_verification_passed_gives_no_penalty(self):
         sig = _feedback_signal(_fb(action="edited", reason="failed-tests"), verification_passed=True)

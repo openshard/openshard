@@ -112,10 +112,6 @@ class TestEnvCommand(unittest.TestCase):
             with patch.dict(os.environ, env, clear=True):
                 return runner.invoke(cli, ["env"])
 
-    def test_openshard_env_exits_zero(self):
-        result = self._run()
-        self.assertEqual(result.exit_code, 0, msg=result.output)
-
     def test_openshard_env_shows_agent_yes_when_ci(self):
         result = self._run(extra_env={"CI": "true"})
         self.assertEqual(result.exit_code, 0, msg=result.output)

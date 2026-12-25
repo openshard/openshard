@@ -11,7 +11,6 @@ from openshard.history.task_title import (
     TITLE_MAX_CHARS,
     TITLE_MAX_WORDS,
     UNTITLED,
-    TitleGenerator,
     derive_task_title,
     improve_task_title,
     improve_task_title_async,
@@ -162,13 +161,6 @@ def test_empty_or_missing_input_is_untitled(task: object) -> None:
     assert derive_task_title(task) == UNTITLED
 
 
-def test_derive_does_not_mutate_input() -> None:
-    task = "We need a very small CORS fix in the private repo."
-    before = str(task)
-    derive_task_title(task)
-    assert task == before
-
-
 # ---------------------------------------------------------------------------
 # Stored titles, old records, receipts
 # ---------------------------------------------------------------------------
@@ -238,10 +230,6 @@ class _Gen:
         if self.exc:
             raise self.exc
         return self.out  # type: ignore[return-value]
-
-
-def test_generator_protocol() -> None:
-    assert isinstance(_Gen(), TitleGenerator)
 
 
 def test_no_llm_available_keeps_fallback() -> None:

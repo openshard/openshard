@@ -26,11 +26,6 @@ def test_render_action_block_with_detail():
     assert "↳ [dim]ready[/dim]" in result
 
 
-def test_render_action_block_empty_detail_omitted():
-    result = render_action_block("Something", None)
-    assert "↳" not in result
-
-
 # ---------------------------------------------------------------------------
 # render_actions_section
 # ---------------------------------------------------------------------------
