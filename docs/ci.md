@@ -8,7 +8,7 @@ proves enough to merge safely; `main` and releases get everything.
 | 1 | **Fast PR Gate** (`ci.yml`) | every PR | ruff + mypy, the invariant suite, every test that can reach the change, Windows and macOS smoke slices when relevant |
 | 2 | **Fast PR Gate**, full plan | PRs touching evidence-critical or CI paths | the whole PR suite: all parallel-safe files sharded, all serial capture-service files, Windows and macOS smoke |
 | 3 | **Full Main Validation** (`main.yml`) | push to `main` | the complete suite on Ubuntu, Windows and macOS x Python 3.11 and 3.12, split over 16 parallel jobs (`full-suite.yml`) |
-| 4 | **Release** (`release.yml`) | `v*` tag | the same exhaustive matrix again from the tagged commit, then build, twine check, publish |
+| 4 | **Release** (`release.yml`) | `v*` tag | the same `full-suite.yml` again from the tagged commit, with lint, types and the build alongside; publish waits for all of them |
 
 The one check to require in branch protection is the job named
 **Fast PR Gate**. Its summary tab shows which jobs ran, which were
@@ -147,7 +147,7 @@ derived from it; each job prints `--durations=15` to refine them):
 | normal Core feature (routing, TUI, scoring ...) | targeted, 2 shards, or full | Plan, Lint, 2 to 3 shards, 2 capture-service jobs, Windows smoke, Gate | 75 to 95 s |
 | capture / verification / evidence-sensitive change | full | Plan, Lint, 3 shards, 2 capture-service jobs, Windows smoke, Gate | 85 to 100 s (measured 1:43 with one service job) |
 | merge to main | Full Main Validation | Lint, 16 parallel jobs covering the whole suite | about 8 min once machines are free, set by the slowest Windows slice |
-| release | Release | verify, 4 matrix jobs, build, publish | unchanged |
+| release | Release | verify, then lint, build and the 16 suite jobs side by side, then publish | as a merge to main, plus about 1 min and the `pypi` approval |
 
 Why a "normal Core" change often runs most of the suite: `openshard/cli/main.py`
 imports nearly every module, and about 145 test modules import the CLI, so
@@ -165,4 +165,4 @@ CI work.
   about their execution order or isolation changed, they only moved to
   their own job.
 * `release.yml` runs the same OS x Python matrix as `main.yml` (Ubuntu,
-  Windows and macOS) before building.
+  Windows and macOS) before publishing.

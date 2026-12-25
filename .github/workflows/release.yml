@@ -57,15 +57,11 @@ jobs:
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
             || { echo "::error::tagged commit is not on main"; exit 1; }
 
-  test:
-    name: Test (${{ matrix.os }}, py${{ matrix.python-version }})
+  lint:
+    name: Lint + types
     needs: verify
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: true
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        python-version: ["3.11", "3.12"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
@@ -73,23 +69,38 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: "3.12"
+
+      - uses: astral-sh/setup-uv@v10.2.0  # no v10 major alias is published yet
+        with:
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
 
       - name: Install dependencies
-        run: pip install -e ".[dev]"
+        run: uv pip install --system -e ".[dev]"
 
       - name: Lint
         run: python -m ruff check .
 
+      # Every platform and Python version the suite runs on, checked from here.
       - name: Type check
-        run: python -m mypy openshard/ --ignore-missing-imports
+        run: |
+          for platform in linux win32 darwin; do
+            for version in 3.11 3.12; do
+              echo "mypy: $platform, Python $version"
+              python -m mypy openshard/ --ignore-missing-imports --platform "$platform" --python-version "$version"
+            done
+          done
 
-      - name: Test
-        run: python -m pytest
+  # The same full matrix as main.yml, from the tagged commit.
+  test:
+    name: Tests
+    needs: verify
+    uses: ./.github/workflows/full-suite.yml
 
   build:
     name: Build wheel and sdist
-    needs: [verify, test]
+    needs: verify
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -141,7 +152,7 @@ jobs:
 
   publish:
     name: Publish to PyPI (Trusted Publishing)
-    needs: [verify, build]
+    needs: [verify, lint, test, build]
     runs-on: ubuntu-latest
     environment:
       name: pypi

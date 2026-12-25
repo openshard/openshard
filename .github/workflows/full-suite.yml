@@ -1,7 +1,7 @@
 name: Full Suite
 
 # Every test on every OS x Python combination, split over parallel jobs.
-# Called by main.yml after a merge. Nothing is selected or skipped here:
+# Called by main.yml after a merge and by release.yml for a tag. Nothing is selected or skipped here:
 # `select_tests.py shard I/N` deals every test file into exactly one of N
 # slices, balanced on measured timings (scripts/ci/test_timings.json).
 #
