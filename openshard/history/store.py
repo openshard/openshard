@@ -156,6 +156,14 @@ class PassRecords(dict[str, dict]):
         self._records, self._stamp = list(records), self._reading
 
 
+def coerced_record(stored: dict) -> dict:
+    """*stored* as ``load_history(coerce=True)`` presents it: a coerced copy that
+    carries the integrity verdict of the record as stored. *stored* is not changed."""
+    record = coerce_shard_entry(stored, stamp_hash=False)
+    record[INTEGRITY_AS_STORED_FIELD] = verify_shard_hash(stored)["status"]
+    return record
+
+
 def load_history(
     runs_path: Path, *, coerce: bool = True, reuse: dict[str, dict] | None = None,
 ) -> list[dict]:
@@ -210,8 +218,7 @@ def load_history(
             continue
         parsed.pop(INTEGRITY_AS_STORED_FIELD, None)
         if coerce:
-            record = coerce_shard_entry(parsed, stamp_hash=False)
-            record[INTEGRITY_AS_STORED_FIELD] = verify_shard_hash(parsed)["status"]
+            record = coerced_record(parsed)
             records.append(record)
             if reuse is not None:
                 reuse[line] = record

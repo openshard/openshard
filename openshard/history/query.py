@@ -99,7 +99,7 @@ from __future__ import annotations
 import re
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -116,7 +116,7 @@ from openshard.history.shard_contract import (
     _verification_from_osn_contract,
     build_shard_receipt,
 )
-from openshard.history.store import load_history
+from openshard.history.store import coerced_record, load_history
 from openshard.history.task_identity import stored_task_id
 from openshard.history.verification_truth import (
     interpret_receipt,
@@ -250,12 +250,19 @@ def _load_groups(
     if cache is not None:
         groups = cache.groups(repo_path)
     else:
-        history_dir = (repo_path or Path.cwd()) / ".openshard"
-        groups = _group_entries(load_runs(repo_path), attestations=_load_attestations(history_dir))
-        groups.sort(key=lambda g: g.sort_key, reverse=True)
-    if repo:
-        groups = [g for g in groups if entry_matches_repo(g.latest[1], repo)]
+        groups = _groups_of(load_runs(repo_path), repo_path)
+    return _in_repo(groups, repo)
+
+
+def _groups_of(entries: list[dict], repo_path: Path | None) -> list[_ShardGroup]:
+    """*entries* grouped newest-first, with the attestations stored next to them."""
+    groups = _group_entries(entries, attestations=_load_attestations((repo_path or Path.cwd()) / ".openshard"))
+    groups.sort(key=lambda g: g.sort_key, reverse=True)
     return groups
+
+
+def _in_repo(groups: list[_ShardGroup], repo: str | None) -> list[_ShardGroup]:
+    return [g for g in groups if entry_matches_repo(g.latest[1], repo)] if repo else groups
 
 
 # A file changed this recently may change again without its size or timestamp
@@ -436,6 +443,7 @@ def recent_shards(
     limit: int | None = DEFAULT_LIMIT,
     repo: str | None = None,
     repo_path: Path | None = None,
+    stored: list[dict] | None = None,
 ) -> HistoryPage:
     """Return the most recent Shards with their latest-attempt receipts.
 
@@ -445,14 +453,25 @@ def recent_shards(
     Shard, which ``openshard stats`` needs). ``total_shards`` /
     ``total_attempts`` always describe the whole (repo-filtered) history so
     a caller can say "showing N of M".
+
+    *stored* is that history already loaded with ``load_history(coerce=False)``.
+    The page is the same, but only the attempts of the Shards on it are
+    hash-checked and coerced. The records are never changed.
     """
-    groups = _load_groups(repo_path, repo)
+    if stored is None:
+        groups = _load_groups(repo_path, repo)
+    else:
+        # Grouping, order, counts and the repo filter use only top-level text and
+        # numbers that coercion never drops, defaults or rewrites.
+        groups = _in_repo(_groups_of(stored, repo_path), repo)
     total_attempts = sum(len(g.attempts) for g in groups)
     if limit is not None and limit <= 0:
         return HistoryPage(total_shards=len(groups), total_attempts=total_attempts, items=[])
     page = groups if limit is None else groups[:limit]
     items: list[RecentShard] = []
     for group in page:
+        if stored is not None:
+            group = replace(group, attempts=[(i, coerced_record(e)) for i, e in group.attempts])
         receipt = _receipt_for(group)
         items.append(RecentShard(
             shard=receipt.shard or _shard_for(group),
