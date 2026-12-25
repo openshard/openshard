@@ -63,7 +63,13 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from openshard.history.jsonl_store import _redo_path, amend_last_jsonl, history_file_lock
+from openshard.history.jsonl_store import (
+    KeySearchUnsureError,
+    _redo_path,
+    amend_last_jsonl,
+    find_last_record,
+    history_file_lock,
+)
 from openshard.history.shard_hash import (
     INTEGRITY_AS_STORED_FIELD,
     SHARD_HASH_FIELD,
@@ -298,6 +304,37 @@ def newest_record(runs_path: Path, *, numbered: bool = False) -> tuple[int | Non
             return index, record
         end = start
     return None
+
+
+def last_record_naming(
+    runs_path: Path, key: str, match: Callable[[dict], bool],
+) -> tuple[int | None, dict] | None:
+    """The last record of ``load_history(runs_path, coerce=False)`` satisfying *match*, and its index.
+
+    Every record that can match must hold *key* as a string value. Found from
+    the end of the file, parsing only lines that hold *key*. The whole history
+    is parsed when that search is unsure, and for a record with no
+    ``shard_id``, which is named by its index; otherwise the index is ``None``,
+    as in :func:`newest_record`.
+    """
+    try:
+        found = find_last_record(Path(runs_path), match, key=key, sure=True)
+        if found is None:
+            return None
+        _, record = found
+        if record.get("shard_id"):
+            record.pop(INTEGRITY_AS_STORED_FIELD, None)
+            return None, record
+    except (OSError, KeySearchUnsureError):
+        pass
+    matching = ((i, r) for i, r in enumerate(load_history(runs_path, coerce=False)) if match(r))
+    return max(matching, key=lambda each: each[0], default=None)
+
+
+def last_record_with_id(runs_path: Path, ref: str) -> tuple[int | None, dict] | None:
+    """The newest record whose receipt_id, shard_id or run_id is *ref* (see :func:`last_record_naming`)."""
+    return last_record_naming(
+        runs_path, ref, lambda r: ref in (r.get("receipt_id"), r.get("shard_id"), r.get("run_id")))
 
 
 def _utc_now_iso() -> str:
