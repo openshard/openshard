@@ -236,6 +236,19 @@ class TestClaudeCode:
         assert "from_queue" not in _one(second, "follow_up")
         assert steering_view.summary_line(_block(second)) == "1 correction · you stepped in 1 time"
 
+    def test_a_prompt_queued_in_the_same_second_as_its_hook_is_not_an_interjection(self, repo):
+        # ``claude -p`` (live session, 2026-12-25): queued at 45.252, and its hook, stamped in whole seconds, at 45.
+        _claude_transcript().write_text("", encoding="utf-8")
+        _claude(repo, "SessionStart", source="startup")
+        next_second()
+        _claude_log(_enqueue("fix the bug"), {"type": "queue-operation", "operation": "dequeue", "timestamp": _now_ms()},
+                    _enqueue("and add a docstring too"))  # another message in that second still counts
+        _claude(repo, "UserPromptSubmit", prompt="fix the bug")
+        _claude(repo, "Stop")
+        entry = _entries(repo)[0]
+        assert _kinds(entry) == ["initial_prompt", "interjection"]
+        assert _one(entry, "interjection")["prompt_chars"] == len("and add a docstring too")
+
     def test_slash_commands_in_the_queue_are_not_interjections(self, repo):
         _claude_transcript().write_text("", encoding="utf-8")
         _claude(repo, "SessionStart", source="startup")
