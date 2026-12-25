@@ -7302,7 +7302,8 @@ _AGENT_CLI_MISSING_DETAIL: dict[str, str] = {
 _CAPTURE_UNVERIFIED_WHY: dict[str, str] = {
     "claude_code": (
         "if a completed session records nothing, check `openshard capture status` for refused "
-        "requests and that `openshard` is on the PATH of the shell that runs `claude`"
+        "requests, that `openshard` is on the PATH of the shell that runs `claude`, and that Claude Code "
+        "does not say this folder's hooks are ignored because it is not trusted"
     ),
     "opencode": "if a completed session records nothing, OpenCode is not loading the plugin",
     "grok_build": (

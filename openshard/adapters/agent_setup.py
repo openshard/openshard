@@ -253,6 +253,8 @@ def _capture_observed(repo_root: Path | None, markers: tuple[tuple[str, str], ..
     """``opencode_capture_observed``'s rule for any agent's record *markers*."""
     if repo_root is None:
         return None
+    from openshard.history.shard import RECONSTRUCTED_EXECUTORS
+
     path = Path(repo_root) / _RUNS_RELPATH
     try:
         if not path.is_file() or path.stat().st_size > _MAX_RUNS_SCAN_BYTES:
@@ -268,7 +270,9 @@ def _capture_observed(repo_root: Path | None, markers: tuple[tuple[str, str], ..
                     entry = _json.loads(line)
                 except ValueError:
                     continue
-                if isinstance(entry, dict) and any(entry.get(k) == v for k, v in markers):
+                if not isinstance(entry, dict) or entry.get("executor") in RECONSTRUCTED_EXECUTORS:
+                    continue  # rebuilt from a transcript or imported: no hook delivered it
+                if any(entry.get(k) == v for k, v in markers):
                     return True
         return False
     except OSError:
