@@ -56,6 +56,9 @@ def test_job_can_only_edit_pull_requests_and_runs_no_shell():
     ((TOP + BODY + FOOTER).replace("\n", "\r\n"), [BODY]),
     (BODY + FOOTER, [BODY]),
     (BODY + FOOTER.replace("/code)", "/code/session_01Abc)"), [BODY]),
+    # Without the rule above it, alone or as a second copy.
+    (BODY + FOOTER.replace("---\n", ""), [BODY]),
+    (BODY + FOOTER.replace("---\n", "") + FOOTER, [BODY]),
     (BODY, []),
     (None, []),
     (TOP + FOOTER, []),
