@@ -122,6 +122,7 @@ def build_server(*, repo_path: Path | None = None) -> MCPServer:
     but cannot point the server at an arbitrary filesystem path.
     """
     mcp = MCPServer(SERVER_NAME, instructions=SERVER_INSTRUCTIONS)
+    cache = history_query.HistoryCache()  # for this server's lifetime; re-read when the files change
 
     @mcp.tool()
     def recent_shards(limit: int = DEFAULT_LIMIT, repo: str | None = None) -> list[dict[str, Any]]:
@@ -134,7 +135,7 @@ def build_server(*, repo_path: Path | None = None) -> MCPServer:
         in this history file. Returns [] on empty history."""
         with _ToolCall("recent_shards") as call:
             shards = history_query.list_shards(
-                limit=_clamp_limit(limit), repo=repo, repo_path=repo_path
+                limit=_clamp_limit(limit), repo=repo, repo_path=repo_path, cache=cache
             )
             call.results = len(shards)
         return [shard_to_dict(s) for s in shards]
@@ -148,7 +149,7 @@ def build_server(*, repo_path: Path | None = None) -> MCPServer:
             raise ToolError("shard_id must be a non-empty string.")
         with _ToolCall("get_shard") as call:
             try:
-                shard = history_query.get_shard(shard_id, repo_path=repo_path)
+                shard = history_query.get_shard(shard_id, repo_path=repo_path, cache=cache)
             except UnknownShardError as exc:
                 raise ToolError(str(exc)) from None
             call.results = 1
@@ -163,7 +164,7 @@ def build_server(*, repo_path: Path | None = None) -> MCPServer:
         if not task_id or not task_id.strip():
             raise ToolError("task_id must be a non-empty string.")
         with _ToolCall("get_receipts_by_task") as call:
-            receipts = history_query.list_receipts_by_task(task_id, repo_path=repo_path)
+            receipts = history_query.list_receipts_by_task(task_id, repo_path=repo_path, cache=cache)
             call.results = len(receipts)
         return [receipt_to_dict(r) for r in receipts]
 
@@ -181,9 +182,7 @@ def build_server(*, repo_path: Path | None = None) -> MCPServer:
             raise ToolError("get_receipt requires shard_id and/or run_id.")
         with _ToolCall("get_receipt") as call:
             try:
-                receipt = history_query.get_receipt(
-                    shard_id, run_id=run_id, repo_path=repo_path
-                )
+                receipt = history_query.get_receipt(shard_id, run_id=run_id, repo_path=repo_path, cache=cache)
             except (UnknownShardError, UnknownRunError) as exc:
                 raise ToolError(str(exc)) from None
             call.results = 1
@@ -201,7 +200,7 @@ def build_server(*, repo_path: Path | None = None) -> MCPServer:
         returns []. ``repo`` optionally filters by repository identity."""
         with _ToolCall("search_history") as call:
             hits = history_query.search_history(
-                query, limit=_clamp_limit(limit), repo=repo, repo_path=repo_path
+                query, limit=_clamp_limit(limit), repo=repo, repo_path=repo_path, cache=cache
             )
             call.results = len(hits)
         return [search_hit_to_dict(h) for h in hits]
@@ -229,7 +228,7 @@ def build_server(*, repo_path: Path | None = None) -> MCPServer:
         ``repo`` optionally filters by repository identity."""
         with _ToolCall("relevant_context") as call:
             ctx = history_query.relevant_context(
-                task, limit=_clamp_limit(limit), repo=repo, repo_path=repo_path
+                task, limit=_clamp_limit(limit), repo=repo, repo_path=repo_path, cache=cache
             )
             call.results = len(ctx.matches)
         return {
