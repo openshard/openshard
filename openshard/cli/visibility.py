@@ -188,8 +188,9 @@ def repo_note_lines(loc: HistoryLocation) -> list[str]:
 def no_history_lines(loc: HistoryLocation) -> list[str]:
     return [
         f"No run history found for {loc.display_name}.",
-        f"{_INDENT}Run `openshard setup`, use Claude Code normally, then come back --",
-        f"{_INDENT}or record a task directly with `openshard run \"...\"`.",
+        f"{_INDENT}Finish a task with your coding agent here, then run `openshard last`.",
+        f"{_INDENT}New to this repo? Run `openshard setup` first.",
+        f"{_INDENT}Already finished a task? Run `openshard doctor` to check capture.",
     ]
 
 

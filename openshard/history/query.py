@@ -97,7 +97,10 @@ group in history.
 from __future__ import annotations
 
 import re
+import threading
+import time
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 
 from openshard.history.event import events_from_entry, tool_identity
@@ -113,16 +116,23 @@ from openshard.history.shard_contract import (
     _verification_from_osn_contract,
     build_shard_receipt,
 )
+from openshard.history.store import load_history
+from openshard.history.task_identity import stored_task_id
 from openshard.history.verification_truth import (
     interpret_receipt,
     turn_status_label,
     verification_label,
 )
 from openshard.safety.sanitize import is_absolute_path, sanitize_text
-from openshard.verification.post_session import latest_for_entry, load_attestations
+from openshard.verification.post_session import (
+    ATTESTATIONS_FILENAME,
+    latest_for_entry,
+    load_attestations,
+)
 
 __all__ = [
     "DEFAULT_CONTEXT_LIMIT",
+    "HistoryCache",
     "HistoryPage",
     "RecentShard",
     "RecoveryObservation",
@@ -217,25 +227,110 @@ def _group_entries(entries: list[dict], *, attestations: list[dict] | None = Non
         sid = _entry_shard_id(entry, idx)
         group = groups.get(sid)
         if group is None:
-            group = _ShardGroup(shard_id=sid, attempts=[], attestations=attestations or [])
+            group = _ShardGroup(shard_id=sid, attempts=[], attestations=attestations if attestations is not None else [])
             groups[sid] = group
         group.attempts.append((idx, entry))
     return list(groups.values())
 
 
-def _load_groups(repo_path: Path | None, repo: str | None) -> list[_ShardGroup]:
+def _load_groups(
+    repo_path: Path | None, repo: str | None, cache: HistoryCache | None = None,
+) -> list[_ShardGroup]:
     """Load, group, filter by repo, and order newest-first.
 
     Later ``openshard verify`` attestations (``.openshard/verifications.jsonl``)
     are loaded alongside so every Receipt built here carries the latest one
     for its record, as the CLI and TUI readers do; history is never rewritten.
     """
-    history_dir = (repo_path or Path.cwd()) / ".openshard"
-    groups = _group_entries(load_runs(repo_path), attestations=_load_attestations(history_dir))
+    if cache is not None:
+        groups = cache.groups(repo_path)
+    else:
+        history_dir = (repo_path or Path.cwd()) / ".openshard"
+        groups = _group_entries(load_runs(repo_path), attestations=_load_attestations(history_dir))
+        groups.sort(key=lambda g: g.sort_key, reverse=True)
     if repo:
         groups = [g for g in groups if entry_matches_repo(g.latest[1], repo)]
-    groups.sort(key=lambda g: g.sort_key, reverse=True)
     return groups
+
+
+# A file changed this recently may change again without its size or timestamp
+# moving (coarse filesystem clocks, same-length in-place line updates), so it is
+# read again rather than trusted.
+_SETTLED_SECONDS = 2.0
+
+
+def _fingerprint(path: Path) -> tuple[int, int, int] | None:
+    """``(inode, size, mtime)`` of *path*, or None when there is no such file."""
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return (st.st_ino, st.st_size, st.st_mtime_ns)
+
+
+class HistoryCache:
+    """Parsed history kept between calls by one long-lived reader (the MCP server).
+
+    Every query otherwise reads, hash-checks and coerces the whole
+    ``runs.jsonl`` again. Pass one instance as ``cache=`` and that work is
+    repeated only for what changed on disk:
+
+    * both files unchanged and settled: the previous groups are returned;
+    * anything else (appended, updated in place, replaced, deleted, or simply
+      written in the last ``_SETTLED_SECONDS``): the files are read again, and
+      only lines that differ are parsed and verified again.
+
+    Answers are the same as without a cache. Cached entries are shared between
+    calls, so nothing here or downstream may mutate them. Safe to use from
+    several threads.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.RLock()
+        self._key: tuple | None = None
+        self._groups: list[_ShardGroup] = []
+        self._history_dir: Path | None = None
+        self._lines: dict[str, dict] = {}
+        self._attestations: list[dict] = []
+        # file index -> (entry, attestations, searchable text of the Receipt built from them)
+        self._searchable: dict[int, tuple[dict, list[dict], dict[str, str]]] = {}
+
+    def groups(self, repo_path: Path | None) -> list[_ShardGroup]:
+        history_dir = (repo_path or Path.cwd()).absolute() / ".openshard"
+        with self._lock:
+            now = time.time()
+            today = datetime.now(UTC).date()  # an entry without a timestamp gets an id dated today
+            files = (_fingerprint(history_dir / "runs.jsonl"), _fingerprint(history_dir / ATTESTATIONS_FILENAME))
+            key = (history_dir, today, files)
+            if key == self._key:
+                return list(self._groups)
+            if history_dir != self._history_dir or self._key is None or self._key[1] != today:
+                self._searchable = {}
+            if history_dir != self._history_dir:
+                self._lines = {}
+                self._history_dir = history_dir
+            entries = load_history(history_dir / "runs.jsonl", reuse=self._lines)
+            attestations = _load_attestations(history_dir)
+            if attestations != self._attestations:
+                self._attestations = attestations
+            groups = _group_entries(entries, attestations=self._attestations)
+            groups.sort(key=lambda g: g.sort_key, reverse=True)
+            settled = all(f is None or f[2] / 1e9 < now - _SETTLED_SECONDS for f in files)
+            self._key = key if settled else (history_dir, today, None)
+            self._groups = groups
+            return list(groups)
+
+    def searchable(self, group: _ShardGroup) -> dict[str, str]:
+        """``_searchable_fields`` of *group*'s latest Receipt, built once per stored record."""
+        idx, entry = group.latest
+        with self._lock:
+            held = self._searchable.get(idx)
+        if held is not None and held[0] is entry and held[1] is group.attestations:
+            return held[2]
+        fields = _searchable_fields(_receipt_for(group))
+        with self._lock:
+            self._searchable[idx] = (entry, group.attestations, fields)
+        return fields
 
 
 def _load_attestations(history_dir: Path) -> list[dict]:
@@ -290,6 +385,7 @@ def list_shards(
     limit: int = DEFAULT_LIMIT,
     repo: str | None = None,
     repo_path: Path | None = None,
+    cache: HistoryCache | None = None,
 ) -> list[Shard]:
     """Return the most recent canonical Shards, newest first.
 
@@ -302,7 +398,7 @@ def list_shards(
     """
     if limit <= 0:
         return []
-    groups = _load_groups(repo_path, repo)
+    groups = _load_groups(repo_path, repo, cache)
     return [_shard_for(g) for g in groups[:limit]]
 
 
@@ -363,13 +459,15 @@ def recent_shards(
     return HistoryPage(total_shards=len(groups), total_attempts=total_attempts, items=items)
 
 
-def get_shard(shard_id: str, *, repo_path: Path | None = None) -> Shard:
+def get_shard(
+    shard_id: str, *, repo_path: Path | None = None, cache: HistoryCache | None = None,
+) -> Shard:
     """Return the canonical Shard for *shard_id* (latest attempt's state).
 
     Raises ``UnknownShardError`` when no persisted entry carries that id;
     never falls back to an unrelated run.
     """
-    groups = _load_groups(repo_path, None)
+    groups = _load_groups(repo_path, None, cache)
     return _shard_for(_find_group(groups, shard_id))
 
 
@@ -378,6 +476,7 @@ def get_receipt(
     *,
     run_id: str | None = None,
     repo_path: Path | None = None,
+    cache: HistoryCache | None = None,
 ) -> ShardReceipt:
     """Return the canonical ShardReceipt for a Shard or a specific run.
 
@@ -398,7 +497,7 @@ def get_receipt(
     if not shard_id and not run_id:
         raise ValueError("get_receipt() requires a shard_id or a run_id")
 
-    groups = _load_groups(repo_path, None)
+    groups = _load_groups(repo_path, None, cache)
 
     if shard_id and is_receipt_id(shard_id):
         for group in groups:
@@ -427,7 +526,9 @@ def get_receipt(
     raise UnknownRunError(f"No run found with id '{run_id}'.")
 
 
-def list_receipts_by_task(task_id: str, *, repo_path: Path | None = None) -> list[ShardReceipt]:
+def list_receipts_by_task(
+    task_id: str, *, repo_path: Path | None = None, cache: HistoryCache | None = None,
+) -> list[ShardReceipt]:
     """Return every persisted Receipt explicitly attached to *task_id*, newest first.
 
     Purely a read over the ``task_id`` already stored on each record (see
@@ -435,13 +536,14 @@ def list_receipts_by_task(task_id: str, *, repo_path: Path | None = None) -> lis
     similarity, timing, ``shard_id`` or anything else. Records without a
     ``task_id`` are never included, whatever their task text looks like.
     """
-    groups = _load_groups(repo_path, None)
+    groups = _load_groups(repo_path, None, cache)
     out: list[ShardReceipt] = []
     for group in groups:
         for attempt in sorted(group.attempts, key=lambda a: a[0]):
-            receipt = _receipt_for(group, attempt)
-            if receipt.task_id == task_id:
-                out.append(receipt)
+            # The Receipt's own ``task_id`` is exactly this stored value, so
+            # only matching records are worth building a Receipt for.
+            if stored_task_id(attempt[1]) == task_id:
+                out.append(_receipt_for(group, attempt))
     return out
 
 
@@ -468,6 +570,7 @@ def search_history(
     limit: int = DEFAULT_LIMIT,
     repo: str | None = None,
     repo_path: Path | None = None,
+    cache: HistoryCache | None = None,
 ) -> list[SearchHit]:
     """Simple, deterministic local search over canonical Shards.
 
@@ -486,10 +589,14 @@ def search_history(
         return []
 
     hits: list[tuple[int, int, SearchHit]] = []
-    groups = _load_groups(repo_path, repo)  # newest first
+    groups = _load_groups(repo_path, repo, cache)  # newest first
     for position, group in enumerate(groups):
-        receipt = _receipt_for(group)
-        fields = _searchable_fields(receipt)
+        receipt: ShardReceipt | None = None
+        if cache is not None:
+            fields = cache.searchable(group)
+        else:
+            receipt = _receipt_for(group)
+            fields = _searchable_fields(receipt)
         score = 0
         matched: list[str] = []
         for term in terms:
@@ -505,6 +612,8 @@ def search_history(
                 break
         if score == 0:
             continue
+        if receipt is None:
+            receipt = _receipt_for(group)
         shard = receipt.shard or _shard_for(group)
         hits.append((score, position, SearchHit(
             shard=shard,
@@ -1310,6 +1419,7 @@ def relevant_context(
     limit: int = DEFAULT_CONTEXT_LIMIT,
     repo: str | None = None,
     repo_path: Path | None = None,
+    cache: HistoryCache | None = None,
 ) -> RelevantContext:
     """Return a bounded, ranked set of prior Shards relevant to *task*.
 
@@ -1337,7 +1447,7 @@ def relevant_context(
     if (not query_terms and not query_paths) or limit <= 0:
         return RelevantContext(task=clean_task, matches=[], context_text=_no_match_text(clean_task))
 
-    groups = _load_groups(repo_path, repo)  # one load + group pass, newest first
+    groups = _load_groups(repo_path, repo, cache)  # one load + group pass, newest first
     scored: list[tuple[int, int, str, list[str], _ShardGroup]] = []
     for position, group in enumerate(groups):
         _, entry = group.latest

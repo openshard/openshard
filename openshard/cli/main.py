@@ -234,7 +234,7 @@ class OpenShardRootGroup(click.Group):
 @click.version_option(version=__version__, prog_name="openshard")
 @click.pass_context
 def cli(ctx: click.Context):
-    """OpenShard - intelligent task routing and execution."""
+    """Openshard records what AI coding agents changed and which checks passed."""
     if ctx.invoked_subcommand is None:
         from openshard.cli.ui.onboarding import _should_run_onboarding, run_onboarding_flow
 
@@ -2093,7 +2093,7 @@ def _locate_history():
 @click.option("--json", "as_json", is_flag=True, default=False, help="Machine-readable output.")
 @_telemetry_command("last")
 def last(more: bool, full: bool, as_json: bool):
-    """Show what just happened: the most recent Shard receipt for this repository.
+    """Show the latest receipt for this repository.
 
     Works from the repository root or any subdirectory. Only a check that
     capture already scheduled for this Receipt is started, and nothing is guessed: unknown model/cost/tokens render as unknown or not
