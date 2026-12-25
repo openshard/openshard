@@ -4031,15 +4031,16 @@ def reflect_last(as_json: bool) -> None:
     from openshard.reflection.reflector import build_run_reflection, render_run_reflection
 
     log_path = Path.cwd() / _LOG_PATH
-    entries = _load_run_entries(log_path)
-    if not entries:
+    latest = _load_latest_run(log_path)
+    if latest is None:
         if as_json:
             click.echo(json.dumps(_machine_envelope("reflect last", "not_found", reflection=None), indent=2))
         else:
             click.echo("No run history found. Run a task first with 'openshard run'.")
         return
-    _post = _post_session_verification_for(entries[-1], log_path)
-    receipt = build_shard_receipt(entries[-1], index=len(entries) - 1, post_session_verification=_post)
+    index, entry = latest
+    _post = _post_session_verification_for(entry, log_path)
+    receipt = build_shard_receipt(entry, index=index, post_session_verification=_post)
     reflection = build_run_reflection(receipt)
     if as_json:
         from dataclasses import asdict
@@ -4080,9 +4081,9 @@ def pr_comment(output: str | None, as_json: bool, github_step_summary: bool, git
     from openshard.history.shard_contract import build_shard_receipt
 
     log_path = Path.cwd() / _LOG_PATH
-    entries = _load_run_entries(log_path)
+    latest = _load_latest_run(log_path)
 
-    if not entries:
+    if latest is None:
         ss_available = ss_written = go_available = go_written = False
         if github_output:
             go_available, go_written = _write_github_output(
@@ -4106,9 +4107,9 @@ def pr_comment(output: str | None, as_json: bool, github_step_summary: bool, git
             _warn_missing_github_env(github_step_summary, ss_available, github_output, go_available)
         return
 
-    entry = entries[-1]
+    index, entry = latest
     _post = _post_session_verification_for(entry, log_path)
-    receipt = build_shard_receipt(entry, index=len(entries) - 1, post_session_verification=_post)
+    receipt = build_shard_receipt(entry, index=index, post_session_verification=_post)
     summary = build_pr_comment_summary(entry, receipt)
     markdown = render_pr_comment(summary)
 
@@ -4195,9 +4196,9 @@ def ci_check(as_json: bool, strict: bool, github_output: bool) -> None:
     from openshard.history.shard_contract import build_shard_receipt
 
     log_path = Path.cwd() / _LOG_PATH
-    entries = _load_run_entries(log_path)
+    latest = _load_latest_run(log_path)
 
-    if not entries:
+    if latest is None:
         reasons = ["No OpenShard run found to evaluate."]
         if as_json:
             body: dict = {
@@ -4226,12 +4227,12 @@ def ci_check(as_json: bool, strict: bool, github_output: bool) -> None:
                     )
         sys.exit(0)
 
-    entry = entries[-1]
+    index, entry = latest
     # Later evidence (an ``openshard verify`` re-run, CI) is the current
     # state, as on ``last`` and ``proof``; without it this gate would keep
     # judging the session's first account.
     receipt = build_shard_receipt(
-        entry, index=len(entries) - 1,
+        entry, index=index,
         post_session_verification=_post_session_verification_for(entry, log_path),
     )
     result = evaluate_ci_check(entry, receipt, strict=strict)
@@ -4642,12 +4643,12 @@ def apply_last(dry_run: bool, include_files: tuple[str, ...], exclude_files: tup
     )
 
     log_path = Path.cwd() / _LOG_PATH
-    entries = _load_run_entries(log_path)
-    if not entries:
+    latest = _load_latest_run(log_path)
+    if latest is None:
         click.echo("No run history found. Run a task first with 'openshard run'.")
         return
 
-    entry = entries[-1]
+    _, entry = latest
 
     if entry.get("executor") != "native":
         click.echo("Latest run is not a native run.")
@@ -4753,12 +4754,12 @@ def candidates_last() -> None:
     from openshard.native.sandbox_apply import get_candidate_records_from_entry
 
     log_path = Path.cwd() / _LOG_PATH
-    entries = _load_run_entries(log_path)
-    if not entries:
+    latest = _load_latest_run(log_path)
+    if latest is None:
         click.echo("No run history found.")
         return
 
-    entry = entries[-1]
+    _, entry = latest
     if entry.get("executor") != "native":
         click.echo("Latest run is not a native run.")
         return
@@ -4799,12 +4800,12 @@ def diff_last(show_full: bool, candidate_index: int | None) -> None:
         click.echo("No run history found.")
         return
 
-    entries = _load_run_entries(log_path)
-    if not entries:
+    latest = _load_latest_run(log_path)
+    if latest is None:
         click.echo("No runs recorded yet.")
         return
 
-    entry = entries[-1]
+    _, entry = latest
 
     if entry.get("executor") != "native":
         click.echo("Latest run is not a native run.")
@@ -4886,12 +4887,12 @@ def resume_last() -> None:
     from openshard.native.sandbox_apply import extract_sandbox_path_from_entry
 
     log_path = Path.cwd() / _LOG_PATH
-    entries = _load_run_entries(log_path)
-    if not entries:
+    newest = _load_latest_run(log_path)
+    if newest is None:
         click.echo("No run history found.")
         return
 
-    entry = entries[-1]
+    _, entry = newest
     if entry.get("executor") != "native":
         click.echo("Latest run is not a native run.")
         return
@@ -6537,9 +6538,9 @@ def eval_create_from_last(as_json: bool, output: str | None, force: bool) -> Non
 
     command = "eval create-from-last"
     log_path = Path.cwd() / _LOG_PATH
-    entries = _load_run_entries(log_path)
+    latest = _load_latest_run(log_path)
 
-    if not entries:
+    if latest is None:
         if as_json:
             payload = _machine_envelope(
                 command, "not_eligible",
@@ -6552,8 +6553,8 @@ def eval_create_from_last(as_json: bool, output: str | None, force: bool) -> Non
             click.echo("No eval case created because there is no run history.")
         return
 
-    entry = entries[-1]
-    receipt = build_shard_receipt(entry, index=len(entries) - 1)
+    index, entry = latest
+    receipt = build_shard_receipt(entry, index=index)
     classification = classify_failure(entry, receipt)
 
     if not is_eligible(classification):

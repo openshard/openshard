@@ -197,7 +197,9 @@ def test_a_record_another_writer_updated_or_appended_is_seen(tmp_path) -> None:
 COMMANDS = [
     "last", "last --more", "last --full", "last --json", "trust last", "trust last --json", "proof last",
     "proof last --json", "shard verify last", "verify --dry-run", "verify --dry-run --json",
-    "verify --signature", "verify --signature --json",
+    "verify --signature", "verify --signature --json", "ci check", "ci check --json", "reflect last",
+    "reflect last --json", "pr comment", "pr comment --json", "candidates-last", "diff-last", "apply-last --dry-run",
+    "resume-last", "eval create-from-last", "eval create-from-last --json",
 ]
 
 
