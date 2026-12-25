@@ -506,3 +506,39 @@ class TestSerialization:
         assert receipt["verification_reason"].endswith("[independently_verified @ abc123f]")
         assert len(receipt["verification_reason"]) <= 300
         assert len(receipt["verification_status"]) <= 32
+
+
+class TestCheckNameScrub:
+    """A history repeats the same few check names; each is scrubbed once, and no secret is kept to do it."""
+
+    CLEAN = "Bash: python -m pytest -q tests/test_a.py"
+    ALTERED = (
+        "deploy password=hunter2secret", "curl -H 'Authorization: Bearer abcdefghijklmnopqrstuvwxyz123456'",
+        "/home/someone/run.sh", "mail someone@example.com", "two  spaces", " padded ", "tab\tname", "x" * 600, "nul\x00",
+    )
+
+    @pytest.fixture(autouse=True)
+    def _empty(self, monkeypatch):
+        monkeypatch.setattr(v, "_CLEAN_NAMES", set())
+
+    def test_the_answer_is_the_scrubs_own_every_time(self):
+        for name in (self.CLEAN, *self.ALTERED, "é漢🙂", "ok"):
+            assert [v._check_name_text(name) for _ in range(3)] == [v._scrubbed_name(name)] * 3
+
+    def test_a_clean_name_is_scrubbed_once_and_an_altered_one_is_never_kept(self, monkeypatch):
+        scrubbed: list[str] = []
+        real = v._scrubbed_name
+        monkeypatch.setattr(v, "_scrubbed_name", lambda name: scrubbed.append(name) or real(name))
+        checks = [{"name": name, "status": "passed"} for name in (self.CLEAN, *self.ALTERED)]
+        block = {"version": 1, "source": "agent_reported", "observation_mode": "hook_event",
+                 "status": "passed", "checks": checks}
+        first, second = v.parse_verification_block(block).to_dict(), v.parse_verification_block(block).to_dict()
+        assert first == second and "hunter2secret" not in json.dumps(first)
+        assert scrubbed.count(self.CLEAN) == 1
+        assert v._CLEAN_NAMES == {self.CLEAN}
+
+    def test_the_kept_names_stay_bounded(self, monkeypatch):
+        monkeypatch.setattr(v, "_MAX_CLEAN_NAMES", 3)
+        for i in range(10):
+            assert v._check_name_text(f"check {i}") == f"check {i}"
+            assert len(v._CLEAN_NAMES) <= 3
