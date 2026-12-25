@@ -261,13 +261,81 @@ echo "$record_merge ${{model:-cleared}}"
     assert result.stdout.splitlines()[-1] == expected
 
 
+def _run_script(command, folder):
+    """Run from a file, as Actions does: Git Bash on Windows can alter a long or backslashed `-c` text."""
+    (folder / "step.sh").write_bytes(command.encode())
+    result = subprocess.run([str(BASH), "step.sh"], text=True, capture_output=True, cwd=folder)
+    assert result.returncode == 0, result.stderr
+    return result
+
+
+def _commit(*trailers, parents=1):
+    return {"parents": [{}] * parents, "commit": {"message": "Work\n\n" + "\n".join(trailers)}}
+
+
+CODEX = ("Openshard-Agent: Codex", "Openshard-Surface: ChatGPT Work", "Openshard-Provider: OpenAI")
+SESSION = "Claude-Session: https://claude.ai/code/session_01CnYApCKK1mrzqH"
+
+
+@pytest.mark.skipif(not SHELL_REQUIRED and (BASH is None or not shutil.which("jq")), reason="requires Bash and jq")
+@pytest.mark.parametrize("ref,commits,expected", [
+    ("main", [_commit(*CODEX), _commit(*CODEX)], "Codex||OpenAI|ChatGPT Work||false|false"),
+    ("main", [_commit(*CODEX, "Openshard-Model: gpt-6.3-astra")], "Codex|gpt-6.3-astra|OpenAI|ChatGPT Work||false|false"),
+    ("main", [_commit(*CODEX, "Openshard-Model: a"), _commit(*CODEX, "Openshard-Model: b")],
+     "Codex||OpenAI|ChatGPT Work||false|false"),
+    ("main", [_commit(*CODEX), _commit(parents=2)], "Codex||OpenAI|ChatGPT Work||false|false"),
+    ("main", [_commit(*CODEX), _commit("Openshard-Agent: Claude Code")], "|||||false|true"),  # two agents
+    ("main", [_commit(*CODEX), _commit()], "|||||false|true"),  # one commit names nobody
+    ("main", [_commit(*CODEX)] * 100, "|||||false|true"),  # the list may be cut off
+    ("main", [], "|||||false|true"),  # GitHub did not answer
+    ("main", [_commit(SESSION)] * 2, "||||session_01CnYApCKK1mrzqH|true|false"),
+    ("main", [_commit(SESSION), _commit(SESSION + "9")], "|||||false|true"),  # two sessions
+    ("topic", [_commit(*CODEX)], "|||||false|false"),
+])
+def test_merge_names_the_agent_only_when_every_commit_of_the_pr_does(ref, commits, expected, tmp_path):
+    path = Path(__file__).parents[1] / ".github/workflows/openshard-cloud-receipts.yml"
+    script = yaml.safe_load(path.read_text())["jobs"]["capture"]["steps"][-1]["run"]
+    block = script[script.index("  merge_fallback=false"):script.index("  record_branch=false")]
+    prs = [{"merged_at": "now", "merge_commit_sha": "a", "base": {"ref": "main"}}]
+    (tmp_path / "commits.json").write_text(json.dumps(commits))
+    command = f'''set -euo pipefail
+GITHUB_EVENT_NAME=push GITHUB_SHA=a GITHUB_REF=refs/heads/{ref} GITHUB_REPOSITORY=o/r GH_TOKEN=t
+sha=a pr_number=7 agent= claude_session= agent_account= model= provider= surface= prs='{json.dumps(prs)}'
+curl() {{ cat commits.json; }}
+{block}
+echo "$agent|$model|$provider|$surface|$claude_session|$merge_fallback|$record_merge"
+'''
+    assert BASH is not None
+    result = _run_script(command, tmp_path)
+    assert result.stdout.splitlines()[-1] == expected
+
+
+@pytest.mark.skipif(not SHELL_REQUIRED and (BASH is None or not shutil.which("jq")), reason="requires Bash and jq")
+def test_a_merge_whose_session_was_never_captured_keeps_its_ci_evidence():
+    path = Path(__file__).parents[1] / ".github/workflows/openshard-cloud-receipts.yml"
+    script = yaml.safe_load(path.read_text())["jobs"]["capture"]["steps"][-1]["run"]
+    loop = re.search(r"^  delivery_rc=0\n  while true; do\n.*?^  done$", script, re.S | re.M)
+    assert loop is not None and BASH is not None
+    command = f'''set -euo pipefail
+session_wait_attempts=3 merge_fallback=true unattributed=false claude_session=session_x sha=a
+payload='{{"claude_session_id":"session_x","verification":{{"status":"passed"}}}}'
+ACTIONS_ID_TOKEN_REQUEST_TOKEN=t ACTIONS_ID_TOKEN_REQUEST_URL=https://example.invalid/?x=1 OPENSHARD_OIDC_AUDIENCE=a
+curl() {{ printf '{{"value":"oidc"}}'; }}
+deliver_receipt() {{ if jq -e 'has("claude_session_id")' <<<"$payload" >/dev/null; then return 3; fi; }}
+{loop.group(0)}
+echo "$delivery_rc $session_wait_attempts $unattributed $payload"
+'''
+    result = subprocess.run([str(BASH), "-c", command], text=True, capture_output=True, check=True)
+    assert result.stdout.splitlines()[-1] == '0 3 true {"verification":{"status":"passed"},"record_merge":true}'
+
+
 @pytest.mark.skipif(not SHELL_REQUIRED and (BASH is None or not shutil.which("jq")), reason="requires Bash and jq")
 @pytest.mark.parametrize("ref,expected", [
     ("refs/heads/guards/run-checks", {"record_branch": True}),
     ("refs/heads/main", {"attach_only": True}),
     ("refs/tags/v1", {"attach_only": True}),
 ])
-def test_untagged_push_payload_before_pr_creation(ref, expected):
+def test_untagged_push_payload_before_pr_creation(ref, expected, tmp_path):
     path = Path(__file__).parents[1] / ".github/workflows/openshard-cloud-receipts.yml"
     job = yaml.safe_load(path.read_text())["jobs"]["capture"]
     assert job["if"] == "github.event.deleted != true"
@@ -284,7 +352,7 @@ duration=1 checks='[]' files='[]' files_truncated=false added=0 removed=0
 {build}
 echo "$payload"
 '''
-    result = subprocess.run([str(BASH), "-c", command], text=True, capture_output=True, check=True)
+    result = _run_script(command, tmp_path)
     payload = json.loads(result.stdout.splitlines()[-1])
     assert {k: payload[k] for k in ("record_branch", "record_merge", "attach_only") if k in payload} == expected
     assert payload["verification"]["status"] == "failed"
