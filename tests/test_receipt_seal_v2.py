@@ -292,6 +292,19 @@ def test_sync_seal_refuses_a_record_that_changed_since_sync_read_it(repo):
     assert len(_envelopes(repo)) == 1
 
 
+def test_sync_seal_refuses_a_record_whose_content_hash_does_not_match(repo):
+    """An edited record that kept its old content_hash passes the discovery
+    comparison, so only the integrity check stands between it and a signature."""
+    entry = _sealed(repo)
+    receipt, record_hash = _payload(repo)
+    runs = _history(repo) / "runs.jsonl"
+    runs.write_text(json.dumps({**entry, "task": "edited by hand"}) + "\n", encoding="utf-8")
+    outcome = rs.seal_for_sync(_history(repo), entry["receipt_id"], record_hash=record_hash,
+                               sync_sha256=v2.sync_digest(receipt))
+    assert (outcome.status, outcome.reason, outcome.envelope) == ("not_signed", "content_hash_mismatch", None)
+    assert len(_envelopes(repo)) == 1
+
+
 def test_salts_file_is_never_read_by_sync_code():
     sync_dir = Path(rs.__file__).resolve().parents[1] / "sync"
     for module in sync_dir.rglob("*.py"):

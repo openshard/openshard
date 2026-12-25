@@ -91,6 +91,29 @@ def test_sealed_receipt_goes_with_its_seal_and_key(repo, env, link, recording):
     assert "salt" not in json.dumps(seal)
 
 
+def test_sealing_does_not_parse_the_history_once_per_receipt(repo, env, link, recording, monkeypatch):
+    from openshard.history import store
+
+    for n in range(1, 6):
+        _session(repo, _sid(n))
+    calls: list[Path] = []
+    load = store.load_history
+
+    def counting(path, **kwargs):
+        calls.append(path)
+        return load(path, **kwargs)
+
+    for module in (store, client):  # client binds the name at import
+        monkeypatch.setattr(module, "load_history", counting)
+    counts = []
+    for limit in (1, 4):
+        calls.clear()
+        report = client.flush(repo, env=env, limit=limit)
+        assert (report.created, report.sealed) == (limit, limit)
+        counts.append(len(calls))
+    assert counts[0] == counts[1] >= 1, f"history parses sending 1 and 4 Receipts: {counts}"
+
+
 def test_receipt_is_identical_with_or_without_a_seal(repo, env, link, recording, monkeypatch):
     _session(repo, _sid(1))
     [entry] = _entries(repo)

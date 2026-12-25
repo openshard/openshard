@@ -641,10 +641,9 @@ def _write_seal(history_dir: Path, receipt_id: str, entry: dict, record_sha: str
 
 def _seal_for_sync(history_dir: Path, receipt_id: str, record_hash: str, sync_sha256: str) -> SealOutcome:
     from openshard.history.jsonl_store import history_file_lock
-    from openshard.history.store import load_history
 
     with history_file_lock(sidecar_path(history_dir), timeout=10.0):
-        found = _find(load_history(history_dir / "runs.jsonl", coerce=False), receipt_id)
+        found = _find_stored(history_dir / "runs.jsonl", receipt_id)
         if found is None:
             return SealOutcome("skipped", "record_not_found", receipt_id)
         index, entry = found
