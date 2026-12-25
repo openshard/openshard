@@ -2,6 +2,7 @@
 
 import io
 import json
+import threading
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -18,7 +19,7 @@ from openshard.history.receipt_render import render_compact_shard_receipt
 from openshard.history.shard_contract import build_shard_receipt
 from openshard.history.store import load_history
 from openshard.policy import agent_policy
-from openshard.policy.agent_gate import evaluate_tool_call
+from openshard.policy.agent_gate import TIME_LIMIT, evaluate_tool_call
 from openshard.sync import envelope
 from openshard.sync.policies import (
     OrganisationPermissions,
@@ -86,6 +87,52 @@ def test_heredocs_do_not_hide_or_slow_down_a_blocked_command(command):
     started = time.process_time()
     assert evaluate_tool_call("Bash", {"command": command}, Path("/"), RULES).decision == "deny"
     assert time.process_time() - started < 5  # the agent gives the hook 10 seconds
+
+
+MANY_RULES = replace(RULES, blocked_command_prefixes=(*(f"tool{i} do" for i in range(99)), "git push"))
+
+
+@pytest.mark.parametrize("command", [
+    ":\n" * 40_000, "\n".join(f"a{i}" for i in range(28_000)) + "\n", "bash -c '$(`" + ";a" * 95_000 + "`)'\n",
+    "bash -c \"bash -c 'bash -c \\\"$(`" + ";a" * 95_000 + "`)\\\"'\"\n",
+], ids=["one command repeated", "many commands", "nested", "nested deeper"])
+def test_padding_never_gets_a_blocked_command_through_with_the_most_rules_allowed(command):
+    started = time.monotonic()
+    decision = evaluate_tool_call("Bash", {"command": command + "git push"}, Path("/"), MANY_RULES)
+    assert decision is not None and decision.decision in ("deny", "ask")
+    assert time.monotonic() - started < TIME_LIMIT + 3  # the agent gives the hook 10 seconds
+
+
+@pytest.mark.parametrize(("tool", "command"), [
+    ("Bash", "ls"), ("Bash", "cat <<EOF\nx\nEOF"), ("apply_patch", "*** Add File: src/a.py\n+x\n"),
+])
+def test_a_check_that_is_out_of_time_asks(repo, tool, command):
+    assert evaluate_tool_call(tool, {"command": command}, repo, RULES) is None
+    assert evaluate_tool_call(tool, {"command": command}, repo, RULES, time.monotonic() - 1).decision == "ask"
+
+
+def test_a_patch_naming_many_files_is_answered_in_time(repo):
+    started = time.monotonic()
+    patch = "".join(f"*** Add File: d{i}/f\n+x\n" for i in range(150_000)) + "*** Add File: infra/prod/a.tf\n+x\n"
+    assert evaluate_tool_call("apply_patch", {"command": patch}, repo, RULES).decision in ("deny", "ask")
+    assert time.monotonic() - started < TIME_LIMIT + 3
+    assert evaluate_tool_call("apply_patch", {"command": "*** Add File: " + "x/" * 500_000 + "\n"}, repo, RULES).decision == "ask"
+
+
+def test_reading_the_rules_counts_towards_the_time(repo, env, monkeypatch):
+    monkeypatch.setattr(agent_control, "TIME_LIMIT", 0.05)
+    monkeypatch.setattr(agent_policy, "fetch_organisation_policy", lambda link, **_: time.sleep(0.2) or STATE)
+    assert _answer(repo, env, command="ls") == "ask"
+
+
+def test_a_network_that_never_answers_does_not_hold_up_the_check(repo, env, monkeypatch):
+    never = threading.Event()
+    monkeypatch.setattr(agent_policy, "FETCH_TIMEOUT_SECONDS", 0.1)
+    monkeypatch.setattr(agent_policy, "fetch_organisation_policy", lambda link, **_: never.wait(30))
+    started = time.monotonic()
+    assert _answer(repo, env, command="ls") == "ask"  # no saved copy: the rules are unknown
+    assert time.monotonic() - started < 5
+    never.set()
 
 
 def test_a_command_too_long_to_check_asks(repo, env):

@@ -67,6 +67,8 @@ This is a guard rail, not a sandbox.
   `openshard control status` says when that is still to do.
 - A command over 200,000 characters, not counting heredoc text, is too long to
   check: Claude Code asks you and Codex's is refused.
+- The check gives itself 4 seconds, reading the rules included. A step it can't
+  finish checking by then is treated the same way.
 - If the hook can't start, or takes over 10 seconds, Claude Code carries on
   without it. Codex 0.180.0 stops the step; Codex 0.162.1 carries on.
 - Cloud agents and other agents are not covered.

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 from collections.abc import Mapping
 from dataclasses import replace
@@ -61,7 +62,18 @@ def _write(path: Path, state: OrganisationPolicyState | None, fetched_at: float,
 
 
 def _fetch(link: PlatformLink) -> OrganisationPolicyState | None:
-    return fetch_organisation_policy(link, timeout=FETCH_TIMEOUT_SECONDS)
+    """The Platform's policy, or None when it has not arrived in ``FETCH_TIMEOUT_SECONDS`` altogether.
+
+    A socket timeout covers one read, and looking a name up has none at all, so
+    the wait is bounded here. Otherwise a slow network could outlast the
+    agent's own limit, and the agent would run the step unchecked.
+    """
+    found: list[OrganisationPolicyState | None] = []
+    worker = threading.Thread(
+        target=lambda: found.append(fetch_organisation_policy(link, timeout=FETCH_TIMEOUT_SECONDS)), daemon=True)
+    worker.start()
+    worker.join(FETCH_TIMEOUT_SECONDS)
+    return found[0] if found else None
 
 
 def current_policy(
