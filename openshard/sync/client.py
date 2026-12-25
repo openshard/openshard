@@ -150,7 +150,7 @@ def discover(
     link: PlatformLink,
     now: datetime | None = None,
     records: dict[str, dict] | None = None,
-    reuse: dict[str, dict] | None = None,
+    reuse: dict[bytes, dict] | None = None,
 ) -> Discovery:
     """Compare the canonical history with the outbox for *link*. Read-only.
 
@@ -315,7 +315,7 @@ def flush(
     now: datetime | None = None,
     limit: int = DEFAULT_FLUSH_LIMIT,
     receipt_ids: frozenset[str] | None = None,
-    reuse: dict[str, dict] | None = None,
+    reuse: dict[bytes, dict] | None = None,
 ) -> FlushReport:
     """Send every eligible unsynced receipt in *root* to the Platform. Never raises.
 
@@ -464,7 +464,7 @@ def _flush_evidence(
     stamp: float | None,
     limit: int,
     receipt_ids: frozenset[str] | None = None,
-    reuse: dict[str, dict] | None = None,
+    reuse: dict[bytes, dict] | None = None,
 ) -> None:
     """Send later verification evidence for Receipts whose hosted copy is the local one.
 
@@ -607,7 +607,7 @@ def _flush_usage(
     stamp: float | None,
     limit: int,
     receipt_ids: frozenset[str] | None = None,
-    reuse: dict[str, dict] | None = None,
+    reuse: dict[bytes, dict] | None = None,
 ) -> None:
     """Send later usage evidence for Receipts whose hosted copy is the local one.
 
