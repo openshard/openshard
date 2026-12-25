@@ -179,6 +179,39 @@ def latest_record(runs_path: Path, *, coerce: bool = True) -> tuple[int, dict] |
     return len(records) - 1, records[-1]
 
 
+def newest_record(runs_path: Path, *, numbered: bool = False) -> tuple[int | None, dict] | None:
+    """The last record of ``load_history(runs_path, coerce=False)``, parsing no other when it can.
+
+    The text is read exactly as :func:`load_history` reads it, then walked from
+    its end. The index is the record's position there; finding it means parsing
+    every line, so it is ``None`` unless something can use it: *numbered* asks
+    for it, and a record with no ``shard_id`` is named by it
+    (``build_shard_receipt``). The whole result is ``None`` when there is no history.
+    """
+    runs_path = Path(runs_path)
+    try:
+        if not runs_path.exists():
+            return None
+        text = _read_settled(runs_path)
+    except OSError:
+        return None
+    end = len(text)
+    while end > 0:
+        start = text.rfind("\n", 0, end - 1) + 1
+        # splitlines, as load_history: it also ends a line at U+2028 and others.
+        for line in reversed(text[start:end].splitlines()):
+            record = _parse_record(line)
+            if record is None:
+                continue
+            index = None
+            if numbered or not record.get("shard_id"):
+                index = sum(_parse_record(each) is not None for each in text.splitlines()) - 1
+            record.pop(INTEGRITY_AS_STORED_FIELD, None)
+            return index, record
+        end = start
+    return None
+
+
 def _utc_now_iso() -> str:
     return datetime.datetime.now(datetime.UTC).isoformat()
 

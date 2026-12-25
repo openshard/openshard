@@ -12,6 +12,7 @@ import functools
 import json
 import sys
 from pathlib import Path
+from typing import NoReturn
 
 import click
 
@@ -151,7 +152,7 @@ def render_verdict(r, origin: str) -> list[str]:
     return lines + _meaning_lines(r)
 
 
-def _fail(as_json: bool, status: str, message: str, code: int = 1):
+def _fail(as_json: bool, status: str, message: str, code: int = 1) -> NoReturn:
     from openshard.cli.main import _machine_envelope
 
     if as_json:
@@ -162,20 +163,21 @@ def _fail(as_json: bool, status: str, message: str, code: int = 1):
 
 
 def _local_target(receipt_ref: str | None, as_json: bool):
-    from openshard.cli.main import _load_run_entries, _locate_history
+    from openshard.cli.main import _load_latest_run, _load_run_entries, _locate_history
 
     loc = _locate_history()
-    entries = _load_run_entries(loc.runs_path)
+    found: tuple[int | None, dict] | None
     if receipt_ref:
-        matches = [i for i, e in enumerate(entries)
+        matches = [(i, e) for i, e in enumerate(_load_run_entries(loc.runs_path))
                    if receipt_ref in (e.get("receipt_id"), e.get("shard_id"), e.get("run_id"))]
-        index = matches[-1] if matches else None
+        found = matches[-1] if matches else None
     else:
-        index = len(entries) - 1 if entries else None
-    if index is None:
+        found = _load_latest_run(loc.runs_path)
+    if found is None:
         _fail(as_json, "not_found", f"No receipt matches {receipt_ref!r}." if receipt_ref
               else "No receipt to check yet: run or capture an agent task first.")
-    return loc, entries[index], index  # type: ignore[index]
+    index, entry = found
+    return loc, entry, index
 
 
 def _write_bundle(path: str, bundle: dict, as_json: bool) -> None:
