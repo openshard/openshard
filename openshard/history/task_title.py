@@ -37,7 +37,9 @@ _SCAN_CHARS = 2_000
 
 # Transport wrappers whose *content* is not the task (slash-command echoes etc.).
 _RE_NOISE_BLOCK = re.compile(
-    r"<(command-[\w-]+|local-command-[\w-]+|system-reminder)\b[^>]*>.*?</\1\s*>", re.S | re.I
+    r"<(command-[\w-]+|local-command-[\w-]+|system-reminder|system-note)\b[^>]*>.*?</\1\s*>"
+    # A line Claude's own app puts before a pasted prompt, with or without a tag around it.
+    r"|^[ \t]*Most of this message was pasted rather than typed\b[^\n]*", re.S | re.I | re.M
 )
 
 def strip_transport_blocks(text: str) -> str:
@@ -341,7 +343,7 @@ def normalize_title_candidate(candidate: object) -> str | None:
     try:
         if not isinstance(candidate, str):
             return None
-        raw = candidate.strip()
+        raw = _RE_NOISE_BLOCK.sub("", candidate).strip()
         if not raw or "\n" in raw or len(raw) > TITLE_MAX_CHARS * 3:
             return None
         if _RE_URL.search(raw) or _RE_EMAIL.search(raw):
