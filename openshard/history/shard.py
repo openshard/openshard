@@ -155,14 +155,25 @@ def derive_shard_identity(entry: dict) -> tuple[str, str, str]:
     return "OpenShard", ORIGIN_UNKNOWN, CAPTURE_UNKNOWN
 
 
+# Product names of the agents a record can name. The capture layer has the same
+# names on its profiles; this layer may not import it, so a test keeps them equal.
+RECORDED_AGENT_NAMES: dict[str, str] = {
+    "antigravity": "Google Antigravity",
+    "claude_code": "Claude Code",
+    "codex": "Codex",
+    "cursor": "Cursor",
+    "grok_build": "Grok Build",
+    "hermes": "Hermes Agent",
+    "opencode": "OpenCode",
+}
+
+
 def _recorded_agent_label(entry: dict) -> str:
     """The product name of the agent *entry* itself names (``capture.agent``, else ``import_source``)."""
-    from openshard.adapters.capture_agents import is_known_agent, profile_for
-
     capture = entry.get("capture")
     for key in (capture.get("agent") if isinstance(capture, dict) else None, entry.get("import_source")):
-        if isinstance(key, str) and is_known_agent(key):
-            return profile_for(key).label
+        if isinstance(key, str) and key in RECORDED_AGENT_NAMES:
+            return RECORDED_AGENT_NAMES[key]
     return UNKNOWN_AGENT_LABEL
 
 

@@ -206,6 +206,14 @@ class TestBuildShardReceiptHonestIdentity(unittest.TestCase):
         self.assertEqual(receipt.shard.capture_depth, CAPTURE_FULL)
 
 
+class TestRecordedAgentNames(unittest.TestCase):
+    def test_names_match_the_capture_profiles(self):
+        from openshard.adapters.capture_agents import AGENT_PROFILES
+        from openshard.history.shard import RECORDED_AGENT_NAMES
+
+        self.assertEqual(RECORDED_AGENT_NAMES, {key: p.label for key, p in AGENT_PROFILES.items()})
+
+
 class TestRendererShowsHonestCapture(unittest.TestCase):
     def test_compact_receipt_shows_capture_line_for_external_observed(self):
         receipt = build_shard_receipt(_claude_code_import_entry())
