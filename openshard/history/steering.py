@@ -146,6 +146,8 @@ def _event(raw: object) -> dict[str, Any] | None:
     out["source"] = raw.get("source") if raw.get("source") in _SOURCES else "hook"
     if raw.get("decision") in _DECISIONS:
         out["decision"] = raw["decision"]
+    if raw.get("origin") == "agent":
+        out["origin"] = "agent"  # another agent wrote it (adapters/prompt_origin.py)
     if raw.get("via") in _GITHUB_VIA:
         out["via"] = raw["via"]
     paths = raw.get("paths")
@@ -213,7 +215,8 @@ def _log_facts(raw: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _counted(event: Mapping[str, Any]) -> bool:
-    return not (event["kind"] == "follow_up" and event.get("from_queue"))
+    """A person's input, once: not a queued message's second sighting, nor a message another agent wrote."""
+    return event.get("origin") != "agent" and not (event["kind"] == "follow_up" and event.get("from_queue"))
 
 
 def _longest_unsupervised(events: list[dict], turn_ends: list[str]) -> float | None:
@@ -264,7 +267,8 @@ def autonomy(block: Mapping[str, Any], capture: Mapping[str, Any] | None = None)
     }
     if not isinstance(counted_raw, Mapping) and can_count["asked"]:
         permission["asked"] = block.get("permission_prompts_asked")  # exactly as version 1 read it
-    think = [e["think_seconds"] for e in events if e["kind"] == "follow_up" and "think_seconds" in e]
+    think = [e["think_seconds"] for e in events
+             if e["kind"] == "follow_up" and "think_seconds" in e and e.get("origin") != "agent"]
     out: dict[str, Any] = {
         "human_inputs": sum(v for v in by_kind.values() if isinstance(v, int)),
         "human_inputs_by_kind": by_kind,
@@ -340,6 +344,9 @@ def summary_line(evidence: object) -> str | None:
     files = sum(int(e.get("files") or 0) for e in edits)
     if files:
         parts.append(f"{_n(files, 'file', 'files')} changed between turns, not by the agent")
+    relayed = sum(1 for e in evidence.get("events") or [] if isinstance(e, Mapping) and e.get("origin") == "agent")
+    if relayed:
+        parts.append(_n(relayed, "message from another agent", "messages from another agent"))
     stepped = sum(v for k, v in by_kind.items() if k != "initial_prompt" and isinstance(v, int))
     parts.append(f"you stepped in {_n(stepped, 'time', 'times')}" if stepped else "no steering observed")
     return " · ".join(parts)
