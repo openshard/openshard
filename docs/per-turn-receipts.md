@@ -207,9 +207,10 @@ command output. The new fields are an enum, an integer, a timestamp and an id.
 * Opening a turn costs one `_new_buffer` (git branch/HEAD/dirty and a bounded
   baseline snapshot) in the capture worker, never on the hook's blocking path.
 * Each turn's transcript readers start with fresh offsets, but skip the lines
-  proven older than the turn (`claude_transcript_window`: offsets and latest
-  timestamps, in memory). A restarted service, or a transcript that was
-  replaced or rewritten, is read from the start once.
+  proven older than the turn (`claude_transcript_window`: offsets, latest
+  timestamps and a checksum, in memory). The skipped part is checksummed each
+  time, so a restarted service, or a transcript changed anywhere in it, reads
+  from the start once.
 * No new `runs.jsonl` rewrite: one append per turn and the existing upsert at
   the seal.
 * Sync wake reads `runs.jsonl` and the outbox once per seal.

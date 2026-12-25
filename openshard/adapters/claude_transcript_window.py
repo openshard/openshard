@@ -7,28 +7,31 @@ before the Receipt began, so a prefix whose every ``timestamp`` is older than
 that can be skipped without changing what they return.
 
 This module remembers, per transcript, byte offsets (always just after a
-newline) and the latest ``timestamp`` found anywhere before each. It reads
-each byte once per process. Only offsets, times and two short hashes are kept,
-in memory only: a restarted service reads the file once more. Whenever the
-answer is not certain (another or a rewritten file, a stamp that cannot be
-compared, no window) the offset is 0, a full read.
+newline), the latest ``timestamp`` found anywhere before each, and a checksum
+of everything read. Nothing is skipped until that checksum matches the file's
+current bytes, so a transcript that was rewritten, truncated or replaced is
+read again from the start. Checking reads those bytes but parses none of them.
+
+Memory only, no transcript content: a restarted service parses the file once
+more. Whenever the answer is not certain (a stamp that cannot be compared, no
+window) the offset is 0, a full read.
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import math
-import os
 import re
+import threading
+import zlib
 from collections import OrderedDict
 from datetime import datetime
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import BinaryIO, NamedTuple
 
 # Readers accept some lines stamped shortly before the window (steering: a queued prompt, 6 s).
 WINDOW_MARGIN_SECONDS = 10.0
 _STEP_BYTES = 256 * 1024  # distance between remembered offsets; a smaller file is simply read whole
-_CHECK_BYTES = 512  # hashed at the start of the file and just before the last offset
+_CHECK_BYTES = 1024 * 1024  # checksummed at a time (bounded memory)
 _MAX_TRACKED = 256  # transcripts remembered, least recently used dropped first
 
 # Every string-valued ``timestamp`` key at any depth. JSON escapes quotes inside
@@ -40,15 +43,14 @@ _ESCAPED_LETTER_RE = re.compile(rb"\\u00[67]")  # a key could be spelled with th
 
 
 class _Seen(NamedTuple):
-    file_id: tuple[int, int]
-    head: str
-    tail: str  # hash of the bytes just before ``marks[-1]``'s offset
     marks: tuple[tuple[int, float], ...]  # (offset, latest stamp before it), both ascending
+    checksum: int  # of every byte before the last offset
 
 
-# Folds of different sessions share this without a lock: entries are immutable and checked against
-# the file on every use, so a lost update or an eviction only costs another read.
 _seen: OrderedDict[str, _Seen] = OrderedDict()
+# Held only to look up or store an entry, never while reading a file. Entries are immutable and
+# checked against the file on every use, so any thread's entry is safe for every other.
+_seen_lock = threading.Lock()
 
 
 def _epoch(stamp: bytes) -> float:
@@ -86,48 +88,46 @@ def _latest(chunk: bytes) -> float:
     return latest
 
 
-def _hash_at(fh: Any, start: int, end: int) -> str:
-    fh.seek(start)
-    return hashlib.sha256(fh.read(end - start)).hexdigest()[:16]
+def _checksum(fh: BinaryIO, end: int) -> int | None:
+    """The checksum of the first *end* bytes; None when the file is shorter."""
+    checksum = 0
+    while end and (data := fh.read(min(end, _CHECK_BYTES))):
+        checksum = zlib.crc32(data, checksum)
+        end -= len(data)
+    return None if end else checksum
 
 
-def _scan(path: Path) -> _Seen:
-    """What is known of *path*, brought up to its last complete line."""
+def _marks(path: Path) -> tuple[tuple[int, float], ...]:
+    """The marks of *path* as it is now, up to its last complete line."""
     key = str(path)
-    known = _seen.get(key)
+    with _seen_lock:
+        known = _seen.get(key)
     with path.open("rb") as fh:
-        info = os.fstat(fh.fileno())
-        file_id = (info.st_dev, info.st_ino)
-        if known is not None:
-            end = known.marks[-1][0]
-            if (known.file_id != file_id or info.st_size < end
-                    or _hash_at(fh, 0, min(end, _CHECK_BYTES)) != known.head
-                    or _hash_at(fh, max(0, end - _CHECK_BYTES), end) != known.tail):
-                known = None  # replaced, truncated or rewritten: start over
-        marks = list(known.marks) if known is not None else [(0, -math.inf)]
+        if known is None or _checksum(fh, known.marks[-1][0]) != known.checksum:
+            known = _Seen(((0, -math.inf),), 0)  # new, replaced, truncated or rewritten: start over
+            fh.seek(0)
+        marks, checksum = list(known.marks), known.checksum
         offset, latest = marks[-1]
-        fh.seek(offset)
-        while chunk := fh.read(_STEP_BYTES):
-            if not chunk.endswith(b"\n"):
-                chunk += fh.readline()
-            whole = chunk.rfind(b"\n") + 1
-            if not whole:
-                break  # one line still being written
-            offset += whole
-            newest = max(latest, _latest(chunk[:whole]))
-            if newest == latest and len(marks) > 1:
-                marks.pop()  # nothing later in this stretch: one offset stands for both
-            latest = newest
-            marks.append((offset, latest))
-            if whole < len(chunk):
+        while stretch := fh.readlines(_STEP_BYTES):
+            unfinished = b"" if stretch[-1].endswith(b"\n") else stretch.pop()  # still being written
+            lines = b"".join(stretch)
+            if lines:
+                offset += len(lines)
+                checksum = zlib.crc32(lines, checksum)
+                newest = max(latest, _latest(lines))
+                if newest == latest and len(marks) > 1:
+                    marks.pop()  # nothing later in this stretch: one offset stands for both
+                latest = newest
+                marks.append((offset, latest))
+            if unfinished:
                 break
-        seen = _Seen(file_id, _hash_at(fh, 0, min(offset, _CHECK_BYTES)),
-                     _hash_at(fh, max(0, offset - _CHECK_BYTES), offset), tuple(marks))
-    _seen[key] = seen
-    _seen.move_to_end(key)
-    while len(_seen) > _MAX_TRACKED:
-        _seen.popitem(last=False)
-    return seen
+    seen = _Seen(tuple(marks), checksum)
+    with _seen_lock:
+        _seen[key] = seen
+        _seen.move_to_end(key)
+        while len(_seen) > _MAX_TRACKED:
+            _seen.popitem(last=False)
+    return seen.marks
 
 
 def start_offset(path: Path, since: datetime | None) -> int:
@@ -139,10 +139,10 @@ def start_offset(path: Path, since: datetime | None) -> int:
             return 0
         bound = since.timestamp() - WINDOW_MARGIN_SECONDS
         start = 0
-        for offset, latest in _scan(path).marks:
+        for offset, latest in _marks(path):
             if latest >= bound:
                 break
             start = offset
         return start
-    except (OSError, ValueError, OverflowError, KeyError):
+    except (OSError, ValueError, OverflowError):
         return 0

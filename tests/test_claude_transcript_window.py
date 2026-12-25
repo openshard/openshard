@@ -102,48 +102,32 @@ def _receipts(repo: Path) -> list[dict]:
 # -- the cost: a turn reads its own part of the transcript -------------------------------------------------
 
 
-def test_a_later_turn_does_not_read_the_earlier_ones_again(repo, transcript, monkeypatch):
+def test_a_later_turn_does_not_parse_the_earlier_ones_again(repo, transcript, monkeypatch):
     transcript.write_bytes(_old(600, datetime.now(UTC) - timedelta(minutes=5)))
     size = transcript.stat().st_size
-    read = [0]
-    real_open = Path.open
+    parsed, scanned = [0], [0]
+    real_loads, real_latest = json.loads, window._latest
 
-    def counting_open(self, *args, **kwargs):
-        fh = real_open(self, *args, **kwargs)
-        if self.name != transcript.name or (args and args[0] != "rb"):
-            return fh
+    def loads(text, *args, **kwargs):
+        parsed[0] += isinstance(text, bytes) and b'"sessionId"' in text
+        return real_loads(text, *args, **kwargs)
 
-        class Counted:
-            def __enter__(self):
-                return self
+    def latest(chunk):
+        scanned[0] += len(chunk)
+        return real_latest(chunk)
 
-            def __exit__(self, *exc):
-                fh.close()
-
-            def __getattr__(self, name):
-                return getattr(fh, name)
-
-            def read(self, *a):
-                data = fh.read(*a)
-                read[0] += len(data)
-                return data
-
-            def readline(self, *a):
-                data = fh.readline(*a)
-                read[0] += len(data)
-                return data
-
-        return Counted()
-
+    monkeypatch.setattr(window, "_latest", latest)
     _hook(repo, transcript, "SessionStart", source="startup")
     _hook(repo, transcript, "UserPromptSubmit", prompt="one")
     _hook(repo, transcript, "Stop", stop_hook_active=False)
-    monkeypatch.setattr(Path, "open", counting_open)
+    monkeypatch.setattr(json, "loads", loads)
     for prompt in ("two", "three", "four"):
         _hook(repo, transcript, "UserPromptSubmit", prompt=prompt)
         _hook(repo, transcript, "Stop", stop_hook_active=False)
+    monkeypatch.undo()
     assert len(_receipts(repo)) == 4
-    assert read[0] < size / 4  # three turns together; a full read is three times the file for each
+    assert parsed[0] == 0  # a full read parses all 1,200 lines, for each turn
+    assert scanned[0] <= size  # searched for timestamps once in the life of the process
 
 
 # -- where a reader may start --------------------------------------------------------------------------------
@@ -239,6 +223,32 @@ def test_a_replaced_truncated_or_rewritten_transcript_is_read_again(transcript, 
     assert window.start_offset(transcript, T0) == 0
 
 
+def test_a_line_changed_in_place_is_noticed(transcript):
+    """Same file, size, times and surroundings: only the bytes of one early line say otherwise."""
+    old = _old(60, T0 - timedelta(hours=1))
+    transcript.write_bytes(old)
+    before = transcript.stat()
+    assert window.start_offset(transcript, T0) == len(old)
+    middle = old.index(b'"timestamp":"', len(old) // 2) + len(b'"timestamp":"')
+    with transcript.open("r+b") as fh:
+        fh.seek(middle)
+        fh.write(_stamp(T0 + timedelta(seconds=1)).encode())
+    os.utime(transcript, ns=(before.st_atime_ns, before.st_mtime_ns))
+    after = transcript.stat()
+    assert (after.st_ino, after.st_size, after.st_mtime_ns) == (before.st_ino, before.st_size, before.st_mtime_ns)
+    assert 0 < _checked(transcript, T0) < middle
+    transcript.write_bytes(old)  # and back again
+    assert _checked(transcript, T0) == len(old)
+
+
+@pytest.mark.parametrize("step", [-3_600, -30, -9, 9, 3_600])
+def test_a_clock_that_was_moved_never_hides_a_line(transcript, step):
+    """Turns stamped by a clock that later stepped back read as current; stepped forward, as old."""
+    lines = _old(40, T0 - timedelta(minutes=30)) + _old(40, T0 - timedelta(seconds=step))
+    transcript.write_bytes(lines + _old(5, T0))
+    _checked(transcript, T0)
+
+
 def test_remembered_transcripts_are_bounded(transcript, monkeypatch):
     monkeypatch.setattr(window, "_MAX_TRACKED", 3)
     for i in range(8):
@@ -258,8 +268,26 @@ def test_concurrent_folds_share_the_memory_safely(transcript, monkeypatch):
         path.write_bytes(old + _assistant(900, T0 + timedelta(seconds=1)))
     with ThreadPoolExecutor(8) as pool:
         offsets = list(pool.map(lambda i: window.start_offset(paths[i % 4], T0), range(400)))
-    assert set(offsets) <= {0, len(old)} | {offset for offset, _ in window._scan(paths[0]).marks if offset <= len(old)}
+    assert set(offsets) <= {0, len(old)} | {offset for offset, _ in window._marks(paths[0]) if offset <= len(old)}
     assert len(window._seen) <= 2
+
+
+def test_threads_reading_a_file_as_it_changes_agree_with_it_once_it_settles(transcript):
+    """Whatever one thread remembered of an earlier version, the next caller checks it against the bytes."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    old = _old(40, T0 - timedelta(hours=1))
+    half = old.index(b"\n", len(old) // 2) + 1
+    current = _assistant(900, T0 + timedelta(seconds=1))
+    versions = [old, old[:half], old[:half] + current + old[half:], old + current, current + old]
+    with ThreadPoolExecutor(6) as pool:
+        for turn in range(60):
+            racing = [pool.submit(window.start_offset, transcript, T0) for _ in range(6)]
+            transcript.write_bytes(versions[turn % 5])
+            _checked(transcript, T0)  # correct at once, while the others may still be storing what they saw
+            for each in racing:
+                each.result()
+            _checked(transcript, T0)
 
 
 # -- skipping changes nothing the readers return --------------------------------------------------------------
@@ -319,7 +347,13 @@ def test_every_turn_reads_the_same_as_a_full_read(transcript, monkeypatch, seed)
             transcript.write_bytes(transcript.read_bytes()[: transcript.stat().st_size // 2])
         elif change < 0.2:  # an early line removed
             transcript.write_bytes(b"".join(transcript.read_bytes().splitlines(keepends=True)[3:]))
-        elif change < 0.3:  # the service restarted
+        elif change < 0.27 and position:  # an old line rewritten in place with a current time, same length
+            data = transcript.read_bytes()
+            at = data.find(b'"timestamp":"20', rng.randrange(max(1, len(data))))
+            if at >= 0 and data[at + 36:at + 38] == b'Z"':
+                now = _stamp(started + timedelta(seconds=1)).encode()
+                transcript.write_bytes(data[: at + 13] + now + data[at + 37:])
+        elif change < 0.35:  # the service restarted
             window._seen.clear()
         for _fold in range(3):
             count = rng.randrange(1, 14)

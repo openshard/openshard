@@ -24,7 +24,7 @@ still in flight is never counted as missing:
   last hook arrived.
 
 Read incrementally from a byte offset kept on the session buffer, like the
-token-usage reader, always up to the last complete line (16 MB at a time):
+token-usage reader, always up to the last complete line:
 a judgement made before reaching the turn's own lines would miss its gaps.
 No transcript content, path or tool input is stored: only tool-use ids
 awaiting a result, result timestamps (folded into a count once settled) and
@@ -66,7 +66,6 @@ STOPPED_AFTER_SECONDS = 120
 _CUTOFF_SLACK_SECONDS = 1  # hook times are whole seconds; transcript times carry milliseconds
 _MAX_PENDING = 256
 _MAX_RESULTS = 5_000
-_MAX_READ_BYTES = 16 * 1024 * 1024  # read in chunks of this size (bounded memory)
 STATE_KEY = "hook_coverage"
 
 
@@ -156,13 +155,12 @@ def refresh(buf: dict, repo_root: Path | None = None) -> dict[str, Any] | None:
         with path.open("rb") as fh:
             fh.seek(offset)
             since_at = _epoch(since)
-            while chunk := fh.read(_MAX_READ_BYTES):
-                if not chunk.endswith(b"\n"):
-                    chunk += fh.readline()
-                end = chunk.rfind(b"\n")
-                offset += end + 1
+            for whole in fh:  # one line in memory at a time
+                if not whole.endswith(b"\n"):
+                    break  # still being written
+                offset += len(whole)
                 state["offset"] = offset
-                for line in chunk[: end + 1].splitlines():
+                for line in whole.splitlines():
                     if b'"assistant"' not in line and b'"user"' not in line:
                         continue
                     try:
@@ -171,8 +169,6 @@ def refresh(buf: dict, repo_root: Path | None = None) -> dict[str, Any] | None:
                         continue
                     if isinstance(rec, dict):
                         _note_line(state, rec, since_at, root)
-                if end + 1 < len(chunk):
-                    break  # the last line is still being written
         buf[STATE_KEY] = state
         return state
     except (OSError, ValueError, TypeError):
