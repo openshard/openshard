@@ -64,6 +64,9 @@ def home(tmp_path: Path, monkeypatch) -> Path:
     path = tmp_path / "home"
     monkeypatch.setenv("OPENSHARD_HOME", str(path))
     monkeypatch.setenv("OPENSHARD_REMOTE_NO_SPAWN", "1")
+    # What this process remembers of earlier looks: one left due by another test adds a pass to this one.
+    monkeypatch.setattr(collector, "_looked", {})
+    monkeypatch.setattr(collector, "_look_due", {})
     for name in (
         rconfig.URL_ENV, rconfig.TOKEN_ENV, rconfig.DISABLE_ENV,
         cconfig.ENDPOINT_ENV, cconfig.ORG_ENV, cconfig.TOKEN_ENV,

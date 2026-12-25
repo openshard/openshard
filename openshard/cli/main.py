@@ -7826,7 +7826,7 @@ def remote_status(as_json: bool) -> None:
 
     attachment = resolve_attachment()
     state = spool.read_state() or {}
-    local = {key: state.get(key) for key in ("collector_id", "spooled", "sent", "rejected", "dropped", "stopped",
+    local = {key: state.get(key) for key in ("collector_id", "spooled", "sent", "rejected", "dropped", "links_over", "stopped",
                                              "last_contact_at", "last_attempt_at")}
     local["pending"] = spool.pending_count(spool.session_env(None, "legacy")) if attachment else spool.pending_count()
     witness = witness_status(state)
@@ -7845,7 +7845,7 @@ def remote_status(as_json: bool) -> None:
                 "pending": spool.pending_count(session_env),
                 "spooled": session_state.get("spooled", 0),
                 "sent": session_state.get("sent", 0),
-                "stopped": session_state.get("stopped"),
+                "stopped": session_state.get("stopped"), "links_over": session_state.get("links_over", 0),
                 "witness": witness_status(session_state),
             })
         if sessions:
@@ -7874,7 +7874,7 @@ def remote_status(as_json: bool) -> None:
             if not sessions:
                 click.echo("  No captured session has been recorded in this environment yet.")
             for session in sessions:
-                click.echo(f"  witness:   {session['capture_id']}: {(session['witness'] or {})['text']}")
+                click.echo(f"  witness:   {session['capture_id']}: {(session['witness'] or {})['text']}{spool.not_sent(session)}")
                 if session.get("stopped"):
                     click.echo(f"  stopped:   {session['capture_id']}: {session['stopped']}")
         else:
@@ -7891,7 +7891,7 @@ def remote_status(as_json: bool) -> None:
     click.echo(f"  local:     {local['spooled'] or 0} captured, {local['sent'] or 0} sent, {local['pending']} queued"
                + (f", {local['rejected']} refused" if local.get("rejected") else "")
                + (f", {local['dropped']} over the limit" if local.get("dropped") else ""))
-    click.echo(f"  witness:   {witness['text']}")
+    click.echo(f"  witness:   {witness['text']}{spool.not_sent(local)}")
     if local.get("stopped"):
         click.echo(f"  stopped:   {local['stopped']}")
 
