@@ -194,4 +194,4 @@ def test_search_fails_only_when_a_receipt_it_returns_cannot_be_built(root):
             newest = q.search_history("docs", limit=1, repo_path=root, cache=use)
             assert newest and newest[0].shard.shard_id != "s1"
             with pytest.raises(TypeError, match="cannot build"):
-                q.search_history("docs", limit=100, repo_path=root, cache=use)
+                q.search_history("cache", limit=100, repo_path=root, cache=use)
