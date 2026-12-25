@@ -307,7 +307,7 @@ jobs:
             # pull request's own commits names the same agent (or the same Claude cloud session),
             # the merge is that agent's work too. Mixed, unmarked or cut-off lists stay unknown.
             # Usage stays on the branch commits' own Receipts, so it is never counted twice.
-            merge_fallback=false
+            merge_fallback=false merge_claim=false
             if [[ -z "$agent" && -z "$claude_session" && "$GITHUB_EVENT_NAME" == push &&
                   "${GITHUB_REF:-}" == refs/heads/main && "$sha" == "$GITHUB_SHA" && "${pr_number:-}" =~ ^[0-9]+$ ]] &&
                jq -e --arg sha "$sha" 'any(.[]; .merged_at != null and .merge_commit_sha == $sha and .base.ref == "main")' <<<"$prs" >/dev/null; then
@@ -505,10 +505,17 @@ jobs:
               delivery_rc=0
               deliver_receipt || delivery_rc=$?
               if [[ "$delivery_rc" -eq 3 && "${merge_fallback:-false}" == true ]]; then
-                # Capture never saw that session: keep the merge's CI evidence, agent unknown.
-                echo "::notice::Claude cloud session $claude_session was not observed by OpenShard capture; recording merge evidence for $sha only."
-                merge_fallback=false claude_session="" unattributed=true
-                payload=$(jq -c 'del(.claude_session_id) | .record_merge = true' <<<"$payload")
+                # Capture never saw that session: keep the merge's CI evidence, agent unknown,
+                # with the session its commits name as an unconfirmed claim.
+                echo "::notice::Claude cloud session $claude_session was not observed by OpenShard capture; recording merge evidence for $sha, with that session as an unconfirmed claim."
+                merge_fallback=false merge_claim=true claude_session="" unattributed=true
+                payload=$(jq -c '.claimed_claude_session_id = .claude_session_id | del(.claude_session_id) | .record_merge = true' <<<"$payload")
+                continue
+              fi
+              if [[ "$delivery_rc" -eq 1 && "${merge_claim:-false}" == true ]]; then
+                # An API that does not know the claim yet: the merge's CI evidence matters more.
+                merge_claim=false
+                payload=$(jq -c 'del(.claimed_claude_session_id)' <<<"$payload")
                 continue
               fi
               if [[ "$delivery_rc" -ne 3 || "$session_wait_attempts" -le 0 ]]; then break; fi

@@ -296,12 +296,15 @@ def test_merge_names_the_agent_only_when_every_commit_of_the_pr_does(ref, commit
     path = Path(__file__).parents[1] / ".github/workflows/openshard-cloud-receipts.yml"
     script = yaml.safe_load(path.read_text())["jobs"]["capture"]["steps"][-1]["run"]
     block = script[script.index("  merge_fallback=false"):script.index("  record_branch=false")]
-    prs = [{"merged_at": "now", "merge_commit_sha": "a", "base": {"ref": "main"}}]
+    number = re.search(r"^  pr_number=.*$", script, re.M)  # the workflow's own line: without it nothing is looked up
+    assert number is not None
+    prs = [{"number": 7, "merged_at": "now", "merge_commit_sha": "a", "base": {"ref": "main"}}]
     (tmp_path / "commits.json").write_text(json.dumps(commits))
     command = f'''set -euo pipefail
 GITHUB_EVENT_NAME=push GITHUB_SHA=a GITHUB_REF=refs/heads/{ref} GITHUB_REPOSITORY=o/r GH_TOKEN=t
-sha=a pr_number=7 agent= claude_session= agent_account= model= provider= surface= prs='{json.dumps(prs)}'
+sha=a agent= claude_session= agent_account= model= provider= surface= prs='{json.dumps(prs)}'
 curl() {{ cat commits.json; }}
+{number.group(0)}
 {block}
 echo "$agent|$model|$provider|$surface|$claude_session|$merge_fallback|$record_merge"
 '''
@@ -311,7 +314,9 @@ echo "$agent|$model|$provider|$surface|$claude_session|$merge_fallback|$record_m
 
 
 @pytest.mark.skipif(not SHELL_REQUIRED and (BASH is None or not shutil.which("jq")), reason="requires Bash and jq")
-def test_a_merge_whose_session_was_never_captured_keeps_its_ci_evidence():
+@pytest.mark.parametrize("claim_rc,claim", [(0, {"claimed_claude_session_id": "session_x"}), (1, {})])
+def test_a_merge_whose_session_was_never_captured_keeps_its_ci_evidence(claim_rc, claim):
+    """The session its commits name goes along as a claim, unless the API refuses the field."""
     path = Path(__file__).parents[1] / ".github/workflows/openshard-cloud-receipts.yml"
     script = yaml.safe_load(path.read_text())["jobs"]["capture"]["steps"][-1]["run"]
     loop = re.search(r"^  delivery_rc=0\n  while true; do\n.*?^  done$", script, re.S | re.M)
@@ -321,12 +326,15 @@ session_wait_attempts=3 merge_fallback=true unattributed=false claude_session=se
 payload='{{"claude_session_id":"session_x","verification":{{"status":"passed"}}}}'
 ACTIONS_ID_TOKEN_REQUEST_TOKEN=t ACTIONS_ID_TOKEN_REQUEST_URL=https://example.invalid/?x=1 OPENSHARD_OIDC_AUDIENCE=a
 curl() {{ printf '{{"value":"oidc"}}'; }}
-deliver_receipt() {{ if jq -e 'has("claude_session_id")' <<<"$payload" >/dev/null; then return 3; fi; }}
+deliver_receipt() {{ if jq -e 'has("claude_session_id")' <<<"$payload" >/dev/null; then return 3; fi
+  if jq -e 'has("claimed_claude_session_id")' <<<"$payload" >/dev/null; then return {claim_rc}; fi; }}
 {loop.group(0)}
 echo "$delivery_rc $session_wait_attempts $unattributed $payload"
 '''
     result = subprocess.run([str(BASH), "-c", command], text=True, capture_output=True, check=True)
-    assert result.stdout.splitlines()[-1] == '0 3 true {"verification":{"status":"passed"},"record_merge":true}'
+    head, payload = result.stdout.splitlines()[-1].rsplit(" ", 1)
+    assert head == "0 3 true"
+    assert json.loads(payload) == {"verification": {"status": "passed"}, "record_merge": True, **claim}
 
 
 @pytest.mark.skipif(not SHELL_REQUIRED and (BASH is None or not shutil.which("jq")), reason="requires Bash and jq")
