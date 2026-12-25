@@ -2232,13 +2232,12 @@ def _usage_attestations_for(entry: dict, log_path: Path) -> list[dict]:
         return []
 
 
-def _select_entry(entries: list[dict], ref: str | None) -> dict | None:
+def _select_entry(runs_path: Path, ref: str | None) -> dict | None:
     """The latest entry, or the newest one whose receipt_id / shard_id / run_id equals *ref*."""
-    if not entries:
-        return None
     if not ref:
-        return entries[-1]
-    for entry in reversed(entries):
+        latest = _load_latest_run(runs_path)
+        return latest[1] if latest is not None else None
+    for entry in reversed(_load_run_entries(runs_path)):
         if ref in (entry.get("receipt_id"), entry.get("shard_id"), entry.get("run_id")):
             return entry
     return None
@@ -2324,11 +2323,7 @@ def verify(receipt_ref: str | None, from_observed: bool, approve: bool, dry_run:
         sweep_stale_buffers(repo_root)
     except Exception:
         pass
-    if receipt_ref:
-        entry = _select_entry(_load_run_entries(loc.runs_path), receipt_ref)
-    else:
-        latest = _load_latest_run(loc.runs_path)
-        entry = latest[1] if latest is not None else None
+    entry = _select_entry(loc.runs_path, receipt_ref)
     if entry is None:
         message = (f"No receipt matches {receipt_ref!r}." if receipt_ref
                    else "No receipt to verify yet: run or capture an agent task first.")
