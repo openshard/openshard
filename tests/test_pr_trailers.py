@@ -24,9 +24,12 @@ CODESMITH = (
     "<!-- codesmith:autofix:disabled -->\n<!-- /codesmith:footer -->"
 )
 HARNESS = """
-const body = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+const {body, sender, minutes} = JSON.parse(require('fs').readFileSync(0, 'utf8'));
 const updates = [];
-const context = {repo: {owner: 'o', repo: 'r'}, payload: {pull_request: {number: 1, body: 'stale'}}};
+global.setTimeout = (done) => done();
+const created_at = new Date(Date.now() - minutes * 60000).toISOString();
+const context = {repo: {owner: 'o', repo: 'r'},
+  payload: {pull_request: {number: 1, body: 'stale', created_at}, sender: {type: sender}}};
 const core = {info: () => {}};
 const github = {rest: {pulls: {
   get: async () => ({data: {body}}),
@@ -52,6 +55,7 @@ def test_job_can_only_edit_pull_requests_and_runs_no_shell():
     (TOP + BODY + CODESMITH + FOOTER, [BODY]),
     ((TOP + BODY + FOOTER).replace("\n", "\r\n"), [BODY]),
     (BODY + FOOTER, [BODY]),
+    (BODY + FOOTER.replace("/code)", "/code/session_01Abc)"), [BODY]),
     (BODY, []),
     (None, []),
     (TOP + FOOTER, []),
@@ -60,7 +64,22 @@ def test_job_can_only_edit_pull_requests_and_runs_no_shell():
     ("_Requested by the design team_\n\n" + BODY, []),
 ])
 def test_only_the_added_text_is_removed(body, updates):
-    result = subprocess.run(["node", "-e", HARNESS % SCRIPT], input=json.dumps(body), text=True,
+    assert run(body) == updates
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js")
+@pytest.mark.parametrize("sender,minutes,cleaned", [
+    ("Bot", 1, True),
+    ("Bot", 16, False),
+    ("User", 16, True),
+])
+def test_a_bot_cannot_keep_the_job_running_forever(sender, minutes, cleaned):
+    assert run(BODY + CODESMITH, sender, minutes) == ([BODY] if cleaned else [])
+
+
+def run(body, sender="User", minutes=0):
+    event = json.dumps({"body": body, "sender": sender, "minutes": minutes})
+    result = subprocess.run(["node", "-e", HARNESS % SCRIPT], input=event, text=True,
                             capture_output=True, encoding="utf-8", timeout=10)
     assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout) == updates
+    return json.loads(result.stdout)
