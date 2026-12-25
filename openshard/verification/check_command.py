@@ -221,6 +221,7 @@ def _classify(command: str | None, *, depth: int, shell: str = SHELL_POSIX) -> l
     # A command line that changes directory may be running another package's
     # tests: none of its checks gets a suite (never superseding, never superseded).
     moves_dir = any(s.words and _program(s.words[0]) in _DIR_CHANGE for st in statements for s in st)
+    echoes = {} if depth or shell != SHELL_POSIX else _status_echoes(statements, text)
     out: list[CheckCommand] = []
     for si, statement in enumerate(statements):
         for ci, simple in enumerate(statement):
@@ -248,7 +249,7 @@ def _classify(command: str | None, *, depth: int, shell: str = SHELL_POSIX) -> l
                                         _exit_mask(statements, si, ci, shell), readable,
                                         _summary_runner(simple.words) if readable else None,
                                         None if blocked or depth or shell != SHELL_POSIX
-                                        else _status_echo(statements, si, ci, text)))
+                                        else _status_echo(statements, si, ci, echoes)))
     return out
 
 
@@ -487,8 +488,37 @@ def _echo_text(simple: _Simple) -> str | None:
     return None if around == text or "$" in around or "`" in around or "\n" in around else text.strip()
 
 
-def _status_echo(statements: list[list[_Simple]], si: int, ci: int, text: str) -> StatusEcho | None:
-    """The echo right after check *ci* of statement *si*, when it prints that check's own exit status."""
+def _status_echoes(statements: list[list[_Simple]], text: str) -> dict[str, list[int] | None]:
+    """``{what it prints: the statements that echo it}``; None for a text the line may print any number of times.
+
+    Empty when a failing check would end the line before its echo.
+    """
+    found: dict[str, list[int] | None] = {}
+    for sj, statement in enumerate(statements):
+        first = statement[0]
+        if first.words[:1] == ["set"] and any(w == "errexit" or re.match(r"^-[a-z]*e", w) for w in first.words[1:]):
+            return {}
+        for cj, simple in enumerate(statement):
+            printed = _echo_text(simple)
+            if printed is None:
+                continue
+            same = found.setdefault(printed, [])
+            if same is None:
+                continue
+            if cj or simple.in_block or _block_depth(text[:simple.start], SHELL_POSIX) > 0:
+                found[printed] = None
+            else:
+                same.append(sj)
+    return found
+
+
+def _status_echo(
+    statements: list[list[_Simple]], si: int, ci: int, echoes: dict[str, list[int] | None],
+) -> StatusEcho | None:
+    """The echo right after check *ci* of statement *si*, when it prints that check's own exit status.
+
+    *echoes* is ``_status_echoes`` of the same line.
+    """
     if si + 1 >= len(statements):
         return None
     following = statements[si + 1][0]
@@ -498,17 +528,9 @@ def _status_echo(statements: list[list[_Simple]], si: int, ci: int, text: str) -
     outer, shared = _position(statements[:si + 1], si, ci)
     if outer is not None:
         return None  # piped, ``||`` or in the background: ``$?`` is not the check's
-    same: list[int] = []
-    for sj, statement in enumerate(statements):
-        first = statement[0]
-        if first.words[:1] == ["set"] and any(w == "errexit" or re.match(r"^-[a-z]*e", w) for w in first.words[1:]):
-            return None  # a failing check would end the line before the echo
-        for cj, simple in enumerate(statement):
-            if _echo_text(simple) != printed:
-                continue
-            if cj or simple.in_block or _block_depth(text[:simple.start], SHELL_POSIX) > 0:
-                return None  # it may print any number of times
-            same.append(sj)
+    same = echoes.get(printed)
+    if not same:
+        return None
     return StatusEcho(printed, same.index(si + 1), len(same), shared is not None)
 
 
