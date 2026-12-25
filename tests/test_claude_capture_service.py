@@ -835,12 +835,25 @@ class TestClient:
         # client must not add the hook module's import cost on top.
         code = (
             "import sys; import openshard.adapters.claude_capture_client; "
-            "print(sorted(m for m in sys.modules if m.startswith('openshard')))"
+            "print(' '.join(sorted(sys.modules)))"
         )
         result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
         assert result.returncode == 0, result.stderr
-        assert "openshard.adapters.claude_hooks" not in result.stdout
-        assert "openshard.history.jsonl_store" not in result.stdout
+        loaded = set(result.stdout.split())
+        assert "openshard.adapters.claude_capture_client" in loaded
+        # Each of these once rode in through a helper and added milliseconds to
+        # every tool call an agent makes.
+        assert not loaded & {
+            "openshard.adapters.claude_hooks",
+            "openshard.history.jsonl_store",
+            "openshard.history.receipt_evidence",
+            "openshard.models.pricing",
+            "openshard.util.herdr",
+            "dataclasses",
+            "inspect",
+            "subprocess",
+            "traceback",
+        }
 
 
 # ---------------------------------------------------------------------------
