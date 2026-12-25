@@ -524,18 +524,19 @@ def _find(stored: list[dict], receipt_id: str) -> tuple[int, dict] | None:
     return None
 
 
-def _find_stored(runs_path: Path, receipt_id: str) -> tuple[int | None, dict] | None:
+def _find_stored(runs_path: Path, receipt_id: str, *, sure: bool = False) -> tuple[int | None, dict] | None:
     """The last stored record for *receipt_id*, as ``load_history(coerce=False)`` gives it, and its index.
 
     Found from the end of ``runs.jsonl`` without parsing the rest. The index
     (the record's position in ``load_history``) only names a record that has
     no ``shard_id`` (``build_shard_receipt``), so only then is the history
-    loaded to compute it; otherwise it is None.
+    loaded to compute it; otherwise it is None. *sure* is as for
+    ``find_last_record``.
     """
     from openshard.history.jsonl_store import find_last_record
     from openshard.history.store import load_history
 
-    hit = find_last_record(runs_path, lambda r: stored_receipt_id(r) == receipt_id, key=receipt_id)
+    hit = find_last_record(runs_path, lambda r: stored_receipt_id(r) == receipt_id, key=receipt_id, sure=sure)
     if hit is None:
         return None
     entry = hit[1]
@@ -640,11 +641,20 @@ def _write_seal(history_dir: Path, receipt_id: str, entry: dict, record_sha: str
 
 
 def _seal_for_sync(history_dir: Path, receipt_id: str, record_hash: str, sync_sha256: str) -> SealOutcome:
-    from openshard.history.jsonl_store import history_file_lock
+    from openshard.history.jsonl_store import KeySearchUnsureError, history_file_lock
     from openshard.history.store import load_history
 
+    runs_path = history_dir / "runs.jsonl"
     with history_file_lock(sidecar_path(history_dir), timeout=10.0):
-        found = _find(load_history(history_dir / "runs.jsonl", coerce=False), receipt_id)
+        try:
+            found = _find_stored(runs_path, receipt_id, sure=True)
+        except (OSError, KeySearchUnsureError):
+            found = None
+        if found is None or found[1].get("content_hash") != record_hash:
+            # Discovery read the whole history: look the way it did before saying
+            # the record is gone or changed, or when the search could have missed
+            # a later copy.
+            found = _find(load_history(runs_path, coerce=False), receipt_id)
         if found is None:
             return SealOutcome("skipped", "record_not_found", receipt_id)
         index, entry = found
