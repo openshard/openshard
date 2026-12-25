@@ -287,7 +287,7 @@ class TestParseGitChangedFiles(unittest.TestCase):
     def test_classifies_add_as_create(self):
         mock_result = MagicMock()
         mock_result.returncode = 0
-        mock_result.stdout = "A\tsrc/new_file.py\n"
+        mock_result.stdout = "A\0src/new_file.py\0"
         with patch("subprocess.run", return_value=mock_result):
             files, source = _parse_git_changed_files(self.repo)
         self.assertEqual(len(files), 1)
@@ -298,7 +298,7 @@ class TestParseGitChangedFiles(unittest.TestCase):
     def test_classifies_modify_as_update(self):
         mock_result = MagicMock()
         mock_result.returncode = 0
-        mock_result.stdout = "M\tsrc/existing.py\n"
+        mock_result.stdout = "M\0src/existing.py\0"
         with patch("subprocess.run", return_value=mock_result):
             files, source = _parse_git_changed_files(self.repo)
         self.assertEqual(files[0]["change_type"], "update")
@@ -306,13 +306,13 @@ class TestParseGitChangedFiles(unittest.TestCase):
     def test_classifies_delete_as_delete(self):
         mock_result = MagicMock()
         mock_result.returncode = 0
-        mock_result.stdout = "D\tsrc/removed.py\n"
+        mock_result.stdout = "D\0src/removed.py\0"
         with patch("subprocess.run", return_value=mock_result):
             files, source = _parse_git_changed_files(self.repo)
         self.assertEqual(files[0]["change_type"], "delete")
 
     def test_caps_at_20_files(self):
-        lines = "\n".join(f"M\tsrc/file{i}.py" for i in range(25))
+        lines = "\0".join(f"M\0src/file{i}.py" for i in range(25))
         mock_result = MagicMock()
         mock_result.returncode = 0
         mock_result.stdout = lines
@@ -332,7 +332,7 @@ class TestParseGitChangedFiles(unittest.TestCase):
     def test_summary_field_is_honest(self):
         mock_result = MagicMock()
         mock_result.returncode = 0
-        mock_result.stdout = "M\tsrc/foo.py\n"
+        mock_result.stdout = "M\0src/foo.py\0"
         with patch("subprocess.run", return_value=mock_result):
             files, _ = _parse_git_changed_files(self.repo)
         self.assertIn("inferred", files[0]["summary"])
@@ -396,7 +396,7 @@ class TestFilesSource(unittest.TestCase):
     def test_files_source_git_diff_inferred_with_mocked_git(self):
         mock_result = MagicMock()
         mock_result.returncode = 0
-        mock_result.stdout = "M\tsrc/foo.py\n"
+        mock_result.stdout = "M\0src/foo.py\0"
         with patch("subprocess.run", return_value=mock_result):
             entry = _make_entry(self.repo)
         self.assertEqual(entry["files_source"], "git_diff_inferred")
@@ -503,7 +503,7 @@ class TestEmbeddedEvents(unittest.TestCase):
             # `git diff` reports the changes; `git ls-files --others` (new,
             # untracked files, now also listed) reports none here.
             out = MagicMock(returncode=0)
-            out.stdout = "" if "ls-files" in args else "M\tsrc/foo.py\nA\tsrc/bar.py\n"
+            out.stdout = "" if "ls-files" in args else "M\0src/foo.py\0A\0src/bar.py\0"
             return out
 
         with patch("subprocess.run", side_effect=git):
@@ -515,7 +515,7 @@ class TestEmbeddedEvents(unittest.TestCase):
     def test_file_event_evidence_is_git_observed(self):
         mock_result = MagicMock()
         mock_result.returncode = 0
-        mock_result.stdout = "M\tsrc/foo.py\n"
+        mock_result.stdout = "M\0src/foo.py\0"
         with patch("subprocess.run", return_value=mock_result):
             entry = _make_entry(self.repo)
         file_event = next(e for e in entry["events"] if e["event_type"] == EVENT_FILE_CHANGED)
@@ -525,7 +525,7 @@ class TestEmbeddedEvents(unittest.TestCase):
     def test_events_never_expose_openshard_as_actor(self):
         mock_result = MagicMock()
         mock_result.returncode = 0
-        mock_result.stdout = "M\tsrc/foo.py\n"
+        mock_result.stdout = "M\0src/foo.py\0"
         with patch("subprocess.run", return_value=mock_result):
             entry = _make_entry(self.repo)
         for e in entry["events"]:

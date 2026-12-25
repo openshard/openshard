@@ -272,6 +272,10 @@ def _session_numstat(
             per_file[cols[2]] = {"lines_added": int(cols[0]), "lines_removed": int(cols[1])}
         else:
             return None, None, None, LINES_GIT_UNAVAILABLE
+    if any(p not in per_file for p in paths):
+        # git counted nothing for a path it was asked about (a name stored cut short):
+        # its lines are unknown, never 0.
+        return None, None, None, LINES_GIT_UNAVAILABLE
     if any(c.get("binary") for c in per_file.values()):
         return None, None, per_file, LINES_BINARY_FILE
     return (sum(c["lines_added"] for c in per_file.values()), sum(c["lines_removed"] for c in per_file.values()),

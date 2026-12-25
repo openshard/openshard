@@ -1667,7 +1667,8 @@ def _render_log_entry(
     routing_model: str = entry.get("routing_model", "")
     routing_rationale: str = entry.get("routing_rationale", "")
     files_detail: list[dict] = entry.get("files_detail", [])
-    notes: list[str] = entry.get("notes", [])
+    # `openshard note` stores dicts in the same list; those have their own section below.
+    notes = [n for n in entry.get("notes") or [] if isinstance(n, str)]
 
     click.echo(f"\nTask: {task}")
     if ts:
@@ -1951,6 +1952,8 @@ def _render_log_entry(
             click.echo(f"  {'PR':<12}merged")
         if _dev_feedback.get("reason"):
             click.echo(f"  {'Reason':<12}{_dev_feedback['reason']}")
+        if _dev_feedback.get("note"):
+            click.echo(f"  {'Note':<12}{_dev_feedback['note']}")
 
     # User notes (--more / --full)
     _user_notes = [n for n in entry.get("notes", []) if isinstance(n, dict)]
@@ -4026,7 +4029,8 @@ def reflect_last(as_json: bool) -> None:
         else:
             click.echo("No run history found. Run a task first with 'openshard run'.")
         return
-    receipt = build_shard_receipt(entries[-1], index=len(entries) - 1)
+    _post = _post_session_verification_for(entries[-1], log_path)
+    receipt = build_shard_receipt(entries[-1], index=len(entries) - 1, post_session_verification=_post)
     reflection = build_run_reflection(receipt)
     if as_json:
         from dataclasses import asdict
@@ -4094,7 +4098,8 @@ def pr_comment(output: str | None, as_json: bool, github_step_summary: bool, git
         return
 
     entry = entries[-1]
-    receipt = build_shard_receipt(entry, index=len(entries) - 1)
+    _post = _post_session_verification_for(entry, log_path)
+    receipt = build_shard_receipt(entry, index=len(entries) - 1, post_session_verification=_post)
     summary = build_pr_comment_summary(entry, receipt)
     markdown = render_pr_comment(summary)
 
@@ -5094,6 +5099,11 @@ def _record_feedback(
     }
 
     def _attach(record: dict) -> None:
+        existing = record.get("developer_feedback")
+        if outcome == "noted" and isinstance(existing, dict) and existing.get("outcome") not in (None, "noted"):
+            # A note adds to the accept/reject/retry already given; it is not a new verdict.
+            record["developer_feedback"] = {**existing, "note": df["reason"]}
+            return
         record["developer_feedback"] = df
 
     try:

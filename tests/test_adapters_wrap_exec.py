@@ -364,7 +364,7 @@ class TestParseGitChangedFiles(unittest.TestCase):
     def test_classifies_add_as_create(self):
         mock_result = MagicMock()
         mock_result.returncode = 0
-        mock_result.stdout = "A\tsrc/new_file.py\n"
+        mock_result.stdout = "A\0src/new_file.py\0"
         with patch("subprocess.run", return_value=mock_result):
             files, source = _parse_git_changed_files(self.repo)
         self.assertEqual(len(files), 1)
@@ -375,7 +375,7 @@ class TestParseGitChangedFiles(unittest.TestCase):
     def test_classifies_modify_as_update(self):
         mock_result = MagicMock()
         mock_result.returncode = 0
-        mock_result.stdout = "M\tsrc/existing.py\n"
+        mock_result.stdout = "M\0src/existing.py\0"
         with patch("subprocess.run", return_value=mock_result):
             files, source = _parse_git_changed_files(self.repo)
         self.assertEqual(files[0]["change_type"], "update")
@@ -383,13 +383,13 @@ class TestParseGitChangedFiles(unittest.TestCase):
     def test_classifies_delete_as_delete(self):
         mock_result = MagicMock()
         mock_result.returncode = 0
-        mock_result.stdout = "D\tsrc/removed.py\n"
+        mock_result.stdout = "D\0src/removed.py\0"
         with patch("subprocess.run", return_value=mock_result):
             files, source = _parse_git_changed_files(self.repo)
         self.assertEqual(files[0]["change_type"], "delete")
 
     def test_caps_at_20_files(self):
-        lines = "\n".join(f"M\tsrc/file{i}.py" for i in range(25))
+        lines = "\0".join(f"M\0src/file{i}.py" for i in range(25))
         mock_result = MagicMock()
         mock_result.returncode = 0
         mock_result.stdout = lines
@@ -567,7 +567,7 @@ class TestEmbeddedEvents(unittest.TestCase):
     def test_file_events_created_from_files_detail(self):
         mock_result = MagicMock()
         mock_result.returncode = 0
-        mock_result.stdout = "M\tsrc/foo.py\nD\tsrc/old.py\n"
+        mock_result.stdout = "M\0src/foo.py\0D\0src/old.py\0"
         with patch("subprocess.run", return_value=mock_result):
             entry = _make_entry(self.repo)
         file_events = [e for e in entry["events"] if e["event_type"] == EVENT_FILE_CHANGED]
@@ -578,7 +578,7 @@ class TestEmbeddedEvents(unittest.TestCase):
         # File-change status is never coupled to the run's own pass/fail.
         mock_result = MagicMock()
         mock_result.returncode = 0
-        mock_result.stdout = "M\tsrc/foo.py\n"
+        mock_result.stdout = "M\0src/foo.py\0"
         with patch("subprocess.run", return_value=mock_result):
             entry = _make_entry(self.repo, exit_code=1)
         file_event = next(e for e in entry["events"] if e["event_type"] == EVENT_FILE_CHANGED)
@@ -589,7 +589,7 @@ class TestEmbeddedEvents(unittest.TestCase):
         # still only what git diff showed, exactly like import.
         mock_result = MagicMock()
         mock_result.returncode = 0
-        mock_result.stdout = "M\tsrc/foo.py\n"
+        mock_result.stdout = "M\0src/foo.py\0"
         with patch("subprocess.run", return_value=mock_result):
             entry = _make_entry(self.repo)
         file_event = next(e for e in entry["events"] if e["event_type"] == EVENT_FILE_CHANGED)

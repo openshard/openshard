@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -470,6 +471,14 @@ def _stamp_owner_and_usage(entry: dict, usage, source: Path) -> None:
         entry["cost_provenance"] = COST_PROVENANCE_OFFICIAL_RATE
 
 
+def _split_proposed(files: list, written: bool) -> tuple[list, dict[str, int]]:
+    """``(files changed, extra Receipt fields)``. Without --write the model's files are only a
+    proposal: nothing changed on disk, so none is listed and the Receipt says how many there were."""
+    if written:
+        return files, {}
+    return [], {"files_proposed": len(files)} if files else {}
+
+
 def _log_run(
     start: float,
     task: str,
@@ -506,7 +515,9 @@ def _log_run(
     shard_id: str | None = None,
     attempt_number: int = 1,
     task_id: str | None = None,
+    files_written: bool = True,
 ) -> None:
+    files, _proposed = _split_proposed(files, files_written)
     _timestamp_val = run_id if run_id else datetime.datetime.now(datetime.UTC).isoformat().replace("+00:00", "Z")
     entry: dict = {
         "schema_version": SHARD_SCHEMA_VERSION,
@@ -530,6 +541,7 @@ def _log_run(
             for f in files
         ],
     }
+    entry.update(_proposed)
     if notes:
         entry["notes"] = [n.split("\n")[0][:300] for n in notes if n][:5]
     if stage_runs:
@@ -809,6 +821,16 @@ def _log_run(
         emit("receipt.completed", **receipt_properties(entry))
     except Exception:
         pass
+
+
+def _direct_workspace(*, with_repo: bool) -> Path:
+    """The folder a direct run's files are written to. With checks to run it holds a copy of the
+    repository, so they run on the change in place, never on the change alone."""
+    if not with_repo:
+        return Path(tempfile.mkdtemp())
+    from openshard.osn.loop import create_isolated_copy
+
+    return create_isolated_copy(Path.cwd())
 
 
 def _copy_cwd_to_workspace(workspace: Path) -> None:

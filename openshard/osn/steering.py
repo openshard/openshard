@@ -8,7 +8,8 @@ active planner or executor reads the file at the start of every turn (one
 small read; nothing is read while a model call is in flight), shows new notes
 on that turn as operator notes, and on a stop request ends before any further
 model call so the run checkpoints as interrupted and ``osn resume`` can pick
-it up. A note is advisory context from the person running OpenShard: it
+it up. A stop asked for before the resume was for the earlier attempt, so the
+resumed run does not obey it again. A note is advisory context from the person running OpenShard: it
 never changes policy, the verify command or the file-mutation gate, and the
 Receipt records that a note was *shown* (kind, attempt, turn, size, hash),
 never that it was followed and never its text.
@@ -68,10 +69,19 @@ class SteeringReader:
 
     repo_root: Path
     run_id: str
+    resumed: bool = False
     _offset: int = 0
     notes_shown: int = 0
     stop_requested: bool = False
     shown: list[dict[str, Any]] = field(default_factory=list)
+    _stops_before: int = 0
+
+    def __post_init__(self) -> None:
+        if self.resumed:
+            try:
+                self._stops_before = steering_path(self.repo_root, self.run_id).stat().st_size
+            except OSError:
+                pass
 
     def poll(self, attempt: int, turn: int, role: str = "executor") -> tuple[list[str], bool]:
         """New notes (bounded) and whether a stop was requested, recording what is handed over. Never raises."""
@@ -88,8 +98,10 @@ class SteeringReader:
             return [], False
         if not chunk.endswith(b"\n"):
             chunk = chunk[: chunk.rfind(b"\n") + 1]  # a line still being written waits for the next turn
+        at = self._offset
         self._offset += len(chunk)
-        for raw in chunk.decode("utf-8", "replace").splitlines():
+        for raw in chunk.split(b"\n"):
+            line_at, at = at, at + len(raw) + 1
             try:
                 record = json.loads(raw)
             except ValueError:
@@ -98,7 +110,7 @@ class SteeringReader:
                 continue
             kind = record.get("kind")
             if kind == KIND_STOP:
-                stop = True
+                stop = stop or line_at >= self._stops_before
             elif kind == KIND_NOTE and isinstance(record.get("text"), str):
                 text = _clean(record["text"])
                 if text and len(notes) < MAX_NOTES_PER_TURN and self.notes_shown + len(notes) < MAX_NOTES_PER_RUN:

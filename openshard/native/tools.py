@@ -573,7 +573,8 @@ def _exec_edit_file(
         raw_before = dest.read_bytes()
     except OSError as exc:
         return NativeToolResult(tool_name="edit_file", ok=False, error=str(exc), metadata={"raw_content_stored": False})
-    before_raw_text = raw_before.decode("utf-8", "replace")
+    # surrogateescape: bytes that are not UTF-8 go back exactly as they were.
+    before_raw_text = raw_before.decode("utf-8", "surrogateescape")
     # Models see LF text (reads use universal newlines); a CRLF file is matched
     # and edited in LF form and written back with its own line endings.
     crlf = "\r\n" in before_raw_text
@@ -590,7 +591,7 @@ def _exec_edit_file(
                                 error=f"old_string occurs {count} times; include more context or set replace_all.",
                                 metadata={"occurrences": count, "raw_content_stored": False})
     after = before.replace(old_norm, new_norm) if replace_all else before.replace(old_norm, new_norm, 1)
-    raw_after = (after.replace("\n", "\r\n") if crlf else after).encode("utf-8")
+    raw_after = (after.replace("\n", "\r\n") if crlf else after).encode("utf-8", "surrogateescape")
     sha_before = hashlib.sha256(raw_before).hexdigest()
     sha_after = hashlib.sha256(raw_after).hexdigest()
     if sha_before == sha_after:

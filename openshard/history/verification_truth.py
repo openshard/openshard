@@ -411,7 +411,7 @@ def interpret_evidence(
         if legacy_status is not None:
             text = legacy_status.strip()
             if text.startswith("Checks:"):
-                effective = "failed" if "failed" in text.lower() else "passed"
+                effective = next((s for s in ("failed", "passed") if s in text.lower()), "unknown")
             else:
                 effective = _LEGACY_STATUS_TOKENS.get(text, "unknown")
             if effective in ("passed", "failed"):

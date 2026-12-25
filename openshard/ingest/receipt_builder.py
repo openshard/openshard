@@ -49,6 +49,7 @@ CONNECTOR_LABEL = {"claude_code": "Claude Code", "codex": "Codex"}
 EVENT_SOURCE = {"claude_code": SOURCE_CLAUDE_CODE_HISTORY, "codex": SOURCE_CODEX_HISTORY}
 FORBIDDEN_EVIDENCE = frozenset({"directly_observed", "openshard_executed"})
 MAX_CHECKS = 20
+CHECK_KINDS = ("test", "lint", "typecheck", "build")  # what live capture counts as a check
 
 
 class ForbiddenEvidenceError(ValueError):
@@ -138,14 +139,15 @@ def verification_block(hs: HistoricalSession) -> dict[str, Any]:
     from openshard.history.verification import (
         MODE_IMPORTED_TRANSCRIPT,
         REASON_CAPTURE_LOSS,
+        REASON_CHECKS_TRUNCATED,
         REASON_OUTCOME_NOT_OBSERVED,
         SOURCE_AGENT_REPORTED,
         STATUS_NOT_RUN,
-        STATUS_UNKNOWN,
+        STATUS_PARTIAL,
         build_verification,
     )
 
-    checks = [c for c in hs.commands if c.kind in ("test", "lint")][:MAX_CHECKS]
+    checks = [c for c in hs.commands if c.kind in CHECK_KINDS]
     if not checks:
         if hs.losses:
             return build_verification(
@@ -163,17 +165,29 @@ def verification_block(hs: HistoricalSession) -> dict[str, Any]:
         "status": c.outcome if c.outcome in (OUTCOME_PASSED, OUTCOME_FAILED) else "unknown",
         "exit_code": c.exit_code,
     } for c in checks]
+    passed = sum(1 for i in items if i["status"] == "passed")
+    failed = sum(1 for i in items if i["status"] == "failed")
     reported = any(i["status"] in ("passed", "failed") for i in items)
     incomplete = []
     if any(i["status"] == "unknown" for i in items):
         incomplete.append(REASON_OUTCOME_NOT_OBSERVED)
     if hs.losses:
         incomplete.append(REASON_CAPTURE_LOSS)
+    if len(items) > MAX_CHECKS:
+        # The list is cut, never the outcome: the counts and status cover every check, and
+        # failures come first so their names are kept.
+        incomplete.append(REASON_CHECKS_TRUNCATED)
+        items.sort(key=lambda i: {"failed": 0, "unknown": 1}.get(str(i["status"]), 2))
     starts = [c.at for c in checks if c.at]
     return build_verification(
         source=SOURCE_AGENT_REPORTED if reported else None,
         observation_mode=MODE_IMPORTED_TRANSCRIPT,
-        checks=items,
+        checks=items[:MAX_CHECKS],
+        status=(STATUS_FAILED if failed else STATUS_PASSED if passed == len(items)
+                else STATUS_PARTIAL if passed else STATUS_UNKNOWN),
+        checks_attempted=len(items),
+        checks_passed=passed,
+        checks_failed=failed,
         started_at=min(starts) if starts else None,
         reason=("Check outcomes as recorded in the agent's own history (agent-reported); "
                 "OpenShard did not run these checks.") if reported
@@ -298,7 +312,7 @@ def build_entry(
     } for e in hs.file_edits]
     verified = [c.sha for c in hs.commits if c.evidence == EVIDENCE_GIT_VERIFIED]
     verification = verification_block(hs)
-    checks = [c for c in hs.commands if c.kind in ("test", "lint")]
+    checks = [c for c in hs.commands if c.kind in CHECK_KINDS]
 
     entry: dict[str, Any] = {
         "schema_version": SHARD_SCHEMA_VERSION,
