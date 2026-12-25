@@ -653,10 +653,9 @@ def flush_periodically(stop: threading.Event, *, env: dict | os._Environ | None 
 def _flush_tick(stop: threading.Event, env: dict | os._Environ | None, last_pass: float) -> float:
     """One wait and, when there is something to send or a heartbeat pass is due, one flush.
 
-    Returns when the last heartbeat pass settled, which is not when the Platform
-    last heard from us: a pass over sessions too quiet for a heartbeat sends
-    nothing and still counts. A pass that left a heartbeat unaccepted, or hit a
-    stop that may clear by itself, does not count, so the next tick tries again.
+    Returns when the Platform last heard from us, or when a due heartbeat pass
+    last found nothing to send. A pass that left a heartbeat unaccepted, or hit
+    a stop that may clear by itself, is not such a pass, so the next tick tries again.
     """
     woke = _wake.wait(FLUSH_INTERVAL_SECONDS)
     if stop.is_set():
@@ -675,7 +674,8 @@ def _flush_tick(stop: threading.Event, env: dict | os._Environ | None, last_pass
     due = since_pass >= HEARTBEAT_SECONDS
     if spool.pending_count(env) or woke or due:
         report = flush(env, heartbeat=due)
-        if due and not report.retry_soon and report.stopped not in _PASSING_STOPS:
+        settled = due and not report.retry_soon and report.stopped not in _PASSING_STOPS
+        if report.events_sent or report.heartbeat or settled:
             return time.time()
     return last_pass
 
