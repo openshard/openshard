@@ -10,7 +10,7 @@ name: Fast PR Gate
 #   Plan ─┬─ Lint + types
 #         ├─ Tests (shard 1/N .. N/N)       parallel-safe files, pytest-xdist
 #         ├─ Tests (capture services 1/2 ..)  serial within each job, never on Windows
-#         ├─ Tests (Windows smoke)           curated slice, only when relevant
+#         ├─ Tests (Windows smoke 1/2 ..)    curated slice, only when relevant
 #         └─ Tests (macOS smoke)             same slice + two service files, serial
 #                                  └──────── Fast PR Gate (the one required check)
 #
@@ -61,7 +61,7 @@ jobs:
       macos_files: ${{ steps.plan.outputs.macos_files }}
       macos_service_files: ${{ steps.plan.outputs.macos_service_files }}
       service_matrix: ${{ steps.plan.outputs.service_matrix }}
-      windows_files: ${{ steps.plan.outputs.windows_files }}
+      windows_matrix: ${{ steps.plan.outputs.windows_matrix }}
       shard_matrix: ${{ steps.plan.outputs.shard_matrix }}
     steps:
       - uses: actions/checkout@v7
@@ -199,11 +199,14 @@ jobs:
   # plan says the change can reach them; the full suite runs on Windows
   # after merge.
   test-windows:
-    name: Tests (Windows smoke)
+    name: Tests (Windows smoke ${{ matrix.id }}/${{ matrix.of }})
     needs: plan
     if: needs.plan.outputs.windows == 'true'
     runs-on: windows-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.windows_matrix) }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -218,7 +221,10 @@ jobs:
       - name: Test (Windows smoke slice)
         shell: bash
         env:
-          FILES: ${{ needs.plan.outputs.windows_files }}
+          FILES: ${{ matrix.files }}
+          # The D: drive is faster than C:, where temporary files go by default.
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
         # shellcheck disable=SC2086
         run: python -m pytest -n auto --durations=15 $FILES
 

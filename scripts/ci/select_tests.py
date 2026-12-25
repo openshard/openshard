@@ -26,7 +26,7 @@ Design (see docs/ci.md for the developer-facing description):
 
 The plan also says which of the serial capture/service test files to run and
 whether the Windows and macOS smoke jobs are needed, and it splits the parallel-safe files
-into balanced shards (by file size, a cheap and stable proxy for runtime).
+into balanced shards (by measured seconds per file, ``test_timings.json``).
 
 Usage::
 
@@ -41,6 +41,7 @@ from __future__ import annotations
 import argparse
 import ast
 import fnmatch
+import functools
 import json
 import re
 import subprocess
@@ -216,29 +217,16 @@ DEFAULT_MAX_SHARDS = 3
 # VMs. Measured: all nine files in one job take ~70s (338 tests, no single
 # hot spot), two jobs take ~35s each.
 DEFAULT_MAX_SERVICE_SHARDS = 2
-# Shard balancing weights file size, a stable proxy for runtime, but a few
-# files are dominated by real subprocesses (fake agents, `openshard`
-# console-script runs) and take far longer than their size suggests. The
-# `--durations` output of each shard job is where these come from; adjust
-# when a shard is consistently the long pole.
-SHARD_WEIGHTS: dict[str, float] = {
-    "tests/test_pr13_scenarios_2to7.py": 14.0,  # ~36s of fake-agent subprocess runs
-    "tests/test_pr13_benchmark.py": 10.0,       # ~28s
-    "tests/test_evals.py": 4.0,                 # ~25s
-    "tests/test_first_run_ux.py": 4.0,
-    "tests/test_readonly_task.py": 3.0,
-    "tests/test_home_screen.py": 3.0,
-    "tests/test_cli_package.py": 3.0,
-    "tests/test_platform_sync.py": 2.0,
-}
-# Test-source bytes per shard before another shard is worth its ~20s of job
-# startup + install + collection. The whole parallel-safe suite is ~4.1 MB
-# (Sept 2026), so a full run gets 3 shards, a half-size targeted run 2, and
-# anything under ~1.5 MB runs as a single job.
-BYTES_PER_SHARD = 1_500_000
+# test_claude_hooks.py is three quarters of the Windows smoke time, so it gets a
+# job to itself and the other files share the second one.
+WINDOWS_SMOKE_SHARDS = 2
+# Serial test seconds per shard before another shard is worth its ~20s of job
+# startup + install + collection. The whole parallel-safe suite is ~550s on
+# Linux (Dec 2026), so a full run gets 3 shards and a small targeted one 1.
+SECONDS_PER_SHARD = 200
 
 # Seconds per test file on each platform, read off Full Main Validation logs.
-# Only used to balance the full-suite shards: a stale or missing entry makes a
+# Only used to balance parallel jobs: a stale or missing entry makes a
 # shard slower, never drops a test.
 TIMINGS_PATH = Path(__file__).resolve().parent / "test_timings.json"
 PLATFORMS: tuple[str, ...] = ("linux", "windows", "macos")
@@ -427,27 +415,24 @@ class Plan:
     def run_code(self) -> bool:
         return self.tier != "docs"
 
-    def shards(self, max_shards: int = DEFAULT_MAX_SHARDS, root: Path | None = None) -> list[list[str]]:
-        return split_shards(self.fast_files, max_shards, root)
+    def shards(self, max_shards: int = DEFAULT_MAX_SHARDS) -> list[list[str]]:
+        return split_shards(self.fast_files, max_shards)
 
-    def service_shards(
-        self, max_shards: int = DEFAULT_MAX_SERVICE_SHARDS, root: Path | None = None
-    ) -> list[list[str]]:
+    def service_shards(self, max_shards: int = DEFAULT_MAX_SERVICE_SHARDS) -> list[list[str]]:
         # Always split when there is more than one file: these are slow per
-        # file, so a second runner pays for itself well below BYTES_PER_SHARD.
+        # file, so a second runner pays for itself well below SECONDS_PER_SHARD.
         files = sorted(set(self.service_files))
         if len(files) < 2 or max_shards < 2:
             return [files] if files else []
-        return _balance(files, min(max_shards, len(files)), root)
+        return _balance(files, min(max_shards, len(files)))
 
     def to_dict(
         self,
         max_shards: int = DEFAULT_MAX_SHARDS,
-        root: Path | None = None,
         max_service_shards: int = DEFAULT_MAX_SERVICE_SHARDS,
     ) -> dict:
-        shards = self.shards(max_shards, root)
-        service_shards = self.service_shards(max_service_shards, root)
+        shards = self.shards(max_shards)
+        service_shards = self.service_shards(max_service_shards)
         return {
             "tier": self.tier,
             "run_code": self.run_code,
@@ -461,6 +446,7 @@ class Plan:
             "shards": shards,
             # Ready-made `strategy.matrix` value for the shard job.
             "shard_matrix": _matrix(shards),
+            "windows_matrix": _matrix(_balance(list(WINDOWS_SMOKE_TEST_FILES), WINDOWS_SMOKE_SHARDS, "windows")),
             "service_shards": service_shards,
             "service_matrix": _matrix(service_shards),
         }
@@ -475,36 +461,34 @@ def _matrix(shards: list[list[str]]) -> dict:
     }
 
 
-def _weight(f: str, root: Path) -> float:
-    path = root / f
-    size = path.stat().st_size if path.exists() else 1
-    return size * SHARD_WEIGHTS.get(f, 1.0)
+def _seconds(f: str, platform: str) -> float:
+    return load_timings(platform).get(f, DEFAULT_FILE_SECONDS)
 
 
-def _balance(files: list[str], n: int, root: Path | None = None) -> list[list[str]]:
-    """Greedy longest-first bin packing by weight; deterministic."""
-    root = root or REPO_ROOT
+def _deal(files: list[str], n: int, platform: str) -> list[list[str]]:
+    """Deal files into *n* bins of similar measured time, longest first; deterministic."""
     bins: list[list[str]] = [[] for _ in range(n)]
     loads = [0.0] * n
-    for f in sorted(files, key=lambda f: (-_weight(f, root), f)):
+    for f in sorted(files, key=lambda f: (-_seconds(f, platform), f)):
         i = loads.index(min(loads))
         bins[i].append(f)
-        loads[i] += _weight(f, root)
-    return [sorted(b) for b in bins if b]
+        loads[i] += _seconds(f, platform)
+    return [sorted(b) for b in bins]
 
 
-def split_shards(files: list[str], max_shards: int, root: Path | None = None) -> list[list[str]]:
-    """Balanced split by weighted file size (deterministic, no deps needed)."""
-    root = root or REPO_ROOT
+def _balance(files: list[str], n: int, platform: str = "linux") -> list[list[str]]:
+    return [b for b in _deal(files, n, platform) if b]
+
+
+def split_shards(files: list[str], max_shards: int) -> list[list[str]]:
+    """Balanced split by measured test time; small sets stay in one job."""
     files = sorted(set(files))
     if not files:
         return []
 
-    total = sum(_weight(f, root) for f in files)
-    n = max(1, min(max_shards, int(-(-total // BYTES_PER_SHARD))))
-    if n == 1:
-        return [files]
-    return _balance(files, n, root)
+    total = sum(_seconds(f, "linux") for f in files)
+    n = max(1, min(max_shards, int(-(-total // SECONDS_PER_SHARD))))
+    return [files] if n == 1 else _balance(files, n)
 
 
 def all_test_files(root: Path | None = None) -> list[str]:
@@ -518,6 +502,7 @@ def all_test_files(root: Path | None = None) -> list[str]:
     })
 
 
+@functools.cache
 def load_timings(platform: str) -> dict[str, float]:
     """Measured seconds per test file on *platform* (files under 2 s are left out)."""
     return json.loads(TIMINGS_PATH.read_text(encoding="utf-8"))[platform]
@@ -533,23 +518,14 @@ def full_suite_shard(index: int, total: int, platform: str, root: Path | None = 
     """
     if not 1 <= index <= total:
         raise ValueError(f"shard {index}/{total} is out of range")
-    timings = load_timings(platform)
     service = set(SERVICE_TEST_FILES)
+    everything = all_test_files(root)
     groups = []
-    for files in (
-        [f for f in all_test_files(root) if f not in service],
-        [f for f in all_test_files(root) if f in service],
-    ):
-        bins: list[list[str]] = [[] for _ in range(total)]
-        loads = [0.0] * total
-        for f in sorted(files, key=lambda f: (-timings.get(f, DEFAULT_FILE_SECONDS), f)):
-            i = loads.index(min(loads))
-            bins[i].append(f)
-            loads[i] += timings.get(f, DEFAULT_FILE_SECONDS)
+    for files in ([f for f in everything if f not in service], [f for f in everything if f in service]):
         # A slice without files would call pytest with no arguments: the whole suite.
-        if not all(bins):
+        if total > len(files):
             raise ValueError(f"{total} slices is more than the suite's {len(files)} files can fill")
-        groups.append(sorted(bins[index - 1]))
+        groups.append(_deal(files, total, platform)[index - 1])
     return groups[0], groups[1]
 
 
@@ -683,7 +659,7 @@ def _write_github_output(path: str, plan: dict) -> None:
         fh.write(f"windows={'true' if plan['windows'] else 'false'}\n")
         fh.write(f"service_files={' '.join(plan['service_files'])}\n")
         fh.write(f"service_matrix={json.dumps(plan['service_matrix'])}\n")
-        fh.write(f"windows_files={' '.join(WINDOWS_SMOKE_TEST_FILES)}\n")
+        fh.write(f"windows_matrix={json.dumps(plan['windows_matrix'])}\n")
         fh.write(f"macos={'true' if plan['macos'] else 'false'}\n")
         fh.write(f"macos_files={' '.join(MACOS_SMOKE_TEST_FILES)}\n")
         fh.write(f"macos_service_files={' '.join(MACOS_SERVICE_SMOKE_TEST_FILES)}\n")
