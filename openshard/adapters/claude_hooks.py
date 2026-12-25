@@ -176,6 +176,7 @@ from openshard.adapters import (
     agent_control_log,
     claude_subagents,
     codex_turn,
+    command_reading,
     hook_approvals,
     merge_check,
     steering,
@@ -599,7 +600,7 @@ def parse_hook_payload(raw: object) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
-def _str_or_none(value: object, limit: int = 4_000) -> str | None:
+def _str_or_none(value: object, limit: int | None = 4_000) -> str | None:
     if isinstance(value, str) and value:
         return value[:limit]
     return None
@@ -703,7 +704,7 @@ def extract_hook_payload(data: Mapping[str, Any], *, event_override: str | None 
         file_path=None if tool_name in READ_TOOLS else
         _str_or_none(tool_input.get("file_path") or tool_input.get("notebook_path"), 2_000),
         read_path=_str_or_none(tool_input.get("file_path"), 2_000) if tool_name in READ_TOOLS else None,
-        command=_str_or_none(tool_input.get("command")),
+        command=_str_or_none(tool_input.get("command"), None),  # bounded when reduced, not cut here
         stop_hook_active=bool(data.get("stop_hook_active")),
         # Claude Code documents PostToolUse as "runs immediately after a tool
         # completes successfully" (failures fire PostToolUseFailure instead),
@@ -1209,11 +1210,14 @@ def sanitize_task_excerpt(prompt: str | None) -> str | None:
     return text or None
 
 
+_SCRUB_CHARS = 1_000
+
+
 def _scrubbed_command(command: str) -> str:
     """*command* (first 1,000 chars) secret-scrubbed, redacted and whitespace-collapsed."""
     from openshard.security.redaction import scrub_sensitive_text
 
-    scrubbed = scrub_sensitive_text(command[:1_000], source_label="<hook-command>")
+    scrubbed = scrub_sensitive_text(command[:_SCRUB_CHARS], source_label="<hook-command>")
     return " ".join(scrubbed.split())
 
 
@@ -1255,13 +1259,16 @@ def _summarize_command(command: str | None, label: str) -> tuple[str, str | None
     if not isinstance(command, str) or not command.strip():
         return f"{label} command", None, "other", None
 
-    kind = classify_check_command(command, shell=shell_for_tool(label)).kind
+    check = classify_check_command(command, shell=shell_for_tool(label))
     collapsed = _scrubbed_command(command)
     safe = sanitize_text(collapsed, _COMMAND_CAP)
     target = command_target(collapsed)
+    # A long command's key also covers its check: a file written first can fill all of the scrubbed text.
+    key = _command_key(collapsed if len(command) <= _SCRUB_CHARS or not check.segment
+                       else f"{collapsed}\n{_scrubbed_command(check.segment)}")
     if not safe:
-        return f"{label} command (redacted)", target, kind, _command_key(collapsed)
-    return f"{label}: {safe}", target, kind, _command_key(collapsed)
+        return f"{label} command (redacted)", target, check.kind, key
+    return f"{label}: {safe}", target, check.kind, key
 
 
 # ---------------------------------------------------------------------------
@@ -1275,7 +1282,8 @@ def _summarize_command(command: str | None, label: str) -> tuple[str, str | None
 # Optional scalar fields ``ReducedHookPayload.to_dict`` writes last, only when set,
 # so queue lines of every other event keep their shape.
 _OPTIONAL_TAIL_KEYS = ("task_id", "transcript_path", "agent_provider", "effort_level", "permission_mode",
-                       "agent_surface", "agent_cloud_session", "agent_billing_basis", "agent_host", "prompt_facts")
+                       "agent_surface", "agent_cloud_session", "agent_billing_basis", "agent_host", "prompt_facts",
+                       "command_unread")
 
 
 @dataclass
@@ -1321,7 +1329,8 @@ class ReducedHookPayload:
     command_key: str | None = None  # see _command_key(): same check command -> same key
     # verification/check_command.queued_check_commands; None on older queue lines.
     check_commands: list[dict] | None = None
-    git_write: bool = False  # the command can create commits (see _GIT_WRITE_RE); corroborates them
+    git_write: bool = False  # the command can create commits (command_reading.writes_git); corroborates them
+    command_unread: bool | None = None  # True when the end of an oversized command was not read
     # Child ``session_key`` (never a raw session id) of Herdr agents this shell command delegated to, resolved at reduce time.
     herdr_delegated: list[str] | None = None
     herdr_terminals: list[str] | None = None  # Herdr terminal ids of those delegation targets
@@ -1448,6 +1457,7 @@ class ReducedHookPayload:
             command_key=_command_key_or_none(data.get("command_key")),
             check_commands=queued_check_commands(data.get("check_commands")),
             git_write=data.get("git_write") is True,
+            command_unread=data.get("command_unread") is True or None,
             herdr_delegated=herdr_delegated_or_none(data.get("herdr_delegated")),
             herdr_terminals=herdr_delegated_or_none(data.get("herdr_terminals")),
             correlation=correlation_block(data.get("correlation")),
@@ -1572,17 +1582,21 @@ def reduce_hook_payload(payload: HookPayload, repo_root: Path) -> ReducedHookPay
             if reduced.file_target is None and reduced.file_targets:
                 reduced.file_target = reduced.file_targets[0]["path"]
         elif kind == TOOL_KIND_COMMAND:
-            action, target, ckind, key = _summarize_command(payload.command, tool)
+            command, unread = command_reading.read_command(payload.command)
+            reduced.command_unread = unread or None
+            action, target, ckind, key = _summarize_command(command, tool)
             reduced.command_action, reduced.command_target, reduced.command_kind = action, target, ckind
             if ckind in CHECK_COMMAND_KINDS:
                 reduced.command_key = key  # only check-shaped commands need one (see _record_check)
                 reduced.check_commands = check_command_items(
-                    payload.command, lambda seg, k: _check_name(tool, seg, k), shell=shell_for_tool(tool),
+                    command, lambda seg, k: _check_name(tool, seg, k), shell=shell_for_tool(tool),
                     context=payload.cwd, test_summary=payload.test_summary)
+                if unread:
+                    reduced.check_commands = command_reading.without_outcomes(reduced.check_commands)
             reduced.command_outcome = _command_outcome_or_none(payload.command_outcome)
             reduced.command_exit_code = _exit_code_or_none(payload.command_exit_code)
-            reduced.command_safety = classify_command_text(payload.command)
-            reduced.git_write = bool(payload.command and _GIT_WRITE_RE.search(payload.command))
+            reduced.command_safety = classify_command_text(command)
+            reduced.git_write = command_reading.writes_git(command)
             reduced.herdr_delegated, reduced.herdr_terminals = _herdr_delegations(payload, reduced.command_outcome)
         elif kind == TOOL_KIND_READ:
             reduced.file_target = _to_repo_relative(payload.file_path or payload.read_path, repo_root)
@@ -2931,10 +2945,6 @@ PR_LOOKUP_ENV = "OPENSHARD_PR_LOOKUP"  # "off" disables the ``gh`` pull-request 
 
 _SESSION_COMMIT_GRACE_SECONDS = 120  # clock slack after the session's last observed hook
 _GIT_WRITE_CORROBORATION_SECONDS = 900  # a commit may take this long before its tool call returns
-# A shell command that can create commits (the agent's own tool call is the
-# corroboration a session-created commit needs). Matched on the raw command
-# at reduce time; only a boolean is kept.
-_GIT_WRITE_RE = re.compile(r"\bgit\b[^|;&]*\b(?:commit|cherry-pick|revert|merge|pull|am)\b")
 _MAX_GIT_WRITES = 50
 _PR_LOOKUP_ENABLED = False  # True only in the capture service process (see enable_pr_lookup)
 
@@ -3776,6 +3786,7 @@ def _apply(payload: ReducedHookPayload, buf: dict, repo_root: Path, *, now: str)
             action = payload.command_action or f"{tool} command"
             target = payload.command_target
             metadata["command_kind"] = payload.command_kind or "other"
+            command_reading.note_unread(buf, payload.command_unread is True)
             # The event alone never proves a command's outcome (a tool call
             # can complete although its command exited non-zero). Only a
             # failure event or a per-command outcome the translator read off

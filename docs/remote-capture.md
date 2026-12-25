@@ -85,8 +85,9 @@ a capture token (`osr_...`), stored hashed, with a lifetime (default 8 h,
 at most 24 h) and revocable from a trusted machine. The token can:
 
 - append Events to its own capture,
-- deliver Receipts through its capture (at most 10), and add later
-  verification evidence to those Receipts,
+- deliver Receipts through its capture (at most 500; `openshard doctor`
+  and `openshard remote status` say when a session went past that), and add
+  later verification evidence to those Receipts,
 - read the status of its own capture.
 
 It cannot read any Receipt, list anything, mint keys, manage members or

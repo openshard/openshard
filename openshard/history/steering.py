@@ -325,7 +325,7 @@ def _n(count: int, one: str, many: str) -> str:
 
 
 def summary_line(evidence: object) -> str | None:
-    """``2 corrections · 1 interrupt · you stepped in 3 times`` for ``openshard last``; None without a block."""
+    """``2 corrections · 1 interrupt · you stepped in 2 times`` for ``openshard last``; None without a block."""
     if not isinstance(evidence, Mapping) or not isinstance(evidence.get("autonomy"), Mapping):
         return None
     facts = evidence["autonomy"]
@@ -344,11 +344,21 @@ def summary_line(evidence: object) -> str | None:
     files = sum(int(e.get("files") or 0) for e in edits)
     if files:
         parts.append(f"{_n(files, 'file', 'files')} changed between turns, not by the agent")
-    relayed = sum(1 for e in evidence.get("events") or [] if isinstance(e, Mapping) and e.get("origin") == "agent")
+    relayed = sum(1 for e in evidence.get("events") or [] if isinstance(e, Mapping) and e.get("origin") == "agent"
+                  and not e.get("from_queue"))  # a queued one is on the timeline twice
     if relayed:
         parts.append(_n(relayed, "message from another agent", "messages from another agent"))
-    stepped = sum(v for k, v in by_kind.items() if k != "initial_prompt" and isinstance(v, int))
-    parts.append(f"you stepped in {_n(stepped, 'time', 'times')}" if stepped else "no steering observed")
+    # The next ask after a turn ended is not stepping in: only input while the agent worked is. Files changed
+    # between turns may be another tool's.
+    stepped = sum(by_kind.get(k) or 0 for k in ("interjection", "interrupt", "permission_decision"))
+    unclear = sum(1 for e in evidence.get("events") or [] if isinstance(e, Mapping) and e.get("kind") == "follow_up"
+                  and e.get("after") == "unknown" and _counted(e))
+    if unclear:
+        parts.append(f"{_n(unclear, 'message', 'messages')} that may have been sent while it worked")
+    if stepped:
+        parts.append(f"you stepped in {_n(stepped, 'time', 'times')}")
+    elif not parts:
+        parts.append("no steering observed")
     return " · ".join(parts)
 
 
