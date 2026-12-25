@@ -234,3 +234,24 @@ def test_no_git_and_no_directory_are_none(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("PATH", str(tmp_path))
     with FileReader(tmp_path) as reader:
         assert reader.show("HEAD", "a") is None
+
+
+@posix_only
+def test_a_submodule_answer_from_newer_git_does_not_stop_the_batch(tmp_path: Path, monkeypatch) -> None:
+    root = _repo(tmp_path / "repo")
+    head = _commit_tree(root, {b"a": (F, b"one\n"), b"sub": (SUB, b"1" * 40), b"z": (F, b"two\n")})
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    script = fake / "git"
+    # Newer git names an absent submodule instead of calling it missing.
+    script.write_text(
+        f"#!/bin/sh\ncase \" $* \" in *\" cat-file \"*) while read -r line; do case \"$line\" in\n"
+        f"*:sub) echo '{'1' * 40} submodule' ;; *) echo \"$line\" | '{REAL_GIT}' cat-file --batch ;; esac; done ;;\n"
+        f"*) exec '{REAL_GIT}' \"$@\" ;; esac\n")
+    script.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{fake}{os.pathsep}{os.environ['PATH']}")
+    started = _counting(monkeypatch)
+    with FileReader(root) as reader:
+        assert [reader.show(head, p) for p in ("a", "sub", "z")] == ["one\n", None, "two\n"]
+    assert sum("cat-file" in argv for argv in started) == 1
+    assert sum("show" in argv for argv in started) == 1  # only the submodule was asked twice

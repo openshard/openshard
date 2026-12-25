@@ -145,6 +145,8 @@ class FileReader:
         if header == spec + b" missing":
             # ``show`` takes an unknown name with a wildcard for a path filter and prints nothing.
             return not (spec.startswith(b":") or any(c in spec for c in b"*?[\\")), None
+        if re.fullmatch(rb"[0-9a-f]+ submodule", header):
+            return False, None  # newer git's answer for a submodule that is not checked out here
         _oid, kind, size = header.split(b" ")
         body = self._take(int(size) + 1, deadline)
         if body[-1:] != b"\n":
