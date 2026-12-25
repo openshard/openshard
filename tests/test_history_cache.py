@@ -162,3 +162,33 @@ def test_mcp_server_sees_a_receipt_written_between_two_calls(root):
     assert shards() == ["s2", "s1"]
     append_jsonl(_runs(root), _entry(6, "new work", shard_id="s6"))
     assert shards() == ["s6", "s2", "s1"]
+
+
+def test_search_builds_receipts_only_for_what_it_returns(root):
+    write_jsonl(_runs(root), [_entry(n, f"fix the cache {'twice cache' if n == 4 else ''}", shard_id=f"s{n}")
+                              for n in range(1, 13)])
+    _settle(root)
+    cache = q.HistoryCache()
+    everything = q.search_history("cache", limit=100, repo_path=root, cache=cache)
+    assert len(everything) == 12
+    with patch.object(q, "build_shard_receipt", wraps=q.build_shard_receipt) as build:
+        assert q.search_history("cache", limit=3, repo_path=root, cache=cache) == everything[:3]
+    assert build.call_count == 3
+    with patch.object(q, "build_shard_receipt", wraps=q.build_shard_receipt) as build:
+        assert q.search_history("cache", limit=3, repo_path=root) == everything[:3]
+    assert build.call_count == 12  # without a cache each Receipt is built once, to be searched
+
+
+def test_search_still_fails_when_a_receipt_it_would_not_return_cannot_be_built(root):
+    """A record no reader can build is reported on every search, not hidden by the limit."""
+    def build(entry, **kwargs):
+        if entry["shard_id"] == "s1":
+            raise TypeError("cannot build")
+        return build_real(entry, **kwargs)
+
+    build_real = q.build_shard_receipt
+    cache = q.HistoryCache()
+    with patch.object(q, "build_shard_receipt", build):
+        for use in (None, cache, cache):
+            with pytest.raises(TypeError, match="cannot build"):
+                q.search_history("docs", limit=1, repo_path=root, cache=use)

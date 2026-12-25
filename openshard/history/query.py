@@ -588,7 +588,7 @@ def search_history(
     if not terms or limit <= 0:
         return []
 
-    hits: list[tuple[int, int, SearchHit]] = []
+    hits: list[tuple[int, int, _ShardGroup, list[str], ShardReceipt | None]] = []
     groups = _load_groups(repo_path, repo, cache)  # newest first
     for position, group in enumerate(groups):
         receipt: ShardReceipt | None = None
@@ -610,22 +610,23 @@ def search_history(
             if not term_hit:
                 score = 0
                 break
-        if score == 0:
-            continue
+        if score:
+            hits.append((score, position, group, matched, receipt))
+
+    # Higher score first; among equal scores keep newest-first (lower position).
+    hits.sort(key=lambda h: (-h[0], h[1]))
+    results: list[SearchHit] = []
+    for score, _, group, matched, receipt in hits[:limit]:  # only what is returned needs its Receipt
         if receipt is None:
             receipt = _receipt_for(group)
-        shard = receipt.shard or _shard_for(group)
-        hits.append((score, position, SearchHit(
-            shard=shard,
+        results.append(SearchHit(
+            shard=receipt.shard or _shard_for(group),
             score=score,
             matched_fields=matched,
             status=_context_claims(receipt)[0],  # the same claim relevant_context makes
             repo=receipt.repo,
-        )))
-
-    # Higher score first; among equal scores keep newest-first (lower position).
-    hits.sort(key=lambda h: (-h[0], h[1]))
-    return [h[2] for h in hits[:limit]]
+        ))
+    return results
 
 
 # ---------------------------------------------------------------------------
