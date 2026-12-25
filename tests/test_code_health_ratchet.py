@@ -157,6 +157,50 @@ BROAD_EXCEPT_BUDGETS = {
     "openshard/telemetry/queue.py": 6,
 }
 
+# Recording and sending: an error hidden here is a Receipt with a gap and no reason for it.
+# A new broad handler in these packages calls note_trouble (openshard doctor shows it), raises,
+# uses the exception, or has a comment saying why nothing needs recording. These modules already
+# had silent ones; the count can only go down.
+RECORDING_PACKAGES = ("openshard/adapters/", "openshard/connected/", "openshard/remote/", "openshard/sync/")
+SILENT_EXCEPT_BUDGETS = {
+    "openshard/adapters/claude_hooks.py": 13,
+    "openshard/adapters/claude_capture_client.py": 12,
+    "openshard/adapters/claude_code_import.py": 6,
+    "openshard/adapters/agent_commit_trailer.py": 5,
+    "openshard/adapters/claude_capture_service.py": 5,
+    "openshard/sync/client.py": 5,
+    "openshard/sync/transport.py": 5,
+    "openshard/adapters/wrap_exec.py": 4,
+    "openshard/sync/capabilities.py": 4,
+    "openshard/adapters/claude_hooks_install.py": 3,
+    "openshard/adapters/claude_transcript_import.py": 3,
+    "openshard/adapters/agent_env.py": 2,
+    "openshard/adapters/agent_setup.py": 2,
+    "openshard/adapters/billing_basis.py": 2,
+    "openshard/adapters/claude_turn_receipts.py": 2,
+    "openshard/adapters/claude_user_hooks.py": 2,
+    "openshard/adapters/github_rest.py": 2,
+    "openshard/adapters/merge_check.py": 2,
+    "openshard/remote/admin.py": 2,
+    "openshard/sync/device_auth.py": 2,
+    "openshard/sync/policies.py": 2,
+    "openshard/sync/seal.py": 2,
+    "openshard/adapters/capture_refresh.py": 1,
+    "openshard/adapters/claude_capture_routing.py": 1,
+    "openshard/adapters/claude_hook_health.py": 1,
+    "openshard/adapters/claude_mcp_install.py": 1,
+    "openshard/adapters/claude_subagents.py": 1,
+    "openshard/adapters/commit_capture.py": 1,
+    "openshard/adapters/grok_bot.py": 1,
+    "openshard/adapters/opening_ask.py": 1,
+    "openshard/connected/transport.py": 1,
+    "openshard/remote/collector.py": 1,
+    "openshard/remote/transport.py": 1,
+    "openshard/sync/config.py": 1,
+    "openshard/sync/evidence.py": 1,
+    "openshard/sync/usage.py": 1,
+}
+
 
 def _load():
     spec = importlib.util.spec_from_file_location("code_health", SCRIPT)
@@ -237,6 +281,19 @@ def test_no_module_adds_broad_except_handlers(health) -> None:
     )
 
 
+def _silent_recording_handlers(health) -> dict[str, int]:
+    return {m: n for m, n in health.silent_excepts(REPO_ROOT).items() if m.startswith(RECORDING_PACKAGES)}
+
+
+def test_recording_code_does_not_hide_new_errors(health) -> None:
+    over = [
+        f"{module}: {count} silent handlers > {SILENT_EXCEPT_BUDGETS.get(module, 0)}"
+        for module, count in _silent_recording_handlers(health).items()
+        if count > SILENT_EXCEPT_BUDGETS.get(module, 0)
+    ]
+    _fail("Broad handlers that hide the error. Call note_trouble, or comment why nothing is lost:", over)
+
+
 # ---------------------------------------------------------------------------
 # Every budget is current: it names a real unit, still over the ceiling, and
 # is not far above what the unit measures today.
@@ -297,6 +354,12 @@ def test_broad_except_budgets_are_current(health) -> None:
     _fail("Broad-except budgets are stale:", stale)
 
 
+def test_silent_except_budgets_are_current(health) -> None:
+    counts = _silent_recording_handlers(health)
+    stale = [_stale(m, budget, counts.get(m, 0), 0, 0) for m, budget in SILENT_EXCEPT_BUDGETS.items()]
+    _fail("Silent-except budgets are stale:", [problem for problem in stale if problem])
+
+
 # ---------------------------------------------------------------------------
 # The measurements themselves
 # ---------------------------------------------------------------------------
@@ -337,3 +400,24 @@ def test_measures_count_what_they_claim(health, tmp_path: Path) -> None:
     assert measures[("pkg/a.py", "C.m.inner")].complexity == 2
     assert health.broad_excepts(tmp_path, "pkg") == {"pkg/a.py": 2}
     assert health.module_lines(tmp_path, "pkg") == {"pkg/__init__.py": 0, "pkg/a.py": 20}
+
+
+def test_a_silent_handler_is_one_that_leaves_no_trace(health, tmp_path: Path) -> None:
+    pkg = tmp_path / "pkg"
+    pkg.mkdir()
+    handlers = [
+        ("except Exception:", "pass", True),
+        ("except Exception:", "return None", True),
+        ("except Exception as exc:", "return None", True),
+        ("except ValueError:", "pass", False),
+        ("except Exception as exc:", "note(exc)", False),
+        ("except Exception as exc:", "error = exc", False),
+        ("except Exception:", "raise", False),
+        ("except Exception:", "pass  # the caller checks again", False),
+    ]
+    for i, (handler, body, _) in enumerate(handlers):
+        source = f"def f():\n    try:\n        g()\n    {handler}\n        {body}\n"
+        (pkg / f"m{i}.py").write_text(source, encoding="utf-8")
+    assert health.silent_excepts(tmp_path, "pkg") == {
+        f"pkg/m{i}.py": 1 for i, (_, _, silent) in enumerate(handlers) if silent
+    }

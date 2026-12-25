@@ -822,8 +822,8 @@ class CaptureRecorder:
             if isinstance(raw, str):
                 try:
                     total += self.recover(Path(raw))
-                except Exception:
-                    continue
+                except Exception as exc:
+                    note_trouble("capture", exc)
         return total
 
     def _schedule_retry(self, root: Path, session_id: str) -> None:
