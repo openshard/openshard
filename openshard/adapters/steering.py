@@ -241,6 +241,7 @@ _LOG_READ_BYTES = 16 * 1024 * 1024  # read in chunks of this size (bounded memor
 _LOG_MAX_BYTES = 256 * 1024 * 1024
 _LOG_MAX_LINE = 2_000_000
 _QUEUE_MATCH_SECONDS = 5.0
+_QUEUE_WAIT_SECONDS = 0.1  # a prompt sent while idle is taken off the queue within a few milliseconds
 _DUPLICATE_SECONDS = 5.0
 _PROMPT_KEYS = ("intent", "confidence", "rule", "chars")
 
@@ -305,6 +306,10 @@ def _state(buf: dict) -> dict:
         if not isinstance(state.get(key), list):
             state[key] = []
     return state
+
+
+def _stamps(raw: object) -> list[str]:
+    return [at for at in raw if isinstance(at, str)][-_MAX_DEQUEUES:] if isinstance(raw, list) else []
 
 
 def _agent(buf: Mapping[str, Any]) -> str:
@@ -629,6 +634,7 @@ def inherit(buf: dict, persisted: Mapping[str, Any]) -> None:
             state["inherited_end"] = end  # a log line before it is an earlier Receipt's
             state["turn_open"] = False
             state["last_turn_failed_check"] = previous.get("last_turn_failed_check") is True
+            state["textless"] = _stamps(previous.get("queued_without_text"))
 
 
 def restore(buf: dict, persisted: Mapping[str, Any]) -> None:
@@ -986,17 +992,59 @@ def _claude_queue_operation(buf: dict, record: Mapping[str, Any], at: str, *, be
             idle = state.get("idle_enqueues")
             state["idle_enqueues"] = ((idle if isinstance(idle, list) else []) + [at])[-_MAX_DEQUEUES:]
             return
-        if not before_start:  # typed during an earlier Receipt's turn: counted there
+        sealed = str(state.get("inherited_end") or "")[:19]
+        if before_start and (text is not None or not sealed or at[:19] < sealed):
+            return  # typed during an earlier Receipt's turn: counted there, or handed on by ``inherit``
+        if text is None:
+            # Sent as content blocks (Agent SDK, ``--input-format stream-json``): this line leaves the text out.
+            # Counted once its text is seen: on the "remove" line, or as the next prompt from the hook.
+            waiting = _stamps(state.get("textless"))
+            state["textless"] = (waiting if at in waiting else waiting + [at])[-_MAX_DEQUEUES:]
+        else:
             _interjection(buf, at, text)
+    elif operation == "remove":
+        _delivered_mid_turn(buf, record.get("content"), at)
     elif operation == "dequeue":
         raw_idle = state.get("idle_enqueues")
-        waiting: list = raw_idle if isinstance(raw_idle, list) else []
+        waiting = raw_idle if isinstance(raw_idle, list) else []
         for queued in waiting:
             gap = _seconds(queued, at)
             if gap is not None and 0 <= gap <= _QUEUE_MATCH_SECONDS:
                 waiting.remove(queued)  # that prompt taken off the queue: not a message typed mid-turn
                 return
+        textless = _stamps(state.get("textless"))
+        if textless:
+            typed, state["textless"] = textless[0], textless[1:]
+            ends = [t.get("at") for t in state["turn_ends"]] + [state.get("inherited_end")]
+            mid_task = any((_seconds(typed, end) or 0) > 0 for end in ends)  # sent before an earlier turn ended
+            # Turn ends are whole seconds: one that waited in the queue in that same second may have been.
+            unclear = (_seconds(typed, at) or 0) >= _QUEUE_WAIT_SECONDS and typed[:19] in {str(e)[:19] for e in ends}
+            if mid_task or unclear:
+                held = {"typed": typed, "at": at, "mid_task": mid_task}
+                state["held_over"] = ((state.get("held_over") or []) + [held])[-_MAX_DEQUEUES:]
+            return
         state["dequeues"] = (state["dequeues"] + [at])[-_MAX_DEQUEUES:]
+
+
+def _delivered_mid_turn(buf: dict, content: object, at: str) -> None:
+    """A queued message handed to Claude inside the running turn. Its prompt hook fires then too, just before
+    this line, so what was typed, when, is kept for ``_mark_from_queue`` to match that hook's follow-up."""
+    state = _state(buf)
+    text = content if isinstance(content, str) else ""
+    delivered = state.get("delivered")
+    delivered = delivered if isinstance(delivered, list) else []
+    taken = [d["typed"] for d in delivered]
+    typed = next((e["at"] for e in state["events"] if e.get("kind") == KIND_INTERJECTION and e["at"] <= at
+                  and e.get("prompt_chars") == len(text) and e["at"] not in taken), None)
+    if typed is None:
+        textless = _stamps(state.get("textless"))
+        if not textless:
+            return
+        typed, state["textless"] = textless[0], textless[1:]
+        if not text.strip() or text.lstrip().startswith(("<", "/")):
+            return  # as for a queued line with its text: not counted here, only by its hook
+        _interjection(buf, typed, text)
+    state["delivered"] = (delivered + [{"typed": typed, "at": at, "chars": len(text)}])[-_MAX_DEQUEUES:]
 
 
 def _opened_the_turn(state: Mapping[str, Any], at: str, text: str | None) -> bool:
@@ -1177,14 +1225,34 @@ def _settle_after_interrupt(buf: dict) -> None:
 
 
 def _mark_from_queue(buf: dict) -> None:
-    """A follow-up delivered from the queue was typed (and counted) as an interjection already."""
+    """A follow-up delivered from the queue was typed (and counted) as an interjection already. One whose text
+    only this prompt shows is counted now, as the interjection it was, at the time it was sent."""
     state = _state(buf)
-    for event in state["events"]:
+    for event in list(state["events"]):
         if event.get("kind") != KIND_FOLLOW_UP or event.get("from_queue"):
             continue
         for dequeued in state["dequeues"]:
             gap = _seconds(dequeued, event.get("at"))
             if gap is not None and -1.0 <= gap <= _QUEUE_MATCH_SECONDS:
+                event["from_queue"] = True
+                break
+        else:
+            hook = str(event.get("at"))[:19]  # whole seconds
+            for sent in state.get("delivered") or []:
+                if sent["chars"] == event.get("prompt_chars") and sent["typed"][:19] <= hook <= sent["at"][:19]:
+                    event["from_queue"] = True
+                    state["delivered"].remove(sent)  # one delivery is one follow-up
+                    break
+        for sent in [] if event.get("from_queue") else state.get("held_over") or []:
+            gap = _seconds(sent["at"], event.get("at"))
+            if gap is not None and -1.0 <= gap <= _QUEUE_MATCH_SECONDS:
+                state["held_over"].remove(sent)
+                if not sent["mid_task"]:
+                    event["after"] = "unknown"
+                    break
+                facts = {k: v for k, v in event.items() if k.startswith(("intent", "prompt_")) or k == "origin"}
+                _add(buf, {"at": sent["typed"], "turn_index": None, "kind": KIND_INTERJECTION, "after": "unknown",
+                           "source": SOURCE_TRANSCRIPT, **facts})
                 event["from_queue"] = True
                 break
 
@@ -1242,6 +1310,8 @@ def stamp(entry: dict, buf: dict) -> None:
         for key in ("last_turn_end_at",):
             if isinstance(state.get(key), str):
                 block[key] = state[key]
+        if state.get("textless"):
+            block["queued_without_text"] = _stamps(state["textless"])  # for the next turn's Receipt (local only)
         if state.get("last_turn_failed_check"):
             block["last_turn_failed_check"] = True
         raw_log = state.get("log")
