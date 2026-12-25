@@ -45,7 +45,7 @@ import time
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from openshard.connected.config import (
     ConnectedSession,
@@ -56,6 +56,9 @@ from openshard.connected.config import sink_id as connected_sink_id
 from openshard.remote import spool
 from openshard.remote.config import resolve_attachment
 from openshard.util.trouble import carry_on
+
+if TYPE_CHECKING:
+    from openshard.history.store import PassRecords
 
 CONTRACT = "openshard.remote-capture"
 CONTRACT_VERSION = "1"
@@ -251,7 +254,9 @@ def _backoff(env: dict | os._Environ | None, capture_id: str, state: dict, now: 
     spool.update_state(env, capture_id, failures=failures, backoff_until=now + wait)
 
 
-def _deliver(env: dict | os._Environ | None, link: Any, client: Any, state: dict) -> dict[str, Any] | None:
+def _deliver(
+    env: dict | os._Environ | None, link: Any, client: Any, state: dict, history: PassRecords | None = None,
+) -> dict[str, Any] | None:
     """Deliver finalised Receipts and later verification through the selected capture transport."""
     from openshard.sync import client as sync_client
     totals: dict[str, Any] = {"sent": 0, "created": 0, "duplicate": 0, "conflict": 0, "rejected": 0, "pending": 0,
@@ -261,7 +266,7 @@ def _deliver(env: dict | os._Environ | None, link: Any, client: Any, state: dict
         receipt_ids = frozenset(item["receipt_id"] for item in state.get("links", [])
                                 if isinstance(item, dict) and isinstance(item.get("receipt_id"), str))
         report = sync_client.flush(root, env=env, link=link, transport=client,
-                                   limit=spool.MAX_LINKS, receipt_ids=receipt_ids)
+                                   limit=spool.MAX_LINKS, receipt_ids=receipt_ids, reuse=history)
         for key in ("sent", "created", "duplicate", "conflict", "rejected", "pending", "in_progress",
                     "evidence_recorded", "usage_recorded", "usage_pending"):
             totals[key] += int(getattr(report, key, 0) or 0)
@@ -310,6 +315,16 @@ def _skipped_look_due() -> bool:
     return bool(due)
 
 
+def _flush_sessions(scopes: list[dict[str, str]], **asked: Any) -> RemoteFlushReport:
+    """Flush each session on its own, sharing one parse of a history between the sessions recorded in it."""
+    from openshard.history.store import PassRecords
+
+    total, history = RemoteFlushReport(), PassRecords()
+    for scoped in scopes:
+        total.add(flush(scoped, history=history, **asked))
+    return total
+
+
 def flush(
     env: dict | os._Environ | None = None,
     *,
@@ -317,13 +332,14 @@ def flush(
     now: float | None = None,
     deliver: bool | None = None,
     heartbeat: bool = False,
+    history: PassRecords | None = None,
 ) -> RemoteFlushReport:
     """Send what the spool holds. Idempotent and safe to run as often as you like. Never raises.
 
     *deliver*: True always delivers Receipts, False never, None (default)
     only when the spool state asks for it (a session ended, or
     ``openshard verify`` ran) and, without *heartbeat*, this process has not
-    just looked (``_wants_look``).
+    just looked (``_wants_look``). *history* is shared by ``_flush_sessions``.
     """
     # Flush every connected session independently; no shared queue can replace another.
     source = os.environ if env is None else env
@@ -333,11 +349,7 @@ def flush(
         if spool.read_state(legacy) is not None:
             scopes.insert(0, legacy)
         if scopes:
-            total = RemoteFlushReport()
-            for scoped in scopes:
-                part = flush(scoped, client=client, now=now, deliver=deliver, heartbeat=heartbeat)
-                total.add(part)
-            return total
+            return _flush_sessions(scopes, client=client, now=now, deliver=deliver, heartbeat=heartbeat)
     report = RemoteFlushReport()
     try:
         attachment = resolve_attachment(env)
@@ -447,7 +459,7 @@ def flush(
                         linked_at=None,
                         source=SOURCE_ENV,
                     )
-                report.receipts = _deliver(env, delivery_link, client, state)
+                report.receipts = _deliver(env, delivery_link, client, state, history)
                 settled = _note_look(scope, asked, current, report.receipts)
                 if settled and state.get("deliver") and _asked(spool.read_state(env) or state) == asked:
                     spool.update_state(env, capture_id, deliver=False)

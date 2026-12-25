@@ -314,8 +314,12 @@ def flush(
     now: datetime | None = None,
     limit: int = DEFAULT_FLUSH_LIMIT,
     receipt_ids: frozenset[str] | None = None,
+    reuse: dict[str, dict] | None = None,
 ) -> FlushReport:
-    """Send every eligible unsynced receipt in *root* to the Platform. Never raises."""
+    """Send every eligible unsynced receipt in *root* to the Platform. Never raises.
+
+    *reuse* is ``load_history``'s, for a caller that flushes the same history once per session.
+    """
     env = os.environ if env is None else env
     root = Path(root)
     report = FlushReport()
@@ -336,9 +340,9 @@ def flush(
 
         _close_idle_sessions(root, now)
         records = _outbox.load_outbox(root)
-        # Each step still re-reads the file, so it sees changes made while sending; only lines
+        # Each step still looks at the file, so it sees changes made while sending; only lines
         # unchanged since the last load skip parsing. Their records are shared: never mutate one.
-        reuse: dict[str, dict] = {}
+        reuse = {} if reuse is None else reuse
         found = discover(root, link=link, now=now, records=records, reuse=reuse)
         if receipt_ids is not None:
             found.candidates = [c for c in found.candidates if c.receipt_id in receipt_ids]
