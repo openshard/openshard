@@ -261,6 +261,14 @@ echo "$record_merge ${{model:-cleared}}"
     assert result.stdout.splitlines()[-1] == expected
 
 
+def _run_script(command, folder):
+    """Run from a file, as Actions does: Git Bash on Windows can alter a long or backslashed `-c` text."""
+    (folder / "step.sh").write_bytes(command.encode())
+    result = subprocess.run([str(BASH), "step.sh"], text=True, capture_output=True, cwd=folder)
+    assert result.returncode == 0, result.stderr
+    return result
+
+
 def _commit(*trailers, parents=1):
     return {"parents": [{}] * parents, "commit": {"message": "Work\n\n" + "\n".join(trailers)}}
 
@@ -298,7 +306,7 @@ curl() {{ cat commits.json; }}
 echo "$agent|$model|$provider|$surface|$claude_session|$merge_fallback|$record_merge"
 '''
     assert BASH is not None
-    result = subprocess.run([str(BASH), "-c", command], text=True, capture_output=True, check=True, cwd=tmp_path)
+    result = _run_script(command, tmp_path)
     assert result.stdout.splitlines()[-1] == expected
 
 
@@ -327,7 +335,7 @@ echo "$delivery_rc $session_wait_attempts $unattributed $payload"
     ("refs/heads/main", {"attach_only": True}),
     ("refs/tags/v1", {"attach_only": True}),
 ])
-def test_untagged_push_payload_before_pr_creation(ref, expected):
+def test_untagged_push_payload_before_pr_creation(ref, expected, tmp_path):
     path = Path(__file__).parents[1] / ".github/workflows/openshard-cloud-receipts.yml"
     job = yaml.safe_load(path.read_text())["jobs"]["capture"]
     assert job["if"] == "github.event.deleted != true"
@@ -344,7 +352,7 @@ duration=1 checks='[]' files='[]' files_truncated=false added=0 removed=0
 {build}
 echo "$payload"
 '''
-    result = subprocess.run([str(BASH), "-c", command], text=True, capture_output=True, check=True)
+    result = _run_script(command, tmp_path)
     payload = json.loads(result.stdout.splitlines()[-1])
     assert {k: payload[k] for k in ("record_branch", "record_merge", "attach_only") if k in payload} == expected
     assert payload["verification"]["status"] == "failed"
