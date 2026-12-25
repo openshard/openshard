@@ -643,8 +643,13 @@ def _seal_for_sync(history_dir: Path, receipt_id: str, record_hash: str, sync_sh
     from openshard.history.jsonl_store import history_file_lock
     from openshard.history.store import load_history
 
+    runs_path = history_dir / "runs.jsonl"
     with history_file_lock(sidecar_path(history_dir), timeout=10.0):
-        found = _find(load_history(history_dir / "runs.jsonl", coerce=False), receipt_id)
+        found = _find_stored(runs_path, receipt_id)
+        if found is None or found[1].get("content_hash") != record_hash:
+            # Discovery read the whole history: before saying the record is gone
+            # or changed, look the way it did (it splits lines differently).
+            found = _find(load_history(runs_path, coerce=False), receipt_id)
         if found is None:
             return SealOutcome("skipped", "record_not_found", receipt_id)
         index, entry = found

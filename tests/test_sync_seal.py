@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -18,6 +19,8 @@ import pytest
 from openshard.history import receipt_keys as rk
 from openshard.history import receipt_seal_v2 as v2
 from openshard.history import receipt_signing as rs
+from openshard.history import store
+from openshard.history.shard_hash import compute_shard_hash
 from openshard.sync import client, config, envelope, outbox, transport
 from openshard.sync.transport import SendResult
 from openshard.util import jcs
@@ -152,3 +155,114 @@ def test_https_transport_registers_the_key_beside_the_receipts_route(link, monke
     https.register_signing_key(record)
     assert sent == [(f"{ENDPOINT}/v1/orgs/{ORG}/signing-keys", record)]
     assert KEY not in json.dumps(sent)
+
+
+# ---------------------------------------------------------------------------
+# A backlog: the seal lookup reads one record, and answers as the whole-history read did
+# ---------------------------------------------------------------------------
+
+
+def _runs(repo: Path) -> Path:
+    return repo / ".openshard" / "runs.jsonl"
+
+
+def _load_history_lookup(runs_path: Path, receipt_id: str):
+    """The lookup ``_seal_for_sync`` made before: parse all of the history."""
+    return rs._find(store.load_history(runs_path, coerce=False), receipt_id)
+
+
+def _backlog(repo: Path, count: int) -> list[dict]:
+    for n in range(1, count + 1):
+        _session(repo, _sid(n))
+    return _entries(repo)
+
+
+def test_a_backlog_is_sealed_without_reading_the_whole_history_per_receipt(repo, env, link, recording, monkeypatch):
+    _backlog(repo, 5)
+    whole_reads = []
+    real = store.load_history
+    monkeypatch.setattr(store, "load_history", lambda *a, **kw: whole_reads.append(a) or real(*a, **kw))
+    report = client.flush(repo, env=env)
+    assert (report.created, report.sealed) == (5, 5)
+    assert whole_reads == []  # the client's own reads go through its imported name
+    lines = rs.read_sidecar(repo / ".openshard")
+    for sent in recording.envelopes:
+        chain = rs.seals_for(lines, sent["receipt"]["receipt_id"])
+        assert chain[-1] == sent["seal"]["envelope"] and len(chain) == 2 and rs.chain_problems(chain) == []
+
+
+def _restamped(entry: dict, **changes) -> dict:
+    out = {k: v for k, v in {**entry, **changes}.items() if v is not None}
+    out["content_hash"] = compute_shard_hash(out)
+    return out
+
+
+def _escaped_id(entry: dict) -> bytes:
+    return json.dumps(entry).replace('"rcpt_', '"\\u0072cpt_').encode()
+
+
+def _line(entry: dict) -> bytes:
+    return json.dumps(entry).encode()
+
+
+# Each builds the file from three stored records; the second is the one looked up.
+AWKWARD: dict[str, Callable[[dict, dict, dict], bytes]] = {
+    "plain": lambda a, b, c: b"\n".join(map(_line, (a, b, c))) + b"\n",
+    "crlf": lambda a, b, c: b"\r\n".join(map(_line, (a, b, c))),
+    "bare_cr": lambda a, b, c: b"\r".join(map(_line, (a, b, c))) + b"\n",
+    "malformed_and_blank": lambda a, b, c: b"\n".join([b"", b"{bad " + _line(b), _line(a), _line(b), b"  ", _line(b)[:-9], b"[1]", _line(c)]),
+    "same_record_twice": lambda a, b, c: b"\n".join(map(_line, (b, a, b, c))),
+    "older_copy_first": lambda a, b, c: b"\n".join(map(_line, (_restamped(b, task="old"), a, b, c))),
+    "newer_copy_last": lambda a, b, c: b"\n".join(map(_line, (a, b, c, _restamped(b, task="new")))),
+    "newer_copy_split_by_a_line_separator": lambda a, b, c: b"\n".join(
+        [_line(a), _line(b), _line(c), json.dumps(_restamped(b, task="x\u2028y"), ensure_ascii=False).encode()]),
+    "id_named_by_another_record": lambda a, b, c: b"\n".join(map(_line, (a, b, _restamped(c, parent=b["receipt_id"])))),
+    "id_spelled_with_an_escape": lambda a, b, c: b"\n".join([_line(a), _escaped_id(b), _line(c)]),
+    "changed_without_its_hash": lambda a, b, c: b"\n".join(map(_line, (a, {**b, "task": "edited"}, c))),
+    "gone": lambda a, b, c: b"\n".join(map(_line, (a, c))),
+    "empty": lambda a, b, c: b"",
+}
+
+
+@pytest.mark.parametrize("shard_id", [True, False], ids=["shard_id", "no_shard_id"])
+@pytest.mark.parametrize("case", AWKWARD)
+def test_sealing_for_sync_answers_as_the_whole_history_read_did(repo, monkeypatch, case, shard_id):
+    a, b, c = _backlog(repo, 3)
+    if not shard_id:
+        b = _restamped(b, shard_id=None)
+    history = repo / ".openshard"
+    _runs(repo).write_bytes(AWKWARD[case](a, b, c))
+    sidecar = rs.sidecar_path(history).read_bytes()
+    monkeypatch.setattr(v2, "new_salt", lambda: "salt")  # so the field commitments are comparable too
+
+    def attempt():
+        rs.sidecar_path(history).write_bytes(sidecar)
+        outcome = rs.seal_for_sync(history, b["receipt_id"], record_hash=b["content_hash"], sync_sha256="1" * 64)
+        body = rs.envelope_payload(outcome.envelope) if outcome.envelope else None
+        return outcome.status, outcome.reason, body and body[1]["subject"], len(rs.read_sidecar(history))
+
+    keyed = attempt()
+    with monkeypatch.context() as patched:
+        patched.setattr(rs, "_find_stored", _load_history_lookup)
+        assert keyed == attempt()
+    expected = {"newer_copy_last": "record_changed_since_discovery", "changed_without_its_hash": "content_hash_mismatch",
+                "gone": "record_not_found", "empty": "record_not_found"}
+    assert keyed[1] == expected.get(case, v2.SEAL_SYNCED)
+
+
+def test_a_receipt_changed_by_another_process_mid_flush_waits_for_the_next_one(repo, env, link):
+    first, second = _backlog(repo, 2)
+    changed = _restamped(second, task="changed while the first was being sent")
+
+    class ChangesHistory(transport.RecordingPlatformTransport):
+        def send(self, doc):
+            if not self.envelopes:  # discovery has read the old record; its seal is not made yet
+                _runs(repo).write_text(json.dumps(first) + "\n" + json.dumps(changed) + "\n")
+            return super().send(doc)
+
+    rt = ChangesHistory()
+    report = client.flush(repo, env=env, transport=rt)
+    assert (report.created, report.pending) == (1, 1)
+    assert list(outbox.load_outbox(repo)) == [first["receipt_id"]]
+    assert client.flush(repo, env=env, transport=rt).created == 1
+    assert [e["receipt"]["receipt_id"] for e in rt.envelopes] == [first["receipt_id"], second["receipt_id"]]

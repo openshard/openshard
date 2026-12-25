@@ -22,6 +22,7 @@ import pytest
 from click.testing import CliRunner
 
 from openshard.adapters.claude_hooks import handle_claude_hook, handle_hook
+from openshard.history import jsonl_store
 from openshard.history.receipt_identity import is_receipt_id
 from openshard.history.shard_hash import stored_shard_hash
 from openshard.history.store import amend_latest_record, load_history
@@ -315,6 +316,28 @@ class TestOutbox:
         assert outbox.summarize(outbox.load_outbox(root)) == {"conflict": 1, "rejected": 0, "stale": 1, "synced": 0}
         assert outbox.summarize(outbox.load_outbox(root), endpoint=ENDPOINT, organisation_id=ORG)["conflict"] == 0
         assert outbox.summarize(outbox.load_outbox(root), endpoint=ENDPOINT, organisation_id=ORG_B)["conflict"] == 1
+
+    def test_put_writes_the_same_file_as_a_scan_of_every_line_and_parses_only_its_own(self, tmp_path, monkeypatch):
+        def rec(n: int, state: str = outbox.STATE_SYNCED) -> dict:
+            return outbox.make_record(f"rcpt_{n:032x}", state, endpoint=ENDPOINT, organisation_id=ORG)
+
+        blob = b"\n".join([json.dumps(rec(1)).encode(), b"", b"{bad", b"\xff\xfe", json.dumps(rec(2)).encode(),
+                           json.dumps(rec(1, outbox.STATE_STALE)).encode(), json.dumps(rec(3)).encode()])  # no last newline
+        updates = [rec(1, outbox.STATE_CONFLICT), rec(4), rec(4, outbox.STATE_STALE), rec(2), rec(5)]
+        keyed, scanned = outbox.outbox_path(tmp_path / "keyed"), tmp_path / "scanned.jsonl"
+        keyed.parent.mkdir(parents=True)
+        keyed.write_bytes(blob)
+        scanned.write_bytes(blob)
+        parsed = []
+        real = jsonl_store._parse_line
+        monkeypatch.setattr(jsonl_store, "_parse_line", lambda raw: parsed.append(raw) or real(raw))
+        for update in updates:
+            rid = update["receipt_id"]
+            parsed.clear()
+            outcome = outbox.put(tmp_path / "keyed", update)
+            assert all(rid.encode() in raw for raw in parsed)
+            assert outcome == jsonl_store.upsert_jsonl(scanned, update, lambda r, rid=rid: r.get("receipt_id") == rid)
+            assert keyed.read_bytes() == scanned.read_bytes()
 
     def test_malformed_lines_and_unknown_states_are_skipped(self, tmp_path):
         root = tmp_path / "r"

@@ -250,6 +250,7 @@ def put(root: Path, record: dict) -> str:
         record,
         lambda existing: existing.get("receipt_id") == rid,
         timeout=_LOCK_TIMEOUT_SECONDS,
+        key=rid,
     )
 
 
