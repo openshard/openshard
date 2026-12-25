@@ -24,14 +24,18 @@ from __future__ import annotations
 
 import copy
 import json
+import threading
+import zlib
+from collections import OrderedDict
 from collections.abc import Iterable, Mapping
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, NamedTuple
 
 from openshard.adapters.capture_agents import AGENT_CODEX
 from openshard.adapters.codex_transcript import _MODEL_RE, _PROVIDER_RE, _count, _safe_identifier
+from openshard.adapters.file_checksum import checksum_start
 
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 APPROVAL_POLICIES = frozenset({"untrusted", "on-request", "on-failure", "granular", "never"})
@@ -121,19 +125,85 @@ def stored(source: Mapping[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _lines(path: Path) -> Iterable[tuple[str, str, dict]]:
-    """``(line type, timestamp, payload)`` for the lines this module reads."""
+_Line = tuple[str, str, dict]
+# What ``_Reading`` looks at in each kind of line. Only this much of a line is remembered.
+_READ_KEYS = {
+    "session_meta": ("id", "model_provider"),
+    "token_usage_record": ("root_turn_id", "turn_id", "response_id", "model", "usage"),
+    "turn_context": ("turn_id", "effort", "reasoning_effort", "approval_policy", "sandbox_policy"),
+    "event_msg": ("item",),
+}
+_ITEM_KEYS = ("id", "exit_code")
+
+
+class _Kept(NamedTuple):
+    end: int  # just after a newline
+    checksum: int  # of every byte before it
+    lines: tuple[_Line, ...]  # read from those bytes
+
+
+_NOTHING = _Kept(0, 0, ())
+_MAX_KEPT_LINES = 50_000  # over every file, least recently used dropped first; a longer file is read whole each time
+_MAX_KEPT_FILES = 512
+# Memory only. Entries are never changed, and are checked against the file on every use, so any
+# thread's entry is safe for every other; the lock is not held while a file is read.
+_kept: OrderedDict[str, _Kept] = OrderedDict()
+_kept_lock = threading.Lock()
+
+
+def _line(raw: bytes) -> _Line | None:
+    """``(line type, timestamp, payload)`` when *raw* is a line this module reads."""
+    if len(raw) > _MAX_LINE or not any(m in raw for m in _MARKERS):
+        return None
+    try:
+        record = json.loads(raw)
+    except (ValueError, RecursionError):
+        return None  # the last line can still be being written
+    payload = record.get("payload") if isinstance(record, dict) else None
+    kind = str(record.get("type")) if isinstance(payload, dict) else ""
+    if not isinstance(payload, dict) or kind not in _READ_KEYS:
+        return None
+    slim = {k: payload[k] for k in _READ_KEYS[kind] if k in payload}
+    if "item" in slim:
+        item = slim["item"]
+        slim["item"] = {k: item[k] for k in _ITEM_KEYS if k in item} if isinstance(item, dict) else None
+    return kind, str(record.get("timestamp") or ""), slim
+
+
+def _keep(key: str, kept: _Kept) -> None:
+    with _kept_lock:
+        _kept[key] = kept
+        _kept.move_to_end(key)
+        while len(_kept) > _MAX_KEPT_FILES or sum(len(k.lines) for k in _kept.values()) > _MAX_KEPT_LINES:
+            _kept.popitem(last=False)
+
+
+def _lines(path: Path) -> list[_Line]:
+    """The lines of *path* this module reads. Codex only appends, so those read before are not parsed again.
+
+    They are used only when the bytes they came from are still at the start of
+    this same open file; one that was rewritten, truncated or replaced is read
+    from the start.
+    """
+    with _kept_lock:
+        kept = _kept.get(str(path), _NOTHING)
     with path.open("rb") as stream:
+        if checksum_start(stream, kept.end) != (kept.end, kept.checksum):
+            kept = _NOTHING
+            stream.seek(0)
+        end, checksum, lines = kept.end, kept.checksum, list(kept.lines)
+        unfinished = None
         for raw in stream:
-            if len(raw) > _MAX_LINE or not any(m in raw for m in _MARKERS):
-                continue
-            try:
-                record = json.loads(raw)
-            except (ValueError, RecursionError):
-                continue  # the last line can still be being written
-            payload = record.get("payload") if isinstance(record, dict) else None
-            if isinstance(payload, dict):
-                yield str(record.get("type")), str(record.get("timestamp") or ""), payload
+            line = _line(raw)
+            if not raw.endswith(b"\n"):
+                unfinished = line  # it can still grow: used now, read again next time
+                break
+            end, checksum = end + len(raw), zlib.crc32(raw, checksum)
+            if line is not None:
+                lines.append(line)
+    if end:
+        _keep(str(path), _Kept(end, checksum, tuple(lines)))
+    return [*lines, unfinished] if unfinished is not None else lines
 
 
 def _belongs(path: Path, session_id: str) -> bool:
