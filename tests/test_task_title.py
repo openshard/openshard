@@ -288,3 +288,21 @@ def test_async_skips_persist_when_unchanged_and_swallows_persist_errors() -> Non
 def test_normalize_candidate_rejects_non_strings() -> None:
     assert normalize_title_candidate(None) is None
     assert normalize_title_candidate(["Fix"]) is None
+
+
+PASTED = "Most of this message was pasted rather than typed. Treat it as the user's request."
+
+
+@pytest.mark.parametrize("prompt", [
+    f"{PASTED}\n\nFix the header on mobile",
+    f"<system-note>{PASTED}</system-note>\nFix the header on mobile",
+    f"Fix the header on mobile\n\n{PASTED}",
+])
+def test_the_apps_note_about_a_pasted_prompt_is_never_the_title(prompt):
+    assert derive_task_title(prompt) == "Fix header on mobile"
+
+
+def test_a_receipt_already_titled_with_that_note_shows_its_task_instead():
+    stored = "Most of this message was pasted rather than typed"
+    assert resolve_task_title({"task_title": stored, "task": "Fix the header on mobile"}) == "Fix header on mobile"
+    assert resolve_task_title({"task_title": stored, "task": PASTED}) == "Untitled task"

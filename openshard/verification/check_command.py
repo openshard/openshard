@@ -41,10 +41,11 @@ UNATTRIBUTED_SHARED_FAILURE = "failure_may_belong_to_another_command"
 SHELL_POSIX = "posix"
 SHELL_POWERSHELL = "powershell"
 
+# Bounds the parse, whose cost grows faster than the text. Inline documents are dropped first.
 _MAX_COMMAND_CHARS = 20_000
 
 _HEREDOC_RE = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
-_PS_HERESTRING_RE = re.compile(r"@(['\"])\r?\n.*?\r?\n\1@", re.DOTALL)
+_PS_HERESTRING_START_RE = re.compile(r"@(['\"])\r?\n")
 # Characters a POSIX shell backslash is used to escape in practice. Before
 # anything else (``\t`` in ``C:\tmp``) the backslash is kept, as PowerShell
 # and cmd read it.
@@ -195,7 +196,7 @@ def shell_for_tool(tool_name: str | None) -> str:
 def _classify(command: str | None, *, depth: int, shell: str = SHELL_POSIX) -> list[CheckCommand]:
     if not isinstance(command, str) or not command.strip():
         return []
-    text = _strip_inline_documents(command[:_MAX_COMMAND_CHARS])
+    text = _strip_inline_documents(command)[:_MAX_COMMAND_CHARS]
     statements = _parse(text)
     for statement in statements:
         for simple in statement:
@@ -763,9 +764,31 @@ def _looks_absolute(word: str) -> bool:
 # -- lexing --------------------------------------------------------------------
 
 
+def is_read_in_full(command: str) -> bool:
+    """Whether *command*, without its inline documents, is short enough for its checks to be found."""
+    return len(command) <= _MAX_COMMAND_CHARS or len(_strip_inline_documents(command)) <= _MAX_COMMAND_CHARS
+
+
+def _strip_herestrings(command: str) -> str:
+    """Replace each PowerShell here-string with an empty string, in one pass over *command*."""
+    out: list[str] = []
+    at = pos = 0
+    unclosed: set[str] = set()
+    while (start := _PS_HERESTRING_START_RE.search(command, pos)) is not None:
+        quote = start.group(1)
+        end = -1 if quote in unclosed else command.find(f"\n{quote}@", start.end())
+        if end < 0:
+            unclosed.add(quote)  # nor is any later one with this quote
+            pos = start.start() + 1
+            continue
+        out += [command[at:start.start()], "''"]
+        at = pos = end + 3
+    return "".join([*out, command[at:]])
+
+
 def _strip_inline_documents(command: str) -> str:
     """Drop heredoc bodies and PowerShell here-strings: their text is data, never commands."""
-    command = _PS_HERESTRING_RE.sub("''", command)
+    command = _strip_herestrings(command)
     lines = command.splitlines()
     out: list[str] = []
     terminator: str | None = None
