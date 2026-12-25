@@ -200,6 +200,9 @@ jobs:
         shell: bash
         env:
           FILES: ${{ matrix.files }}
+          # The D: drive is faster than C:, where temporary files go by default.
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
         # shellcheck disable=SC2086
         run: python -m pytest -n auto --durations=15 $FILES
 
