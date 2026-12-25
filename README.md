@@ -9,12 +9,12 @@
 <h3 align="center">Receipts for AI coding agents.</h3>
 
 <p align="center">
-  <strong>Openshard is an open-source tool that keeps a record of everything your AI coding agents do.</strong>
+  <strong>Openshard records changes made by AI coding agents and checks the evidence behind each pull request.</strong>
 </p>
 
 <p align="center">
-  Each time Claude Code, Codex, Cursor or another agent works in your repo, Openshard writes a receipt:<br>
-  which files it changed, whether the tests really passed, and what it cost.<br>
+  See which files changed, who ran the checks and whether they passed.<br>
+  When your agent shares usage, the receipt can also show tokens and a reported cost or API estimate.<br>
   Teams can also block agent work from merging until its receipt proves it.
 </p>
 
@@ -85,7 +85,7 @@ Every receipt answers the questions you'd ask before merging:
 | --- | --- |
 | **What changed?** | Every file the agent touched, checked against git. |
 | **Did it really work?** | The agent's own claim is marked as a claim. It only becomes **verified** when Openshard re-runs your checks (automatic when the agent commits) or CI passes on that exact commit. |
-| **What did it cost?** | The agent, model, tokens and cost, marked as an estimate when it is one. |
+| **What did it cost?** | [Coverage varies by integration](docs/usage-coverage.md). A missing price stays unknown. API estimates are labelled. |
 | **What's missing?** | If something couldn't be recorded, it says so. It never guesses or fills a gap with zero. |
 | **Was it edited later?** | Every receipt is signed. Any later change shows up. |
 
@@ -129,7 +129,7 @@ openshard login        # approve this computer in your browser, no key to copy
 ## Your code stays yours
 
 - **On Free, your receipts never leave your machine.** They live in your repo's `.openshard/` folder.
-- **When you turn on sync, only facts are sent:** file names, checks, model, tokens and cost. Never your code, prompts, diffs or chat transcripts. See [docs/platform-sync.md](docs/platform-sync.md).
+- **Before you turn on sync**, review `openshard history --json` locally. Synced receipts include task text, which can contain a scrubbed excerpt of your first prompt, alongside file names, checks and usage. Keep sync off for sensitive tasks. See [docs/platform-sync.md](docs/platform-sync.md).
 - **Basic usage stats** (version numbers, counts, timings; never code, prompts or file names) help us fix bugs. Turn them off with `openshard telemetry off`. They're always off in CI. See [docs/telemetry.md](docs/telemetry.md).
 - **The core is open source** (Apache 2.0), so you can read every line that runs on your machine.
 
