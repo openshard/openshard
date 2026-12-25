@@ -22,12 +22,13 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, TextIO
 
 from openshard.adapters.agent_control_log import record
-from openshard.policy.agent_gate import evaluate_tool_call, repository_of
+from openshard.policy.agent_gate import TIME_LIMIT, evaluate_tool_call, repository_of
 from openshard.policy.agent_policy import current_policy
 from openshard.policy.command_execution import ACTION_COMMAND_EXEC
 from openshard.policy.decision import PolicyDecision, make_ask, make_deny
@@ -41,7 +42,9 @@ from openshard.sync.policies import (
 UNAVAILABLE_REASON = "your organisation's rules could not be read, so Openshard can't check this"
 
 
-def decide(payload: Mapping[str, Any], env: Mapping[str, str]) -> tuple[PolicyDecision | None, OrganisationPolicyState | None]:
+def decide(
+    payload: Mapping[str, Any], env: Mapping[str, str], deadline: float | None = None,
+) -> tuple[PolicyDecision | None, OrganisationPolicyState | None]:
     """The answer for one ``PreToolUse`` payload; ``(None, ...)`` when no rule applies."""
     cwd = Path(str(payload.get("cwd") or env.get("CLAUDE_PROJECT_DIR") or os.getcwd()))
     try:
@@ -49,7 +52,7 @@ def decide(payload: Mapping[str, Any], env: Mapping[str, str]) -> tuple[PolicyDe
     except PolicyUnavailable:
         return make_ask("policy_check", None, UNAVAILABLE_REASON, source="organisation_policy"), None
     rules = organisation_permissions(state)
-    return evaluate_tool_call(payload.get("tool_name"), payload.get("tool_input"), cwd, rules), state
+    return evaluate_tool_call(payload.get("tool_name"), payload.get("tool_input"), cwd, rules, deadline), state
 
 
 def _rule(decision: PolicyDecision) -> str:
@@ -69,6 +72,7 @@ def _refusal(ask: PolicyDecision) -> PolicyDecision:
 
 def run_hook(stdin: TextIO, stdout: TextIO, env: Mapping[str, str] | None = None, *, agent: str = "claude") -> None:
     """Answer one hook call. A payload this cannot read, or a fault here, goes to a person rather than passing."""
+    deadline = time.monotonic() + TIME_LIMIT  # one clock, so reading the rules counts too
     env = os.environ if env is None else env
     state = None
     payload: dict[str, Any] = {}
@@ -77,7 +81,7 @@ def run_hook(stdin: TextIO, stdout: TextIO, env: Mapping[str, str] | None = None
         payload = raw if isinstance(raw, dict) else {}
         if payload.get("hook_event_name") != "PreToolUse":
             return
-        decision, state = decide(payload, env)
+        decision, state = decide(payload, env, deadline)
     except Exception as exc:
         decision = make_ask("policy_check", None, f"Openshard could not check this ({type(exc).__name__})",
                             source="organisation_policy")
