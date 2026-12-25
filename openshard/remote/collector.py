@@ -244,7 +244,8 @@ def _batch(state: dict, events: list[dict]) -> dict[str, Any]:
         "source": {"product": SOURCE_PRODUCT, "version": _version()},
         "collector_id": state["collector_id"],
         "events": events,
-        "links": [link for link in (state.get("links") or []) if isinstance(link, dict)][: spool.MAX_LINKS],
+        # The newest only, so a long session's batches stay small: delivering a Receipt links it as well.
+        "links": [link for link in (state.get("links") or []) if isinstance(link, dict)][-spool.BATCH_LINKS :],
     }
 
 
@@ -266,12 +267,43 @@ def _deliver(
         receipt_ids = frozenset(item["receipt_id"] for item in state.get("links", [])
                                 if isinstance(item, dict) and isinstance(item.get("receipt_id"), str))
         report = sync_client.flush(root, env=env, link=link, transport=client,
-                                   limit=spool.MAX_LINKS, receipt_ids=receipt_ids, reuse=history)
+                                   limit=spool.BATCH_LINKS, receipt_ids=receipt_ids, reuse=history)
         for key in ("sent", "created", "duplicate", "conflict", "rejected", "pending", "in_progress",
                     "evidence_recorded", "usage_recorded", "usage_pending"):
             totals[key] += int(getattr(report, key, 0) or 0)
         totals["stopped"] = totals["stopped"] or report.stopped
     return totals
+
+
+def _left_out(
+    env: dict | os._Environ | None, state: dict, connected: ConnectedSession, cut: str, history: PassRecords | None,
+) -> list[dict]:
+    """The session's Receipts made after *cut*, where an older version stopped linking without saying so.
+
+    Only Receipts that can belong to nobody else: when another capture on this
+    machine names the same session (the organisation was changed), nothing says
+    which of the two they were made for, so none is taken.
+    """
+    from openshard.history.store import load_history
+    from openshard.sync.client import HISTORY_RELPATH
+
+    for scoped in spool.connected_envs(env):
+        other = spool.read_state(scoped) or {}
+        told = ConnectedSession.from_state(other.get("connected"))
+        if (other.get("capture_id") != state.get("capture_id") and told is not None
+                and told.external_session_id == connected.external_session_id):
+            return []
+    found: list[dict] = []
+    for repo in [r for r in (state.get("repos") or []) if isinstance(r, str)]:
+        for entry in load_history(Path(repo) / HISTORY_RELPATH, coerce=True, reuse=history):
+            raw = entry.get("capture")
+            capture = raw if isinstance(raw, dict) else {}
+            if (capture.get("session_id") == connected.external_session_id
+                    and str(capture.get("agent"))[:80] == connected.agent and isinstance(entry.get("timestamp"), str)):
+                found.append(entry)
+    found.sort(key=lambda e: e["timestamp"])
+    at = next((i for i, e in enumerate(found) if e.get("receipt_id") == cut), None)
+    return [] if at is None else found[at + 1 :]
 
 
 def _asked(state: dict) -> tuple[Any, Any]:
@@ -408,6 +440,10 @@ def flush(
 
                     assert connection is not None and connected is not None
                     client = ConnectedCaptureClient(connection, connected, user_agent=f"openshard/{_version()}")
+
+            cut = spool.former_cut(state)
+            if cut is not None and connected is not None:
+                state = spool.add_links(env, capture_id, _left_out(env, state, connected, cut, history))
 
             contacted = False
             while report.batches < _MAX_BATCHES_PER_FLUSH and state.get("stopped") != STOP_FULL:
