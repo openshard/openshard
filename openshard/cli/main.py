@@ -10,6 +10,12 @@ import click
 
 from openshard import __version__
 from openshard.adapters import agent_commit_trailer as _commit_trailers
+from openshard.cli.run_entries import (
+    load_latest_run as _load_latest_run,
+)
+from openshard.cli.run_entries import (
+    load_run_entries as _load_run_entries,
+)
 from openshard.cli.run_output import (
     _PUBLIC_MODE_LABEL,
     _RATIONALE_SHORT,
@@ -4906,26 +4912,6 @@ def resume_last() -> None:
         click.echo("  openshard apply-last")
     else:
         click.echo("\nNo live sandbox found. This run can be inspected, but not resumed from workspace.")
-
-
-def _load_run_entries(log_path: Path) -> list[dict]:
-    """Every well-formed record in *log_path*, oldest first (see history.store).
-
-    Thin alias over the canonical loader so each CLI reader agrees on what a
-    record is and which one is latest. Read as stored (``coerce=False``): the
-    receipt renderers whitelist what they print, and the proof/quality layer
-    must see a persisted blocked field to be able to flag the record unsafe.
-    """
-    from openshard.history.store import load_history
-
-    return load_history(log_path, coerce=False)
-
-
-def _load_latest_run(log_path: Path, *, numbered: bool = False) -> tuple[int | None, dict] | None:
-    """The last of :func:`_load_run_entries` without parsing the rest (see ``history.store.newest_record``)."""
-    from openshard.history.store import newest_record
-
-    return newest_record(log_path, numbered=numbered)
 
 
 def _content_hash_fields(entry: dict) -> dict:
