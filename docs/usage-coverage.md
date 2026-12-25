@@ -18,6 +18,7 @@ A model name can be supplied by a commit author. Check the original source befor
 | Integration | Evidence to test | What can still be missing |
 | --- | --- | --- |
 | Claude Code | Hook model and effort, matching transcript counters and cache pricing | A hook without a transcript can lack usage |
+| Claude Code in a project thread | Hook model, and tokens from Claude Code's own usage reports ([setup](claude-plugin.md#tokens-and-cost-in-claude-project-threads)) | Usage from before Openshard was installed, or without the environment's variables |
 | Codex CLI | Per turn: model, effort, approval policy, sandbox, network, tokens and price of every request (sub-agents included), command exit codes | A setting that changed inside one Receipt; per-turn detail on a Codex too old to label its requests |
 | OpenCode | Per-message model, tokens and cost | Provider fields omitted by the plugin |
 | Hermes | Model, provider and usage on an identified API request | Missing request ID or usage |

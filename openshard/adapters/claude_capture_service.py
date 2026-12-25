@@ -101,7 +101,7 @@ from typing import Any
 
 from openshard.adapters import capture_auth as auth
 from openshard.adapters import claude_capture_client as client
-from openshard.adapters import claude_workspace
+from openshard.adapters import claude_telemetry_usage, claude_workspace
 from openshard.adapters.agent_env import parse_agent_env
 from openshard.adapters.capture_agents import AGENT_CLAUDE_CODE, profile_for
 from openshard.adapters.claude_capture_routing import (
@@ -1512,9 +1512,9 @@ def serve(
     except Exception as exc:
         note_trouble("background_start", exc, env)
 
-    # Remote capture: when this runtime is attached to one (an ephemeral
-    # cloud environment), the same process streams the spool out a few
-    # seconds after each Event. A no-op (one ``exists`` per tick) otherwise.
+    claude_telemetry_usage.listen(env, server.shutdown_requested)  # a cloud machine only
+    # Remote capture: an attached (ephemeral cloud) runtime streams the spool out
+    # a few seconds after each Event. A no-op (one ``exists`` per tick) otherwise.
     try:
         from openshard.remote.collector import flush_periodically as remote_flush_periodically
 

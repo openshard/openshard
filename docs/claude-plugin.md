@@ -59,6 +59,33 @@ on the Platform a few minutes after the session ends.
   connected-capture credential, if the plugin was built with one. Without one
   they stay on the cloud machine and are lost with it.
 
+## Tokens and cost in Claude project threads
+
+Claude gives hooks no transcript in a project's threads, so there is nothing to
+count tokens from. Claude Code can report each request itself instead. Add these
+to the cloud environment's variables:
+
+```text
+CLAUDE_CODE_ENABLE_TELEMETRY=1
+OTEL_LOGS_EXPORTER=otlp
+OTEL_EXPORTER_OTLP_PROTOCOL=http/json
+OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
+```
+
+On a cloud machine, Openshard's capture service listens on that address. It
+keeps only the time, model, request id, token counts, fast mode and whether a
+subagent asked; account details and prompts in the reports are dropped.
+`OPENSHARD_CLAUDE_USAGE_PORT` picks another port, and `0` turns it off. On your
+own computer nothing listens.
+
+- The price is an estimate from published list rates, like every other Claude
+  Receipt. On a Claude plan it is not what you were charged.
+- Reports sent before Openshard is installed can be lost. A turn with a missing
+  report keeps its tokens as a lower bound and gets no price. Installing
+  Openshard in the environment's setup script avoids most of this.
+- A prompt sent within a few seconds of the last answer can cut the wait for
+  that answer's final report, with the same result.
+
 ## What to know about the credential
 
 The plugin carries your connected-capture credential in `connection.env`. The

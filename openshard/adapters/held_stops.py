@@ -2,7 +2,8 @@
 
 Codex does not wait for its ``PostToolUse`` hooks, so the last one of a turn can still be on its way when the
 ``Stop`` that seals the turn arrives. The service keeps such a session's queue on disk for ``STOP_HOLD_SECONDS``
-and then replays it in order (``claude_queue_lines.late_tools_first``). Nothing is kept in memory but the session's
+and then replays it in order (``claude_queue_lines.late_tools_first``). A cloud Claude session whose usage arrives
+as reports (``claude_telemetry_usage``) waits the same way for its last request. Nothing is kept in memory but the session's
 key: a service that dies meanwhile replays the queue on its next start.
 """
 
@@ -13,7 +14,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from openshard.adapters import codex_turn
+from openshard.adapters import claude_telemetry_usage, codex_turn
 from openshard.adapters.capture_agents import AGENT_CODEX
 from openshard.adapters.claude_hooks import (
     EVENT_INTERRUPT,
@@ -45,6 +46,9 @@ class HeldStops:
         with self._lock:
             if agent == AGENT_CODEX and event in (EVENT_STOP, EVENT_INTERRUPT):
                 self._due[key] = time.monotonic() + codex_turn.STOP_HOLD_SECONDS
+                return True
+            if event == EVENT_STOP and claude_telemetry_usage.reports(session_id, agent):
+                self._due[key] = time.monotonic() + claude_telemetry_usage.STOP_HOLD_SECONDS
                 return True
             if event == EVENT_USER_PROMPT_SUBMIT:
                 self._due.pop(key, None)

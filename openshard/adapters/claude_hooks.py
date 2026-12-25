@@ -176,6 +176,7 @@ from openshard.adapters import claude_session_fidelity as fidelity
 from openshard.adapters import claude_stop_failure as stop_failure
 from openshard.adapters import (
     claude_subagents,
+    claude_telemetry_usage,
     codex_turn,
     hook_approvals,
     merge_check,
@@ -914,7 +915,7 @@ def _transcript_usage(buf: dict) -> dict | None:
     agent = agent_raw if isinstance(agent_raw, str) else AGENT_CLAUDE_CODE
     if agent not in (AGENT_CLAUDE_CODE, AGENT_CODEX):
         return cached  # another agent's log holds no token usage OpenShard reads (steering only)
-    raw = _valid_transcript_path(buf.get("transcript_path"), buf.get("session_id"), agent=agent)
+    raw = claude_telemetry_usage.locate(buf, agent)
     if agent == AGENT_CODEX:
         if raw is None:
             return cached
@@ -970,7 +971,7 @@ def _transcript_usage(buf: dict) -> dict | None:
             if not _read_transcript_increment(state, files):
                 return cached
         buf["transcript_state"] = state
-        usage = _summarise_transcript_state(state)
+        usage = claude_telemetry_usage.finish(_summarise_transcript_state(state), raw, buf, since, until)
     except Exception:
         return cached
     if usage is None:
@@ -1946,7 +1947,7 @@ def _buffer_from_entry(entry: dict, session_id: str) -> dict | None:
         "transcript_usage": _stored_transcript_usage(entry, capture), **_stored_usage_owner(capture),
         "tokens_scope": (
             "last_call"
-            if entry.get("executor") == EXECUTOR and capture.get("tokens_source") != TOKENS_SOURCE_TRANSCRIPT
+            if entry.get("executor") == EXECUTOR and capture.get("tokens_source") not in claude_telemetry_usage.TOKENS_SOURCES
             else None
         ),
         "model_source": (
@@ -1988,7 +1989,7 @@ def _buffer_from_entry(entry: dict, session_id: str) -> dict | None:
 
 def _stored_transcript_usage(entry: dict, capture: dict) -> dict | None:
     """The transcript usage a persisted record carries (``capture.tokens_source == transcript``), or None."""
-    if capture.get("tokens_source") != TOKENS_SOURCE_TRANSCRIPT:
+    if capture.get("tokens_source") not in claude_telemetry_usage.TOKENS_SOURCES:
         return None
     names = {"input": "prompt_tokens", "output": "completion_tokens",
              "cache_read": "cache_read_tokens", "cache_creation": "cache_creation_tokens"}
@@ -1999,7 +2000,7 @@ def _stored_transcript_usage(entry: dict, capture: dict) -> dict | None:
         return None
     by_model = capture.get("usage_by_model")
     return {
-        "messages": _stored_count(capture.get("usage_messages")),
+        "messages": _stored_count(capture.get("usage_messages")), "source": capture["tokens_source"],
         "totals": totals,
         "by_model": by_model if isinstance(by_model, dict) else {},
         "complete": capture.get("tokens_incomplete_reason") is None,
@@ -3233,7 +3234,7 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
         # the most output tokens first. Never overrides a reported model.
         transcript_models = _transcript_models(transcript_usage)
         if transcript_models:
-            model_current, model_source = transcript_models[0], MODEL_SOURCE_TRANSCRIPT
+            model_current, model_source = transcript_models[0], transcript_usage.get("source") or MODEL_SOURCE_TRANSCRIPT
     model_roles = _model_roles(models_seen, _models_with_usage(models_seen, transcript_usage), transcript_usage)
     models_seen = _models_with_usage(models_seen, transcript_usage)
     execution_model = model_current or "unknown"
@@ -3270,9 +3271,8 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
     tokens_source: str | None = None
     tokens_not_recorded: str | None = profile.no_usage_reason
     if transcript_usage and buf.get("usage_elsewhere") != USAGE_ELSEWHERE_REASON:
-        # Session totals from the transcript (the API responses' own usage).
         tokens_current = dict(transcript_usage.get("totals") or {})
-        tokens_source = TOKENS_SOURCE_TRANSCRIPT
+        tokens_source = transcript_usage.get("source") or TOKENS_SOURCE_TRANSCRIPT
     elif buf.get("usage_elsewhere") == USAGE_ELSEWHERE_REASON:
         tokens_current = estimated_cost = cost_provenance = None  # a status-line cost here is the owner's too
         tokens_not_recorded = USAGE_ELSEWHERE_REASON
@@ -3496,7 +3496,7 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
             # are a lower bound, and no cost is derived from them.
             reason = transcript_usage.get("incomplete_reason") or TOKENS_INCOMPLETE_FILES_CAPPED
             entry["capture"]["tokens_incomplete_reason"] = reason
-            note = "runtime counters malformed" if reason == "malformed_runtime_counter" else "transcript files capped"
+            note = claude_telemetry_usage.incomplete_note(reason)
             entry["summary"] = entry["summary"] + f" Token usage is incomplete ({note})."
     elif tokens_not_recorded is not None:
         entry["capture"]["tokens_not_recorded_reason"] = tokens_not_recorded
