@@ -94,7 +94,7 @@ Plan ─┬─ Lint + types                             ruff, mypy, selector sel
   diff/apply, repo-map git calls, CLI entrypoints. It runs when the plan
   says the change can reach one of those files.
 * **macOS smoke** (`MACOS_SMOKE_TEST_FILES`, `MACOS_SERVICE_SMOKE_TEST_FILES`)
-  runs the same platform slice on `macos-latest` (Apple silicon) under
+  runs the same platform slice on a Blacksmith macOS runner (Apple silicon) under
   xdist, then `tests/test_claude_capture_service.py` and
   `tests/test_v044_capture_auth.py` serially in the same job: those cover
   what differs on macOS in the capture service (the detached
@@ -104,6 +104,10 @@ Plan ─┬─ Lint + types                             ruff, mypy, selector sel
   plan. The full suite runs on macOS after merge.
 * **Dependencies** are installed with `uv` (`astral-sh/setup-uv` with its
   cache) into the interpreter from `actions/setup-python`.
+* **Runners.** Everything runs on GitHub's own machines, which are free for a
+  public repository, except the macOS smoke job. That one runs on Blacksmith
+  (paid by the minute), because GitHub allows five macOS jobs at once and the
+  job often waited longer than everything else put together.
 * **A job that never ran is not a pass.** When GitHub has no free runner it
   ends the job as `abandoned`, and the gate goes red. Re-run the failed jobs
   once a runner is free.
