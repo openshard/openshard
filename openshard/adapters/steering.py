@@ -242,6 +242,7 @@ _LOG_MAX_BYTES = 256 * 1024 * 1024
 _LOG_MAX_LINE = 2_000_000
 _QUEUE_MATCH_SECONDS = 5.0
 _QUEUE_WAIT_SECONDS = 0.1  # a prompt sent while idle is taken off the queue within a few milliseconds
+_UNCOUNTED_KEYS = ("queued_uncounted", "dequeued_uncounted")  # handed on from one turn's Receipt to the next
 _DUPLICATE_SECONDS = 5.0
 _PROMPT_KEYS = ("intent", "confidence", "rule", "chars")
 
@@ -308,8 +309,11 @@ def _state(buf: dict) -> dict:
     return state
 
 
-def _stamps(raw: object) -> list[str]:
-    return [at for at in raw if isinstance(at, str)][-_MAX_DEQUEUES:] if isinstance(raw, list) else []
+def _uncounted(raw: object) -> list[dict]:
+    """Messages seen in Claude's queue whose text only a later line or prompt shows: ``typed``, ``framed`` (it
+    opens with a tag, so who wrote it is the hook's to say) and, once taken off the queue, ``at``."""
+    return [dict(m) for m in raw if isinstance(m, Mapping) and isinstance(m.get("typed"), str)
+            and isinstance(m.get("at", ""), str)][-_MAX_DEQUEUES:] if isinstance(raw, list) else []
 
 
 def _agent(buf: Mapping[str, Any]) -> str:
@@ -634,7 +638,8 @@ def inherit(buf: dict, persisted: Mapping[str, Any]) -> None:
             state["inherited_end"] = end  # a log line before it is an earlier Receipt's
             state["turn_open"] = False
             state["last_turn_failed_check"] = previous.get("last_turn_failed_check") is True
-            state["textless"] = _stamps(previous.get("queued_without_text"))
+            for key in _UNCOUNTED_KEYS:
+                state[key] = _uncounted(previous.get(key))
 
 
 def restore(buf: dict, persisted: Mapping[str, Any]) -> None:
@@ -984,8 +989,7 @@ def _claude_queue_operation(buf: dict, record: Mapping[str, Any], at: str, *, be
     if operation == "enqueue":
         content = record.get("content")
         text = content if isinstance(content, str) else None
-        if text is not None and text.lstrip().startswith(("<", "/")):
-            return  # a slash command or harness plumbing, not a message to the agent
+        framed = text is not None and text.lstrip().startswith(("<", "/"))
         if not _turn_running(buf, at) or _opened_the_turn(state, at, text):
             # The prompt that opens the next turn, passed through the queue (``claude -p``, ``--continue``):
             # it is that turn's initial prompt or follow-up, already recorded from the hook.
@@ -993,13 +997,16 @@ def _claude_queue_operation(buf: dict, record: Mapping[str, Any], at: str, *, be
             state["idle_enqueues"] = ((idle if isinstance(idle, list) else []) + [at])[-_MAX_DEQUEUES:]
             return
         sealed = str(state.get("inherited_end") or "")[:19]
-        if before_start and (text is not None or not sealed or at[:19] < sealed):
+        by_hook = text is None or framed
+        if before_start and (not by_hook or not sealed or at[:19] < sealed):
             return  # typed during an earlier Receipt's turn: counted there, or handed on by ``inherit``
-        if text is None:
-            # Sent as content blocks (Agent SDK, ``--input-format stream-json``): this line leaves the text out.
-            # Counted once its text is seen: on the "remove" line, or as the next prompt from the hook.
-            waiting = _stamps(state.get("textless"))
-            state["textless"] = (waiting if at in waiting else waiting + [at])[-_MAX_DEQUEUES:]
+        if by_hook:
+            # Sent as content blocks (Agent SDK, ``--input-format stream-json``), so this line leaves the text out;
+            # or a slash command, harness plumbing or another session's message, which only its hook can count.
+            pending = _uncounted(state.get("queued_uncounted"))
+            if all(m["typed"] != at for m in pending + _uncounted(state.get("dequeued_uncounted"))):
+                harness = framed and str(text).lstrip().startswith(("/", "<task-notification>"))  # nobody's message
+                state["queued_uncounted"] = (pending + [{"typed": at, "framed": framed, "harness": harness}])[-_MAX_DEQUEUES:]
         else:
             _interjection(buf, at, text)
     elif operation == "remove":
@@ -1012,18 +1019,25 @@ def _claude_queue_operation(buf: dict, record: Mapping[str, Any], at: str, *, be
             if gap is not None and 0 <= gap <= _QUEUE_MATCH_SECONDS:
                 waiting.remove(queued)  # that prompt taken off the queue: not a message typed mid-turn
                 return
-        textless = _stamps(state.get("textless"))
-        if textless:
-            typed, state["textless"] = textless[0], textless[1:]
-            ends = [t.get("at") for t in state["turn_ends"]] + [state.get("inherited_end")]
-            mid_task = any((_seconds(typed, end) or 0) > 0 for end in ends)  # sent before an earlier turn ended
-            # Turn ends are whole seconds: one that waited in the queue in that same second may have been.
-            unclear = (_seconds(typed, at) or 0) >= _QUEUE_WAIT_SECONDS and typed[:19] in {str(e)[:19] for e in ends}
-            if mid_task or unclear:
-                held = {"typed": typed, "at": at, "mid_task": mid_task}
-                state["held_over"] = ((state.get("held_over") or []) + [held])[-_MAX_DEQUEUES:]
+        dequeued, pending = _uncounted(state.get("dequeued_uncounted")), _uncounted(state.get("queued_uncounted"))
+        if any(m.get("at") == at for m in dequeued):
+            return  # read before the last Receipt was sealed, and handed on by ``inherit``
+        if pending:
+            state["queued_uncounted"] = pending[1:]
+            if not pending[0].get("harness") and _sent_mid_task(state, pending[0]["typed"], at) is not False:
+                state["dequeued_uncounted"] = (dequeued + [{**pending[0], "at": at}])[-_MAX_DEQUEUES:]
             return
         state["dequeues"] = (state["dequeues"] + [at])[-_MAX_DEQUEUES:]
+
+
+def _sent_mid_task(state: Mapping[str, Any], typed: str, taken: str) -> bool | None:
+    """Whether a message *typed* then and *taken* off the queue later was sent before the turn in between ended.
+    None when that is not known: turn ends are whole seconds, and it waited in the queue in that same second."""
+    ends = [str(e)[:19] for e in [state.get("inherited_end"), *(t.get("at") for t in state["turn_ends"])]
+            if e and str(e)[:19] <= taken[:19]]  # a later end is that message's own turn's
+    if any(typed[:19] < end for end in ends):
+        return True
+    return None if typed[:19] in ends and (_seconds(typed, taken) or 0) >= _QUEUE_WAIT_SECONDS else False
 
 
 def _delivered_mid_turn(buf: dict, content: object, at: str) -> None:
@@ -1037,12 +1051,15 @@ def _delivered_mid_turn(buf: dict, content: object, at: str) -> None:
     typed = next((e["at"] for e in state["events"] if e.get("kind") == KIND_INTERJECTION and e["at"] <= at
                   and e.get("prompt_chars") == len(text) and e["at"] not in taken), None)
     if typed is None:
-        textless = _stamps(state.get("textless"))
-        if not textless:
+        framed = text.lstrip().startswith(("<", "/"))
+        pending = _uncounted(state.get("queued_uncounted"))
+        found = next((m for m in pending if m.get("framed") is framed), pending[0] if framed and pending else None)
+        if found is None:
             return
-        typed, state["textless"] = textless[0], textless[1:]
-        if not text.strip() or text.lstrip().startswith(("<", "/")):
-            return  # as for a queued line with its text: not counted here, only by its hook
+        pending.remove(found)
+        typed, state["queued_uncounted"] = found["typed"], pending
+        if framed or not text.strip():
+            return  # not counted here, only by its hook
         _interjection(buf, typed, text)
     state["delivered"] = (delivered + [{"typed": typed, "at": at, "chars": len(text)}])[-_MAX_DEQUEUES:]
 
@@ -1231,6 +1248,8 @@ def _mark_from_queue(buf: dict) -> None:
     for event in list(state["events"]):
         if event.get("kind") != KIND_FOLLOW_UP or event.get("from_queue"):
             continue
+        if _take_uncounted(buf, event):
+            continue
         for dequeued in state["dequeues"]:
             gap = _seconds(dequeued, event.get("at"))
             if gap is not None and -1.0 <= gap <= _QUEUE_MATCH_SECONDS:
@@ -1243,18 +1262,27 @@ def _mark_from_queue(buf: dict) -> None:
                     event["from_queue"] = True
                     state["delivered"].remove(sent)  # one delivery is one follow-up
                     break
-        for sent in [] if event.get("from_queue") else state.get("held_over") or []:
-            gap = _seconds(sent["at"], event.get("at"))
-            if gap is not None and -1.0 <= gap <= _QUEUE_MATCH_SECONDS:
-                state["held_over"].remove(sent)
-                if not sent["mid_task"]:
-                    event["after"] = "unknown"
-                    break
-                facts = {k: v for k, v in event.items() if k.startswith(("intent", "prompt_")) or k == "origin"}
-                _add(buf, {"at": sent["typed"], "turn_index": None, "kind": KIND_INTERJECTION, "after": "unknown",
-                           "source": SOURCE_TRANSCRIPT, **facts})
-                event["from_queue"] = True
-                break
+
+
+def _take_uncounted(buf: dict, event: dict) -> bool:
+    """Match *event*, a follow-up, to a message that waited in the queue without its text; True when one was it."""
+    state = _state(buf)
+    waited = _uncounted(state.get("dequeued_uncounted"))
+    for sent in waited:
+        gap = _seconds(sent.get("at"), event.get("at"))
+        if gap is None or not -1.0 <= gap <= _QUEUE_MATCH_SECONDS:
+            continue
+        waited.remove(sent)
+        state["dequeued_uncounted"] = waited
+        if sent.get("framed") or not _sent_mid_task(state, sent["typed"], sent["at"]):
+            event["after"] = "unknown"  # may be a person's or the harness's, or sent just after the turn ended
+            return True
+        facts = {k: v for k, v in event.items() if k.startswith(("intent", "prompt_")) or k == "origin"}
+        _add(buf, {"at": sent["typed"], "turn_index": None, "kind": KIND_INTERJECTION, "after": "unknown",
+                   "source": SOURCE_TRANSCRIPT, **facts})
+        event["from_queue"] = True
+        return True
+    return False
 
 
 # ---------------------------------------------------------------------------
@@ -1310,8 +1338,7 @@ def stamp(entry: dict, buf: dict) -> None:
         for key in ("last_turn_end_at",):
             if isinstance(state.get(key), str):
                 block[key] = state[key]
-        if state.get("textless"):
-            block["queued_without_text"] = _stamps(state["textless"])  # for the next turn's Receipt (local only)
+        block.update({k: _uncounted(state[k]) for k in _UNCOUNTED_KEYS if state.get(k)})  # for the next turn (local only)
         if state.get("last_turn_failed_check"):
             block["last_turn_failed_check"] = True
         raw_log = state.get("log")

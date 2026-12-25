@@ -319,6 +319,49 @@ class TestClaudeCode:
         assert _kinds(second) == ["follow_up"]
         assert steering_view.summary_line(_block(second)).endswith("1 message that may have been sent while it worked")
 
+    def test_another_sessions_message_sent_while_idle_is_the_next_ask(self, repo):
+        # Live session, 2026-12-25: its text opens with a tag, and its follow-up was marked as from the queue.
+        text = '<cross-session-message from="Planner">Next, add a test</cross-session-message>'
+        _claude_transcript().write_text("", encoding="utf-8")
+        _claude(repo, "SessionStart", source="startup")
+        _claude(repo, "UserPromptSubmit", prompt="write hello")
+        _claude(repo, "Stop")
+        time.sleep(2.1)
+        _claude_log(_enqueue(text), {"type": "queue-operation", "operation": "dequeue", "timestamp": _now_ms()})
+        _claude(repo, "UserPromptSubmit", prompt=text)
+        _claude(repo, "Stop")
+        delivered = _one(_entries(repo)[1], "follow_up")
+        assert "from_queue" not in delivered
+        assert (delivered["origin"], delivered["after"]) == ("agent", "turn_end")
+
+    @pytest.mark.parametrize("late", ["the turn it was sent in", "the turn it opened"])
+    def test_a_late_read_of_the_log_changes_nothing(self, repo, late):
+        # The log can be read after the next lines are in it: before one turn's Receipt is sealed, or only after
+        # the turn a message opened has ended.
+        waited = late == "the turn it was sent in"
+        _claude_transcript().write_text("", encoding="utf-8")
+        _claude(repo, "SessionStart", source="startup")
+        _claude(repo, "UserPromptSubmit", prompt="write hello")
+        next_second()
+        if waited:
+            _claude_log({"type": "queue-operation", "operation": "enqueue", "timestamp": _now_ms()})
+            next_second()
+            _claude_log({"type": "queue-operation", "operation": "dequeue", "timestamp": _now_ms(0.3)})
+            _claude(repo, "Stop")
+        else:
+            _claude(repo, "Stop")
+            time.sleep(2.1)
+            next_second()
+            sent = [{"type": "queue-operation", "operation": op, "timestamp": _now_ms(0.05)} for op in ("enqueue", "dequeue")]
+        _claude(repo, "UserPromptSubmit", prompt="now write goodbye")
+        next_second()
+        if not waited:
+            _claude_log(*sent)
+        _claude(repo, "Stop")
+        second = _entries(repo)[1]
+        assert _kinds(second) == (["interjection", "follow_up"] if waited else ["follow_up"])
+        assert ("from_queue" in _one(second, "follow_up")) is waited
+
     def test_a_message_that_may_have_been_sent_mid_task_is_said_to_be_unclear(self, repo):
         # No transcript to read, as in some cloud threads: nothing shows whether the first turn had ended.
         _claude(repo, "SessionStart", source="startup")
