@@ -269,7 +269,15 @@ def steering_rows(receipt: ShardReceipt) -> list[str]:
     from openshard.history.steering import summary_line
 
     line = summary_line((receipt.recorded_evidence or {}).get("steering"))
-    return [_row("Steering", line)] if line else []
+    return ([_row("Steering", line)] if line else []) + _control_rows(receipt)
+
+
+def _control_rows(receipt: ShardReceipt) -> list[str]:
+    """``Your rules  1 step refused``: what Openshard's control hook told the agent (adapters/agent_control.py)."""
+    from openshard.history.agent_control import summary_line
+
+    line = summary_line((receipt.recorded_evidence or {}).get("agent_control"))
+    return [_row("Your rules", line)] if line else []
 
 
 def _capture_rows(receipt: ShardReceipt) -> list[str]:

@@ -266,10 +266,10 @@ class TestPolicyResponsesFailClosed:
          "policy": _policy_document(permissions={"blocked_write_paths": ["../outside"]})},
     ])
     def test_a_malformed_policy_response_is_never_accepted(self, body):
-        assert policies._parse_response(json.dumps(body).encode(), organisation_id=ORG) is None
+        assert policies.parse_policy_response(json.dumps(body).encode(), organisation_id=ORG) is None
 
     def test_a_valid_policy_response_is_parsed(self):
-        state = policies._parse_response(json.dumps({
+        state = policies.parse_policy_response(json.dumps({
             "organisation_id": ORG, "version": 7, "hash": POLICY_HASH,
             "policy": _policy_document(permissions={"approval_write_paths": ["src/**"]}),
         }).encode(), organisation_id=ORG)

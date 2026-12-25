@@ -196,7 +196,7 @@ def _telemetry_status_for_agents() -> dict:
 
 _HELP_SECTIONS: list[tuple[str, tuple[str, ...]]] = [
     ("Getting Started", ("login", "connect", "setup", "doctor")),
-    ("Receipts", ("last", "history", "usage", "report", "context", "learn", "insights", "guard")),
+    ("Receipts", ("last", "history", "usage", "report", "context", "learn", "insights", "guard", "control")),
     ("Diagnostics", ("env", "stats", "trust", "proof")),
     ("Integrations", ("mcp", "capture", "sync", "remote", "import", "ingest", "wrap", "adapters", "telemetry")),
     # Everything else (run, plan, models, roster, eval, packs, ...) falls
@@ -3656,7 +3656,9 @@ def _render_agent_result(result, *, verb: str) -> None:
         )
         click.echo(f"Start a new {label} session; sessions already running keep their old hooks.")
     elif verb == "install" and result.configured:
-        click.echo(f"\n{label} sessions in this repository are now recorded as Shards automatically.")
+        when = "will be recorded as Shards once you have done that" if result.agent == "codex" and result.next_steps \
+            else "are now recorded as Shards automatically"
+        click.echo(f"\n{label} sessions in this repository {when}.")
         if result.agent != "cursor":  # Cursor hot-reloads .cursor/hooks.json
             click.echo(f"Restart {label} if it is already running.")
     if verb == "uninstall":
@@ -7265,7 +7267,7 @@ def doctor(as_json: bool, repo_path: Path | None) -> None:
                 agent_checks.append(("Capture verified", False, status.trust_blocker
                                      or status.capture_unverified_reason
                                      or _capture_unverified_detail(key, label)))
-        _echo_agent_doctor_block(label, agent_checks, status.hooks_review)
+        _echo_agent_doctor_block(label, agent_checks, status.trust_blocker)
         if root is not None and history_writable and status.cli_available and integration_ok:
             if agent_unverified:
                 unverified_agents.append(label)
@@ -7328,17 +7330,15 @@ def _echo_trouble(rows: list[dict]) -> None:
                "run `openshard sync now` and send us these lines.")
 
 
-def _echo_agent_doctor_block(label: str, checks: list[tuple[str, bool, str]], hooks_review: str | None) -> None:
-    """One agent's doctor block, plus the Codex /hooks review warning when it applies."""
-    from openshard.adapters.codex_trust import HOOKS_REVIEW_NOTE, UNREVIEWED
-
+def _echo_agent_doctor_block(label: str, checks: list[tuple[str, bool, str]], blocker: str | None) -> None:
+    """One agent's doctor block, plus what stops it capturing now when an earlier capture hides that."""
     click.echo(f"\n{label}\n")
     for check_label, ok, detail in checks:
         mark = "✓" if ok else "✗"
         suffix = "" if ok else f" ({detail})"
         click.echo(f"  {mark} {check_label}{suffix}")
-    if hooks_review == UNREVIEWED:
-        click.echo(f"  ! {HOOKS_REVIEW_NOTE}")
+    if blocker and not any(blocker == detail for _, _, detail in checks):
+        click.echo(f"  ! {blocker}")
 
 
 def _capture_unverified_detail(key: str, label: str) -> str:
@@ -8446,9 +8446,11 @@ cli.add_command(workflow_group)
 cli.add_command(keys_group)
 cli.add_command(verdict_cmd)
 
+from openshard.cli.control_cmd import control_group  # noqa: E402
 from openshard.cli.guard_cmd import guard_group  # noqa: E402
 
 cli.add_command(guard_group)
+cli.add_command(control_group)
 register_ci_commands(ci_group)
 
 if __name__ == "__main__":

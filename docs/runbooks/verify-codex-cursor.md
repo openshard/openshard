@@ -8,8 +8,8 @@ Use a git repository with a small, fast test suite (pytest installed in its
 2. **Set up capture**, in the repository: `openshard setup`, then `openshard doctor`.
    Codex or Cursor should be listed as configured.
    - **Codex:** open `codex` in the repository once and trust the project.
-     Codex does not capture this first session. Then quit and reopen Codex.
-     If Codex asks you to review hooks (`/hooks`), approve the `openshard hooks codex` entries.
+     Run `/hooks` and approve the `openshard hooks codex` entries: Codex skips them, without a
+     warning, until you do. Codex does not capture this first session. Then quit and reopen Codex.
    - **Cursor:** open the repository in the Cursor app and trust the workspace. Use the Agent chat.
 3. **Run one small task** and ask the agent to commit it, for example:
    *"Make the failing test in tests/test_x.py pass, run the tests, then git commit."*

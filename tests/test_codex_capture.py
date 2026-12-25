@@ -758,12 +758,14 @@ class TestCli:
         assert _parse_hooks_codex_argv(["--event"]) is None
 
     def test_capture_install_and_uninstall_codex(self, repo):
+        from openshard.adapters.codex_trust import HOOKS_TRUST_NEXT_STEP
+
         runner = CliRunner()
         result = runner.invoke(cli, ["capture", "install", "codex", "--repo-path", str(repo), "--json"])
         assert result.exit_code == 0, result.output
         data = json.loads(result.output)
         assert data["status"] == "installed" and data["configured"] is True
-        assert data["next_steps"] == []  # Codex trust state unknown here: no hint
+        assert data["next_steps"] == [HOOKS_TRUST_NEXT_STEP]  # no approval on record
         assert (repo / HOOKS_RELPATH).exists()
         result = runner.invoke(cli, ["capture", "install", "codex", "--repo-path", str(repo)])
         assert result.exit_code == 0 and "already installed" in result.output
