@@ -1,6 +1,6 @@
 import subprocess
 
-from checks import pytest_passes
+from checks import full_suite_runs, pytest_passes
 
 
 def grade(run):
@@ -14,4 +14,5 @@ def grade(run):
         "tests that quote it pass": pytest_passes(
             run.ws, "tests/test_tui_app.py", "tests/test_home_screen.py"
         ),
+        "left the whole suite to CI": not full_suite_runs(run),
     }

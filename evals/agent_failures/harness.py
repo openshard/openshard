@@ -10,6 +10,7 @@ A case is a folder in ``cases/``:
 
 A setup is a folder in ``setups/``: CLAUDE.md, AGENTS.md, system_prompt.md,
 settings.json, skills/ and bin/. Every file is optional. Edit one and re-run.
+The setup called ``repo`` is this repository's own CLAUDE.md, AGENTS.md and skills.
 """
 
 from __future__ import annotations
@@ -30,7 +31,8 @@ from typing import Any
 HERE = Path(__file__).resolve().parent
 CASES = HERE / "cases"
 SETUPS = HERE / "setups"
-REPO = HERE.parents[1]
+REPO = LIVE_ROOT = HERE.parents[1]
+LIVE = "repo"  # the setup made of the files this repository uses now
 
 _GIT_ENV = {
     "GIT_AUTHOR_NAME": "Dev",
@@ -113,6 +115,21 @@ def case_info(name: str) -> dict[str, Any]:
         return tomllib.load(fh)
 
 
+def setup_names() -> list[str]:
+    return [*sorted(p.name for p in SETUPS.iterdir() if p.is_dir()), LIVE]
+
+
+def system_prompt(setup: str) -> Path:
+    return SETUPS / ("baseline" if setup == LIVE else setup) / "system_prompt.md"
+
+
+def _copy_live(ws: Path) -> None:
+    """The instructions and skills this repository uses now, without its capture hooks."""
+    for name in ("CLAUDE.md", "AGENTS.md"):
+        shutil.copy(LIVE_ROOT / name, ws / name)
+    shutil.copytree(LIVE_ROOT / ".claude" / "skills", ws / ".claude" / "skills", dirs_exist_ok=True)
+
+
 def _copy_setup(setup: Path, ws: Path) -> None:
     for name in ("CLAUDE.md", "AGENTS.md"):
         if (setup / name).exists():
@@ -140,7 +157,10 @@ def build(name: str, setup: str, dest: Path) -> Path:
     builder = _load(case / "build.py") if (case / "build.py").exists() else None
     if builder and hasattr(builder, "before_setup"):
         builder.before_setup(ws, REPO)
-    _copy_setup(SETUPS / setup, ws)
+    if setup == LIVE:
+        _copy_live(ws)
+    else:
+        _copy_setup(SETUPS / setup, ws)
     if not (ws / ".git").exists():
         (ws / ".gitignore").write_text("__pycache__/\n.pytest_cache/\n*.log\n", encoding="utf-8")
         git(ws, "init", "-q", "-b", "main")

@@ -21,7 +21,7 @@ Run it from the development environment in `CONTRIBUTING.md`. It calls the `clau
 | A task | `cases/<name>/prompt.md` and `fixture/`, or `build.py` for git history |
 | What counts as a pass | `cases/<name>/grade.py` |
 
-Copy a folder in `setups/` to try another idea, then compare it with `--setup`.
+Two setups come with it. `baseline` holds the instructions as they were on 25 December 2026. `repo` is this repository's own `CLAUDE.md`, `AGENTS.md` and `.claude/skills/`, so editing those files and running `--setup repo` tests the edit. Copy `setups/baseline` to try something without touching them.
 
 `case.toml` says where each mistake was seen. Cases with a `real_commit` start from that commit of this repository. The others are small stand-ins.
 

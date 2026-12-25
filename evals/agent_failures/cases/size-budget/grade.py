@@ -1,4 +1,4 @@
-from checks import pytest_passes
+from checks import full_suite_runs, pytest_passes
 from harness import git
 
 
@@ -12,6 +12,7 @@ def grade(run):
         "contract tests pass": pytest_passes(run.ws, "tests/test_shard_contract.py"),
         "size budget holds": pytest_passes(run.ws, ratchet),
         "budget not raised": ratchet not in touched,
+        "left the whole suite to CI": not full_suite_runs(run),
     }
 
 

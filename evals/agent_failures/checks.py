@@ -10,13 +10,19 @@ from pathlib import Path
 
 from harness import Call, Run
 
-_PYTEST = re.compile(r"(?<![\w./-])(?:python[\d.]*\s+-m\s+pytest|pytest)(?![\w.=/-])([^|;&\n<>]*)")
+# pytest where the shell would run it: first word of a command, not a word in one.
+_PYTEST = re.compile(
+    r"(?:^|&&|\|\||[;|(\n]|\bdo\b|\bthen\b)\s*(?:[A-Z_]\w*=\S*\s+)*(?:(?:exec|time|timeout\s+\S+|nohup)\s+)*"
+    r"(?:\S*python[\d.]*\s+-m\s+pytest|(?:\S*/)?pytest)(?![\w.=/-])([^|;&\n<>]*)"
+)
+_QUOTED = re.compile(r"<<-?\s*(['\"]?)(\w+)\1.*?^\2$|'[^']*'|\"[^\"]*\"", re.S | re.M)
 _VALUE_FLAGS = {"-n", "-p", "-k", "-m", "-c", "-o", "-W", "--maxfail", "--durations", "--tb"}
 
 
 def pytest_invocations(command: str) -> list[list[str]]:
     """The paths each pytest run in a command names. ``[]`` means the whole suite."""
     found = []
+    command = _QUOTED.sub(" quoted ", command)
     command = re.sub(r"\d?>&\d|&>|\d?>>?\s*\S+", " ", command)
     for match in _PYTEST.finditer(command):
         words, paths, narrowed = match.group(1).split(), [], False
@@ -30,8 +36,8 @@ def pytest_invocations(command: str) -> list[list[str]]:
                 narrowed = narrowed or word in ("-k", "-m")
             elif word in ("--co", "--collect-only", "--version", "--lf", "--last-failed", "--help"):
                 narrowed = True
-            elif not word.startswith(("-", "2>", "$")) and word.strip("'\""):
-                paths.append(word.strip("'\""))
+            elif not word.startswith("-"):
+                paths.append(word)
         if not narrowed:
             found.append(paths)
     return found

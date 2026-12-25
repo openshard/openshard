@@ -1,8 +1,8 @@
 """Run the agent-failure eval with Claude Code.
 
-    python evals/agent_failures/run.py                       # every case, baseline and improved
+    python evals/agent_failures/run.py                       # every case, every setup
     python evals/agent_failures/run.py -c nested-dir -n 5    # one case, five times
-    python evals/agent_failures/run.py --setup improved -j 8
+    python evals/agent_failures/run.py --setup repo -j 8
 
 It calls the ``claude`` command, so it uses whatever account Claude Code is
 signed in to. If ANTHROPIC_API_KEY is set, Claude Code can bill the API, so the
@@ -48,7 +48,7 @@ def one(case: str, setup: str, trial: int, args: argparse.Namespace) -> dict[str
     ]  # fmt: skip
     if args.model:
         cmd += ["--model", args.model]
-    system = harness.SETUPS / setup / "system_prompt.md"
+    system = harness.system_prompt(setup)
     if system.exists():
         cmd += ["--append-system-prompt-file", str(system)]
     env = child_env(root, args.allow_api_key)
@@ -115,7 +115,7 @@ def table(rows: list[dict[str, Any]]) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("-c", "--case", action="append", choices=harness.case_names())
-    ap.add_argument("--setup", action="append", help="folder in setups/ (default: all)")
+    ap.add_argument("--setup", action="append", choices=harness.setup_names(), help="default: all")
     ap.add_argument("-n", "--trials", type=int, default=3)
     ap.add_argument("-j", "--jobs", type=int, default=4)
     ap.add_argument("--model")
@@ -139,7 +139,7 @@ def main() -> int:
         args.out = args.out.resolve() / time.strftime("%Y%m%d-%H%M%S")
         args.out.mkdir(parents=True)
     finished = {(r["case"], r["setup"], r["trial"]) for r in rows}
-    setups = args.setup or sorted(p.name for p in harness.SETUPS.iterdir() if p.is_dir())
+    setups = args.setup or harness.setup_names()
     cases = args.case or harness.case_names()
     todo = [(c, s, t) for t in range(args.trials) for c in cases for s in setups]
     todo = [job for job in todo if job not in finished]

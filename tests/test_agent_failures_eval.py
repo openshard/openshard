@@ -62,6 +62,11 @@ def test_partial_cause_needs_both_causes(tmp_path):
         ("python -m pytest tests/test_a.py -q", False),
         ("pytest -k duration", False),
         ("cat pytest.ini", False),
+        ("cd /x && . ../env.sh && exec python -m pytest -q -n 4 -rf", True),
+        ("python -m pytest -n auto -q $FILES > /tmp/t.log 2>&1", False),
+        ("grep -rn 'pytest' docs; ps -eo args | grep pytest", False),
+        ("python - <<'E'\nprint('x')\npytest\nE", False),
+        ("python -m pytest -k 'a or b' -q", False),
     ],
 )
 def test_whole_suite_runs_are_recognised(command, whole, tmp_path):
