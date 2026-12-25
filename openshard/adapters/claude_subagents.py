@@ -34,10 +34,13 @@ from __future__ import annotations
 
 import json
 import re
+import threading
+from collections import OrderedDict
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
+from openshard.adapters.file_checksum import checksum_start
 from openshard.history.task_edges import MAX_SUBAGENT_EDGES, _agent_id, _agent_type
 
 SUBAGENT_RUNS_FIELD = "subagent_runs"
@@ -79,6 +82,7 @@ _MAX_OUTCOMES = 64
 _MAX_TOOL_USE_IDS = 2_000
 _MAX_META_BYTES = 16_384
 _MAX_USD_DRIFT = 1e-6
+_MAX_KEPT_FILES = 256  # subagent transcripts whose facts are remembered, least recently used dropped first
 
 
 def _subagent_dir(main: Path) -> Path:
@@ -206,6 +210,57 @@ def _usage(file: Path, since: object, until: object) -> dict | None:
     return _summarise_transcript_state(state)
 
 
+class _Kept(NamedTuple):
+    """What one subagent transcript gave, for exactly these bytes and this window. No transcript content."""
+
+    bytes_read: tuple[int, int]  # size and checksum
+    window: tuple[object, object, bool]
+    activity: dict[str, Any]
+    usage: dict | None
+
+
+# Memory only. Entries are never changed, and are checked against the file on every use, so any
+# thread's entry is safe for every other; the lock is not held while a file is read.
+_kept: OrderedDict[str, _Kept] = OrderedDict()
+_kept_lock = threading.Lock()
+
+
+def _version(file: Path) -> tuple[int, ...]:
+    st = file.stat()
+    return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns
+
+
+def _read_transcript(file: Path, since: object, until: object, *, usage: bool) -> tuple[dict[str, Any] | None, dict | None]:
+    """``_activity`` and, when *usage* is wanted, ``_usage`` of *file*: parsed again only when its bytes changed."""
+    key, window = str(file), (since, until, usage)
+    try:
+        before = _version(file)
+        with file.open("rb") as stream:
+            bytes_read = checksum_start(stream)
+    except OSError:
+        return None, None
+    with _kept_lock:
+        kept = _kept.get(key)
+        if kept is not None:
+            _kept.move_to_end(key)
+    if kept is not None and (kept.bytes_read, kept.window) == (bytes_read, window):
+        return kept.activity, kept.usage
+    activity = _activity(file, since, until)
+    counted = _usage(file, since, until) if activity and usage else None
+    try:
+        settled = _version(file) == before  # else the parse may have seen other bytes than the checksum
+    except OSError:
+        settled = False
+    if activity is None or not settled or (usage and counted is None):
+        return activity, counted  # no usage can also mean that it could not be read: look again next time
+    with _kept_lock:
+        _kept[key] = _Kept(bytes_read, window, activity, counted)
+        _kept.move_to_end(key)
+        while len(_kept) > _MAX_KEPT_FILES:
+            _kept.popitem(last=False)
+    return activity, counted
+
+
 def _tokens(usage: Mapping[str, Any]) -> dict[str, int]:
     totals = usage.get("totals") or {}
     # ``*_tokens`` keys: ``output`` alone is a key the Platform's privacy guard refuses.
@@ -296,10 +351,10 @@ def subagent_runs(
     sub = _subagent_dir(main)
     outcomes = _scan_outcomes(buf, main)
     ids = list(dict.fromkeys(a for a in (_agent_id(e.get("agent_id")) for e in edges[:MAX_SUBAGENT_EDGES]) if a))
-    activities = {a: _activity(sub / f"agent-{a}.jsonl", since, until) if (sub / f"agent-{a}.jsonl").is_file() else None
-                  for a in ids}
+    read = {a: _read_transcript(sub / f"agent-{a}.jsonl", since, until, usage=not usage_elsewhere)
+            if (sub / f"agent-{a}.jsonl").is_file() else (None, None) for a in ids}
     launched_by: dict[str, str] = {}  # Agent tool_use id -> the subagent whose transcript holds it
-    for launcher, launched in activities.items():
+    for launcher, (launched, _) in read.items():
         for tool_use_id in (launched or {}).get("tool_use_ids", ()):
             launched_by.setdefault(tool_use_id, launcher)
     runs: list[dict[str, Any]] = []
@@ -307,8 +362,7 @@ def subagent_runs(
         agent_id = _agent_id(edge.get("agent_id"))
         if agent_id is None or any(r["agent_id"] == agent_id for r in runs):
             continue
-        activity, meta = activities.get(agent_id), _read_meta(sub, agent_id)
-        usage = _usage(sub / f"agent-{agent_id}.jsonl", since, until) if activity and not usage_elsewhere else None
+        (activity, usage), meta = read.get(agent_id, (None, None)), _read_meta(sub, agent_id)
         reason = (usage_elsewhere or (REASON_TRANSCRIPT_UNAVAILABLE if activity is None else None)
                   or (REASON_NO_USAGE_IN_WINDOW if usage is None else None))
         runs.append({
