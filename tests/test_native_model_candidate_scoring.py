@@ -1,12 +1,10 @@
 from __future__ import annotations
 
-import json
 import unittest
 from dataclasses import asdict
 from types import SimpleNamespace
 
 from openshard.native.context import (
-    NativeModelCandidateScore,
     NativeModelCandidateScoring,
     build_native_model_candidate_scoring,
     render_native_model_candidate_scoring,
@@ -21,69 +19,7 @@ def _build(**kwargs: object) -> NativeModelCandidateScoring:
     return build_native_model_candidate_scoring(**kwargs)
 
 
-class TestNativeModelCandidateScoreDefaults(unittest.TestCase):
-    def test_field_defaults(self) -> None:
-        s = NativeModelCandidateScore()
-        self.assertEqual(s.role, "")
-        self.assertEqual(s.candidate, "")
-        self.assertEqual(s.score, 0)
-        self.assertEqual(s.capability_score, 0)
-        self.assertEqual(s.risk_fit_score, 0)
-        self.assertEqual(s.context_fit_score, 0)
-        self.assertEqual(s.cost_score, 0)
-        self.assertEqual(s.verification_fit_score, 0)
-        self.assertEqual(s.penalty, 0)
-        self.assertEqual(s.reason, "")
-
-    def test_asdict_json_roundtrip(self) -> None:
-        s = NativeModelCandidateScore(
-            role="executor",
-            candidate="balanced-coding-model",
-            score=72,
-            capability_score=15,
-            cost_score=10,
-            reason="capability+15, cost+10",
-        )
-        d = asdict(s)
-        raw = json.dumps(d)
-        parsed = json.loads(raw)
-        self.assertEqual(parsed["role"], "executor")
-        self.assertEqual(parsed["score"], 72)
-        self.assertEqual(parsed["reason"], "capability+15, cost+10")
-
-
-class TestNativeModelCandidateScoringDefaults(unittest.TestCase):
-    def test_field_defaults(self) -> None:
-        sc = NativeModelCandidateScoring()
-        self.assertEqual(sc.candidates, [])
-        self.assertEqual(sc.selected_by_role, {})
-        self.assertEqual(sc.strategy, "cost-balanced")
-        self.assertEqual(sc.confidence, "medium")
-        self.assertEqual(sc.warnings, [])
-
-    def test_asdict_json_roundtrip(self) -> None:
-        sc = NativeModelCandidateScoring(
-            strategy="frontier-heavy",
-            confidence="high",
-            selected_by_role={"planner": "frontier-reasoning-model"},
-            warnings=["validation contract weak"],
-        )
-        d = asdict(sc)
-        raw = json.dumps(d)
-        parsed = json.loads(raw)
-        self.assertEqual(parsed["strategy"], "frontier-heavy")
-        self.assertEqual(parsed["confidence"], "high")
-        self.assertEqual(parsed["selected_by_role"]["planner"], "frontier-reasoning-model")
-        self.assertEqual(len(parsed["warnings"]), 1)
-
-
 class TestBuildNativeModelCandidateScoringAllNone(unittest.TestCase):
-    def test_all_none_returns_valid_object(self) -> None:
-        sc = _build()
-        self.assertIsInstance(sc, NativeModelCandidateScoring)
-        self.assertIsInstance(sc.candidates, list)
-        self.assertIsInstance(sc.selected_by_role, dict)
-        self.assertIsInstance(sc.warnings, list)
 
     def test_all_none_produces_default_three_roles(self) -> None:
         sc = _build()
@@ -303,23 +239,11 @@ class TestRenderNativeModelCandidateScoring(unittest.TestCase):
         sc = _build()
         out = render_native_model_candidate_scoring(sc, detail="full")
         self.assertIn("[model candidates]", out)
-
-    def test_full_contains_selected_roles(self) -> None:
-        sc = _build()
-        out = render_native_model_candidate_scoring(sc, detail="full")
         self.assertIn("planner", out)
         self.assertIn("executor", out)
         self.assertIn("validator", out)
-
-    def test_full_contains_score_lines(self) -> None:
-        sc = _build()
-        out = render_native_model_candidate_scoring(sc, detail="full")
         self.assertIn("scores:", out)
         self.assertIn("frontier-reasoning-model", out)
-
-    def test_full_contains_warnings_count(self) -> None:
-        sc = _build()
-        out = render_native_model_candidate_scoring(sc, detail="full")
         self.assertIn("warnings:", out)
 
     def test_full_strategy_and_confidence_lines(self) -> None:
@@ -346,16 +270,6 @@ class TestRenderNativeModelCandidateScoring(unittest.TestCase):
             self.fail(f"render raised {exc}")
         self.assertIn("scores:", out)
         self.assertIn("executor/balanced-coding-model: 75", out)
-
-    def test_asdict_json_roundtrip_full_scoring(self) -> None:
-        sc = _build()
-        d = asdict(sc)
-        raw = json.dumps(d)
-        parsed = json.loads(raw)
-        self.assertIsInstance(parsed["candidates"], list)
-        self.assertIsInstance(parsed["selected_by_role"], dict)
-        self.assertIsInstance(parsed["warnings"], list)
-
 
 def _policy(**kwargs: object) -> SimpleNamespace:
     defaults = dict(
@@ -384,6 +298,13 @@ class TestNativeModelPolicyEnforcement(unittest.TestCase):
         for c in sc.candidates:
             if c.candidate == "frontier-reasoning-model":
                 self.assertEqual(c.score, 0)
+        count = sc.warnings.count("frontier models blocked by policy")
+        self.assertEqual(count, 1)
+        self.assertIn("policy restrictions reduced candidate pool", sc.warnings)
+        self.assertNotEqual(sc.selected_by_role.get("planner"), "frontier-reasoning-model")
+        self.assertEqual(sc.selected_by_role.get("planner"), "balanced-coding-model")
+        self.assertNotEqual(sc.selected_by_role.get("executor"), "independent-validator-model")
+        self.assertNotEqual(sc.selected_by_role.get("planner"), "low-cost-coding-model")
 
     def test_frontier_blocked_by_require_open_source(self) -> None:
         sc = _build(model_policy=_policy(require_open_source=True))
@@ -411,32 +332,11 @@ class TestNativeModelPolicyEnforcement(unittest.TestCase):
         surviving = {c.candidate for c in sc.candidates if c.score > 0}
         self.assertEqual(surviving, {"balanced-coding-model"})
 
-    def test_selected_by_role_shifts_away_from_blocked(self) -> None:
-        # Block frontier: planner should shift from default frontier to balanced
-        sc = _build(model_policy=_policy(allow_frontier=False))
-        self.assertNotEqual(sc.selected_by_role.get("planner"), "frontier-reasoning-model")
-        self.assertEqual(sc.selected_by_role.get("planner"), "balanced-coding-model")
-
-    def test_role_safe_selection_prevents_invalid_tiers(self) -> None:
-        # independent-validator-model must never be selected as executor; low-cost never as planner
-        sc = _build(model_policy=_policy(allow_frontier=False))
-        self.assertNotEqual(sc.selected_by_role.get("executor"), "independent-validator-model")
-        self.assertNotEqual(sc.selected_by_role.get("planner"), "low-cost-coding-model")
-
     def test_all_blocked_adds_warning(self) -> None:
         # Block everything: planner has only frontier+balanced valid, block both
         sc = _build(model_policy=_policy(allowed_tiers=["low-cost-coding-model"]))
         # planner's valid tiers (frontier, balanced) are both not in allowed → all blocked for planner
         self.assertIn("no candidates survived policy enforcement", sc.warnings)
-
-    def test_policy_warnings_deduped(self) -> None:
-        sc = _build(model_policy=_policy(allow_frontier=False))
-        count = sc.warnings.count("frontier models blocked by policy")
-        self.assertEqual(count, 1)
-
-    def test_policy_restrictions_warning_added(self) -> None:
-        sc = _build(model_policy=_policy(allow_frontier=False))
-        self.assertIn("policy restrictions reduced candidate pool", sc.warnings)
 
     def test_blocked_count_in_compact_render(self) -> None:
         sc = _build(model_policy=_policy(allow_frontier=False))

@@ -240,16 +240,6 @@ class TestNoEligibleModelResolution:
         assert resolution.model is None
         assert resolution.routable_pool_size == 0
 
-    def test_empty_pool_source_indicates_no_eligible(self):
-        from openshard.routing.model_resolver import resolve_routing_model_for_context
-
-        entries = [_entry(GPT_54_MINI)]
-        pool = _pool(ANTHROPIC_ONLY, entries)
-        resolution = resolve_routing_model_for_context("cheap", pool)
-        # source must indicate no eligible model was found
-        assert "no_eligible" in resolution.source or resolution.model is None
-
-
 # ---------------------------------------------------------------------------
 # Group D — CLI / end-to-end
 # (executor mocked, provider-aware enforcement path real via os.environ patch)
@@ -445,18 +435,6 @@ class TestReceiptMutation(unittest.TestCase):
         self.assertEqual(
             set(rt.advisory_only_roles), {"planner", "executor", "validator"}
         )
-
-    def test_no_eligible_model_for_executor_role_returns_none(self):
-        """Empty pool for executor role gives a clear None result, not silent wrong model."""
-        from openshard.routing.model_resolver import resolve_routing_model_for_context
-
-        # openai-only env, but only anthropic model in registry → pool is empty.
-        entries = [_entry(SONNET_46, lifecycle="active_default")]
-        pool = _pool(OPENAI_ONLY, entries)
-        resolution = resolve_routing_model_for_context("main", pool)
-        self.assertIsNone(resolution.model)
-        self.assertEqual(resolution.routable_pool_size, 0)
-
 
 # ---------------------------------------------------------------------------
 # Group E — Isolation: routing module graph

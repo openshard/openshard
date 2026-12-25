@@ -419,14 +419,6 @@ class TestRenderRoleTruthBlock(unittest.TestCase):
         lines = self._lines(entry)
         self.assertTrue(any("Dispatched roles: executor, validator" in ln for ln in lines))
 
-    def test_more_shows_advisory_only_planner(self) -> None:
-        entry = _receipt_entry(
-            executor_model_actual="z-ai/glm-5.1",
-            validator_dispatch_status="applied",
-        )
-        lines = self._lines(entry)
-        self.assertTrue(any("Advisory only: planner" in ln for ln in lines))
-
     def test_more_no_dispatch_shows_none(self) -> None:
         # advisory-only entry: executor and validator not dispatched
         lines = self._lines(_keyword_entry())

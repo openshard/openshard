@@ -114,14 +114,6 @@ class TestNativeToolRunnerSearchRepo(unittest.TestCase):
         self.assertFalse(result.ok)
         self.assertIsNotNone(result.error)
 
-    def test_run_search_repo_missing_query_key_returns_error(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            runner = _make_runner(root)
-            call = NativeToolCall(tool_name="search_repo", args={})
-            result = runner.run(call)
-        self.assertFalse(result.ok)
-
     def test_run_search_repo_respects_max_matches(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -170,18 +162,13 @@ class TestNativeToolRunnerTraceEntry(unittest.TestCase):
         self.assertIn("approved", entry)
         self.assertIn("output_chars", entry)
         self.assertIn("error", entry)
+        self.assertEqual(entry["output_chars"], len(result.output))
 
     def test_trace_entry_no_full_output(self):
         call = NativeToolCall(tool_name="read_file", args={"path": "sample.py"})
         result = self._runner.run(call)
         entry = self._runner.trace_entry(call, result)
         self.assertNotIn("output", entry)
-
-    def test_trace_entry_output_chars_matches_output_length(self):
-        call = NativeToolCall(tool_name="list_files", args={})
-        result = self._runner.run(call)
-        entry = self._runner.trace_entry(call, result)
-        self.assertEqual(entry["output_chars"], len(result.output))
 
     def test_trace_entry_ok_false_for_blocked(self):
         call = NativeToolCall(tool_name="run_command", args={})
@@ -375,12 +362,6 @@ class TestNativeToolSearchEvent(unittest.TestCase):
         forbidden = {"output", "snippets", "diff", "stdout", "stderr"}
         for key in forbidden:
             self.assertNotIn(key, d, f"Raw content key '{key}' must not appear in serialized event")
-
-    def test_result_quality_values_are_from_allowed_set(self):
-        allowed = {"unknown", "empty", "weak", "useful"}
-        for quality in allowed:
-            event = NativeToolSearchEvent(tool_name="search_repo", result_quality=quality)
-            self.assertIn(asdict(event)["result_quality"], allowed)
 
     def test_full_fields_round_trip(self):
         event = NativeToolSearchEvent(

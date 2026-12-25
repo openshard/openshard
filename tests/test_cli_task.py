@@ -12,10 +12,6 @@ from openshard.history.task_identity import is_task_id
 
 
 class TestTaskNew(unittest.TestCase):
-    def test_exits_zero(self):
-        runner = CliRunner()
-        result = runner.invoke(cli, ["task", "new"])
-        self.assertEqual(result.exit_code, 0, msg=result.output)
 
     def test_prints_well_formed_task_id(self):
         runner = CliRunner()
@@ -23,6 +19,7 @@ class TestTaskNew(unittest.TestCase):
         self.assertIn("Task ID:", result.output)
         printed = result.output.splitlines()[0].split("Task ID:", 1)[1].strip()
         self.assertTrue(is_task_id(printed))
+        self.assertEqual(result.exit_code, 0, msg=result.output)
 
     def test_two_calls_mint_distinct_ids(self):
         runner = CliRunner()

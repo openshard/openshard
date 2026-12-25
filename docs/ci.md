@@ -67,18 +67,16 @@ python scripts/ci/select_tests.py plan --base origin/main --head HEAD
 Plan ─┬─ Lint + types                             ruff, mypy, selector self-check
       ├─ Tests (shard 1/N .. N/N)                 parallel-safe files, pytest-xdist
       ├─ Tests (capture services, serial 1/2, 2/2) real HTTP capture service; serial within each job, never Windows
-      ├─ Tests (Windows smoke)                    curated platform-sensitive slice
+      ├─ Tests (Windows smoke 1/2, 2/2)           curated platform-sensitive slice
       └─ Tests (macOS smoke)                      same slice + 2 capture-service files, serial
                                   └──────── Fast PR Gate                    the required check
 ```
 
-* **Shards.** The parallel-safe test files are split into up to three
-  balanced shards by weighted file size (about 1.5 MB of test source per
-  shard), so a full plan gets three, a typical targeted plan two, and a
-  small one runs as a single job. Each shard runs `pytest -n auto`. A few
-  files dominated by real subprocesses (the pr13 benchmark harness, the
-  first-run UX tests) carry an explicit weight in `SHARD_WEIGHTS`; every
-  shard prints `--durations=15` so the weights can be tuned from data.
+* **Shards.** The parallel-safe test files are split into up to three shards
+  of similar measured time (`scripts/ci/test_timings.json`, about 200 serial
+  seconds per shard), so a full plan gets three and a small targeted one runs
+  as a single job. Each shard runs `pytest -n auto` and prints
+  `--durations=15`.
 * **Capture-service tests** (`SERVICE_TEST_FILES`) spin up a real
   background capture service with threads, sockets and in one case a Node
   subprocess. Contention between many of them at once on one machine is
@@ -92,7 +90,8 @@ Plan ─┬─ Lint + types                             ruff, mypy, selector sel
   that actually differ by platform: `util/home.py` and `util/git.py`,
   the JSONL store's atomic replace, hook path/CRLF handling, sandbox
   diff/apply, repo-map git calls, CLI entrypoints. It runs when the plan
-  says the change can reach one of those files.
+  says the change can reach one of those files, as two jobs balanced on
+  measured time.
 * **macOS smoke** (`MACOS_SMOKE_TEST_FILES`, `MACOS_SERVICE_SMOKE_TEST_FILES`)
   runs the same platform slice on a Blacksmith macOS runner (Apple silicon) under
   xdist, then `tests/test_claude_capture_service.py` and
@@ -115,6 +114,11 @@ Plan ─┬─ Lint + types                             ruff, mypy, selector sel
   public repository, except the macOS smoke job. That one runs on Blacksmith
   (paid by the minute), because GitHub allows five macOS jobs at once and the
   job often waited longer than everything else put together.
+* **Editing a PR's title or description** does not run the tests again. The
+  edit waits for a run in progress, then `scripts/ci/reuse_run.py` looks up
+  the previous run on the same commit: if every job in it was green, only the
+  description is checked again and the gate links that run. If it failed, was
+  cancelled, or the base branch changed, everything runs.
 * **A job that never ran is not a pass.** When GitHub has no free runner it
   ends the job as `abandoned`, and the gate goes red. Re-run the failed jobs
   once a runner is free.

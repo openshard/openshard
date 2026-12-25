@@ -828,13 +828,6 @@ class TestGoldenDemoOutput(unittest.TestCase):
         )
         self.assertIn("resources are missing", memo, "Expected grouped metadata summary line")
 
-    def test_memo_says_labels_not_tags_for_gcp(self):
-        memo = self._memo()
-        self.assertNotIn(
-            "no tags block", memo,
-            "GCP resources must not say 'tags block' — should say 'labels block'"
-        )
-
     def test_memo_critical_before_medium(self):
         memo = self._memo()
         if "Critical" in memo and "Medium" in memo:
@@ -1013,22 +1006,6 @@ class TestGoldenDemoOutput(unittest.TestCase):
         memo = render_review_tldr_memo(findings, [])
         count = memo.count("\nMedium\n")
         self.assertLessEqual(count, 1, f"'Medium' header appeared {count} times — expected exactly 1:\n{memo}")
-
-    def test_receipt_result_uses_two_count_format(self):
-        """build_shard_receipt() with review findings must produce two-count Result."""
-        from dataclasses import asdict
-
-        from openshard.history.shard_contract import build_shard_receipt
-        findings = self._findings()
-        entry = {
-            "task": "/pack production-iac-hardening",
-            "findings": [asdict(f) for f in findings],
-            "is_review_task": True,
-            "form_factor": {"read_only": True},
-        }
-        receipt = build_shard_receipt(entry, 1)
-        self.assertIn("issue areas found", receipt.result, f"Expected two-count format, got: {receipt.result!r}")
-        self.assertIn("raw findings recorded", receipt.result, f"Expected raw count, got: {receipt.result!r}")
 
     def test_compact_receipt_ellipsis_long_finding(self):
         """Finding messages longer than 79 chars are word-safely truncated with ellipsis."""

@@ -274,28 +274,26 @@ class TestTargeted:
 class TestShards:
     def test_single_shard_below_threshold(self, fake_repo):
         files = ["tests/test_calc.py", "tests/test_other.py"]
-        assert st.split_shards(files, 3, fake_repo) == [sorted(files)]
+        assert st.split_shards(files, 3) == [sorted(files)]
 
     def test_balanced_and_deterministic(self, fake_repo, monkeypatch):
-        monkeypatch.setattr(st, "BYTES_PER_SHARD", 1)  # force max shards
+        monkeypatch.setattr(st, "SECONDS_PER_SHARD", 0.1)  # force max shards
         files = sorted(p.relative_to(fake_repo).as_posix() for p in (fake_repo / "tests").glob("test_*.py"))
-        a = st.split_shards(files, 3, fake_repo)
-        b = st.split_shards(list(reversed(files)), 3, fake_repo)
+        a = st.split_shards(files, 3)
+        b = st.split_shards(list(reversed(files)), 3)
         assert a == b
         assert len(a) == 3
         assert sorted(f for s in a for f in s) == files  # partition: nothing lost or doubled
-        # The padded file dominates, so it sits alone-ish and the others balance.
-        sizes = [sum((fake_repo / f).stat().st_size for f in s) for s in a]
-        assert max(sizes) - min(sizes) <= (fake_repo / "tests/test_cli.py").stat().st_size
+        assert max(map(len, a)) - min(map(len, a)) <= 1  # unmeasured files count the same
 
-    def test_weights_change_balance(self, fake_repo, monkeypatch):
-        monkeypatch.setattr(st, "BYTES_PER_SHARD", 1)
+    def test_measured_time_changes_balance(self, fake_repo, monkeypatch):
+        monkeypatch.setattr(st, "SECONDS_PER_SHARD", 0.1)
         files = ["tests/test_calc.py", "tests/test_other.py", "tests/test_patched.py", "tests/test_unmapped.py"]
-        plain = st.split_shards(files, 2, fake_repo)
-        monkeypatch.setattr(st, "SHARD_WEIGHTS", {"tests/test_unmapped.py": 1000.0})
-        weighted = st.split_shards(files, 2, fake_repo)
+        plain = st.split_shards(files, 2)
+        monkeypatch.setattr(st, "load_timings", lambda platform: {"tests/test_unmapped.py": 1000.0})
+        weighted = st.split_shards(files, 2)
         assert plain != weighted
-        # the heavily weighted file gets a shard to itself
+        # the slow file gets a shard to itself
         assert ["tests/test_unmapped.py"] in weighted
 
     def test_service_files_split_across_two_jobs_each_serial(self, fake_repo, monkeypatch):
@@ -310,12 +308,12 @@ class TestShards:
         # a single service file is never split
         plan_one = _plan(fake_repo, "tests/test_service_a.py")
         assert plan_one.service_shards() == [["tests/test_service_a.py"]]
-        matrix = plan.to_dict(3, fake_repo)["service_matrix"]
+        matrix = plan.to_dict(3)["service_matrix"]
         assert [m["of"] for m in matrix["include"]] == [2, 2]
 
     def test_matrix_shape(self, fake_repo, monkeypatch):
-        monkeypatch.setattr(st, "BYTES_PER_SHARD", 1)
-        plan = _plan(fake_repo, "config.yml").to_dict(2, fake_repo)
+        monkeypatch.setattr(st, "SECONDS_PER_SHARD", 0.1)
+        plan = _plan(fake_repo, "config.yml").to_dict(2)
         assert [s["id"] for s in plan["shard_matrix"]["include"]] == [1, 2]
         assert all(s["of"] == 2 for s in plan["shard_matrix"]["include"])
         assert all(s["files"].split() for s in plan["shard_matrix"]["include"])
@@ -374,7 +372,8 @@ class TestCli:
         assert kv["run_service"] == "false"
         assert json.loads(kv["service_matrix"]) == {"include": []}
         assert kv["windows"] == "false"
-        assert kv["windows_files"] == "tests/test_win_a.py tests/test_win_b.py"
+        windows = [f for job in json.loads(kv["windows_matrix"])["include"] for f in job["files"].split()]
+        assert sorted(windows) == ["tests/test_win_a.py", "tests/test_win_b.py"]
         assert kv["macos"] == "false"
         assert kv["macos_files"] == "tests/test_win_a.py tests/test_win_b.py"
         assert kv["macos_service_files"] == "tests/test_service_a.py"
@@ -424,9 +423,10 @@ class TestRealRepository:
         assert len(shards) == 2
         assert sorted(f for s in shards for f in s) == sorted(st.SERVICE_TEST_FILES)
 
-    def test_shard_weights_point_at_real_files(self):
-        for f in st.SHARD_WEIGHTS:
-            assert (REPO_ROOT / f).is_file(), f
+    def test_the_windows_smoke_jobs_run_the_whole_slice(self, real_graph):
+        jobs = st.make_plan(["pyproject.toml"], real_graph, REPO_ROOT).to_dict()["windows_matrix"]["include"]
+        assert sorted(f for job in jobs for f in job["files"].split()) == sorted(st.WINDOWS_SMOKE_TEST_FILES)
+        assert all(job["files"] for job in jobs)  # an empty job would run the whole suite
 
     def test_service_files_are_isolated(self, real_graph):
         service = set(st.SERVICE_TEST_FILES)

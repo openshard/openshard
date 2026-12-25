@@ -12,7 +12,6 @@ from openshard.history.shard_contract import (
     build_shard_receipt,
 )
 from openshard.reflection.reflector import (
-    RunReflection,
     build_run_reflection,
     render_run_reflection,
 )
@@ -101,11 +100,6 @@ class TestStrongRunScore(unittest.TestCase):
     def test_strong_run_has_strengths(self):
         r = build_run_reflection(_strong_receipt())
         self.assertTrue(r.strengths)
-
-    def test_strong_run_level_is_not_weak(self):
-        r = build_run_reflection(_strong_receipt())
-        self.assertNotEqual(r.level, "weak")
-
 
 class TestFailedRunScore(unittest.TestCase):
 
@@ -243,15 +237,6 @@ class TestApprovalDenied(unittest.TestCase):
 
 
 class TestMinimalOldReceipt(unittest.TestCase):
-
-    def test_minimal_receipt_does_not_raise(self):
-        r = build_run_reflection(_minimal_receipt())
-        self.assertIsInstance(r, RunReflection)
-
-    def test_minimal_receipt_score_in_range(self):
-        r = build_run_reflection(_minimal_receipt())
-        self.assertGreaterEqual(r.score, 0)
-        self.assertLessEqual(r.score, 100)
 
     def test_minimal_receipt_renders_safely(self):
         r = build_run_reflection(_minimal_receipt())

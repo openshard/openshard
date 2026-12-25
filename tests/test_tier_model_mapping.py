@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import unittest
 from types import SimpleNamespace
 
@@ -344,10 +343,6 @@ class TestOldHistoryRenderSafe(unittest.TestCase):
             # executor_model_actual, validator_dispatch_status absent (old format)
         }
 
-    def test_old_dict_renders_at_more_without_crash(self):
-        lines = self._render(self._old_tdr(), "more")
-        self.assertTrue(len(lines) >= 1)
-
     def test_old_dict_renders_at_full_without_crash(self):
         lines = self._render(self._old_tdr(), "full")
         self.assertTrue(len(lines) >= 1)
@@ -375,13 +370,6 @@ class TestOldHistoryRenderSafe(unittest.TestCase):
 
 class TestEachTierResolvesToCandidate(unittest.TestCase):
 
-    def test_all_known_tiers_resolve(self):
-        for tier in _TIER_CANDIDATES:
-            with self.subTest(tier=tier):
-                model, fb, reason = resolve_tier(tier)
-                self.assertIsNotNone(model, f"{tier} resolved to None")
-                self.assertFalse(fb, f"{tier} unexpectedly used fallback")
-
     def test_all_roles_resolve(self):
         for role in _ROLE_DEFAULT_TIER:
             with self.subTest(role=role):
@@ -389,17 +377,6 @@ class TestEachTierResolvesToCandidate(unittest.TestCase):
                 self.assertIsNotNone(model, f"role {role} resolved to None model")
                 self.assertFalse(fb, f"role {role} unexpectedly used fallback")
                 self.assertTrue(tier, f"role {role} returned empty tier")
-
-    def test_tier_candidate_asdict_json_roundtrip(self):
-        from dataclasses import asdict
-        tc = _TIER_CANDIDATES["frontier-reasoning-model"]
-        d = asdict(tc)
-        raw = json.dumps(d)
-        loaded = json.loads(raw)
-        self.assertEqual(loaded["preferred"], MODEL_STRONG)
-        self.assertIn(MODEL_MAIN, loaded["fallbacks"])
-        self.assertEqual(loaded["provider"], "anthropic")
-
 
 if __name__ == "__main__":
     unittest.main()

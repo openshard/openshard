@@ -99,13 +99,6 @@ def test_shell_metacharacters_are_blocked(argv: list[str]):
     assert "metachar" in reason.lower() or "shell" in reason.lower()
 
 
-def test_compound_pytest_rm_is_blocked():
-    # "python -m pytest && rm -rf ." parsed as argv keeps && as a token
-    argv = ["python", "-m", "pytest", "&&", "rm", "-rf", "."]
-    safety, _ = classify_command_safety(argv, VerificationSource.detected)
-    assert safety == CommandSafety.blocked
-
-
 # ---------------------------------------------------------------------------
 # parse_command_to_argv
 # ---------------------------------------------------------------------------

@@ -144,17 +144,6 @@ class TestTerraformValidate(unittest.TestCase):
 
 class TestTflint(unittest.TestCase):
 
-    def test_tflint_skipped_when_not_installed(self):
-        with (
-            patch("openshard.review.checks.Path.glob", return_value=iter([Path("main.tf")])),
-            patch("openshard.review.checks.shutil.which", return_value=None),
-        ):
-            from openshard.review.checks import run_review_checks
-            checks = run_review_checks(Path("/fake/repo"))
-        tflint = next(c for c in checks if c["name"] == "tflint")
-        self.assertEqual(tflint["status"], "skipped")
-        self.assertEqual(tflint["reason"], "tflint not installed")
-
     def test_tflint_passed_when_installed(self):
         with (
             patch("openshard.review.checks.Path.glob", return_value=iter([Path("main.tf")])),

@@ -150,7 +150,8 @@ def _lines(repo: Path) -> list[dict]:
     except PermissionError:
         # Windows: the worker's atomic temp+replace briefly denies readers.
         return []
-    return [json.loads(ln) for ln in text.splitlines() if ln.strip()]
+    # A record still being appended has no newline yet: it is not there until it does.
+    return [json.loads(ln) for ln in text[:text.rfind("\n") + 1].splitlines() if ln.strip()]
 
 
 def _sealed(entry: dict | None) -> bool:
@@ -172,6 +173,13 @@ def _first_line(repo: Path) -> dict | None:
     """
     lines = _lines(repo)
     return lines[0] if lines else None
+
+
+def next_second() -> None:
+    """Hook, git and transcript times are whole seconds: make what follows land in a later one."""
+    now = time.time()
+    while int(time.time()) == int(now):
+        time.sleep(1.001 - time.time() % 1)
 
 
 def _wait_for(predicate, timeout: float = 30.0, interval: float = 0.02) -> bool:

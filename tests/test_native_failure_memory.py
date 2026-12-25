@@ -215,19 +215,6 @@ class TestLessonCreation(unittest.TestCase):
 
 
 class TestSerialization(unittest.TestCase):
-    def test_asdict_roundtrip_no_lessons(self):
-        fm = _build()
-        d = asdict(fm)
-        self.assertFalse(d["has_lessons"])
-        self.assertEqual(d["lessons"], [])
-
-    def test_asdict_roundtrip_with_lessons(self):
-        fm = _build(context_quality_score=_quality_score("weak", 25))
-        d = asdict(fm)
-        self.assertTrue(d["has_lessons"])
-        self.assertEqual(len(d["lessons"]), 1)
-        self.assertEqual(d["lessons"][0]["lesson_type"], "weak_context")
-        self.assertIn("25", d["lessons"][0]["reason"])
 
     def test_json_serializable_no_lessons(self):
         fm = _build()

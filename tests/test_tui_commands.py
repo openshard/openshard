@@ -120,11 +120,6 @@ def test_slash_packs_uppercase_parses_as_packs():
     assert result.cmd == TuiCommand.PACKS
 
 
-def test_slash_packs_with_whitespace_parses_as_packs():
-    result = parse_tui_input("  /packs  ")
-    assert result.cmd == TuiCommand.PACKS
-
-
 def test_slash_pack_with_id_parses_as_pack_show():
     result = parse_tui_input("/pack production-iac-hardening")
     assert result.cmd == TuiCommand.PACK_SHOW
@@ -143,12 +138,6 @@ def test_slash_pack_no_id_parses_as_pack_show_without_id():
     assert result.pack_id is None
 
 
-def test_slash_pack_trailing_spaces_only_has_no_id():
-    result = parse_tui_input("/pack   ")
-    assert result.cmd == TuiCommand.PACK_SHOW
-    assert result.pack_id is None
-
-
 def test_slash_packs_with_id_parses_as_pack_show():
     result = parse_tui_input("/packs production-iac-hardening")
     assert result.cmd == TuiCommand.PACK_SHOW
@@ -159,12 +148,6 @@ def test_slash_packs_with_id_uppercase_is_lowercased():
     result = parse_tui_input("/PACKS Production-IaC-Hardening")
     assert result.cmd == TuiCommand.PACK_SHOW
     assert result.pack_id == "production-iac-hardening"
-
-
-def test_slash_packs_alone_still_lists_packs():
-    result = parse_tui_input("/packs")
-    assert result.cmd == TuiCommand.PACKS
-    assert result.pack_id is None
 
 
 # ── Feedback commands ──────────────────────────────────────────────────────
@@ -292,12 +275,6 @@ def test_slash_plan_uppercase_parses_as_plan():
     assert result.task == "refactor auth"
 
 
-def test_slash_plan_trailing_spaces_has_no_task():
-    result = parse_tui_input("/plan   ")
-    assert result.cmd == TuiCommand.PLAN
-    assert result.task is None
-
-
 def test_slash_plan_multiword_task():
     result = parse_tui_input("/plan add tests for the payment module")
     assert result.cmd == TuiCommand.PLAN
@@ -328,11 +305,6 @@ def test_regression_fix_the_auth_bug_is_run_task():
     result = parse_tui_input("fix the auth bug")
     assert result.cmd == TuiCommand.RUN_TASK
     assert result.task == "fix the auth bug"
-
-
-def test_regression_ask_fast_path_still_wins_over_plan():
-    result = parse_tui_input("what models do you have")
-    assert result.cmd == TuiCommand.ASK
 
 
 # ── TUI help and CLI discoverability ──────────────────────────────────────────

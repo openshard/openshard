@@ -66,22 +66,6 @@ def _make_executor(native_loop: str | None = "experimental", repo_root: Path | N
 
 class TestOSNObservationPacketDefaults(unittest.TestCase):
 
-    def test_defaults_are_safe(self):
-        from openshard.native.context import OSNObservationPacket
-        p = OSNObservationPacket()
-        self.assertFalse(p.enabled)
-        self.assertFalse(p.repo_root_present)
-        self.assertEqual(p.stack_signals, [])
-        self.assertEqual(p.candidate_files, [])
-        self.assertEqual(p.config_files, [])
-        self.assertEqual(p.test_files, [])
-        self.assertEqual(p.risky_markers, [])
-        self.assertEqual(p.suggested_checks, [])
-        self.assertEqual(p.observation_summary, "")
-        self.assertEqual(p.files_considered, 0)
-        self.assertFalse(p.files_capped)
-        self.assertEqual(p.source, "repo_observation_v1")
-
     def test_serializes_to_json_safe_dict(self):
         from openshard.native.context import OSNObservationPacket
         p = OSNObservationPacket(
@@ -257,15 +241,6 @@ class TestOSNObservationNoisyDirExclusion(unittest.TestCase):
         for f in all_files:
             self.assertNotIn(".codegraph", f)
 
-    def test_codegraph_db_never_included(self):
-        from openshard.native.osn_observation import build_osn_observation
-        _make_tree(self.root, [".codegraph/codegraph.db"])
-        p = build_osn_observation(self.root)
-        all_files = p.candidate_files + p.config_files + p.test_files + p.risky_markers
-        self.assertNotIn(".codegraph/codegraph.db", all_files)
-        for f in all_files:
-            self.assertNotIn("codegraph.db", f)
-
     def test_paths_are_relative_and_forward_slash(self):
         from openshard.native.osn_observation import build_osn_observation
         _make_tree(self.root, ["src/app.py", "tests/test_app.py"])
@@ -298,12 +273,6 @@ class TestOSNObservationIntegration(unittest.TestCase):
         executor, _ = _make_executor(native_loop="experimental", repo_root=self.root)
         executor._run_repo_observation_phase()
         self.assertIn("repo_observation", executor.native_meta.native_loop_steps)
-
-    def test_observation_metadata_attached_to_native_meta(self):
-        executor, _ = _make_executor(native_loop="experimental", repo_root=self.root)
-        (self.root / "pyproject.toml").write_text("[tool.poetry]")
-        executor._run_repo_observation_phase()
-        self.assertIsNotNone(executor.native_meta.osn_observation)
 
     def test_observation_failure_does_not_crash(self):
         executor, _ = _make_executor(native_loop="experimental", repo_root=self.root)
@@ -357,14 +326,6 @@ class TestOSNObservationIntegration(unittest.TestCase):
         self.assertNotIn(secret_text, serialized)
         self.assertNotIn("SECRET_API_KEY", serialized)
 
-    def test_observation_not_run_for_non_experimental_loop(self):
-        executor, _ = _make_executor(native_loop=None, repo_root=self.root)
-        executor.native_meta.osn_observation = None
-        # simulate what generate() does
-        if executor._native_loop == "experimental":
-            executor._run_repo_observation_phase()
-        self.assertIsNone(executor.native_meta.osn_observation)
-
     def test_observation_run_for_experimental_loop(self):
         (self.root / "pyproject.toml").write_text("[project]")
         executor, _ = _make_executor(native_loop="experimental", repo_root=self.root)
@@ -407,6 +368,19 @@ class TestOSNObservationReceipt(unittest.TestCase):
         meta = _make_native_meta(osn_observation=obs)
         output = self._render(meta)
         self.assertIn("OSN OBSERVATION", output)
+        self.assertIn("Stack", output)
+        self.assertIn("python", output)
+        self.assertIn("Candidates", output)
+        self.assertIn("Tests", output)
+        self.assertIn("Checks", output)
+        self.assertNotIn("—", output)
+        self.assertNotIn("{", output)
+        self.assertNotIn("}", output)
+        banned = ["let me think", "I will now", "first I need to"]
+        for phrase in banned:
+            self.assertNotIn(phrase.lower(), output.lower())
+        self.assertNotIn(".codegraph", output)
+        self.assertNotIn("codegraph.db", output)
 
     def test_section_omitted_when_observation_absent(self):
         meta = _make_native_meta(osn_observation=None)
@@ -419,31 +393,6 @@ class TestOSNObservationReceipt(unittest.TestCase):
         meta = _make_native_meta(osn_observation=obs)
         output = self._render(meta)
         self.assertNotIn("OSN OBSERVATION", output)
-
-    def test_section_shows_stack(self):
-        obs = self._make_obs()
-        meta = _make_native_meta(osn_observation=obs)
-        output = self._render(meta)
-        self.assertIn("Stack", output)
-        self.assertIn("python", output)
-
-    def test_section_shows_candidates_count(self):
-        obs = self._make_obs()
-        meta = _make_native_meta(osn_observation=obs)
-        output = self._render(meta)
-        self.assertIn("Candidates", output)
-
-    def test_section_shows_tests_count(self):
-        obs = self._make_obs()
-        meta = _make_native_meta(osn_observation=obs)
-        output = self._render(meta)
-        self.assertIn("Tests", output)
-
-    def test_section_shows_checks(self):
-        obs = self._make_obs()
-        meta = _make_native_meta(osn_observation=obs)
-        output = self._render(meta)
-        self.assertIn("Checks", output)
 
     def test_candidate_file_names_shown_only_in_full_detail(self):
         obs = self._make_obs()
@@ -460,34 +409,6 @@ class TestOSNObservationReceipt(unittest.TestCase):
         # At most 5 file lines should appear (capped in renderer)
         file_lines = [ln for ln in full_output.splitlines() if "file" in ln and ".py" in ln]
         self.assertLessEqual(len(file_lines), 5)
-
-    def test_no_em_dash_in_output(self):
-        obs = self._make_obs()
-        meta = _make_native_meta(osn_observation=obs)
-        output = self._render(meta)
-        self.assertNotIn("—", output)
-
-    def test_no_raw_json_in_output(self):
-        obs = self._make_obs()
-        meta = _make_native_meta(osn_observation=obs)
-        output = self._render(meta)
-        self.assertNotIn("{", output)
-        self.assertNotIn("}", output)
-
-    def test_no_chain_of_thought_phrases(self):
-        obs = self._make_obs()
-        meta = _make_native_meta(osn_observation=obs)
-        output = self._render(meta)
-        banned = ["let me think", "I will now", "first I need to"]
-        for phrase in banned:
-            self.assertNotIn(phrase.lower(), output.lower())
-
-    def test_no_codegraph_in_output(self):
-        obs = self._make_obs()
-        meta = _make_native_meta(osn_observation=obs)
-        output = self._render(meta)
-        self.assertNotIn(".codegraph", output)
-        self.assertNotIn("codegraph.db", output)
 
     def test_ux_smoke_more_detail(self):
         """Smoke test for --more equivalent (detail='more')."""

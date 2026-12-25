@@ -5,6 +5,7 @@ import atexit
 import os
 import shutil
 import socket
+import socketserver
 import tempfile
 from unittest.mock import patch
 
@@ -148,10 +149,25 @@ def generous_learning_budget(monkeypatch):
     monkeypatch.setattr("openshard.learning.snapshot.MAX_BUDGET_MS", GENEROUS_LEARNING_BUDGET_MS)
 
 
+# Where the developer's own live capture service listens.
+_REAL_DEFAULT_PORT = 47811
+
+
 def _free_loopback_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return int(sock.getsockname()[1])
+    """A free port whose fallback range (the ports after it) never reaches the real service's."""
+    while True:
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = int(sock.getsockname()[1])
+        if not _REAL_DEFAULT_PORT - 20 < port < _REAL_DEFAULT_PORT + 20:
+            return port
+
+
+_serve_forever = socketserver.BaseServer.serve_forever
+
+
+def _serve_forever_fast(self, poll_interval: float = 0.5) -> None:
+    _serve_forever(self, poll_interval=0.02)
 
 
 @pytest.fixture(autouse=True)
@@ -188,6 +204,11 @@ def _isolate_capture_service(tmp_path_factory, monkeypatch):
     _isolated_default = _free_loopback_port()
     monkeypatch.setattr(_client, "DEFAULT_PORT", _isolated_default)
     monkeypatch.setattr(_service, "DEFAULT_PORT", _isolated_default)
+    # A server told to stop notices at once: the usual 0.25 to 0.5 s poll is
+    # otherwise slept out in the teardown of every test that starts one.
+    monkeypatch.setattr(socketserver.BaseServer, "serve_forever", _serve_forever_fast)
+    # ``HTTPServer`` looks its own address up in DNS; macOS runners take 35 s to fail.
+    monkeypatch.setattr(socket, "getfqdn", lambda name="": name or "localhost")
     # Telemetry (0.4.2) is off for the whole suite and never flushes on a
     # background thread, so no test can send anything or leak a late flush
     # into another test's RecordingTransport. tests/test_telemetry*.py turn

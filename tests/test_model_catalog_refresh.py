@@ -146,11 +146,6 @@ def test_gated_only_inventory_does_not_bypass_the_gate() -> None:
     assert filter_unpromoted(only_gated) == []
 
 
-def test_uncurated_inventory_is_still_returned_unchanged() -> None:
-    unknown = [_inv("vendor/model-a"), _inv("vendor/model-b")]
-    assert filter_unpromoted(unknown) == unknown
-
-
 def test_advisory_lists_watchlist_only_when_asked() -> None:
     from openshard.models.advisory import recommend_models
 

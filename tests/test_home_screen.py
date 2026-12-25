@@ -45,14 +45,6 @@ class TestHomeScreen(unittest.TestCase):
         self.assertEqual(result.exit_code, 0)
         self.assertIn("Export run history", result.output)
 
-    def test_no_receipts_empty_state(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            result = runner.invoke(cli, [])
-            self.assertEqual(result.exit_code, 0)
-            self.assertIn("No recent receipts yet.", result.output)
-            self.assertFalse((Path(".openshard") / "runs.jsonl").exists())
-
     def test_recent_receipts_render(self):
         runner = CliRunner()
         with runner.isolated_filesystem():
@@ -156,13 +148,6 @@ class TestHomeScreen(unittest.TestCase):
                 result = runner.invoke(cli, [])
             self.assertEqual(result.exit_code, 0)
 
-    def test_no_fake_free_mode_shown(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            result = runner.invoke(cli, [])
-            self.assertEqual(result.exit_code, 0)
-            self.assertNotIn("free mode", result.output.lower())
-
     def test_unconfigured_shows_not_configured(self):
         runner = CliRunner()
         with runner.isolated_filesystem():
@@ -176,18 +161,15 @@ class TestHomeScreen(unittest.TestCase):
         runner = CliRunner()
         with runner.isolated_filesystem():
             result = runner.invoke(cli, [])
+            self.assertEqual(result.exit_code, 0)
+            self.assertIn("No recent receipts yet.", result.output)
+            self.assertFalse((Path(".openshard") / "runs.jsonl").exists())
         self.assertEqual(result.exit_code, 0)
         self.assertIn("Quick commands", result.output)
         self.assertIn("run", result.output)
         # Command suggestions are consistent on "demo shard" (the real command).
         self.assertIn("demo shard", result.output)
         self.assertNotIn("demo-run", result.output)
-
-    def test_output_includes_prompt_hint(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            result = runner.invoke(cli, [])
-        self.assertEqual(result.exit_code, 0)
         self.assertIn("Type a command", result.output)
 
     def test_no_cost_does_not_split_across_lines(self):

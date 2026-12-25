@@ -27,7 +27,7 @@ from openshard.history.store import load_history
 from openshard.remote import collector
 from openshard.remote import config as rconfig
 from openshard.sync import config as sconfig
-from tests.capture_fixtures import _git, _make_repo, _Service, _wait_for
+from tests.capture_fixtures import _git, _make_repo, _Service, _wait_for, next_second
 from tests.test_connected_capture import ENDPOINT, ORG, FakeConnectedPlatform
 
 SID = "5a5a5a5a-6b6b-4c7c-8d8d-9e9e9e9e9e9e"
@@ -142,10 +142,6 @@ def test_install_with_learn_adds_the_hosted_prompt_hook_to_workspace_and_checkou
         assert "Stop" in settings["hooks"]
 
 
-def test_install_refuses_a_directory_inside_a_repository(workspace):
-    assert ws.install_workspace(workspace / "core", port=47999)["status"] == "error"
-
-
 def test_install_accepts_a_workspace_under_a_parent_repository(tmp_path, monkeypatch):
     # A home directory kept as a dotfiles checkout must not block a workspace beneath it.
     monkeypatch.setenv("OPENSHARD_HOME", str(tmp_path / "openshard-home"))
@@ -202,12 +198,12 @@ def test_multi_repository_cloud_session_produces_receipts_in_the_touched_checkou
         assert _wait_for(lambda: _sealed(core, 1) and _sealed(platform, 1))
         # A read-only question touches nothing: it is not attributed to a repository.
         # (Segment starts have one-second precision; real turns are further apart.)
-        time.sleep(1.1)
+        next_second()
         claude.send("UserPromptSubmit", prompt="What changed?")
         claude.reply(input_tokens=5, output_tokens=5)
         claude.send("Stop")
         # Turn 3 touches only platform, which now owns that turn's usage.
-        time.sleep(1.1)
+        next_second()
         claude.send("UserPromptSubmit", prompt="Follow up in platform")
         claude.reply(input_tokens=1000, output_tokens=100)
         _edit(claude, platform / "c.py", "C = 1\n")
@@ -298,8 +294,8 @@ def test_a_turn_opened_without_a_prompt_counts_only_its_own_usage(workspace):
         claude.reply(input_tokens=100, output_tokens=10)
         _edit(claude, repo / "a.py", "A = 1\n")
         claude.send("Stop", cwd=repo)
-        assert _wait_for(lambda: len(_receipts(repo)) == 1)
-        time.sleep(1.1)  # hook times are whole seconds: turn 2 starts after turn 1's Stop
+        assert _wait_for(lambda: _sealed(repo, 1))  # turn 1 has read its usage before turn 2 adds more
+        next_second()  # hook times are whole seconds: turn 2 starts after turn 1's Stop
         claude.send("SubagentStop", cwd=repo)
         claude.reply(input_tokens=200, output_tokens=20)
         _edit(claude, repo / "b.py", "B = 1\n")

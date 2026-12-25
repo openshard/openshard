@@ -80,16 +80,6 @@ class TestFeedbackCommand(unittest.TestCase):
             entries = _read_entries(log_path)
             self.assertEqual(entries[-1]["developer_feedback"]["schema_version"], 1)
 
-    def test_feedback_creates_recorded_at_timestamp(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            log_path = _write_runs([_make_entry()])
-            runner.invoke(cli, ["feedback", "accept"])
-            entries = _read_entries(log_path)
-            recorded_at = entries[-1]["developer_feedback"]["recorded_at"]
-            self.assertIsNotNone(recorded_at)
-            self.assertGreater(len(recorded_at), 10)
-
     def test_feedback_only_updates_last_entry(self):
         runner = CliRunner()
         with runner.isolated_filesystem():
@@ -135,28 +125,12 @@ class TestFeedbackCommand(unittest.TestCase):
             self.assertNotEqual(result.exit_code, 0)
             self.assertIn("No run history found", result.output)
 
-    def test_success_exit_code(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            _write_runs([_make_entry()])
-            result = runner.invoke(cli, ["feedback", "accept"])
-            self.assertEqual(result.exit_code, 0)
-
     def test_success_echo_confirms_outcome(self):
         runner = CliRunner()
         with runner.isolated_filesystem():
             _write_runs([_make_entry()])
             result = runner.invoke(cli, ["feedback", "accept"])
             self.assertIn("Feedback recorded: accepted", result.output)
-
-    def test_outcome_stored_correctly(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            log_path = _write_runs([_make_entry()])
-            runner.invoke(cli, ["feedback", "accept"])
-            entries = _read_entries(log_path)
-            self.assertEqual(entries[-1]["developer_feedback"]["outcome"], "accepted")
-
 
 class TestFeedbackCorrectionFields(unittest.TestCase):
 

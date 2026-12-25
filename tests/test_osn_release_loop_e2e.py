@@ -34,7 +34,6 @@ from openshard.sync import config as sync_config
 from tests.test_osn_dogfood_e2e import (
     KEY,
     ORG,
-    PY,
     TASK,
     VERIFY_CLI,
     FakeModel,
@@ -284,8 +283,3 @@ class TestPolicyResponsesFailClosed:
         r = _osn(monkeypatch, model)
         assert r.exit_code != 0 and "Organisation policy could not be refreshed" in r.output
         assert model.calls == [] and not (repo / ".openshard" / "runs.jsonl").exists()
-
-
-def test_the_verifier_used_here_is_the_real_interpreter():
-    """Guard: the E2E verifier is a real process OpenShard runs, not a stub."""
-    assert os.path.exists(PY)

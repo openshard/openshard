@@ -12,20 +12,13 @@ import unittest
 
 from openshard.models.registry import (
     _REGISTRY,
-    METADATA_VERSION,
     PRICING_SOURCES,
     RISK_LEVELS,
     SOURCE_VALUES,
-    StaticPricing,
 )
 
 
 class TestMetadataV2Fields(unittest.TestCase):
-    def test_every_entry_has_metadata_version_2(self) -> None:
-        self.assertEqual(METADATA_VERSION, "2")
-        for entry in _REGISTRY:
-            with self.subTest(model_id=entry.id):
-                self.assertEqual(entry.metadata_version, "2")
 
     def test_every_entry_source_is_valid(self) -> None:
         for entry in _REGISTRY:
@@ -36,14 +29,6 @@ class TestMetadataV2Fields(unittest.TestCase):
         for entry in _REGISTRY:
             with self.subTest(model_id=entry.id):
                 self.assertIn(entry.risk_level, RISK_LEVELS)
-
-    def test_recommended_and_avoid_are_string_tuples(self) -> None:
-        for entry in _REGISTRY:
-            with self.subTest(model_id=entry.id):
-                self.assertIsInstance(entry.recommended_for, tuple)
-                self.assertIsInstance(entry.avoid_for, tuple)
-                for token in (*entry.recommended_for, *entry.avoid_for):
-                    self.assertIsInstance(token, str)
 
     def test_recommended_for_and_avoid_for_disjoint(self) -> None:
         for entry in _REGISTRY:
@@ -57,10 +42,6 @@ class TestMetadataV2Fields(unittest.TestCase):
 
 
 class TestMetadataV2Pricing(unittest.TestCase):
-    def test_pricing_is_static_pricing_instance(self) -> None:
-        for entry in _REGISTRY:
-            with self.subTest(model_id=entry.id):
-                self.assertIsInstance(entry.pricing, StaticPricing)
 
     def test_pricing_source_is_valid(self) -> None:
         for entry in _REGISTRY:

@@ -38,17 +38,13 @@ def _read_config() -> dict:
 
 
 class TestRosterList(unittest.TestCase):
-    def test_list_empty_roster_exits_zero(self) -> None:
-        with patch.dict(os.environ, _NO_KEYS, clear=False):
-            with _runner().isolated_filesystem():
-                result = _runner().invoke(cli, ["roster", "list"])
-                self.assertEqual(result.exit_code, 0)
 
     def test_list_empty_roster_shows_auto_mode(self) -> None:
         with patch.dict(os.environ, _NO_KEYS, clear=False):
             with _runner().isolated_filesystem():
                 result = _runner().invoke(cli, ["roster", "list"])
                 self.assertIn("auto", result.output)
+                self.assertEqual(result.exit_code, 0)
 
     def test_list_shows_models_when_present(self) -> None:
         with patch.dict(os.environ, _NO_KEYS, clear=False):
@@ -113,17 +109,12 @@ class TestRosterAdd(unittest.TestCase):
                 cfg = _read_config()
                 self.assertIn(_KNOWN_MODEL, cfg["models"]["custom_roster"]["models"])
 
-    def test_add_unknown_model_exits_nonzero(self) -> None:
-        with patch.dict(os.environ, _NO_KEYS, clear=False):
-            with _runner().isolated_filesystem():
-                result = _runner().invoke(cli, ["roster", "add", _UNKNOWN_MODEL])
-                self.assertNotEqual(result.exit_code, 0)
-
     def test_add_unknown_model_shows_clear_error(self) -> None:
         with patch.dict(os.environ, _NO_KEYS, clear=False):
             with _runner().isolated_filesystem():
                 result = _runner().invoke(cli, ["roster", "add", _UNKNOWN_MODEL])
                 self.assertIn("Unknown model ID", result.output)
+                self.assertNotEqual(result.exit_code, 0)
 
     def test_add_duplicate_does_not_duplicate(self) -> None:
         with patch.dict(os.environ, _NO_KEYS, clear=False):
@@ -171,17 +162,12 @@ class TestRosterRemove(unittest.TestCase):
                 cfg = _read_config()
                 self.assertNotIn(_KNOWN_MODEL, cfg["models"]["custom_roster"]["models"])
 
-    def test_remove_absent_model_exits_zero(self) -> None:
-        with patch.dict(os.environ, _NO_KEYS, clear=False):
-            with _runner().isolated_filesystem():
-                result = _runner().invoke(cli, ["roster", "remove", "nonexistent/model-id"])
-                self.assertEqual(result.exit_code, 0)
-
     def test_remove_absent_model_gives_clear_message(self) -> None:
         with patch.dict(os.environ, _NO_KEYS, clear=False):
             with _runner().isolated_filesystem():
                 result = _runner().invoke(cli, ["roster", "remove", "nonexistent/model-id"])
                 self.assertIn("not in the roster", result.output)
+                self.assertEqual(result.exit_code, 0)
 
 
 class TestRosterUse(unittest.TestCase):
@@ -191,12 +177,6 @@ class TestRosterUse(unittest.TestCase):
                 _runner().invoke(cli, ["roster", "use", "myteam"])
                 cfg = _read_config()
                 self.assertEqual(cfg["models"]["mode"], "custom_roster")
-
-    def test_use_sets_roster_name(self) -> None:
-        with patch.dict(os.environ, _NO_KEYS, clear=False):
-            with _runner().isolated_filesystem():
-                _runner().invoke(cli, ["roster", "use", "myteam"])
-                cfg = _read_config()
                 self.assertEqual(cfg["models"]["custom_roster"]["name"], "myteam")
 
     def test_use_exits_zero(self) -> None:
@@ -213,17 +193,6 @@ class TestRosterUse(unittest.TestCase):
 
 
 class TestRosterValidate(unittest.TestCase):
-    def test_validate_all_valid_exits_zero(self) -> None:
-        with patch.dict(os.environ, _NO_KEYS, clear=False):
-            with _runner().isolated_filesystem():
-                _write_config({
-                    "models": {
-                        "mode": "custom_roster",
-                        "custom_roster": {"name": "default", "models": [_KNOWN_MODEL]},
-                    }
-                })
-                result = _runner().invoke(cli, ["roster", "validate"])
-                self.assertEqual(result.exit_code, 0)
 
     def test_validate_invalid_id_exits_nonzero(self) -> None:
         with patch.dict(os.environ, _NO_KEYS, clear=False):
@@ -260,6 +229,7 @@ class TestRosterValidate(unittest.TestCase):
                 })
                 result = _runner().invoke(cli, ["roster", "validate"])
                 self.assertIn("registry", result.output)
+                self.assertEqual(result.exit_code, 0)
 
     def test_validate_empty_roster_exits_zero(self) -> None:
         with patch.dict(os.environ, _NO_KEYS, clear=False):
