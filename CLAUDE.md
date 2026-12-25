@@ -254,10 +254,6 @@ Use pyproject.toml and repository CI configuration as the source of truth for ex
 
 
 
-Write the final title and description when you open a pull request. Every later edit to them restarts the gate.
-
-
-
 If something cannot be verified, state that explicitly.
 
 
