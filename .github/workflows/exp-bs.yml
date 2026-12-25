@@ -2,7 +2,7 @@ name: CI runner comparison
 on:
   push:
     branches: [claude/project-thread-nr63u1-runners]
-concurrency: {group: ci-exp-bs, cancel-in-progress: true}
+concurrency: {group: ci-exp-bs, cancel-in-progress: false}
 permissions: {contents: read}
 env: {PYTHONUNBUFFERED: "1", UV_SYSTEM_PYTHON: "1"}
 jobs:
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        r: [blacksmith-6vcpu-macos-latest, blacksmith-4vcpu-windows-2025]
+        r: [blacksmith-6vcpu-macos-latest]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -22,4 +22,7 @@ jobs:
         with: {enable-cache: true, cache-dependency-glob: pyproject.toml}
       - run: uv pip install -e ".[dev]"
       - shell: bash
-        run: python -m pytest -n auto --durations=15
+        run: |
+          python -m pytest -n auto --durations=5 $(python -c "import sys; sys.path.insert(0,'scripts/ci'); import select_tests as s; print(*s.MACOS_SMOKE_TEST_FILES)")
+      - shell: bash
+        run: python -m pytest --durations=5 $(python -c "import sys; sys.path.insert(0,'scripts/ci'); import select_tests as s; print(*s.MACOS_SERVICE_SMOKE_TEST_FILES)")
