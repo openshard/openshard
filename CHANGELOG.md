@@ -2,7 +2,16 @@
 
 All notable changes to OpenShard are documented here.
 
-## Unreleased
+## 0.6.2 - 2026-12-25
+
+<!-- release-title: Openshard v0.6.2 - One cost per Claude chat -->
+
+A Claude chat that works in more than one repository now has its cost counted
+once. In 0.6.1 each repository's Receipt recorded the whole turn, so totals for
+those chats could be too high. Upgrade from 0.6.1.
+
+Receipts already synced are not corrected. Work a chat does before it first
+reaches a repository is still not counted, so a first price can be low.
 
 ### Fixed
 

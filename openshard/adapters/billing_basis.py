@@ -55,7 +55,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import subprocess
 import sys
 import unicodedata
 from collections.abc import Mapping
@@ -202,6 +201,8 @@ def _claude_keychain_item(env: Mapping[str, str]) -> bool | None:
     """
     if not _is_macos():
         return None
+    import subprocess  # deferred: macOS only, and this module loads on every hook
+
     service, absence_trusted = _keychain_service(env)
     try:
         status = subprocess.run(

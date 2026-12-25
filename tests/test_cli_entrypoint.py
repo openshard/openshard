@@ -286,3 +286,14 @@ class TestStdioEncodingHardening:
 
         with patch.object(sys, "stdout", _Boom()), patch.object(sys, "stderr", _Boom()):
             _harden_stdio_encoding()  # must not raise
+
+
+def test_full_cli_defers_the_http_client_and_analytics_engine():
+    # Every command that is not on the fast path imports the whole CLI; few of
+    # them send a model request or query the Receipt warehouse.
+    code = "import sys; import openshard.cli.main; print(' '.join(sorted(sys.modules)))"
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+    loaded = set(result.stdout.split())
+    assert "openshard.cli.main" in loaded
+    assert not loaded & {"httpx", "duckdb"}
