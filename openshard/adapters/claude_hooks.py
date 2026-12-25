@@ -223,6 +223,7 @@ from openshard.adapters.claude_hook_checks import (
     MAX_BUFFERED_CHECKS,
     MAX_CHECK_KEYS,
     claude_echoed_exits,
+    claude_none_ran,
     claude_test_summary,
     hook_verification,
     record_checks,
@@ -502,6 +503,7 @@ class HookPayload:
     test_summary: str | None = None
     # Exit statuses the command printed for its own checks (claude_hook_checks.claude_echoed_exits).
     echoed_exits: dict[int, int] | None = None
+    none_ran: bool = False  # the command's output says no test ran (claude_hook_checks.claude_none_ran)
     # Declared launch context (``OPENSHARD_TASK_ID``): set only by the capture
     # client / service from the launch environment or the dedicated capture
     # header -- never by a translator, never read out of the agent's own
@@ -719,6 +721,7 @@ def extract_hook_payload(data: Mapping[str, Any], *, event_override: str | None 
         command_exit_code=command_exit_code,
         test_summary=test_summary,
         echoed_exits=exits,
+        none_ran=tool_name in COMMAND_TOOLS and claude_none_ran(event, data),
         transcript_path=_valid_transcript_path(data.get("transcript_path"), session_id),
         model_id=_sanitize_model_id(_str_or_none(_hook_model(event, data), 200)),
         effort_level=_effort_level(data.get("effort", {}).get("level"))
@@ -1597,7 +1600,7 @@ def reduce_hook_payload(payload: HookPayload, repo_root: Path) -> ReducedHookPay
                 reduced.check_commands = check_command_items(
                     command, lambda seg, k: _check_name(tool, seg, k), shell=shell_for_tool(tool),
                     context=payload.cwd, test_summary=payload.test_summary,
-                    exits=payload.echoed_exits)
+                    exits=payload.echoed_exits, none_ran=payload.none_ran)
                 if unread:
                     reduced.check_commands = command_reading.without_outcomes(reduced.check_commands)
             reduced.command_outcome = _command_outcome_or_none(payload.command_outcome)

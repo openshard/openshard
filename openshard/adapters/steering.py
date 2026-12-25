@@ -493,8 +493,7 @@ def note_opening_ask(buf: dict, facts: dict | None, at: str) -> None:
     state = _state(buf)
     if state.get("prompts_before") or any(e.get("kind") in (KIND_INITIAL, KIND_FOLLOW_UP) for e in state["events"]):
         return
-    turn = _turn_index(buf, opening=True) if buf.get("receipt_scope") == "turn" else 1
-    event: dict[str, Any] = {"at": at, "turn_index": turn, "source": SOURCE_TRANSCRIPT,
+    event: dict[str, Any] = {"at": at, "turn_index": 1, "source": SOURCE_TRANSCRIPT,
                              "kind": KIND_INITIAL, "after": "none"}
     if facts is not None:
         event.update(prompt_chars=facts["chars"], **_origin(facts))

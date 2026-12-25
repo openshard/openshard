@@ -18,6 +18,10 @@ CITED = ('<relay from="coordinator" session="s">\n  <cited author="user" name="S
 HUMAN = ('<wake reason="mention" current-time="t">\n<project id="c" type="project"><thread ts="m">'
          '<message trigger="true" from="human" author="Sam" id="m">Check the billing totals</message>'
          '</thread></project></wake>')
+TITLE = ('<wake reason="project-activity" current-time="t">\n  <project id="c" name="P" type="project">\n'
+         '    <thread ts="m">\n      <message trigger="true" from="agent" trust="relay" role="initiator" id="m">'
+         'Check task names on Sam&#39;s Receipts</message>\n    </thread>\n  </project>\n'
+         '  <system-note>You are the session for this thread.</system-note>\n</wake>\n')
 CONTEXT = "<session-context>\nBelow is context describing the project.\n</session-context>\n"
 
 
@@ -70,6 +74,8 @@ def _rows(repo):
     ([(CONTEXT + RELAY, True), (HUMAN, False), (STATUS, True)], "Check the billing totals"),
     ([(CONTEXT + CITED, True), (STATUS, True)], "Update Sam's pricing table"),
     ([(CONTEXT + RELAY, True), (STATUS, True)], "Fix the login page colours"),
+    ([(CONTEXT + CITED, True), (TITLE, False), (STATUS, True)], "Check task names on Sam's Receipts"),
+    ([(CONTEXT + RELAY, True), (HUMAN, False), (TITLE, False), (STATUS, True)], "Check the billing totals"),
 ])
 def test_the_ask_in_the_transcript_names_the_receipt(repo, messages, task):
     path = _transcript(repo, *messages)
@@ -81,6 +87,7 @@ def test_the_ask_in_the_transcript_names_the_receipt(repo, messages, task):
     assert row["capture"]["prompt_count"] == 1
     initial = [e for e in row["capture"]["steering"]["events"] if e["kind"] == "initial_prompt"]
     assert len(initial) == 1 and initial[0]["source"] == "transcript"
+    assert initial[0]["turn_index"] == 1
     assert initial[0].get("origin") == ("agent" if task == "Fix the login page colours" else None)
 
 
