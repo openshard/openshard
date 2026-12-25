@@ -147,7 +147,7 @@ class Discovery:
 
 
 # What an earlier load of the same history left for the next one.
-_Reuse = dict[str, dict] | KnownRecords | None
+_Reuse = dict[bytes, dict] | KnownRecords | None
 
 
 def _load(root: Path, reuse: _Reuse) -> list[dict]:

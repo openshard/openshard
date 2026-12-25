@@ -10,14 +10,13 @@ else is asked of them.
 from __future__ import annotations
 
 import copy
-import hashlib
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 from openshard.history.receipt_identity import RECEIPT_ID_FIELD
 from openshard.history.shard_hash import INTEGRITY_AS_STORED_FIELD, SHARD_HASH_FIELD
-from openshard.history.store import _parse_record, _read_settled, coerced_record
+from openshard.history.store import _line_key, _parse_record, _read_settled, coerced_record
 
 _FIELDS = (RECEIPT_ID_FIELD, "run_id", SHARD_HASH_FIELD, INTEGRITY_AS_STORED_FIELD)
 
@@ -111,7 +110,7 @@ class KnownRecords:
             return []
         records: list[dict] = []
         for line in text.splitlines():
-            digest = hashlib.sha256(line.encode("utf-8")).digest()
+            digest = _line_key(line)
             held = previous.get(digest) or self._held.get(digest)
             if held is None:
                 record = _record(line)

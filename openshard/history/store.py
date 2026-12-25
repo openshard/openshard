@@ -56,10 +56,12 @@ from __future__ import annotations
 
 import copy
 import datetime
+import hashlib
 import json
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from openshard.history.jsonl_store import _redo_path, amend_last_jsonl, history_file_lock
 from openshard.history.shard_hash import (
@@ -127,7 +129,7 @@ def _settled_stamp(path: Path) -> tuple[int, ...] | None:
     return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
 
 
-class PassRecords(dict[str, dict]):
+class PassRecords(dict[bytes, dict]):
     """``load_history``'s *reuse* for one pass of many loads (every connected session of one flush).
 
     A load whose file is still the one the last load read does not read it
@@ -164,8 +166,29 @@ def coerced_record(stored: dict) -> dict:
     return record
 
 
+def _line_key(line: str) -> bytes:
+    """Stands for *line* in ``load_history``'s *reuse*: the line itself is as large as its record."""
+    return hashlib.sha256(line.encode("utf-8")).digest()
+
+
+_SHARING_DEPTH = 12  # deeper values are kept as parsed, so no record can exhaust the stack
+
+
+def _sharing(value: Any, strings: dict[str, str], depth: int = _SHARING_DEPTH) -> Any:
+    """A copy of JSON *value* that takes every string it has in common with *strings* from there."""
+    if isinstance(value, str):
+        return strings.setdefault(value, value)
+    if depth == 0:
+        return value
+    if isinstance(value, dict):
+        return {strings.setdefault(k, k): _sharing(v, strings, depth - 1) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_sharing(item, strings, depth - 1) for item in value]
+    return value
+
+
 def load_history(
-    runs_path: Path, *, coerce: bool = True, reuse: dict[str, dict] | None = None,
+    runs_path: Path, *, coerce: bool = True, reuse: dict[bytes, dict] | None = None,
 ) -> list[dict]:
     """Return every well-formed record in *runs_path*, oldest first.
 
@@ -186,7 +209,7 @@ def load_history(
     one found in a stored record is discarded in both modes.
 
     *reuse* is for a long-lived reader (``history.query.HistoryCache``): the
-    coerced records of its previous load, keyed by their exact stored line. A
+    coerced records of its previous load, keyed by a digest of their stored line. A
     line that is byte-for-byte unchanged keeps its record; any other line is
     parsed, verified and coerced as usual. It is updated in place to hold the
     lines of this load only. The caller must never mutate the records. Used
@@ -198,6 +221,7 @@ def load_history(
     if held is not None and (unchanged := held.current(runs_path)) is not None:
         return unchanged
     previous = dict(reuse) if reuse is not None and coerce else {}
+    strings: dict[str, str] = {}
     if reuse is not None:
         reuse.clear()
     try:
@@ -208,9 +232,10 @@ def load_history(
         return []
     records: list[dict] = []
     for line in text.splitlines():
-        known = previous.get(line)
+        key = _line_key(line) if reuse is not None else b""
+        known = previous.get(key)
         if known is not None and reuse is not None:
-            reuse[line] = known
+            reuse[key] = known
             records.append(known)
             continue
         parsed = _parse_record(line)
@@ -219,9 +244,9 @@ def load_history(
         parsed.pop(INTEGRITY_AS_STORED_FIELD, None)
         if coerce:
             record = coerced_record(parsed)
+            if reuse is not None:  # kept for long: hold each repeated string once
+                record = reuse[key] = _sharing(record, strings)
             records.append(record)
-            if reuse is not None:
-                reuse[line] = record
         else:
             records.append(parsed)
     if held is not None:
