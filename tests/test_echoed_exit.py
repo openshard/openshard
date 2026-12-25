@@ -86,3 +86,13 @@ def test_shortened_output_is_not_read(tmp_path):
 ])
 def test_a_projects_own_test_script_is_a_test(command, kind):
     assert cc.classify_check_command(command).kind == kind
+
+
+def test_a_line_with_many_printed_statuses_is_scanned_once(monkeypatch):
+    """Each check once rescanned the line for every echo in it: 200 of each took seconds."""
+    scans = []
+    real = cc._block_depth
+    monkeypatch.setattr(cc, "_block_depth", lambda *args: scans.append(1) or real(*args))
+    checks = cc.classify_check_commands("; ".join(f'pytest -q t{i}.py; echo "exit $?"' for i in range(60)))
+    assert [(c.status_echo.index, c.status_echo.total) for c in checks] == [(i, 60) for i in range(60)]
+    assert len(scans) <= 180
