@@ -9,8 +9,9 @@ import pytest
 from click.testing import CliRunner
 
 from openshard.adapters import agent_control
-from openshard.adapters.claude_hooks import handle_claude_hook
-from openshard.cli.control_cmd import HOOK_COMMAND, configure, control_group, installed
+from openshard.adapters.claude_hooks import handle_claude_hook, handle_hook
+from openshard.cli.control_cmd import AGENTS, configure, control_group, installed
+from openshard.history.agent_control import sync_block
 from openshard.history.receipt_render import render_compact_shard_receipt
 from openshard.history.shard_contract import build_shard_receipt
 from openshard.history.store import load_history
@@ -148,6 +149,23 @@ def test_the_receipt_says_what_was_refused_without_the_path_or_command(repo, env
     assert "1 step refused · 1 sent to a person to approve" in render_compact_shard_receipt(receipt)
     sent = envelope.build_envelope(entries[-1], 0, core_version="9.9.9")
     assert not list(jsonschema.Draft202012Validator(SCHEMA).iter_errors(sent))
+    assert sent["receipt"]["agent_control"] == {
+        "version": 1, "enforced_by": "claude_code_pretooluse_hook", "denied": 1, "asked": 1,
+        "rules": {"blocked_command": 1, "file_needs_approval": 1}, "policy_version": 3}
+
+
+def test_only_known_codes_leave_the_machine():
+    """The rows come from a file the agent can write."""
+    row = {"rule": "secret-word", "reason": "secret-word", "policy_version": "secret-word"}
+    block = {"version": 1, "enforced_by": "codex_pretooluse_hook", "denied": 1, "asked": 0, "decisions": [row, "x"]}
+    assert sync_block(block) == {"version": 1, "enforced_by": "codex_pretooluse_hook", "denied": 1, "asked": 0,
+                                 "rules": {}, "policy_version": None}
+    for bad in ({**block, "enforced_by": "secret-word"}, {**block, "denied": "1"}, {**block, "denied": 0}, None):
+        assert sync_block(bad) is None
+
+
+def test_an_older_platform_still_gets_the_receipt():
+    assert "agent_control" in envelope.OPTIONAL_RECEIPT_KEYS
 
 
 def test_a_later_turn_does_not_repeat_an_earlier_turns_refusal(repo, env):
@@ -170,6 +188,65 @@ def test_a_later_turn_does_not_repeat_an_earlier_turns_refusal(repo, env):
     assert list(by_receipt.values())[0] is True and list(by_receipt.values())[-1] is False
 
 
+def _codex(repo, env, monkeypatch, command, tool="Bash", session="c-1", **extra):
+    monkeypatch.chdir(repo)
+    out = io.StringIO()
+    payload = {"hook_event_name": "PreToolUse", "session_id": session, "cwd": str(repo), "tool_name": tool,
+               "tool_input": {"command": command}, **extra}
+    codex_env = {k: v for k, v in env.items() if k != "CLAUDE_PROJECT_DIR"}
+    agent_control.run_hook(io.StringIO(json.dumps(payload)), out, codex_env, agent="codex")
+    return json.loads(out.getvalue())["hookSpecificOutput"] if out.getvalue() else None
+
+
+def _patch(*lines):
+    return "\n".join(["*** Begin Patch", *lines, "*** End Patch"])
+
+
+@pytest.mark.parametrize(("patch", "refused"), [
+    (_patch("*** Add File: infra/prod/a.tf", "+x"), True),
+    (_patch("*** Update File: src/a.py", "*** Move to: infra/prod/a.py", "@@", "-a", "+b"), True),
+    (_patch(*(f"*** Add File: src/{i}.py\n+x" for i in range(40)), "  *** Delete File: infra/prod/a.tf"), True),
+    (_patch("*** Add File: migrations/1.sql", "+x"), True),  # needs approval, which Codex cannot ask for
+    (_patch("*** Add File: notes.md", "+*** Add File: infra/prod/a.tf"), False),
+    (_patch("*** Add File: src/ok.py", "+x"), False),
+])
+def test_codex_patches_are_refused_by_the_files_they_name(repo, env, monkeypatch, patch, refused):
+    for tool, command in (("apply_patch", patch), ("Bash", f"apply_patch <<'EOF'\n{patch}\nEOF")):
+        answer = _codex(repo, env, monkeypatch, command, tool)
+        assert (answer or {}).get("permissionDecision") == ("deny" if refused else None)
+
+
+def test_codex_is_never_answered_ask(repo, env, monkeypatch):
+    """Codex ignores ``ask`` and runs the step, so an answer that needs a person is a refusal that says so."""
+    assert _codex(repo, env, monkeypatch, "terraform apply")["permissionDecision"] == "deny"
+    unclear = _codex(repo, env, monkeypatch, "terraform apply 'oops")
+    assert unclear["permissionDecision"] == "deny" and "ask a person" in unclear["permissionDecisionReason"]
+    monkeypatch.setattr(agent_policy, "current_policy", None)
+    monkeypatch.setattr(agent_control, "current_policy", None)  # a fault in the check itself
+    assert _codex(repo, env, monkeypatch, "ls")["permissionDecision"] == "deny"
+
+
+def test_a_codex_receipt_names_the_codex_hook_and_counts_a_review_once(repo, env, monkeypatch):
+    def hook(event, **fields):
+        handle_hook({"hook_event_name": event, "session_id": "c-1", "cwd": str(repo), "transcript_path": "",
+                            **fields}, agent="codex", env={})
+
+    hook("SessionStart", source="startup", model="gpt-6")
+    hook("UserPromptSubmit", prompt="Ship it")
+    _codex(repo, env, monkeypatch, "terraform apply")
+    _codex(repo, env, monkeypatch, "terraform apply", review_only=True)
+    hook("Stop")
+    block = load_history(repo / ".openshard" / "runs.jsonl", coerce=False)[-1]["capture"]["agent_control"]
+    assert (block["enforced_by"], block["denied"], block["asked"]) == ("codex_pretooluse_hook", 1, 0)
+
+
+def test_codex_install_stops_the_step_when_the_check_itself_fails(repo):
+    assert configure(repo, "codex") is True and configure(repo, "codex") is False
+    group = json.loads((repo / ".codex/hooks.json").read_text())["hooks"]["PreToolUse"][0]
+    assert group["hooks"][0]["onFailure"] == "block" and installed(repo, "codex") and not installed(repo)
+    assert configure(repo, "codex", remove=True) is True and not installed(repo, "codex")
+
+
 def test_install_keeps_other_settings_and_uninstall_restores_them(repo, monkeypatch):
     path = repo / ".claude" / "settings.local.json"
     path.parent.mkdir()
@@ -178,8 +255,20 @@ def test_install_keeps_other_settings_and_uninstall_restores_them(repo, monkeypa
     path.write_text(json.dumps(mine))
     assert configure(repo) is True and configure(repo) is False
     commands = [h["command"] for g in json.loads(path.read_text())["hooks"]["PreToolUse"] for h in g["hooks"]]
-    assert commands == ["mine", HOOK_COMMAND] and installed(repo)
+    assert commands == ["mine", AGENTS["claude"].command] and installed(repo)
     assert configure(repo, remove=True) is True
     assert json.loads(path.read_text()) == mine
     monkeypatch.chdir(repo)
     assert "Claude Code: off" in CliRunner().invoke(control_group, ["status"]).output
+
+
+def test_status_does_not_call_codex_on_until_codex_approved_the_hook(repo, tmp_path, monkeypatch):
+    """Codex skips a hook nobody approved, so "on" would be false (seen live with 0.180.0)."""
+    monkeypatch.chdir(repo)
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex"))
+    configure(repo, "codex")
+    assert "Codex: installed, but not approved" in CliRunner().invoke(control_group, ["status"]).output
+    (tmp_path / "codex").mkdir()
+    key = f"{(repo / '.codex/hooks.json').resolve()}:pre_tool_use:0:0"
+    (tmp_path / "codex/config.toml").write_text(f"[hooks.state.'{key}']\ntrusted_hash = 'sha256:ab'\n")
+    assert "Codex: on" in CliRunner().invoke(control_group, ["status"]).output

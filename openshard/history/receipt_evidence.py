@@ -1401,7 +1401,7 @@ def project_entry_evidence(entry: Any) -> dict[str, Any]:
         "routing": routing_block,
         "retry": retry_block,
         "rated_models": priced_models,  # local; views.py turns it into ``rates``
-        "agent_control": agent_control_evidence,  # local; not synced yet
+        "agent_control": agent_control_evidence,  # synced as counts and codes (history/agent_control.py)
         "steering": steering_evidence,  # capture.steering + derived autonomy (history/steering.py)
     }
     out: dict[str, Any] = {}

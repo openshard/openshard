@@ -14,12 +14,13 @@ from pathlib import Path
 from typing import Any
 
 _MAX_DECISIONS = 20
+_HOOKS = {"claude_code": "claude_code_pretooluse_hook", "codex": "codex_pretooluse_hook"}
 _MAX_LOG_BYTES = 256 * 1024
 
 
 def _log_path(root: Path, session_id: str) -> Path:
     name = hashlib.sha256(session_id.encode()).hexdigest()[:32]
-    return root / ".openshard" / "claude_sessions" / "control" / f"{name}.jsonl"
+    return root / ".openshard" / "control" / f"{name}.jsonl"
 
 
 def record(root: Path, session_id: str, answer: Mapping[str, Any]) -> None:
@@ -62,7 +63,7 @@ def stamp(entry: dict, buf: Mapping[str, Any], repo_root: Path) -> None:
             found.append(row)
     if found:
         entry["capture"]["agent_control"] = {
-            "version": 1, "enforced_by": "claude_code_pretooluse_hook",
+            "version": 1, "enforced_by": _HOOKS.get(str(buf.get("agent") or "claude_code"), "pretooluse_hook"),
             "denied": sum(r["decision"] == "deny" for r in found),
             "asked": sum(r["decision"] == "ask" for r in found),
             "decisions": found[-_MAX_DECISIONS:],

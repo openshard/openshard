@@ -107,10 +107,10 @@ def _try_answering_hook(argv: list[str]) -> bool:
 
         emit_hook(sys.stdin, sys.stdout, argv[2], hosted=len(argv) == 4)
         return True
-    if argv == ["control", "hook", "claude"]:
+    if len(argv) == 3 and argv[:2] == ["control", "hook"] and argv[2] in ("claude", "codex"):
         from openshard.adapters.agent_control import run_hook
 
-        run_hook(sys.stdin, sys.stdout)
+        run_hook(sys.stdin, sys.stdout, agent=argv[2])
         return True
     return False
 

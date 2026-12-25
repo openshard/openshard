@@ -32,11 +32,13 @@ from openshard.sync.policies import OrganisationPermissions
 
 SOURCE_ORGANISATION = "organisation_policy"
 FILE_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
-COMMAND_TOOLS = ("Bash", "PowerShell")
+COMMAND_TOOLS = ("Bash", "PowerShell", "Monitor")
+PATCH_TOOL = "apply_patch"  # Codex; its tool_input.command is the patch document
 
 _OPERATORS = frozenset(";&|()\n")
 _RE_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 _RE_HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1([^\n]*)\n.*?\n\s*\2(?=\s|$)", re.S)
+_RE_PATCH_FILE = re.compile(r"^\s*\*\*\*\s+(?:(?:Add|Update|Delete)\s+File|Move\s+to):\s*(.+?)\s*$", re.M)
 _WRAPPERS = frozenset({"sudo", "env", "command", "nohup", "time", "exec", "builtin", "then", "do", "else", "!", "{"})
 _SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ksh", "pwsh", "powershell"})
 _MAX_DEPTH = 4
@@ -124,11 +126,24 @@ def _path_decision(raw: str, cwd: Path, rules: OrganisationPermissions) -> Polic
     return strictest
 
 
+def _patch_decision(patch: str, cwd: Path, rules: OrganisationPermissions) -> PolicyDecision | None:
+    """The strictest rule any file in an ``apply_patch`` document meets. Reads file headers only."""
+    found = [_path_decision(raw, cwd, rules) for raw in dict.fromkeys(_RE_PATCH_FILE.findall(patch))]
+    met = [d for d in found if d is not None]
+    return next((d for d in met if d.decision == "deny"), met[0] if met else None)
+
+
 def evaluate_tool_call(tool: object, tool_input: object, cwd: Path, rules: OrganisationPermissions) -> PolicyDecision | None:
     """The organisation rule this call meets (``deny`` or ``ask``); None when no rule applies. Never an allow."""
     fields: Mapping[str, Any] = tool_input if isinstance(tool_input, Mapping) else {}
     if tool in COMMAND_TOOLS and isinstance(fields.get("command"), str):
-        return _command_decision(fields["command"], rules.blocked_command_prefixes)
+        command = fields["command"]
+        blocked = _command_decision(command, rules.blocked_command_prefixes)
+        if blocked is None and "*** Begin Patch" in command:  # a patch sent through the shell
+            return _patch_decision(command, cwd, rules)
+        return blocked
+    if tool == PATCH_TOOL and isinstance(fields.get("command"), str):
+        return _patch_decision(fields["command"], cwd, rules)
     if tool in FILE_TOOLS:
         raw = fields.get("file_path") or fields.get("notebook_path")
         if isinstance(raw, str) and raw:
@@ -136,4 +151,4 @@ def evaluate_tool_call(tool: object, tool_input: object, cwd: Path, rules: Organ
     return None
 
 
-__all__ = ["ACTION_FILE_WRITE", "COMMAND_TOOLS", "FILE_TOOLS", "commands_in", "evaluate_tool_call", "repository_of"]
+__all__ = ["ACTION_FILE_WRITE", "COMMAND_TOOLS", "FILE_TOOLS", "PATCH_TOOL", "commands_in", "evaluate_tool_call", "repository_of"]

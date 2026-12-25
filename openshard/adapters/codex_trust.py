@@ -152,6 +152,26 @@ def codex_hook_trust(repo_root: Path, *, env: Mapping[str, str] | None = None) -
         return UNKNOWN
 
 
+def codex_hook_approved(repo_root: Path, event: str, group: int, *, env: Mapping[str, str] | None = None) -> bool:
+    """Whether Codex recorded an approval for the first hook in *group* of *event* in this repository.
+
+    Codex 0.180.0 skips a project hook with no such entry, in ``codex exec`` too. The entry's
+    hash is not recomputed, so an approval given before the hook was edited still reads as one.
+    """
+    try:
+        config = _load(env) or {}
+        state = (config.get("hooks") or {}).get("state") or {}
+        want = _norm_path(str((Path(repo_root) / HOOKS_RELPATH).resolve()))
+        return any(
+            _norm_path(path) == want and where == [_snake(event), str(group), "0"]
+            and bool(value.get("trusted_hash")) and value.get("enabled") is not False
+            for key, value in state.items()
+            for path, *where in [str(key).rsplit(":", 3)]
+        )
+    except Exception:  # noqa: BLE001 - an unreadable config is an approval nobody can show
+        return False
+
+
 def codex_hooks_reviewed(repo_root: Path, *, env: Mapping[str, str] | None = None) -> str:
     """Informational: ``reviewed`` / ``unreviewed`` (missing ``hooks.state`` entries) / ``unknown``.
 

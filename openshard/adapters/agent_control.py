@@ -1,18 +1,20 @@
-"""``openshard control hook claude``: the organisation's rules, applied before Claude Code acts.
+"""``openshard control hook <agent>``: the organisation's rules, applied before Claude Code or Codex acts.
 
 Capture only observes. This hook is separate and opt-in (``openshard control
-install claude``): it answers Claude Code's ``PreToolUse`` with ``deny`` or
-``ask`` when an organisation rule applies, and with nothing otherwise. It never
-answers ``allow``, which would skip Claude Code's own permission prompt.
+install claude`` or ``codex``): it answers the agent's ``PreToolUse`` with
+``deny`` or ``ask`` when an organisation rule applies, and with nothing
+otherwise. It never answers ``allow``, which would skip the agent's own prompt.
+Codex cannot be answered ``ask`` (it ignores the answer and runs the step), so
+for Codex everything that needs a person is refused, with the reason.
 
-Each answer is one line in ``.openshard/claude_sessions/control/`` and becomes
+Each answer is one line in ``.openshard/control/`` and becomes
 ``capture.agent_control`` on the Receipt. The block says what Openshard told
-Claude Code, not what Claude Code then did. It is kept apart from
+the agent, not what the agent then did. It is kept apart from
 ``policy_decisions``, which only runs Openshard itself controlled may carry
 (``history.shard.OPENSHARD_CONTROL_KEYS``).
 
 Limits: a settings file the agent can edit can be edited by the agent. Only
-Claude Code's managed settings, set by an administrator, make a hook
+the agent's managed settings, set by an administrator, make a hook
 impossible to remove. See docs/agent-control.md.
 """
 
@@ -27,7 +29,9 @@ from typing import Any, TextIO
 from openshard.adapters.agent_control_log import record
 from openshard.policy.agent_gate import evaluate_tool_call, repository_of
 from openshard.policy.agent_policy import current_policy
-from openshard.policy.decision import PolicyDecision, make_ask
+from openshard.policy.command_execution import ACTION_COMMAND_EXEC
+from openshard.policy.decision import PolicyDecision, make_ask, make_deny
+from openshard.policy.file_mutation import ACTION_FILE_WRITE
 from openshard.sync.policies import (
     OrganisationPolicyState,
     PolicyUnavailable,
@@ -48,8 +52,23 @@ def decide(payload: Mapping[str, Any], env: Mapping[str, str]) -> tuple[PolicyDe
     return evaluate_tool_call(payload.get("tool_name"), payload.get("tool_input"), cwd, rules), state
 
 
-def run_hook(stdin: TextIO, stdout: TextIO, env: Mapping[str, str] | None = None) -> None:
-    """Answer one hook call. A payload this cannot read, or a fault here, asks the person rather than passing."""
+def _rule(decision: PolicyDecision) -> str:
+    """Which kind of rule was met, as a fixed code (``history.agent_control.RULES``)."""
+    if decision.action == ACTION_COMMAND_EXEC:
+        return "blocked_command" if decision.decision == "deny" else "unclear_command"
+    if decision.action == ACTION_FILE_WRITE:
+        return "blocked_file" if decision.decision == "deny" else "file_needs_approval"
+    return "rules_not_read"
+
+
+def _refusal(ask: PolicyDecision) -> PolicyDecision:
+    """An ``ask`` as Codex can be told it: refused, saying a person has to decide."""
+    reason = f"{ask.reason}. Codex can't pause here to ask a person, so Openshard refused it"
+    return make_deny(ask.action, ask.resource, reason, source=ask.source, severity="medium")
+
+
+def run_hook(stdin: TextIO, stdout: TextIO, env: Mapping[str, str] | None = None, *, agent: str = "claude") -> None:
+    """Answer one hook call. A payload this cannot read, or a fault here, goes to a person rather than passing."""
     env = os.environ if env is None else env
     state = None
     payload: dict[str, Any] = {}
@@ -64,15 +83,19 @@ def run_hook(stdin: TextIO, stdout: TextIO, env: Mapping[str, str] | None = None
                             source="organisation_policy")
     if decision is None:
         return
+    rule = _rule(decision)
+    if agent == "codex" and decision.decision == "ask":
+        decision = _refusal(decision)
     stdout.write(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse", "permissionDecision": decision.decision,
         "permissionDecisionReason": f"Openshard: {decision.reason}.",
     }}) + "\n")
     session_id, cwd = payload.get("session_id"), payload.get("cwd")
-    if isinstance(session_id, str) and isinstance(cwd, str):
-        project = Path(env.get("CLAUDE_PROJECT_DIR") or cwd)
+    if isinstance(session_id, str) and isinstance(cwd, str) and not payload.get("review_only"):
+        # Codex reports the command's own folder as cwd, but runs this hook in the session's.
+        project = Path(env.get("CLAUDE_PROJECT_DIR") or (os.getcwd() if agent == "codex" else cwd))
         record(repository_of(project / "_") or project, session_id, {
-            "at": decision.created_at, "decision": decision.decision, "action": decision.action,
+            "at": decision.created_at, "decision": decision.decision, "action": decision.action, "rule": rule,
             "reason": decision.reason, "policy_version": state.version if state else None,
             "policy_source": state.source if state else "unavailable",
         })
