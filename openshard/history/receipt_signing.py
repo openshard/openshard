@@ -759,14 +759,17 @@ def reseal_after_attestation(history_dir: Path, attestation: dict) -> list[SealO
         return [_disabled(history_dir, rid)] if isinstance(rid, str) and rid else []
     outcomes: list[SealOutcome] = []
     try:
-        from openshard.history.store import load_history
+        from openshard.history.store import last_record_naming
         from openshard.verification.post_session import evidence_for_entry
 
-        stored = load_history(history_dir / "runs.jsonl", coerce=False)
-        named = [rid for e in stored if (rid := stored_receipt_id(e)) and evidence_for_entry(e, [attestation])]
+        # Only a record with a receipt id is ever sealed, and an attestation names it by that id alone.
+        rid = stored_receipt_id(attestation)
+        named = rid is not None and last_record_naming(
+            history_dir / "runs.jsonl", rid,
+            lambda e: stored_receipt_id(e) == rid and bool(evidence_for_entry(e, [attestation])))
     except Exception:  # an unreadable history never fails the attestation write
         return outcomes
-    for rid in dict.fromkeys(named):
+    if rid is not None and named:
         outcomes.append(_guarded(history_dir, rid, partial(
             _seal_one, history_dir, history_dir / "runs.jsonl", rid, amendment=True)))
     return outcomes

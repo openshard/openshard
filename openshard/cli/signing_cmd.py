@@ -163,16 +163,11 @@ def _fail(as_json: bool, status: str, message: str, code: int = 1) -> NoReturn:
 
 
 def _local_target(receipt_ref: str | None, as_json: bool):
-    from openshard.cli.main import _load_latest_run, _load_run_entries, _locate_history
+    from openshard.cli.main import _load_latest_run, _locate_history
+    from openshard.history.store import last_record_with_id
 
     loc = _locate_history()
-    found: tuple[int | None, dict] | None
-    if receipt_ref:
-        matches = [(i, e) for i, e in enumerate(_load_run_entries(loc.runs_path))
-                   if receipt_ref in (e.get("receipt_id"), e.get("shard_id"), e.get("run_id"))]
-        found = matches[-1] if matches else None
-    else:
-        found = _load_latest_run(loc.runs_path)
+    found = last_record_with_id(loc.runs_path, receipt_ref) if receipt_ref else _load_latest_run(loc.runs_path)
     if found is None:
         _fail(as_json, "not_found", f"No receipt matches {receipt_ref!r}." if receipt_ref
               else "No receipt to check yet: run or capture an agent task first.")

@@ -2246,10 +2246,10 @@ def _select_entry(runs_path: Path, ref: str | None) -> dict | None:
     if not ref:
         latest = _load_latest_run(runs_path)
         return latest[1] if latest is not None else None
-    for entry in reversed(_load_run_entries(runs_path)):
-        if ref in (entry.get("receipt_id"), entry.get("shard_id"), entry.get("run_id")):
-            return entry
-    return None
+    from openshard.history.store import last_record_with_id
+
+    found = last_record_with_id(runs_path, ref)
+    return found[1] if found is not None else None
 
 
 @cli.command("verify")
