@@ -217,7 +217,8 @@ def _related_tests(stems: set[str], test_files: Iterable[str]) -> list[str]:
         if not is_python_test(test):
             continue
         body = tested_name(test)
-        if any(body == stem or body.startswith(stem + "_") for stem in stems):
+        # The modules it can be a test of: its whole name, or any part of it that ends before a "_".
+        if body in stems or any(ch == "_" and body[:i] in stems for i, ch in enumerate(body)):
             out.append(test)
     return out
 

@@ -29,6 +29,7 @@ from openshard.history.views import (
     search_hit_to_dict,
     shard_to_dict,
 )
+from openshard.learning.signals import LearningIndex, LearningIndexCache
 
 try:
     from mcp.server.mcpserver import MCPServer
@@ -112,6 +113,14 @@ class _ToolCall:
             pass
 
 
+def _learning_index(root: Path, repo: str, cache: LearningIndexCache) -> LearningIndex:
+    """What the background worker already derived when it is still true, else a fresh read of the history."""
+    from openshard.learning.snapshot import current_index
+
+    published = current_index(root, repo=repo)
+    return published if published is not None else cache.load(root, repo=repo)
+
+
 def build_server(*, repo_path: Path | None = None) -> MCPServer:
     """Build the OpenShard MCP server, scoped to one repository's history.
 
@@ -123,6 +132,7 @@ def build_server(*, repo_path: Path | None = None) -> MCPServer:
     """
     mcp = MCPServer(SERVER_NAME, instructions=SERVER_INSTRUCTIONS)
     cache = history_query.HistoryCache()  # for this server's lifetime; re-read when the files change
+    learning = LearningIndexCache()  # same lifetime; keeps only what learning uses of each record
 
     @mcp.tool()
     def recent_shards(limit: int = DEFAULT_LIMIT, repo: str | None = None) -> list[dict[str, Any]]:
@@ -337,12 +347,12 @@ def build_server(*, repo_path: Path | None = None) -> MCPServer:
         empty when nothing relevant is known. At most 5 signals."""
         from openshard.learning.retrieval import MAX_LIMIT as LEARNING_MAX
         from openshard.learning.retrieval import consult
-        from openshard.learning.signals import load_learning_index, repo_key
+        from openshard.learning.signals import repo_key
 
         with _ToolCall("learning_signals") as call:
             root = repo_path or Path.cwd()
             key = repo_key(root)
-            ctx = consult(task or "", load_learning_index(root, repo=key), repo=key,
+            ctx = consult(task or "", _learning_index(root, key, learning), repo=key,
                           limit=max(0, min(int(limit), LEARNING_MAX)))
             call.results = len(ctx.retrieved)
         return {

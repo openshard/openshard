@@ -108,18 +108,20 @@ def usage_group() -> None:
 @click.option("--json", "as_json", is_flag=True, default=False)
 def usage_show(receipt_ref: str | None, as_json: bool) -> None:
     """What this Receipt's tokens and cost rest on: observed, reconciled, estimated or unknown."""
+    from openshard.history.locate import locate_history
+    from openshard.history.store import last_record_with_id, newest_record
     from openshard.history.usage_evidence import (
         effective_usage,
         load_usage_attestations,
         usage_attestations_for_entry,
     )
 
-    root, entries = _history()
-    picked = _select(entries, receipt_ref)
+    loc = locate_history(with_identity=False)
+    picked = last_record_with_id(loc.runs_path, receipt_ref) if receipt_ref else newest_record(loc.runs_path)
     if picked is None:
         raise click.ClickException("no matching Receipt in this repository's history")
     _, entry = picked
-    atts = usage_attestations_for_entry(entry, load_usage_attestations(root / ".openshard"))
+    atts = usage_attestations_for_entry(entry, load_usage_attestations(loc.root / ".openshard"))
     usage = effective_usage(entry, atts)
     rid = entry.get("receipt_id") if isinstance(entry.get("receipt_id"), str) else None
     if as_json:

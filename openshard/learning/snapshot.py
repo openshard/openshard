@@ -750,6 +750,32 @@ def lookup_snapshot(store: Path, *, budget_ms: float = DEFAULT_BUDGET_MS,
     return done(AVAILABLE, **value)
 
 
+# A history written this recently may change again without its size or
+# modification time moving (coarse filesystem clocks), so it is read instead.
+_SETTLED_SECONDS = 2.0
+
+
+def current_index(root: Path, *, repo: str, now: datetime | None = None) -> LearningIndex | None:
+    """The published index for *repo*, only when it still describes the whole history.
+
+    For a reader that otherwise derives the signals itself (the MCP server).
+    None, so the caller reads the history, unless the snapshot was derived for
+    this repository from ``runs.jsonl`` exactly as it is now, with no signal
+    left out. ``observations`` is empty: the snapshot does not keep them.
+    Never raises.
+    """
+    now = now or datetime.now(UTC)
+    found = lookup_snapshot(root / ".openshard", budget_ms=MAX_BUDGET_MS, now=now)
+    if not found.available or found.trimmed or found.repo != repo or found.source is None:
+        return None
+    # Compared after the lookup: a write during it is seen here.
+    if found.source != stat_key(root / ".openshard" / "runs.jsonl"):
+        return None
+    if found.source[1] / 1e9 > time.time() - _SETTLED_SECONDS:
+        return None
+    return found.index
+
+
 __all__ = [
     "AVAILABLE",
     "REBUILD_STATUSES",
@@ -758,6 +784,7 @@ __all__ = [
     "MAX_SNAPSHOT_BYTES",
     "LearningSnapshot",
     "build_snapshot",
+    "current_index",
     "identity_basis",
     "lookup_budget_ms",
     "lookup_snapshot",

@@ -302,7 +302,7 @@ class HistoryCache:
         self._key: tuple | None = None
         self._groups: list[_ShardGroup] = []
         self._history_dir: Path | None = None
-        self._lines: dict[str, dict] = {}
+        self._lines: dict[bytes, dict] = {}
         self._attestations: list[dict] = []
         # file index -> (entry, attestations, searchable text of the Receipt built from them)
         self._searchable: dict[int, tuple[dict, list[dict], dict[str, str]]] = {}
@@ -715,6 +715,8 @@ _PATH_RE = re.compile(
     r"|[\w-]{2,}\.(?:" + "|".join(_CODE_EXTENSIONS) + r")\b",
     re.IGNORECASE,
 )
+_PATH_RUN_RE = re.compile(r"[\w./\\-]+")  # every character _PATH_RE can match
+_EXTENSION_RE = re.compile(r"\.[A-Za-z0-9]", re.IGNORECASE)
 # Per-field keyword weights and fixed bonuses. Kept explicit and small so a
 # match's score is always explainable from its `signals` list.
 _WEIGHT_TASK = 2
@@ -765,10 +767,16 @@ def _query_terms(task: str) -> list[str]:
 def _extract_path_mentions(task: str) -> list[str]:
     """File-like substrings mentioned in *task*, in first-seen order, deduped."""
     seen: list[str] = []
-    for m in _PATH_RE.finditer(task or ""):
-        token = m.group(0).strip(".,;:()[]{}'\"")
-        if token and token not in seen:
-            seen.append(token)
+    text = task or ""
+    for run in _PATH_RUN_RE.finditer(text):
+        # Every path ends in an extension. _PATH_RE tries each character of a
+        # long run without one, such as a pasted hex or base64 blob.
+        if not _EXTENSION_RE.search(text, run.start(), run.end()):
+            continue
+        for m in _PATH_RE.finditer(text, run.start(), run.end()):
+            token = m.group(0).strip(".,;:()[]{}'\"")
+            if token and token not in seen:
+                seen.append(token)
     return seen
 
 
