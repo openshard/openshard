@@ -52,6 +52,7 @@ from openshard.osn.agent_loop import (
     verification_progress_fields,
 )
 from openshard.osn.budget import STATUS_BUDGET_EXHAUSTED, BudgetExhausted, BudgetLedger
+from openshard.osn.files import list_files
 from openshard.policy.command_execution import organisation_command_blocked
 from openshard.policy.decision import PolicyDecision, make_deny
 from openshard.policy.file_mutation import Approver, FileMutationGate
@@ -400,9 +401,7 @@ def create_isolated_copy(repo_root: Path) -> Path:
 
 
 def _list_files(root: Path) -> list[str]:
-    return sorted(
-        p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()
-    )
+    return list_files(root)
 
 
 def _as_text(v: str | bytes | None) -> str:

@@ -32,6 +32,7 @@ from typing import Any
 
 from openshard.osn.agent_loop import STOP_CANCELLED, run_attempt_turns
 from openshard.osn.decompose import Subtask
+from openshard.osn.files import list_files
 from openshard.osn.model_provider import AGENT_SYSTEM_PROMPT, AttemptUsage, IterativeModelProvider
 from openshard.policy.decision import PolicyDecision, make_deny
 from openshard.policy.file_mutation import FileMutationGate, FileMutationOutcome
@@ -251,7 +252,7 @@ def _run_one(
         system_prompt=AGENT_SYSTEM_PROMPT + WORKER_SYSTEM_NOTE,
     )
     turn_provider.set_plan(plan)
-    repo_files = sorted(p.relative_to(sandbox).as_posix() for p in sandbox.rglob("*") if p.is_file())
+    repo_files = list_files(sandbox)
     worker_text = _subtask_task_text(task, plan, spec.subtask)
 
     def _verify(paths: list[str]):

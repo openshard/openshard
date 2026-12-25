@@ -90,10 +90,6 @@ def file_role(rel: str) -> str:
     return ROLE_OTHER
 
 
-def _skipped(rel: str) -> bool:
-    return any(part in _SKIP_DIRS for part in PurePosixPath(rel.replace("\\", "/")).parts[:-1])
-
-
 @dataclass
 class RepoMap:
     """The rendered map and the counts the Receipt records (never the text)."""
@@ -120,9 +116,15 @@ class RepoMap:
 def build_repo_map(root: Path, files: list[str]) -> RepoMap:
     """The map of *files* (repo-relative, as the loop lists them) under *root*. Never raises."""
     rels = [f.replace("\\", "/") for f in files if isinstance(f, str) and f.strip()]
-    kept = [r for r in rels if not _skipped(r)]
-    roles = Counter(file_role(r) for r in kept)
-    dirs = Counter(str(PurePosixPath(r).parent) for r in kept)
+    kept: list[str] = []
+    dirs: Counter[str] = Counter()
+    for rel in rels:
+        path = PurePosixPath(rel)
+        if _SKIP_DIRS.isdisjoint(path.parts[:-1]):
+            kept.append(rel)
+            dirs[str(path.parent)] += 1
+    role_of = {r: file_role(r) for r in kept}
+    roles = Counter(role_of[r] for r in kept)
 
     lines: list[str] = [f"Repository map (observed from the files; {len(rels)} files"
                         + (f", {len(rels) - len(kept)} in vendored/generated trees not mapped" if len(kept) != len(rels) else "")
@@ -135,8 +137,8 @@ def build_repo_map(root: Path, files: list[str]) -> RepoMap:
 
     order = {ROLE_ENTRYPOINT: 0, ROLE_SOURCE: 1, ROLE_TESTS: 2}
     candidates = sorted(
-        (r for r in kept if file_role(r) in order and r.lower().endswith(PY_SUFFIXES + JS_SUFFIXES)),
-        key=lambda r: (order[file_role(r)], r),
+        (r for r in kept if role_of[r] in order and r.lower().endswith(PY_SUFFIXES + JS_SUFFIXES)),
+        key=lambda r: (order[role_of[r]], r),
     )
     lines.append("Top-level definitions (name only; read_file for bodies):")
     mapped = symbols_total = 0
@@ -158,7 +160,7 @@ def build_repo_map(root: Path, files: list[str]) -> RepoMap:
             continue
         extra = len(names) - MAX_MAP_SYMBOLS
         more = f" (+{extra}{'+' if len(names) >= _SYMBOL_COUNT_CAP else ''} more)" if extra > 0 else ""
-        role = file_role(rel)
+        role = role_of[rel]
         tag = "" if role == ROLE_SOURCE else f" ({role})"
         line = f"{rel}{tag}: " + ", ".join(names[:MAX_MAP_SYMBOLS]) + more
         if chars + len(line) + 1 > MAX_MAP_CHARS:
