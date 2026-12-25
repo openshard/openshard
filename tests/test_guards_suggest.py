@@ -77,6 +77,15 @@ def test_old_agent_lines_outside_the_window_are_not_a_correction(tmp_path):
     assert len(find_corrections(repo, window_days=60)) == 1
 
 
+def test_a_correction_in_a_file_with_spaces_in_its_name_is_found(tmp_path):
+    repo = _repo(tmp_path)
+    _commit(repo, "my docs/how to.md", "v = 1\n", "start", "2026-11-01T10:00:00Z")
+    bad = _commit(repo, "my docs/how to.md", "v = 2\n", AGENT, "2026-11-02T10:00:00Z")
+    _commit(repo, "my docs/how to.md", "v = 3\n", "fix", "2026-11-03T10:00:00Z")
+    [c] = find_corrections(repo)
+    assert (c.bad, c.files, c.lines_changed) == (bad, ["my docs/how to.md"], 1)
+
+
 def test_agent_marks_are_read_from_trailers_only():
     assert _agent_of("Openshard-Agent: Cursor") == ("Cursor", "observed")
     assert _agent_of("Claude-Session: https://claude.ai/code/session_x") == ("Claude Code (cloud)", "declared")

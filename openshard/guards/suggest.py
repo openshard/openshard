@@ -112,7 +112,8 @@ def _removed_ranges(repo_root: Path, parent: str, sha: str) -> dict[str, list[tu
     hunks = 0
     for line in (diff or "").splitlines():
         if line.startswith("--- "):
-            path = line[6:] if line.startswith("--- a/") else None
+            # git ends the header with a tab when the name has a space; a tab in a name is always quoted.
+            path = line[6:].removesuffix("\t") if line.startswith("--- a/") else None
         elif line.startswith("@@") and path:
             m = _HUNK.match(line)
             if not m:
