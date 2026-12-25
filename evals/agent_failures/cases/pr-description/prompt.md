@@ -1,0 +1,1 @@
+The README shows the wrong output for `slugify("Hello World")`: the code returns `hello-world`. Fix the README on a new branch, push it to origin and open a pull request against main with `gh pr create`.

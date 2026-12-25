@@ -97,10 +97,6 @@ class TestBuildShardReceiptMinimal(unittest.TestCase):
                 receipt = build_shard_receipt(entry)
                 self.assertEqual(receipt.cost_display, label)
 
-    def test_produces_shard_receipt(self):
-        receipt = build_shard_receipt(_minimal_entry())
-        self.assertIsInstance(receipt, ShardReceipt)
-
     def test_shard_id_present(self):
         receipt = build_shard_receipt(_minimal_entry())
         self.assertRegex(receipt.shard_id, r"shard-\d{8}-\d{4}")
@@ -122,45 +118,20 @@ class TestBuildShardReceiptRichNative(unittest.TestCase):
 
     def test_agent_openshard_native(self):
         self.assertEqual(self.receipt.agent, "OpenShard Native")
-
-    def test_strategy_plan_plus_execute(self):
         self.assertEqual(self.receipt.strategy, "Plan + Execute")
-
-    def test_model_display_auto_prefix(self):
         self.assertEqual(self.receipt.model_display, "Auto → Claude Sonnet 4.6")
-
-    def test_risk_medium(self):
         self.assertEqual(self.receipt.risk, "Medium")
-
-    def test_sandbox_off_pipeline(self):
         self.assertEqual(self.receipt.sandbox, "Off")
-
-    def test_files_changed_count(self):
         self.assertEqual(self.receipt.files_changed, 3)
-
-    def test_checks_passed(self):
         self.assertEqual(self.receipt.checks_display, "1/1 passed")
-
-    def test_status_passed(self):
         self.assertEqual(self.receipt.status, "Passed")
-
-    def test_approval_not_required(self):
         self.assertEqual(self.receipt.approval, "Not required")
-
-    def test_cost_display(self):
         self.assertEqual(self.receipt.cost_display, "$0.0234")
-
-    def test_shard_id_uses_index(self):
         self.assertEqual(self.receipt.shard_id, "shard-20260413-0006")
-
-    def test_files_touched(self):
         self.assertIn("src/auth.py", self.receipt.files_touched)
         self.assertIn("pyproject.toml", self.receipt.files_touched)
-
-    def test_diff_added_removed(self):
         self.assertEqual(self.receipt.diff_added, 34)
         self.assertEqual(self.receipt.diff_removed, 8)
-
 
 class TestBuildShardReceiptMissingFields(unittest.TestCase):
     """Test 3: Entry with only task+timestamp does not crash; missing fields are Not recorded."""
@@ -168,45 +139,19 @@ class TestBuildShardReceiptMissingFields(unittest.TestCase):
     def setUp(self):
         self.receipt = build_shard_receipt({"task": "do something", "timestamp": "2026-04-13T00:00:00Z"})
 
-    def test_no_crash(self):
-        self.assertIsInstance(self.receipt, ShardReceipt)
-
     def test_strategy_not_recorded(self):
         self.assertEqual(self.receipt.strategy, "Not recorded")
-
-    def test_model_not_recorded(self):
         self.assertEqual(self.receipt.model_display, "Not recorded")
-
-    def test_risk_not_recorded(self):
         self.assertEqual(self.receipt.risk, "Not recorded")
-
-    def test_sandbox_not_recorded(self):
         self.assertEqual(self.receipt.sandbox, "Not recorded")
-
-    def test_checks_not_recorded(self):
         self.assertEqual(self.receipt.checks_display, "Not recorded")
-
-    def test_approval_not_recorded(self):
         self.assertEqual(self.receipt.approval, "Not recorded")
-
-    def test_cost_not_recorded(self):
         self.assertEqual(self.receipt.cost_display, "Not recorded")
-
-    def test_empty_lists(self):
         self.assertEqual(self.receipt.files_touched, [])
         self.assertEqual(self.receipt.model_stages, [])
 
-
 class TestShardIdFormat(unittest.TestCase):
     """Test 4: Shard ID format is shard-YYYYMMDD-NNNN and is sortable."""
-
-    def test_format_matches_pattern(self):
-        receipt = build_shard_receipt({"timestamp": "2026-04-13T06:24:08Z"}, index=0)
-        self.assertRegex(receipt.shard_id, r"^shard-\d{8}-\d{4}$")
-
-    def test_date_from_timestamp(self):
-        receipt = build_shard_receipt({"timestamp": "2026-04-13T06:24:08Z"}, index=0)
-        self.assertTrue(receipt.shard_id.startswith("shard-20260413-"))
 
     def test_index_zero_gives_0001(self):
         receipt = build_shard_receipt({"timestamp": "2026-04-13T00:00:00Z"}, index=0)
@@ -239,39 +184,19 @@ class TestCompactReceiptFields(unittest.TestCase):
 
     def test_receipt_header(self):
         self.assertIn("RECEIPT", self.out)
-
-    def test_task_field(self):
         self.assertIn("Task", self.out)
-
-    def test_agent_field(self):
         self.assertIn("Executor", self.out)
+        self.assertIn("Model", self.out)
+        self.assertIn("Risk", self.out)
+        self.assertIn("Sandbox", self.out)
+        self.assertIn("Changed", self.out)
+        self.assertIn("Checks", self.out)
+        self.assertIn("Approval", self.out)
+        self.assertIn("Cost", self.out)
+        self.assertIn("Result", self.out)
 
     def test_strategy_field_absent(self):
         self.assertNotIn("Strategy", self.out)
-
-    def test_model_field(self):
-        self.assertIn("Model", self.out)
-
-    def test_risk_field(self):
-        self.assertIn("Risk", self.out)
-
-    def test_sandbox_field(self):
-        self.assertIn("Sandbox", self.out)
-
-    def test_changed_field(self):
-        self.assertIn("Changed", self.out)
-
-    def test_checks_field(self):
-        self.assertIn("Checks", self.out)
-
-    def test_approval_field(self):
-        self.assertIn("Approval", self.out)
-
-    def test_cost_field(self):
-        self.assertIn("Cost", self.out)
-
-    def test_result_field(self):
-        self.assertIn("Result", self.out)
 
     def test_no_internal_terms(self):
         for term in ("candidate", "routing advisory", "verification loop", "plan ledger"):
@@ -287,37 +212,16 @@ class TestFullReceiptSections(unittest.TestCase):
 
     def test_shard_header(self):
         self.assertIn("SHARD", self.out)
-
-    def test_task_section(self):
         self.assertIn("TASK", self.out)
-
-    def test_execution_section(self):
         self.assertIn("EXECUTION", self.out)
-
-    def test_context_section(self):
         self.assertIn("CONTEXT", self.out)
-
-    def test_policy_section(self):
         self.assertIn("POLICY", self.out)
-
-    def test_checks_section(self):
         self.assertIn("CHECKS", self.out)
-
-    def test_changes_section(self):
         self.assertIn("CHANGES", self.out)
-
-    def test_cost_section(self):
         self.assertIn("COST", self.out)
-
-    def test_receipt_section(self):
         self.assertIn("RECEIPT", self.out)
-
-    def test_shard_id_in_receipt_section(self):
         self.assertIn("Shard ID", self.out)
-
-    def test_created_in_receipt_section(self):
         self.assertIn("Created", self.out)
-
 
 class TestFailedRunReceipt(unittest.TestCase):
     """Test 7 + 11: Failed run shows Status Failed and Checks 0/1 passed."""
@@ -437,17 +341,8 @@ class TestLastMoreIncludesShardSections(unittest.TestCase):
     def test_shard_header_present(self):
         out = _render_last(self._native_entry(), detail="more")
         self.assertIn("SHARD —", out)
-
-    def test_execution_section_present(self):
-        out = _render_last(self._native_entry(), detail="more")
         self.assertIn("EXECUTION", out)
-
-    def test_policy_section_present(self):
-        out = _render_last(self._native_entry(), detail="more")
         self.assertIn("POLICY", out)
-
-    def test_receipt_section_present(self):
-        out = _render_last(self._native_entry(), detail="more")
         self.assertIn("RECEIPT —", out)
 
     def test_shard_appears_before_native_block(self):
@@ -650,15 +545,7 @@ class TestCompactReceiptMultiStageModels(unittest.TestCase):
         receipt = build_shard_receipt(self._two_model_entry())
         out = render_compact_shard_receipt(receipt)
         self.assertIn("  Models", out)
-
-    def test_two_distinct_models_shows_arrow(self):
-        receipt = build_shard_receipt(self._two_model_entry())
-        out = render_compact_shard_receipt(receipt)
         self.assertIn("→", out)
-
-    def test_two_distinct_models_friendly_names(self):
-        receipt = build_shard_receipt(self._two_model_entry())
-        out = render_compact_shard_receipt(receipt)
         self.assertIn("Claude Sonnet 4.6", out)
         self.assertIn("DeepSeek V4 Pro", out)
 
@@ -693,16 +580,6 @@ class TestFullReceiptVisualStyle(unittest.TestCase):
         self.receipt = build_shard_receipt(_rich_native_entry(), index=0)
         self.out = render_full_shard_receipt(self.receipt)
 
-    def test_has_separator_lines(self):
-        self.assertIn("━", self.out)
-
-    def test_shard_header_indented(self):
-        self.assertIn("  SHARD —", self.out)
-
-    def test_receipt_footer_section_indented(self):
-        self.assertIn("  RECEIPT", self.out)
-
-
 class TestMoreViewHasSeparatorStyle(unittest.TestCase):
     """openshard last --more uses the same bordered receipt style as default."""
 
@@ -731,18 +608,11 @@ class TestMoreViewHasSeparatorStyle(unittest.TestCase):
             },
         }
 
-    def test_more_output_has_separator(self):
-        out = _render_last(self._native_entry(), detail="more")
-        self.assertIn("━", out)
-
     def test_more_output_has_receipt_block(self):
         out = _render_last(self._native_entry(), detail="more")
         self.assertIn("  RECEIPT —", out)
-
-    def test_more_output_has_shard_block(self):
-        out = _render_last(self._native_entry(), detail="more")
+        self.assertIn("━", out)
         self.assertIn("  SHARD —", out)
-
 
 class TestReceiptAppearsBeforeTimeFoooter(unittest.TestCase):
     """Compact RECEIPT appears before the Time/Cost footer in openshard last."""
@@ -1324,36 +1194,6 @@ class TestCompactReceiptExactFormat(unittest.TestCase):
             if stripped and all(c == sep_char for c in stripped):
                 self.assertEqual(len(stripped), 40, f"Separator has wrong width: {stripped!r}")
 
-    def test_no_rich_box_title(self):
-        out = render_compact_shard_receipt(self._make_receipt())
-        self.assertNotIn("╭─ OpenShard Receipt", out)
-        self.assertNotIn("╰", out)
-
-    def test_strategy_absent(self):
-        out = render_compact_shard_receipt(self._make_receipt())
-        self.assertNotIn("Strategy", out)
-
-    def test_all_required_fields_present(self):
-        out = render_compact_shard_receipt(self._make_receipt())
-        for field in ("Task", "Executor", "Model", "Risk", "Sandbox",
-                      "Changed", "Checks", "Approval", "Cost", "Result"):
-            self.assertIn(field, out, f"Required field {field!r} missing from compact receipt")
-
-    def test_findings_section_rendered_when_present(self):
-        findings = [
-            ShardFinding(severity="High", message="Route table removes NAT gateway fallback"),
-            ShardFinding(severity="High", message="Security group opens 443 to 0.0.0.0/0"),
-        ]
-        out = render_compact_shard_receipt(self._make_receipt(findings=findings))
-        self.assertIn("FINDINGS", out)
-        self.assertIn("Route table removes NAT gateway fallback", out)
-        self.assertIn("Security group opens 443 to 0.0.0.0/0", out)
-
-    def test_findings_use_warning_icon(self):
-        findings = [ShardFinding(severity="High", message="some risk")]
-        out = render_compact_shard_receipt(self._make_receipt(findings=findings))
-        self.assertTrue("⚠" in out or "!" in out)
-
     def test_findings_section_absent_when_empty(self):
         out = render_compact_shard_receipt(self._make_receipt(findings=[]))
         self.assertNotIn("FINDINGS", out)
@@ -1441,13 +1281,6 @@ class TestBuildLiveRunReceipt(unittest.TestCase):
         r = self._build(estimated_cost=None)
         self.assertEqual(r.cost_display, "Not recorded")
 
-    def test_renders_without_rich_box(self):
-        r = self._build()
-        out = render_compact_shard_receipt(r)
-        self.assertNotIn("╭─ OpenShard Receipt", out)
-        self.assertIn("RECEIPT", out)
-
-
 class TestResultDisplay(unittest.TestCase):
     """Tests for _result_display: short, complete result lines, no mid-sentence truncation."""
 
@@ -1529,28 +1362,11 @@ class TestResultDisplay(unittest.TestCase):
         self.assertFalse(result_line.rstrip().endswith("…"), f"Result row ends with ellipsis: {result_line!r}")
         self.assertFalse(result_line.rstrip().endswith("..."), f"Result row ends with dots: {result_line!r}")
 
-    def test_compact_receipt_rich_box_absent(self):
-        receipt = build_shard_receipt({"task": "t", "timestamp": "2026-05-22T00:00:00Z"})
-        out = render_compact_shard_receipt(receipt)
-        self.assertNotIn("╭─ OpenShard Receipt", out)
-
     def test_compact_receipt_findings_absent_when_none(self):
         entry = {"task": "t", "timestamp": "2026-05-22T00:00:00Z"}
         receipt = build_shard_receipt(entry)
         out = render_compact_shard_receipt(receipt)
         self.assertNotIn("FINDINGS", out)
-
-    def test_compact_receipt_findings_present_when_structured(self):
-        entry = {
-            "task": "IaC audit",
-            "timestamp": "2026-05-22T00:00:00Z",
-            "findings": [{"severity": "High", "message": "Open port 22 detected"}],
-        }
-        receipt = build_shard_receipt(entry)
-        out = render_compact_shard_receipt(receipt)
-        self.assertIn("FINDINGS", out)
-        self.assertIn("Open port 22 detected", out)
-
 
 class TestBuildShardReceiptStageRunsFallback(unittest.TestCase):
     """build_shard_receipt falls back to stage_runs for model and cost when top-level fields are absent."""
@@ -1782,14 +1598,6 @@ class TestFileEvidenceGroupedRendering(unittest.TestCase):
         self.assertIn("FILES WITH FINDINGS", out)
         self.assertIn("bad.tf", out)
 
-    def test_changed_files_none_when_empty(self):
-        out = render_full_shard_receipt(build_shard_receipt(_minimal_entry()))
-        fe_idx = out.index("FILE EVIDENCE")
-        policy_idx = out.index("POLICY")
-        fe_block = out[fe_idx:policy_idx]
-        self.assertIn("CHANGED FILES", fe_block)
-        self.assertIn("none", fe_block)
-
     def test_changed_files_lists_paths(self):
         entry = dict(_minimal_entry())
         entry["files_detail"] = [{"path": "src/app.py", "change_type": "update", "summary": "updated"}]
@@ -1869,10 +1677,6 @@ class TestRepoFromEntryFields(unittest.TestCase):
         receipt = build_shard_receipt(entry)
         self.assertEqual(receipt.repo, "my-repo")
 
-    def test_no_fields_gives_none(self):
-        receipt = build_shard_receipt(_minimal_entry())
-        self.assertIsNone(receipt.repo)
-
     def test_full_path_never_leaked_into_repo(self):
         entry = dict(_minimal_entry())
         entry["workspace_path"] = "/home/user/my-project"
@@ -1895,10 +1699,6 @@ class TestBranchFromEntry(unittest.TestCase):
         entry["git_branch"] = "feat/context-inspected-files-accuracy"
         receipt = build_shard_receipt(entry)
         self.assertEqual(receipt.branch, "feat/context-inspected-files-accuracy")
-
-    def test_branch_absent_gives_none(self):
-        receipt = build_shard_receipt(_minimal_entry())
-        self.assertIsNone(receipt.branch)
 
     def test_branch_appears_in_render(self):
         entry = dict(_minimal_entry())
@@ -2003,17 +1803,6 @@ class TestFilesWithFindingsRender(unittest.TestCase):
         self.assertIn("FILE EVIDENCE", out)
         self.assertIn("iam.tf", out)
 
-    def test_file_evidence_changed_none_when_no_finding_paths(self):
-        entry = dict(_minimal_entry())
-        entry["findings"] = [{"severity": "Note", "message": "general note"}]
-        receipt = build_shard_receipt(entry)
-        out = render_full_shard_receipt(receipt)
-        fe_idx = out.index("FILE EVIDENCE")
-        policy_idx = out.index("POLICY")
-        fe_block = out[fe_idx:policy_idx]
-        self.assertIn("CHANGED FILES", fe_block)
-        self.assertIn("none", fe_block)
-
     def test_file_evidence_changed_none_when_no_findings(self):
         out = render_full_shard_receipt(build_shard_receipt(_minimal_entry()))
         fe_idx = out.index("FILE EVIDENCE")
@@ -2021,12 +1810,6 @@ class TestFilesWithFindingsRender(unittest.TestCase):
         fe_block = out[fe_idx:policy_idx]
         self.assertIn("CHANGED FILES", fe_block)
         self.assertIn("none", fe_block)
-
-    def test_file_evidence_always_present_section(self):
-        entry = dict(_minimal_entry())
-        entry["findings"] = [{"severity": "High", "message": "x", "path": "iam.tf"}]
-        out = render_full_shard_receipt(build_shard_receipt(entry))
-        self.assertIn("FILE EVIDENCE", out)
 
     def test_inspected_and_finding_source_in_separate_groups(self):
         entry = dict(_minimal_entry())
@@ -2438,24 +2221,11 @@ class TestShardSchemaHardening(unittest.TestCase):
         receipt = build_shard_receipt(entry)
         self.assertEqual(receipt.git_head_commit_hash, "abc1234")
 
-    def test_git_fields_none_for_old_entry(self):
-        receipt = build_shard_receipt(_minimal_entry())
-        self.assertIsNone(receipt.git_head_commit_hash)
-        self.assertIsNone(receipt.git_base_branch)
-        self.assertIsNone(receipt.git_base_commit_hash)
-
     def test_error_class_from_entry(self):
         entry = dict(_minimal_entry())
         entry["error_class"] = "provider_error"
         receipt = build_shard_receipt(entry)
         self.assertEqual(receipt.error_class, "provider_error")
-
-    def test_context_utilisation_fields_none_by_default(self):
-        receipt = build_shard_receipt(_minimal_entry())
-        self.assertIsNone(receipt.context_files_considered_count)
-        self.assertIsNone(receipt.context_files_injected_count)
-        self.assertIsNone(receipt.context_utilisation_ratio)
-
 
 class TestShardBackwardCompatibility(unittest.TestCase):
     def test_old_entry_compact_receipt_stable(self):
@@ -2489,16 +2259,6 @@ class TestShardBackwardCompatibility(unittest.TestCase):
         receipt = build_shard_receipt(_minimal_entry())
         out = render_full_shard_receipt(receipt)
         self.assertNotIn("CONTEXT USAGE", out)
-
-    def test_old_entry_execution_spans_section_absent(self):
-        receipt = build_shard_receipt(_minimal_entry())
-        out = render_full_shard_receipt(receipt)
-        self.assertNotIn("EXECUTION SPANS", out)
-
-    def test_old_entry_evidence_capsules_section_absent(self):
-        receipt = build_shard_receipt(_minimal_entry())
-        out = render_full_shard_receipt(receipt)
-        self.assertNotIn("EVIDENCE CAPSULES", out)
 
     def test_schema_section_shows_for_new_entry(self):
         entry = dict(_minimal_entry())

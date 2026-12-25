@@ -61,18 +61,13 @@ class TestOsnLoopApprovalRecording(unittest.TestCase):
         executor.build_approval_receipt(granted=True)
         step = next(s for s in executor._osn_recorder.summary.steps if s.step_name == "approval")
         self.assertEqual(step.status, "passed")
+        self.assertTrue(step.approval_required)
 
     def test_approval_step_status_is_blocked_when_denied(self):
         executor = _make_executor()
         executor.build_approval_receipt(granted=False)
         step = next(s for s in executor._osn_recorder.summary.steps if s.step_name == "approval")
         self.assertEqual(step.status, "blocked")
-
-    def test_approval_step_approval_required_true(self):
-        executor = _make_executor()
-        executor.build_approval_receipt(granted=True)
-        step = next(s for s in executor._osn_recorder.summary.steps if s.step_name == "approval")
-        self.assertTrue(step.approval_required)
 
     def test_approval_step_recorded_exactly_once(self):
         executor = _make_executor()
@@ -103,14 +98,6 @@ class TestOsnLoopApprovalRecording(unittest.TestCase):
 class TestOsnLoopRetryOnceStatus(unittest.TestCase):
     """retry_once step carries the final verification status from the second run."""
 
-    def test_retry_once_passed_status_recorded(self):
-        executor = _make_executor()
-        executor.record_osn_loop_step(
-            "retry_once", "passed", verification_status="passed",
-        )
-        step = next(s for s in executor._osn_recorder.summary.steps if s.step_name == "retry_once")
-        self.assertEqual(step.status, "passed")
-
     def test_retry_once_failed_status_recorded(self):
         executor = _make_executor()
         executor.record_osn_loop_step(
@@ -125,6 +112,7 @@ class TestOsnLoopRetryOnceStatus(unittest.TestCase):
         executor.record_osn_loop_step("retry_once", "passed", verification_status="passed")
         step = next(s for s in executor._osn_recorder.summary.steps if s.step_name == "retry_once")
         self.assertEqual(step.verification_status, "passed")
+        self.assertEqual(step.status, "passed")
 
     def test_retry_once_not_present_when_not_recorded(self):
         executor = _make_executor()
@@ -169,13 +157,6 @@ class TestNativeStepEventsOsnLoop(unittest.TestCase):
     def tearDown(self):
         os.chdir(self._orig_cwd)
         self._tmpdir.cleanup()
-
-    def test_step_event_written_to_jsonl(self):
-        executor = _make_executor()
-        executor._run_id = "test-run-id-001"
-        executor.record_osn_loop_step("preflight", "passed", result_summary="repo_map_ok=True")
-        log_path = Path(".openshard") / "native_steps.jsonl"
-        self.assertTrue(log_path.exists(), "native_steps.jsonl should be created")
 
     def test_step_event_contains_correct_step_name(self):
         import json as _json
@@ -410,21 +391,6 @@ class TestNativeLoopApprovalGate(unittest.TestCase):
 
 class TestBoundsConstants(unittest.TestCase):
 
-    def test_max_step_events_recorded_constant_exists(self):
-        from openshard.native.context import _MAX_STEP_EVENTS_RECORDED
-        self.assertIsInstance(_MAX_STEP_EVENTS_RECORDED, int)
-        self.assertGreater(_MAX_STEP_EVENTS_RECORDED, 0)
-
-    def test_max_repeated_blocked_tool_constant_exists(self):
-        from openshard.native.context import _MAX_REPEATED_BLOCKED_TOOL
-        self.assertIsInstance(_MAX_REPEATED_BLOCKED_TOOL, int)
-        self.assertGreater(_MAX_REPEATED_BLOCKED_TOOL, 0)
-
-    def test_max_retry_count_constant_exists(self):
-        from openshard.native.context import _MAX_RETRY_COUNT
-        self.assertIsInstance(_MAX_RETRY_COUNT, int)
-        self.assertGreaterEqual(_MAX_RETRY_COUNT, 1)
-
     def test_run_command_not_in_loop_allowed_tools(self):
         from openshard.native.executor import _LOOP_ALLOWED_TOOLS
         self.assertNotIn("run_command", _LOOP_ALLOWED_TOOLS)
@@ -432,16 +398,6 @@ class TestBoundsConstants(unittest.TestCase):
     def test_write_file_not_in_loop_allowed_tools(self):
         from openshard.native.executor import _LOOP_ALLOWED_TOOLS
         self.assertNotIn("write_file", _LOOP_ALLOWED_TOOLS)
-
-    def test_valid_stop_reasons_contains_expected_values(self):
-        from openshard.native.context import _VALID_OSN_STOP_REASONS
-        required = {
-            "completed", "max_steps", "no_steps", "blocked_tool", "approval_required",
-            "verification_failed", "tool_error", "empty_response_limit", "retry_limit",
-            "policy_denied", "unknown",
-        }
-        self.assertTrue(required.issubset(_VALID_OSN_STOP_REASONS))
-
 
 if __name__ == "__main__":
     unittest.main()

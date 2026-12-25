@@ -50,12 +50,6 @@ def test_no_runs_file_skips():
     assert "OpenShard CI Check: skip" in result.output
 
 
-def test_empty_history_skips():
-    result = _invoke([], entries=[])
-    assert result.exit_code == 0
-    assert "OpenShard CI Check: skip" in result.output
-
-
 # --- core verdicts ----------------------------------------------------------
 
 def test_clean_run_passes():

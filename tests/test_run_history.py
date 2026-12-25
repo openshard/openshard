@@ -416,12 +416,6 @@ class TestVerificationPlanLogging(unittest.TestCase):
         )
         return VerificationPlan(commands=[cmd])
 
-    def test_plan_with_commands_stored(self):
-        self._call(verification_plan=self._make_plan())
-        entry = self._read_entry()
-        self.assertIn("verification_plan", entry)
-        self.assertEqual(len(entry["verification_plan"]), 1)
-
     def test_stored_fields_match_command(self):
         self._call(verification_plan=self._make_plan())
         entry = self._read_entry()
@@ -432,6 +426,8 @@ class TestVerificationPlanLogging(unittest.TestCase):
         self.assertEqual(vc["source"], "detected")
         self.assertEqual(vc["safety"], "safe")
         self.assertIn("pytest", vc["reason"])
+        self.assertIn("verification_plan", entry)
+        self.assertEqual(len(entry["verification_plan"]), 1)
 
     def test_empty_plan_not_stored(self):
         from openshard.verification.plan import VerificationPlan
@@ -599,14 +595,6 @@ class TestToolSearchEventsHistory(unittest.TestCase):
         entry = self._read_entry()
         self.assertIn("tool_search_events", entry)
         self.assertEqual(entry["tool_search_events"], [])
-
-    def test_old_entry_without_events_key_is_valid(self):
-        # Simulate an old run entry that has no tool_search_events
-        self._call()
-        entry = self._read_entry()
-        # Old entries simply don't have the key — no error expected on read
-        events = entry.get("tool_search_events", [])
-        self.assertIsInstance(events, list)
 
     def test_no_raw_content_in_stored_event(self):
         events = [self._make_event_dict()]

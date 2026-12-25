@@ -26,7 +26,7 @@ counts rather than claiming ``no_history``.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -149,9 +149,7 @@ def build_history_evidence(
     return HistoryEvidence(per_model=per_model, harness=harness, entries_scanned=scanned)
 
 
-def history_evidence_from_lines(lines: Iterable[str], *, harness: str | None = None) -> HistoryEvidence:
-    """Evidence from the first ``MAX_ENTRIES_SCANNED`` lines of a ``runs.jsonl``. Pure."""
-    outcomes: list[RoutingOutcome] = []
+def _parsed(lines: Iterable[str]) -> Iterator[dict]:
     for i, line in enumerate(lines):
         if i >= MAX_ENTRIES_SCANNED:
             break
@@ -163,10 +161,22 @@ def history_evidence_from_lines(lines: Iterable[str], *, harness: str | None = N
         except ValueError:
             continue
         if isinstance(entry, dict):
-            try:
-                outcomes.append(outcome_from_receipt(entry))
-            except Exception:
-                continue
+            yield entry
+
+
+def history_evidence_from_lines(lines: Iterable[str], *, harness: str | None = None) -> HistoryEvidence:
+    """Evidence from the first ``MAX_ENTRIES_SCANNED`` lines of a ``runs.jsonl``. Pure."""
+    return history_evidence_from_entries(_parsed(lines), harness=harness)
+
+
+def history_evidence_from_entries(entries: Iterable[dict], *, harness: str | None = None) -> HistoryEvidence:
+    """Evidence from Receipts already parsed; one that yields no outcome is skipped. Pure."""
+    outcomes: list[RoutingOutcome] = []
+    for entry in entries:
+        try:
+            outcomes.append(outcome_from_receipt(entry))
+        except Exception:
+            continue
     return build_history_evidence(outcomes, harness=harness)
 
 
@@ -191,6 +201,7 @@ __all__ = [
     "HistoryEvidence",
     "ModelHistory",
     "build_history_evidence",
+    "history_evidence_from_entries",
     "history_evidence_from_lines",
     "load_history_evidence",
 ]

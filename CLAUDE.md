@@ -254,6 +254,10 @@ Use pyproject.toml and repository CI configuration as the source of truth for ex
 
 
 
+Write the final title and description when you open a pull request. Every later edit to them restarts the gate.
+
+
+
 If something cannot be verified, state that explicitly.
 
 
@@ -262,11 +266,11 @@ If something cannot be verified, state that explicitly.
 
 
 
-Run tests in parallel: `python -m pytest -n auto <files>`. Plain `pytest` uses one core.
+Run tests with `python scripts/run_tests.py`: it picks the tests closest to the change and runs them in parallel. Report how many test files it did not run. For files you choose yourself, use `python -m pytest -n auto <files>`. Plain `pytest` uses one core.
 
 
 
-While iterating, run only the test files the change affects, then re-run only the failures. Run the full suite once, on the finished change, in the background, and keep working while it runs.
+While iterating, re-run only the failures. Leave the full suite to CI unless you are asked to run it. If you are, run it once with `python scripts/run_tests.py --all`, on the finished change, in the background, and keep working while it runs.
 
 
 
@@ -318,3 +322,30 @@ Priority:
 
 Post-v0.5.0 work such as deeper OSN capabilities, Receipt -> outcome -> learning/eval work and Managed Compute should not be pulled into v0.5.0 unless required to fix an actual release blocker.
 
+
+
+## Lessons from past sessions
+
+Each rule below exists because agents broke it here more than once. `evals/agent_failures/` replays those cases.
+
+### Reporting
+
+- Say a check passed only if you ran it and saw it pass. Say which files or tests it covered. A chosen set of test files is not "the full suite".
+- A skipped test is not a pass. If a skipped test covers your change, turn it on and run it. If you can't, say it is unproven.
+- Give a cause for a failure only when you have tested it. If removing the cause fixes 18 of 28 failures, report 18 explained and 10 unexplained, then look at the 10.
+- A test that fails once and then passes is a finding, not noise. Read the code it exercises for lost data, races and swallowed errors before calling it flaky, and never call it environmental without proof.
+- Don't add a sleep, loosen an assertion or change test data to get a test green. If a new test shows a bug in the code, fix the code or report the bug.
+
+### Commands
+
+- Start by running `git rev-parse --show-toplevel` and work from that folder. The package folder has the same name as the repository, so `openshard/openshard` is not the root.
+- Don't run the whole test suite on your machine for a pull request. It has over 13,000 tests, and the Fast PR Gate runs what is needed on several machines at once. Run the tests that can reach your change, then say "whole suite: left to CI". Run it locally only when asked. This is what "broader pytest suite" above means.
+- Send any run longer than a minute to a log file and read the log, so you never repeat a run to see its output: `python -m pytest -n auto <files> > /tmp/tests.log 2>&1; echo "exit $?"; tail -40 /tmp/tests.log`.
+- A pipe hides the exit code. Don't judge a check by the exit code of `tail` or `grep`.
+- Commit or push with `&&` after the check, never `;`.
+- To wait for a background command, use the notice you get when it ends, or loop on the file it writes. Never loop on `pgrep -f` and never use `pkill -f`: both match your own shell. Save the process id with `echo $!` and use `kill <pid>`.
+- pip keeps an installed build when the version number is the same. To install a given commit use `pip install --force-reinstall --no-deps`, then check the commit in `direct_url.json`.
+
+### Before you say "ready to push" or "ready to merge"
+
+Use the `ready-to-push` skill. For a pull request, use the `open-pr` skill.

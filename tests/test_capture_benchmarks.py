@@ -21,7 +21,8 @@ def test_benchmark_observes_two_receipt_updates(script, options, agents, monkeyp
     monkeypatch.delenv("OPENSHARD_CAPTURE_DISABLE", raising=False)
     monkeypatch.setenv("OPENSHARD_HOME", str(tmp_path / "unrelated-home"))
     result = subprocess.run(
-        [sys.executable, str(root / "scripts" / f"{script}.py"), *options, "2", "--json"],
+        # A slow runner must not trip the script's own early stop: this checks the folds, not the speed.
+        [sys.executable, str(root / "scripts" / f"{script}.py"), *options, "2", "--json", "--max-seconds", "80"],
         cwd=root,
         capture_output=True,
         text=True,

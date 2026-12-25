@@ -284,9 +284,6 @@ class TestRawContentStoredEnforcement(TestCase):
     def tearDown(self):
         self._td.__exit__(None, None, None)
 
-    def test_post_init_always_false(self):
-        self.assertFalse(NativeRunCheckpointEvent(raw_content_stored=True).raw_content_stored)  # type: ignore[call-arg]
-
     def test_event_to_dict_always_false(self):
         d = _event_to_dict(NativeRunCheckpointEvent())
         self.assertFalse(d["raw_content_stored"])

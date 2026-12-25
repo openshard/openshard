@@ -9,17 +9,6 @@ from openshard.native.repo_context import (
 )
 
 
-class TestNativeRepoContextSummaryDefaults(unittest.TestCase):
-    def test_defaults(self):
-        s = NativeRepoContextSummary()
-        self.assertEqual(s.total_files, 0)
-        self.assertEqual(s.top_level_dirs, [])
-        self.assertEqual(s.package_files, [])
-        self.assertEqual(s.test_markers, [])
-        self.assertEqual(s.likely_stack_markers, [])
-        self.assertFalse(s.truncated)
-
-
 class TestBuildRepoContextSummary(unittest.TestCase):
 
     def test_empty_input(self):
@@ -181,25 +170,9 @@ class TestRenderRepoContextSummary(unittest.TestCase):
         s = self._full_summary()
         rendered = render_repo_context_summary(s)
         self.assertIn("files: 42", rendered)
-
-    def test_render_includes_stack(self):
-        s = self._full_summary()
-        rendered = render_repo_context_summary(s)
         self.assertIn("python", rendered)
-
-    def test_render_includes_packages(self):
-        s = self._full_summary()
-        rendered = render_repo_context_summary(s)
         self.assertIn("pyproject.toml", rendered)
-
-    def test_render_includes_dirs(self):
-        s = self._full_summary()
-        rendered = render_repo_context_summary(s)
         self.assertIn("src", rendered)
-
-    def test_render_includes_test_markers(self):
-        s = self._full_summary()
-        rendered = render_repo_context_summary(s)
         self.assertIn("tests/test_main.py", rendered)
 
     def test_render_caps_test_markers_at_five(self):

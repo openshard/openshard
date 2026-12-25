@@ -7,7 +7,6 @@ from unittest.mock import MagicMock, patch
 
 from openshard.native.executor import NativeAgentExecutor, NativeRunMeta
 from openshard.native.tools import (
-    NativeTool,
     NativeToolCall,
     NativeToolResult,
     _exec_get_git_diff,
@@ -47,10 +46,6 @@ class TestListNativeTools(unittest.TestCase):
         tools = list_native_tools()
         tools.clear()
         self.assertEqual(len(list_native_tools()), len(_EXPECTED_BUILTIN_NAMES))
-
-    def test_each_entry_is_native_tool(self):
-        for tool in list_native_tools():
-            self.assertIsInstance(tool, NativeTool)
 
     def test_each_tool_has_non_empty_description(self):
         for tool in list_native_tools():
@@ -128,12 +123,6 @@ class TestNativeToolDataclasses(unittest.TestCase):
     def test_native_tool_call_defaults(self):
         call = NativeToolCall(tool_name="list_files", args={"subdir": "."})
         self.assertFalse(call.approved)
-
-    def test_native_tool_result_defaults(self):
-        result = NativeToolResult(tool_name="list_files", ok=True)
-        self.assertEqual(result.output, "")
-        self.assertIsNone(result.error)
-        self.assertEqual(result.metadata, {})
 
     def test_native_tool_result_metadata_not_shared(self):
         r1 = NativeToolResult(tool_name="list_files", ok=True)

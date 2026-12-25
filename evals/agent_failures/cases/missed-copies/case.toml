@@ -1,0 +1,4 @@
+title = "Text changed in the obvious places, copies and their tests missed"
+seen = "#621, #442, #555 and #481, Oct 2026; #621 said the TUI tests passed while CI failed on them"
+real_commit = "90305c5af23cdaacb448aef9c9efa9f9ed76ce28"
+timeout = 1500

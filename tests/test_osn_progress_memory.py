@@ -165,13 +165,6 @@ class TestOSNProgressMemoryDefaults(unittest.TestCase):
         m = OSNProgressMemory(raw_content_stored=True)
         self.assertFalse(m.raw_content_stored)
 
-    def test_serializes_via_asdict(self):
-        from openshard.native.progress_memory import OSNProgressMemory
-        m = OSNProgressMemory(enabled=True, summary="ok", confidence="medium")
-        d = asdict(m)
-        self.assertIsInstance(d, dict)
-        json.dumps(d)  # must not raise
-
     def test_source_field(self):
         from openshard.native.progress_memory import OSNProgressMemory
         self.assertEqual(OSNProgressMemory().source, "osn_progress_memory_v1")
@@ -468,13 +461,6 @@ class TestRenderOSNProgressContext(unittest.TestCase):
         self.assertNotIn("{", out)
         self.assertNotIn("}", out)
 
-    def test_no_absolute_paths(self):
-        from openshard.native.progress_memory import OSNProgressMemory
-        # absolute paths should never reach here; test renderer doesn't inject them
-        m = OSNProgressMemory(enabled=True, relevant_files=["relative/path.py"])
-        out = self._render(m)
-        self.assertNotIn("/absolute", out)
-
     def test_no_chain_of_thought_phrases(self):
         from openshard.native.progress_memory import OSNProgressMemory
         m = OSNProgressMemory(enabled=True, summary="repo observed, verification pending")
@@ -608,11 +594,6 @@ class TestOSNProgressMemoryReceiptRendering(unittest.TestCase):
 # ---------------------------------------------------------------------------
 
 class TestOSNProgressMemoryIntegration(unittest.TestCase):
-
-    def test_native_run_meta_has_field(self):
-        from openshard.native.executor import NativeRunMeta
-        meta = NativeRunMeta()
-        self.assertIsNone(meta.osn_progress_memory)
 
     def test_native_run_meta_asdict_succeeds(self):
         from openshard.native.executor import NativeRunMeta

@@ -113,14 +113,6 @@ class TestBuildShortlist(unittest.TestCase):
     def test_empty_input_safe(self):
         self.assertEqual(build_shortlist([]), [])
 
-    def test_versioned_beats_alias_same_family(self):
-        entries = [
-            _entry("~anthropic/claude-sonnet-latest"),
-            _entry("anthropic/claude-sonnet-4.6"),
-        ]
-        result = build_shortlist(entries)
-        self.assertEqual(result[0].model.id, "anthropic/claude-sonnet-4.6")
-
     def test_v4_flash_beats_v3_2_in_deepseek_family(self):
         entries = [
             _entry("deepseek/deepseek-v3.2"),

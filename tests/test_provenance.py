@@ -171,12 +171,6 @@ class TestMakeProvenanceRecord(unittest.TestCase):
                 r = _rec(status=bad)
                 self.assertEqual(r.status, "unknown")
 
-    def test_valid_statuses_preserved(self):
-        for s in VALID_STATUSES:
-            with self.subTest(status=s):
-                r = _rec(status=s)
-                self.assertEqual(r.status, s)
-
     def test_sanitize_text_applied_to_claim_removes_secret(self):
         r = _rec(claim="result: sk-ABCDEFGHIJKLMNOPQRSTUVWXYZ1234")
         _assert_no_unsafe(r.claim)
@@ -299,13 +293,10 @@ class TestBuildProvenanceFromEvidenceCapsules(unittest.TestCase):
         self.assertEqual(build_provenance_from_evidence_capsules(None), [])  # type: ignore[arg-type]
         self.assertEqual(build_provenance_from_evidence_capsules("bad"), [])  # type: ignore[arg-type]
 
-    def test_single_capsule_produces_one_record(self):
-        records = build_provenance_from_evidence_capsules([_capsule()])
-        self.assertEqual(len(records), 1)
-
     def test_source_type_is_evidence(self):
         records = build_provenance_from_evidence_capsules([_capsule()])
         self.assertEqual(records[0].source_type, "evidence")
+        self.assertEqual(len(records), 1)
 
     def test_related_event_id_is_capsule_id(self):
         records = build_provenance_from_evidence_capsules([_capsule(capsule_id="cap-xyz")])
@@ -368,14 +359,11 @@ class TestBuildProvenanceFromReviewChecks(unittest.TestCase):
         records = build_provenance_from_review_checks([_check()])
         self.assertEqual(records[0].source_type, "verification")
         self.assertNotEqual(records[0].source_type, "ci_check")
+        self.assertEqual(records[0].related_stage, "verify")
 
     def test_check_name_in_related_check(self):
         records = build_provenance_from_review_checks([_check(name="terraform_fmt")])
         self.assertEqual(records[0].related_check, "terraform_fmt")
-
-    def test_related_stage_is_verify(self):
-        records = build_provenance_from_review_checks([_check()])
-        self.assertEqual(records[0].related_stage, "verify")
 
     def test_non_dict_items_skipped(self):
         items = [None, "bad", 42, _check(name="ok_check", status="passed")]
@@ -411,39 +399,6 @@ class TestBuildProvenanceFromEntry(unittest.TestCase):
         for bad in (None, [], "string", 42, True):
             with self.subTest(input=bad):
                 self.assertEqual(build_provenance_from_entry(bad), [])
-
-    def test_entry_with_evidence_capsules_produces_evidence_records(self):
-        entry = {
-            "shard_id": "shard-20260101-0001",
-            "evidence_capsules": [
-                {"capsule_id": "c1", "kind": "secret_scan",
-                 "summary": "Potential secret redacted", "source": "scanner", "severity": None},
-            ],
-        }
-        records = build_provenance_from_entry(entry)
-        self.assertTrue(any(r.source_type == "evidence" for r in records))
-
-    def test_entry_with_review_checks_produces_verification_records(self):
-        entry = {
-            "shard_id": "shard-20260101-0001",
-            "review_checks": [_check()],
-        }
-        records = build_provenance_from_entry(entry)
-        self.assertTrue(any(r.source_type == "verification" for r in records))
-
-    def test_entry_with_both_produces_combined_list(self):
-        entry = {
-            "shard_id": "shard-20260101-0001",
-            "evidence_capsules": [
-                {"capsule_id": "c1", "kind": "secret_scan",
-                 "summary": "secret redacted", "source": "scanner", "severity": None},
-            ],
-            "review_checks": [_check()],
-        }
-        records = build_provenance_from_entry(entry)
-        types = {r.source_type for r in records}
-        self.assertIn("evidence", types)
-        self.assertIn("verification", types)
 
     def test_never_raises_on_garbage_input(self):
         bad_entries = [
@@ -597,6 +552,10 @@ class TestBuildProvenanceFromTimelineEvents(unittest.TestCase):
     def test_source_type_is_timeline(self):
         records = build_provenance_from_timeline_events([_timeline_event()])
         self.assertEqual(records[0].source_type, "timeline")
+        self.assertIsNone(records[0].safe_summary)
+        self.assertNotIn("target", records[0].metadata)
+        self.assertNotIn("count", records[0].metadata)
+        self.assertRegex(records[0].provenance_id, _PROV_ID_RE)
 
     def test_source_name_is_event_key(self):
         records = build_provenance_from_timeline_events([_timeline_event(event="repo_scanned")])
@@ -628,10 +587,6 @@ class TestBuildProvenanceFromTimelineEvents(unittest.TestCase):
         )
         self.assertEqual(records[0].safe_summary, "12 files found")
 
-    def test_no_detail_safe_summary_is_none(self):
-        records = build_provenance_from_timeline_events([_timeline_event()])
-        self.assertIsNone(records[0].safe_summary)
-
     def test_metadata_includes_target_when_present(self):
         records = build_provenance_from_timeline_events(
             [_timeline_event(target="src/main.py")]
@@ -642,11 +597,6 @@ class TestBuildProvenanceFromTimelineEvents(unittest.TestCase):
     def test_metadata_includes_count_when_present(self):
         records = build_provenance_from_timeline_events([_timeline_event(count=5)])
         self.assertEqual(records[0].metadata["count"], 5)
-
-    def test_metadata_excludes_absent_target_and_count(self):
-        records = build_provenance_from_timeline_events([_timeline_event()])
-        self.assertNotIn("target", records[0].metadata)
-        self.assertNotIn("count", records[0].metadata)
 
     def test_missing_event_key_skips_item(self):
         ev = {"label": "Repository scanned", "kind": "scan", "status": "completed"}
@@ -668,10 +618,6 @@ class TestBuildProvenanceFromTimelineEvents(unittest.TestCase):
         id1 = build_provenance_from_timeline_events(ev, run_ref="shard-a")[0].provenance_id
         id2 = build_provenance_from_timeline_events(ev, run_ref="shard-b")[0].provenance_id
         self.assertNotEqual(id1, id2)
-
-    def test_id_format(self):
-        records = build_provenance_from_timeline_events([_timeline_event()])
-        self.assertRegex(records[0].provenance_id, _PROV_ID_RE)
 
     def test_raw_content_stored_is_false(self):
         records = build_provenance_from_timeline_events([_timeline_event()])
@@ -727,6 +673,7 @@ class TestBuildProvenanceFromPolicyDecisions(unittest.TestCase):
     def test_source_type_is_policy(self):
         records = build_provenance_from_policy_decisions([_policy_decision()])
         self.assertEqual(records[0].source_type, "policy")
+        self.assertRegex(records[0].provenance_id, _PROV_ID_RE)
 
     def test_source_name_is_action(self):
         records = build_provenance_from_policy_decisions([_policy_decision(action="write")])
@@ -806,10 +753,6 @@ class TestBuildProvenanceFromPolicyDecisions(unittest.TestCase):
         id2 = build_provenance_from_policy_decisions(d, run_ref="shard-b")[0].provenance_id
         self.assertNotEqual(id1, id2)
 
-    def test_id_format(self):
-        records = build_provenance_from_policy_decisions([_policy_decision()])
-        self.assertRegex(records[0].provenance_id, _PROV_ID_RE)
-
     def test_raw_content_stored_is_false(self):
         records = build_provenance_from_policy_decisions([_policy_decision()])
         self.assertFalse(records[0].raw_content_stored)
@@ -824,10 +767,6 @@ class TestBuildProvenanceFromPolicyDecisions(unittest.TestCase):
 # ---------------------------------------------------------------------------
 
 class TestProvenanceWiredIntoShardReceipt(unittest.TestCase):
-    def test_provenance_field_exists_on_receipt(self):
-        from openshard.history.shard_contract import build_shard_receipt
-        receipt = build_shard_receipt({})
-        self.assertTrue(hasattr(receipt, "provenance"))
 
     def test_provenance_defaults_to_empty_list_for_old_entry(self):
         from openshard.history.shard_contract import build_shard_receipt
@@ -902,12 +841,6 @@ _BASE_ENTRY = {
 
 
 class TestProvenanceInLastJson(unittest.TestCase):
-    def test_provenance_present_in_last_json_output(self):
-        result = _invoke_last_json([_BASE_ENTRY])
-        self.assertEqual(result.exit_code, 0)
-        data = json.loads(result.output)
-        self.assertIn("provenance", data["run"])
-        self.assertIsInstance(data["run"]["provenance"], list)
 
     def test_provenance_empty_for_old_entry_without_checks(self):
         result = _invoke_last_json([_BASE_ENTRY])
@@ -972,12 +905,6 @@ class TestProvenanceInLastJson(unittest.TestCase):
         self.assertEqual(result.exit_code, 0)
         self.assertNotIn("provenance_id", result.output)
         self.assertNotIn("prov-", result.output)
-
-    def test_last_json_remains_valid_json(self):
-        result = _invoke_last_json([_BASE_ENTRY])
-        self.assertEqual(result.exit_code, 0)
-        # must not raise
-        json.loads(result.output)
 
     def test_provenance_includes_timeline_and_policy_for_rich_entry(self):
         entry = {

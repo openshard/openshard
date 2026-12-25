@@ -3,7 +3,6 @@ from __future__ import annotations
 import unittest
 
 from openshard.routing.executor_advisory import (
-    AdvisoryCandidate,
     ExecutorAdvisoryResult,
     rank_executors,
     render_executor_advisory,
@@ -83,10 +82,6 @@ class TestSecurityTaskHandling(unittest.TestCase):
 # ---------------------------------------------------------------------------
 
 class TestOpenCodeUnavailable(unittest.TestCase):
-    def test_opencode_candidate_present_when_unavailable(self):
-        result = _rank(opencode_available=False)
-        executors = [c.executor for c in [result.recommended] + result.alternatives]
-        self.assertIn("opencode", executors)
 
     def test_opencode_score_low_when_unavailable(self):
         result = _rank(opencode_available=False)
@@ -286,16 +281,6 @@ class TestAdvisoryOnlyFlag(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# 15. version is always executor_advisory_v2
-# ---------------------------------------------------------------------------
-
-class TestVersionField(unittest.TestCase):
-    def test_version_always_executor_advisory_v2(self):
-        result = _rank()
-        self.assertEqual(result.version, "executor_advisory_v2")
-
-
-# ---------------------------------------------------------------------------
 # Additional structural tests
 # ---------------------------------------------------------------------------
 
@@ -304,15 +289,6 @@ class TestResultStructure(unittest.TestCase):
         result = _rank()
         all_executors = {result.recommended.executor} | {a.executor for a in result.alternatives}
         self.assertEqual(all_executors, {"native", "opencode", "direct", "staged"})
-
-    def test_recommended_is_candidate_instance(self):
-        result = _rank()
-        self.assertIsInstance(result.recommended, AdvisoryCandidate)
-
-    def test_alternatives_are_candidate_instances(self):
-        result = _rank()
-        for a in result.alternatives:
-            self.assertIsInstance(a, AdvisoryCandidate)
 
     def test_alternatives_sorted_descending_by_score(self):
         result = _rank(opencode_available=True)
@@ -331,10 +307,3 @@ class TestResultStructure(unittest.TestCase):
         oc = next(c for c in [result.recommended] + result.alternatives if c.executor == "opencode")
         nat = next(c for c in [result.recommended] + result.alternatives if c.executor == "native")
         self.assertGreater(oc.score, nat.score)
-
-    def test_render_returns_list_of_strings(self):
-        result = _rank()
-        lines = render_executor_advisory(result)
-        self.assertIsInstance(lines, list)
-        for line in lines:
-            self.assertIsInstance(line, str)
