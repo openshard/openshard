@@ -293,7 +293,6 @@ class OpenShardTui(App):
         super().__init__()
         self._path = path or Path.cwd()
         self._git_info: dict = {}
-        self._recent_runs: list[dict] | None = None
         self._guardrails: dict = {}
         self._output_lines: list[str] = []
         self._run_in_progress: bool = False
@@ -320,14 +319,12 @@ class OpenShardTui(App):
         yield Label("", id="status-msg")
 
     def on_mount(self) -> None:
-        from openshard.tui.state import get_guardrails, load_git_info, load_recent_runs
+        from openshard.tui.state import get_guardrails, load_git_info
 
         if not self._git_info:
             self._git_info = load_git_info(self._path)
         if not self._guardrails:
             self._guardrails = get_guardrails()
-        if self._recent_runs is None:
-            self._recent_runs = load_recent_runs(self._path)
 
         self._refresh_widgets()
         self._update_brand()
@@ -564,9 +561,6 @@ class OpenShardTui(App):
         )
 
         if refresh_after:
-            from openshard.tui.state import load_recent_runs
-
-            self._recent_runs = load_recent_runs(self._path)
             self._refresh_widgets()
 
     def _append_output(self, text: str) -> None:

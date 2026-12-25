@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -20,10 +22,9 @@ from openshard.tui.state import get_guardrails
 _SIZE = (120, 55)
 
 
-def _make_app(tmp_path, recent_runs=None, git_info=None):
+def _make_app(tmp_path, git_info=None):
     app = OpenShardTui(path=tmp_path)
     app._git_info = git_info or {"project_name": "test-project", "branch": "main", "state": "clean"}
-    app._recent_runs = [] if recent_runs is None else recent_runs
     app._guardrails = get_guardrails()
     return app
 
@@ -406,27 +407,55 @@ async def test_failed_run_diagnostic_does_not_expose_structured_findings_in_outp
     assert "leaked secret" not in text
 
 
+def _write_history(tmp_path, data: bytes) -> None:
+    (tmp_path / ".openshard").mkdir()
+    (tmp_path / ".openshard" / "runs.jsonl").write_bytes(data)
+
+
 @pytest.mark.asyncio
-async def test_recent_activity_refreshes_after_run(tmp_path):
-    app = _make_app(tmp_path)
-    mock_result = MagicMock()
-    mock_result.output = "done\n"
-    mock_result.exit_code = 0
-    mock_result.exception = None
+async def test_open_and_run_do_not_parse_whole_history(tmp_path):
+    _write_history(tmp_path, b"".join(b'{"timestamp": "t%d"}\n' % i for i in range(50)))
+    parsed = []
 
-    new_runs = [{"task": "refreshed task", "timestamp": "2026-05-18T00:00", "status": "passed", "duration": "2.0s"}]
+    def _counting_loads(raw, *args, **kwargs):
+        parsed.append(raw)
+        return json.loads(raw, *args, **kwargs)
 
-    with patch("openshard.tui.app.CliRunner") as mock_runner_cls:
+    fake_json = SimpleNamespace(loads=_counting_loads, JSONDecodeError=json.JSONDecodeError)
+    app = OpenShardTui(path=tmp_path)
+    mock_result = MagicMock(output="done\n", exit_code=0, exception=None)
+
+    with (
+        patch("openshard.tui.app.CliRunner") as mock_runner_cls,
+        patch("openshard.tui.state.json", fake_json),
+        patch("openshard.cli.ui.onboarding._should_run_onboarding", return_value=False),
+    ):
         mock_runner_cls.return_value.invoke.return_value = mock_result
-        with patch("openshard.tui.app.OpenShardTui._on_cli_result", wraps=app._on_cli_result):
-            with patch("openshard.tui.state.load_recent_runs", return_value=new_runs) as mock_load:
-                async with app.run_test(size=_SIZE) as pilot:
-                    ta = app.query_one("#task-input", TaskInput)
-                    ta.focus()
-                    ta.load_text("explain this repo")
-                    await pilot.press("enter")
-                    await pilot.pause(delay=0.3)
-                mock_load.assert_called()
+        async with app.run_test(size=_SIZE) as pilot:
+            await pilot.pause()
+            assert parsed == []
+            ta = app.query_one("#task-input", TaskInput)
+            ta.focus()
+            ta.load_text("explain this repo")
+            await pilot.press("enter")
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            assert "Done." in _text(app.query_one("#output-content", Static))
+
+    # Only the record of the run that just finished is needed for its summary.
+    assert parsed == ['{"timestamp": "t49"}']
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("data", [None, b"", b"not json\n\n{bad\n", b"\xff\xfe\n", b"[1, 2]\n"])
+async def test_opens_with_missing_or_corrupt_history(tmp_path, data):
+    if data is not None:
+        _write_history(tmp_path, data)
+    app = OpenShardTui(path=tmp_path)
+    with patch("openshard.cli.ui.onboarding._should_run_onboarding", return_value=False):
+        async with app.run_test(size=_SIZE) as pilot:
+            await pilot.pause()
+            assert "PROJECT" in _text(app.query_one("#header-project", Static))
 
 
 # ── Workflow packs commands ────────────────────────────────────────────────
