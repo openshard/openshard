@@ -69,6 +69,7 @@ _FLUSH_LOCK_TIMEOUT = 0.2
 
 STOP_UNAUTHORIZED = "unauthorized"  # the token is expired or revoked
 STOP_FULL = "journal_full"
+_PASSING_STOPS = ("busy", "backoff", "unavailable", "error")  # may clear by themselves, so worth trying again soon
 
 _wake = threading.Event()
 _background_active = False
@@ -94,6 +95,7 @@ class RemoteFlushReport:
     receipts: dict[str, Any] | None = None
     stopped: str | None = None
     repos: list[str] = field(default_factory=list)
+    retry_soon: bool = False  # a heartbeat was attempted and not accepted, or a session's flush hit a passing stop
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -269,6 +271,8 @@ def flush(
                     setattr(total, name, getattr(total, name) + getattr(part, name))
                 total.heartbeat = total.heartbeat or part.heartbeat
                 total.stopped = total.stopped or part.stopped
+                # ``stopped`` keeps only the first reason; a later session's passing one must not be lost.
+                total.retry_soon = total.retry_soon or part.retry_soon or part.stopped in _PASSING_STOPS
                 total.repos = list(dict.fromkeys([*total.repos, *part.repos]))
                 if part.receipts is not None:
                     if total.receipts is None:
@@ -364,6 +368,8 @@ def flush(
                 elif result.kind == "unauthorized":
                     spool.update_state(env, capture_id, stopped=STOP_UNAUTHORIZED)
                     report.stopped = STOP_UNAUTHORIZED
+                if not result.accepted:
+                    report.retry_soon = True
 
             state = spool.read_state(env) or state
             wants = bool(state.get("deliver")) if deliver is None else deliver
@@ -397,6 +403,7 @@ def flush(
             lock.__exit__(None, None, None)
     except Exception:
         report.stopped = report.stopped or "error"
+        report.retry_soon = True
         return report
 
 
@@ -630,11 +637,11 @@ def flush_periodically(stop: threading.Event, *, env: dict | os._Environ | None 
     """
     global _background_active
     _background_active = True
-    last_contact = 0.0
+    last_pass = 0.0
     try:
         while not stop.is_set():
             with carry_on("cloud_capture", env):
-                last_contact = _flush_tick(stop, env, last_contact)
+                last_pass = _flush_tick(stop, env, last_pass)
                 continue
             stop.wait(FLUSH_INTERVAL_SECONDS)  # only after a failure
     finally:
@@ -643,11 +650,17 @@ def flush_periodically(stop: threading.Event, *, env: dict | os._Environ | None 
             flush(env)
 
 
-def _flush_tick(stop: threading.Event, env: dict | os._Environ | None, last_contact: float) -> float:
-    """One wait and, when there is something to send, one flush. Returns when the Platform last heard from us."""
+def _flush_tick(stop: threading.Event, env: dict | os._Environ | None, last_pass: float) -> float:
+    """One wait and, when there is something to send or a heartbeat pass is due, one flush.
+
+    Returns when the last heartbeat pass settled, which is not when the Platform
+    last heard from us: a pass over sessions too quiet for a heartbeat sends
+    nothing and still counts. A pass that left a heartbeat unaccepted, or hit a
+    stop that may clear by itself, does not count, so the next tick tries again.
+    """
     woke = _wake.wait(FLUSH_INTERVAL_SECONDS)
     if stop.is_set():
-        return last_contact
+        return last_pass
     if woke:
         _wake.clear()
         # Let the burst that woke us finish arriving.
@@ -657,13 +670,14 @@ def _flush_tick(stop: threading.Event, env: dict | os._Environ | None, last_cont
         if resolve_connection(env) is None or (
             ConnectedSession.from_state(state.get("connected")) is None and not spool.connected_envs(env)
         ):
-            return last_contact
-    idle_for = time.time() - last_contact
-    if spool.pending_count(env) or woke or idle_for >= HEARTBEAT_SECONDS:
-        report = flush(env, heartbeat=idle_for >= HEARTBEAT_SECONDS)
-        if report.events_sent or report.heartbeat:
+            return last_pass
+    since_pass = time.time() - last_pass
+    due = since_pass >= HEARTBEAT_SECONDS
+    if spool.pending_count(env) or woke or due:
+        report = flush(env, heartbeat=due)
+        if due and not report.retry_soon and report.stopped not in _PASSING_STOPS:
             return time.time()
-    return last_contact
+    return last_pass
 
 
 __all__ = [
