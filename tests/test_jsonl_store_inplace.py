@@ -332,16 +332,43 @@ def test_seals_still_verify_after_in_place_updates_of_other_receipts(tmp_path, m
 # ---------------------------------------------------------------------------
 
 
-def _best_update_seconds(runs: Path, rounds: int) -> float:
-    best = float("inf")
-    for turn in range(rounds):
+def _best_update_seconds(runs: Path, rounds: int, monkeypatch: pytest.MonkeyPatch) -> tuple[float, int]:
+    """The fastest update without its waits in ``fsync``, and how many ``fsync`` calls the updates made.
+
+    How long ``fsync`` takes depends on what else is writing to the disk, not
+    on the update: on a busy one it can take 50 ms for a single line. Every update must also
+    find its line without reading the whole history: a 20 MB read can be too
+    quick for the time limit to notice.
+    """
+    waits: list[float] = []
+    fsync = os.fsync
+
+    def timed_fsync(fd: int) -> None:
         start = time.perf_counter()
-        upsert_jsonl(runs, _live("live", pad=20, turn=turn), _by("live"), key=_r("live"))
-        best = min(best, time.perf_counter() - start)
-    return best
+        fsync(fd)
+        waits.append(time.perf_counter() - start)
+
+    find_line = jsonl_store._find_line
+
+    def find_line_without_full_read(*args):
+        found, whole_file = find_line(*args)
+        assert whole_file is None, "an update read the whole history"
+        return found, whole_file
+
+    best, calls = float("inf"), 0
+    with monkeypatch.context() as patched:
+        patched.setattr(os, "fsync", timed_fsync)
+        patched.setattr(jsonl_store, "_find_line", find_line_without_full_read)
+        for turn in range(rounds):
+            waits.clear()
+            start = time.perf_counter()
+            upsert_jsonl(runs, _live("live", pad=20, turn=turn), _by("live"), key=_r("live"))
+            best = min(best, time.perf_counter() - start - sum(waits))
+            calls += len(waits)
+    return best, calls
 
 
-def test_live_receipt_update_cost_stays_flat_as_history_grows(tmp_path: Path) -> None:
+def test_live_receipt_update_cost_stays_flat_as_history_grows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A ratio of best-of-N timings, not absolute ms, so parallel load does not flake it.
 
     Before the change the large history cost ~30x the small one (a parse and
@@ -357,7 +384,8 @@ def test_live_receipt_update_cost_stays_flat_as_history_grows(tmp_path: Path) ->
         runs.write_bytes(runs.read_bytes() + (filler + "\n").encode())  # the live line is not last
         upsert_jsonl(runs, _live("live", pad=20), _by("live"), key=_r("live"))  # warm the index
         ino = _ino(runs)
-        costs.append(_best_update_seconds(runs, 15))
+        costs.append(_best_update_seconds(runs, 15, monkeypatch))
         assert _ino(runs) == ino  # every update was in place
-    small, large = costs
+    (small, small_syncs), (large, large_syncs) = costs
+    assert small_syncs == large_syncs > 0  # left out of the time, so counted instead
     assert large < max(small * 4, small + 0.01), f"small {small * 1e3:.2f} ms, large {large * 1e3:.2f} ms"
