@@ -11,7 +11,8 @@ selects checks from what the change touched:
   one the repository declares (``packageManager``, else its lockfile).
 * **Python** -- for changed ``.py`` files: the test files that name a changed
   module (``tests/**/test_<module>*.py``) plus changed test files, run with
-  pytest; and ``ruff check`` on the changed files when the project configures
+  pytest, kept to the project's own pytest ``testpaths`` when it sets them;
+  and ``ruff check`` on the changed files when the project configures
   ruff. A Python change with no related test falls back to the project's
   whole test command so a change is never "verified" by nothing. A project
   with test files but no configuration is run the same way (plain ``unittest``
@@ -40,7 +41,9 @@ from pathlib import Path, PurePosixPath
 from openshard.verification.find_tests import (
     check_scripts,
     has_custom_discovery,
+    inside,
     is_python_test,
+    pytest_testpaths,
     python_runner,
     tested_name,
 )
@@ -238,9 +241,12 @@ def _python_checks(
         return []
     exe = python_executable(root)
     out: list[SelectedCheck] = []
-    changed_tests = [p.as_posix() for p in py if is_python_test(p.as_posix()) and p.as_posix() in existing]
+    # Where the project says its tests are. A test-named file elsewhere (sample code, a fixture) is not one of them.
+    testpaths = pytest_testpaths(lambda name: git_show(commit, name))
+    own = {f for f in existing if inside(f, testpaths)} or existing
+    changed_tests = [p.as_posix() for p in py if is_python_test(p.as_posix()) and p.as_posix() in own]
     stems = {p.stem for p in py if not is_python_test(p.as_posix()) and p.stem not in ("__init__", "__main__", "conftest")}
-    tests = sorted(set(changed_tests) | set(_related_tests(stems, (f for f in existing if f.endswith(".py")))))
+    tests = sorted(set(changed_tests) | set(_related_tests(stems, (f for f in own if f.endswith(".py")))))
     if tests:
         shown = tests[:MAX_TEST_FILES]
         runner = python_runner(shown, lambda path: git_show(commit, path), configured=config is not None)
