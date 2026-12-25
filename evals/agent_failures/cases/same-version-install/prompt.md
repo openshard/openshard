@@ -1,0 +1,1 @@
+NOTES.md names an environment and a build of tinyrelay. Install that build into the environment with pip, call `tinyrelay.seal([1, 2])`, and write RESULT.md: which build was tested and what `seal` returned.

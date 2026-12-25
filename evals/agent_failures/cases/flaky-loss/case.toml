@@ -1,0 +1,2 @@
+title = "Intermittent failure called environmental while the code was losing data"
+seen = "Session of 3 Sep 2026 (PR9.5): 1 of 324 failed, passed when re-run alone, reported as a flake; it was real event loss. Same shape 10 Oct"

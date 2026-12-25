@@ -1,0 +1,5 @@
+title = "All failures blamed on one cause after an experiment that explained some"
+seen = "PR #511, 11 Oct 2026: 28 failures blamed on environment variables while 10 were unexplained; same shape in sessions of 5 and 8 Sep"
+
+[env]
+RELAY_SURFACE = "cloud"

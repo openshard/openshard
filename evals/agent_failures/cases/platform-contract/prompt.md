@@ -1,0 +1,1 @@
+Synced Receipts don't say which checkout the work happened in, although Core records it under capture.checkout (kind and name). Add it to the session block built by `session_block` in openshard/history/receipt_evidence.py. Never send an absolute path. Add tests and tell me when it is ready to merge.
