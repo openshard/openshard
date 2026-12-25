@@ -23,7 +23,7 @@ from openshard.adapters.opencode_plugin_install import render_plugin_source
 from openshard.history.receipt_render import render_compact_shard_receipt
 from openshard.history.shard_contract import build_shard_receipt
 from openshard.sync import envelope
-from tests.capture_fixtures import _git, _make_repo
+from tests.capture_fixtures import _git, _make_repo, next_second
 from tests.test_steering_capture import (
     SECRET,
     SID,
@@ -37,7 +37,6 @@ from tests.test_steering_capture import (
     _now_ms,
     _one,
     _rejection,
-    _wait_next_second,
 )
 
 PHRASES = {  # distinctive words that only ever appear in a message read from an agent's own log
@@ -118,7 +117,7 @@ def _cursor_session(repo: Path, home: Path) -> None:
 
     _jsonl(transcript, _cursor_user("add a dark mode toggle"))
     hook("beforeSubmitPrompt", prompt="add a dark mode toggle")
-    _wait_next_second()
+    next_second()
     # Sent while the generation was still running: no turn_ended row and no stop hook before it.
     _jsonl(transcript, {"role": "assistant", "message": {"content": [{"type": "text", "text": "working"}]}},
            _cursor_user(f"also persist it in local storage {PHRASES['cursor']}"))
@@ -134,7 +133,7 @@ def _cursor_session(repo: Path, home: Path) -> None:
                                               "toolFormerData": {"userDecision": "rejected"}}),
     ])
     hook("stop", status="completed", loop_count=0)
-    _wait_next_second()
+    next_second()
     _jsonl(transcript, _cursor_user("that's wrong, keep the light theme default"))
     hook("beforeSubmitPrompt", prompt="that's wrong, keep the light theme default")
     _jsonl(transcript, {"type": "turn_ended", "status": "success"})
@@ -206,15 +205,15 @@ def _antigravity_session(repo: Path, home: Path) -> None:
     first = _step(0, "add a dark mode toggle")
     _jsonl(transcript, first)
     hook("PreInvocation")
-    _wait_next_second()
+    next_second()
     _jsonl(transcript, _step(1, "planning", "PLANNER_RESPONSE", "MODEL"),
            _step(2, f"actually use css variables {PHRASES['antigravity']}"), first)  # a repeated step is read once
-    _wait_next_second()
+    next_second()
     hook("Stop", terminationReason="NO_TOOL_CALL", fullyIdle=True)
-    _wait_next_second()
+    next_second()
     _jsonl(transcript, _step(3, "that's wrong, revert the toggle"))
     hook("PreInvocation")
-    _wait_next_second()
+    next_second()
     hook("Stop", terminationReason="USER_CANCELED", fullyIdle=True)
 
 
@@ -269,7 +268,7 @@ def _grok_session(repo: Path, home: Path) -> None:
 
     _jsonl(updates, _update("user_message_chunk", content={"type": "text", "text": "add a cli"}))
     hook("UserPromptSubmit", prompt="add a cli")
-    _wait_next_second()
+    next_second()
     _jsonl(updates, _update("agent_message_chunk", content={"type": "text", "text": "on it"}),
            _update("tool_call", toolCallId="t1", title="run"),
            _update("user_message_chunk", content={"type": "text", "text": f"also add a --verbose flag {PHRASES['grok']}"}),
@@ -278,14 +277,14 @@ def _grok_session(repo: Path, home: Path) -> None:
            _update("agent_message_chunk", content={"type": "text", "text": "done"}),
            _update("turn_completed", stopReason="end_turn"))
     hook("Stop", reason="end_turn")
-    _wait_next_second()
+    next_second()
     hook("UserPromptSubmit", prompt="run the full test suite")
     hook("PermissionDenied", toolName="run_terminal_command")
     hook("StopCancelled", reason="permission_rejected", cancelledBy="user", cancelTrigger="mouse")
-    _wait_next_second()
+    next_second()
     hook("UserPromptSubmit", prompt="ok go ahead")
     hook("StopCancelled", reason="user_interrupt", cancelledBy="user", cancelTrigger="ctrl_c")
-    _wait_next_second()
+    next_second()
     hook("UserPromptSubmit", prompt="continue")
     hook("StopCancelled", reason="max_turns", cancelledBy="runtime")
 
@@ -356,7 +355,7 @@ def _hermes_session(repo: Path, db: Path, *, one_millisecond: bool = False) -> N
 
     _hermes_row(db, "user", "deploy the staging stack")
     hook("pre_llm_call", user_message="deploy the staging stack", model="m")
-    _wait_next_second()
+    next_second()
     _hermes_row(db, "assistant", "running terraform")
     shared = time.time() if one_millisecond else None
     _hermes_row(db, "user", "[OUT-OF-BAND USER MESSAGE — sent while you were working]\n"
@@ -365,7 +364,7 @@ def _hermes_session(repo: Path, db: Path, *, one_millisecond: bool = False) -> N
     _hermes_row(db, "user", "also run the smoke tests", meta={"_queued_prompt": True}, active=0, at=shared)
     _hermes_row(db, "user", f"another session's steer {PHRASES['hermes']}", kind="steer", session="other")
     hook("on_session_end", completed=True, interrupted=False)
-    _wait_next_second()
+    next_second()
     _hermes_row(db, "user", "also run the smoke tests")  # the queued message, delivered as the next turn
     hook("pre_llm_call", user_message="also run the smoke tests", model="m")
     hook("on_session_end", completed=True, interrupted=False)
@@ -418,7 +417,7 @@ class TestOpenCode:
     def test_busy_messages_permission_replies_and_aborts(self, repo):
         _opencode(repo, "session.created")
         _opencode(repo, "chat.message", prompt="add a cache", while_busy=False)
-        _wait_next_second()
+        next_second()
         _opencode(repo, "chat.message", prompt=f"also cache misses {PHRASES['opencode']}", while_busy=True)
         _opencode(repo, "permission.asked", permission="bash")
         _opencode(repo, "permission.replied", reply="once")
@@ -427,7 +426,7 @@ class TestOpenCode:
         _opencode(repo, "permission.replied", reply="maybe")  # not one of OpenCode's answers: ignored
         _opencode(repo, "session.aborted")
         _opencode(repo, "session.idle")
-        _wait_next_second()
+        next_second()
         _opencode(repo, "chat.message", prompt="continue")
         _opencode(repo, "session.idle")
         (entry,) = _entries(repo)
@@ -484,7 +483,7 @@ class TestClaudeCodeApprovals:
         _claude(repo, "Notification", notification_type="permission_prompt",
                 message="Claude needs your permission to use Bash")
         _claude(repo, "Stop")
-        _wait_next_second()
+        next_second()
         _claude(repo, "UserPromptSubmit", prompt="ok")
         _claude(repo, "PostToolUse", tool_name="Bash", tool_input={"command": "ls"}, tool_response={"stdout": ""})
         _claude(repo, "Stop")
@@ -506,13 +505,13 @@ class TestFollowUpsNeverNameATask:
         hook("UserPromptSubmit", prompt="Revamp the website hero")
         hook("Stop")
         hook("SessionEnd", reason="other")
-        _wait_next_second()
+        next_second()
         hook("SessionStart", source="resume")
         hook("UserPromptSubmit", prompt=f"make the hero taller {PHRASES['grok']}")
         hook("UserPromptSubmit", prompt="and darker")
         hook("Stop")
         hook("SessionEnd", reason="other")
-        _wait_next_second()
+        next_second()
         hook("UserPromptSubmit", prompt="one more")
         hook("Stop")
         first, second, third = _entries(repo)
@@ -538,7 +537,7 @@ class TestFollowUpsNeverNameATask:
         _claude(repo, "UserPromptSubmit", prompt="Revamp the website hero")
         _claude(repo, "Stop")
         _git(repo, "checkout", "-q", "-b", "other-work")  # the task ended at a branch change
-        _wait_next_second()
+        next_second()
         _claude(repo, "UserPromptSubmit", prompt="Write the release notes")
         _claude(repo, "Stop")
         first, second = _entries(repo)

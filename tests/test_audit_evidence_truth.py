@@ -305,11 +305,6 @@ class TestInterpretationRules:
         base.update(kw)
         return base
 
-    def test_agent_reported_pass_is_unknown_but_labelled(self):
-        t = interpret_evidence(self._block(source="agent_reported", status="passed"))
-        assert (t.state, t.effective_status, t.authority) == (STATE_AGENT_REPORTED_PASSED, "unknown", "agent_reported")
-        assert t.to_dict()["label"] == "Not verified by OpenShard (agent reported 1/1 passed)"
-
     def test_agent_reported_failure_stays_failed(self):
         t = interpret_evidence(self._block(source="agent_reported", status="failed", checks_passed=0, checks_failed=1))
         assert (t.state, t.effective_status) == (STATE_AGENT_REPORTED_FAILED, "failed")

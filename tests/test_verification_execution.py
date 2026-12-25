@@ -119,12 +119,6 @@ class TestBlockedCommand(unittest.TestCase):
         mock_echo.assert_not_called()
         mock_run.assert_not_called()
 
-    def test_blocked_no_subprocess_called(self):
-        with patch("subprocess.run") as mock_run, patch("click.echo"):
-            _run_verification_plan(_blocked_plan(), Path("/tmp"))
-        mock_run.assert_not_called()
-
-
 # ---------------------------------------------------------------------------
 # Safe paths
 # ---------------------------------------------------------------------------

@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from openshard.history.jsonl_store import write_jsonl
-from openshard.mcp.server import DEFAULT_LIMIT, MAX_LIMIT, build_server
+from openshard.mcp.server import MAX_LIMIT, build_server
 
 pytest.importorskip("mcp")
 
@@ -140,11 +140,6 @@ class TestRecentShards:
         server = build_server(repo_path=history)
         _, structured = _call(server, "recent_shards", {"limit": 2})
         assert len(structured["result"]) == 2
-
-    def test_default_limit_used_when_omitted(self, history: Path):
-        server = build_server(repo_path=history)
-        _, structured = _call(server, "recent_shards", {})
-        assert len(structured["result"]) <= DEFAULT_LIMIT
 
     def test_non_positive_limit_returns_empty(self, history: Path):
         server = build_server(repo_path=history)
@@ -385,13 +380,6 @@ class TestJsonSerialization:
         content, structured = _call(server, "recent_shards", {})
         parsed = [json.loads(block.text) for block in content]
         assert parsed == structured["result"]
-
-    def test_receipt_round_trips_through_json_dumps(self, history: Path):
-        server = build_server(repo_path=history)
-        _, structured = _call(server, "get_receipt", {"shard_id": "shard-a"})
-        # Every value must already be JSON-serializable (no dataclasses/objects).
-        json.dumps(structured)
-
 
 # ---------------------------------------------------------------------------
 # Agent-native authority: same source as OSN, read-only

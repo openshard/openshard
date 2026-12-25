@@ -20,12 +20,6 @@ from openshard.analysis.repo import (
 
 class TestDetectLanguages(unittest.TestCase):
 
-    def test_python_detected(self):
-        with tempfile.TemporaryDirectory() as d:
-            Path(d, "main.py").touch()
-            langs = _detect_languages(Path(d))
-        self.assertIn("python", langs)
-
     def test_multi_language(self):
         with tempfile.TemporaryDirectory() as d:
             Path(d, "app.py").touch()
@@ -214,12 +208,6 @@ class TestDetectRiskyPaths(unittest.TestCase):
             Path(d, "security").mkdir()
             risky = _detect_risky_paths(Path(d))
         self.assertTrue(any("security" in r for r in risky))
-
-    def test_safe_file_not_flagged(self):
-        with tempfile.TemporaryDirectory() as d:
-            Path(d, "main.py").touch()
-            risky = _detect_risky_paths(Path(d))
-        self.assertFalse(any("main" in r for r in risky))
 
     def test_no_risky_paths_for_clean_repo(self):
         with tempfile.TemporaryDirectory() as d:

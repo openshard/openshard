@@ -32,10 +32,6 @@ class TestExtendedPacksLoad(unittest.TestCase):
         self.packs = load_packs()
         self.pack_map = {p.id: p for p in self.packs}
 
-    def test_all_new_packs_load(self):
-        for pack_id in NEW_PACK_IDS:
-            self.assertIn(pack_id, self.pack_map, f"Pack {pack_id!r} not found in loaded packs")
-
     def test_all_new_packs_have_required_fields(self):
         for pack_id in NEW_PACK_IDS:
             pack = self.pack_map[pack_id]

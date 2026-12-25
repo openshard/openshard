@@ -21,7 +21,7 @@ say so instead of implying it.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from openshard.history.usage import UsageStats
@@ -85,6 +85,30 @@ def aggregate_retry_usage(attempts: list[dict[str, Any]]) -> RetryUsage | None:
         estimated_cost=cost,
         attempts=[dict(a) for a in attempts],
     )
+
+
+def add_usage(first: UsageStats | None, others: list[UsageStats | None]) -> UsageStats | None:
+    """The usage of several calls that were all paid for. The cost is unknown when any call's is."""
+    if first is None:
+        return None
+    calls = [first, *others]
+    known = [u for u in calls if u is not None]
+    costs = [_num(getattr(u, "estimated_cost", None)) for u in calls]
+    sources = {getattr(u, "cost_source", None) for u in known}
+    return replace(
+        first,
+        prompt_tokens=sum(u.prompt_tokens or 0 for u in known),
+        completion_tokens=sum(u.completion_tokens or 0 for u in known),
+        total_tokens=sum(u.total_tokens or 0 for u in known),
+        estimated_cost=None if any(c is None for c in costs) else sum(c for c in costs if c is not None),
+        cost_source=first.cost_source if len(sources) == 1 else None,
+    )
+
+
+def with_other_candidates(usage: UsageStats | None, results: list[Any], kept: int) -> UsageStats | None:
+    """*usage* of the kept candidate plus what the others cost: every candidate was paid for."""
+    others = [r.usage for i, r in enumerate(results) if i != kept]
+    return add_usage(usage, others) if others else usage
 
 
 def stored_retry_attempts(entry: dict) -> list[dict[str, Any]] | None:

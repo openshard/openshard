@@ -11,10 +11,6 @@ class TestModelsListCommand(unittest.TestCase):
     def setUp(self) -> None:
         self.runner = CliRunner()
 
-    def test_list_exits_zero(self) -> None:
-        result = self.runner.invoke(cli, ["models", "list"])
-        self.assertEqual(result.exit_code, 0)
-
     def test_list_includes_gemini_flash_lite(self) -> None:
         result = self.runner.invoke(cli, ["models", "list"])
         self.assertIn("google/gemini-3.1-flash-lite", result.output)
@@ -29,19 +25,17 @@ class TestModelsListCommand(unittest.TestCase):
         self.assertIn("Provider", result.output)
         self.assertIn("Tier", result.output)
         self.assertIn("Experimental", result.output)
+        self.assertEqual(result.exit_code, 0)
 
 
 class TestModelsShowCommand(unittest.TestCase):
     def setUp(self) -> None:
         self.runner = CliRunner()
 
-    def test_show_known_model_exits_zero(self) -> None:
-        result = self.runner.invoke(cli, ["models", "show", "google/gemini-3.1-flash-lite"])
-        self.assertEqual(result.exit_code, 0)
-
     def test_show_displays_display_name(self) -> None:
         result = self.runner.invoke(cli, ["models", "show", "google/gemini-3.1-flash-lite"])
         self.assertIn("Google: Gemini 3.1 Flash Lite", result.output)
+        self.assertEqual(result.exit_code, 0)
 
     def test_show_displays_provider(self) -> None:
         result = self.runner.invoke(cli, ["models", "show", "google/gemini-3.1-flash-lite"])
@@ -62,21 +56,15 @@ class TestModelsShowCommand(unittest.TestCase):
         self.assertIn("Reasoning", result.output)
         self.assertIn("Multimodal", result.output)
 
-    def test_show_unknown_model_exits_nonzero(self) -> None:
-        result = self.runner.invoke(cli, ["models", "show", "unknown/model-x"])
-        self.assertNotEqual(result.exit_code, 0)
-
     def test_show_unknown_model_shows_error(self) -> None:
         result = self.runner.invoke(cli, ["models", "show", "unknown/model-x"])
         self.assertIn("not found", result.output.lower())
-
-    def test_show_gpt_5_5_exits_zero(self) -> None:
-        result = self.runner.invoke(cli, ["models", "show", "openai/gpt-5.5"])
-        self.assertEqual(result.exit_code, 0)
+        self.assertNotEqual(result.exit_code, 0)
 
     def test_show_gpt_5_5_displays_name(self) -> None:
         result = self.runner.invoke(cli, ["models", "show", "openai/gpt-5.5"])
         self.assertIn("GPT-5.5", result.output)
+        self.assertEqual(result.exit_code, 0)
 
     def test_show_kimi_k2_6_exits_zero(self) -> None:
         result = self.runner.invoke(cli, ["models", "show", "moonshotai/kimi-k2.6"])
@@ -91,42 +79,30 @@ class TestModelsRoleCommand(unittest.TestCase):
     def setUp(self) -> None:
         self.runner = CliRunner()
 
-    def test_role_cheap_control_exits_zero(self) -> None:
-        result = self.runner.invoke(cli, ["models", "role", "cheap_control"])
-        self.assertEqual(result.exit_code, 0)
-
     def test_role_cheap_control_includes_gemini_flash_lite(self) -> None:
         result = self.runner.invoke(cli, ["models", "role", "cheap_control"])
         self.assertIn("google/gemini-3.1-flash-lite", result.output)
-
-    def test_role_unknown_exits_zero(self) -> None:
-        result = self.runner.invoke(cli, ["models", "role", "nonexistent_role_xyz"])
         self.assertEqual(result.exit_code, 0)
 
     def test_role_unknown_shows_no_models_found(self) -> None:
         result = self.runner.invoke(cli, ["models", "role", "nonexistent_role_xyz"])
         self.assertIn("No models found for role", result.output)
-
-    def test_role_low_cost_control_exits_zero(self) -> None:
-        result = self.runner.invoke(cli, ["models", "role", "low_cost_control"])
         self.assertEqual(result.exit_code, 0)
 
     def test_role_low_cost_control_has_results(self) -> None:
         result = self.runner.invoke(cli, ["models", "role", "low_cost_control"])
         self.assertNotIn("No models found for role", result.output)
+        self.assertEqual(result.exit_code, 0)
 
 
 class TestModelsCapabilitiesCommand(unittest.TestCase):
     def setUp(self) -> None:
         self.runner = CliRunner()
 
-    def test_capabilities_reasoning_exits_zero(self) -> None:
-        result = self.runner.invoke(cli, ["models", "capabilities", "reasoning"])
-        self.assertEqual(result.exit_code, 0)
-
     def test_capabilities_reasoning_includes_grok_4_3(self) -> None:
         result = self.runner.invoke(cli, ["models", "capabilities", "reasoning"])
         self.assertIn("x-ai/grok-4.3", result.output)
+        self.assertEqual(result.exit_code, 0)
 
     def test_capabilities_unknown_shows_accepted_names(self) -> None:
         result = self.runner.invoke(cli, ["models", "capabilities", "unknown_cap"])
@@ -139,13 +115,10 @@ class TestModelsExperimentalCommand(unittest.TestCase):
     def setUp(self) -> None:
         self.runner = CliRunner()
 
-    def test_experimental_exits_zero(self) -> None:
-        result = self.runner.invoke(cli, ["models", "experimental"])
-        self.assertEqual(result.exit_code, 0)
-
     def test_experimental_includes_grok_build(self) -> None:
         result = self.runner.invoke(cli, ["models", "experimental"])
         self.assertIn("x-ai/grok-build-0.1", result.output)
+        self.assertEqual(result.exit_code, 0)
 
     def test_experimental_includes_poolside_models(self) -> None:
         result = self.runner.invoke(cli, ["models", "experimental"])

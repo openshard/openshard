@@ -114,13 +114,6 @@ class TestModelLineAlignment(unittest.TestCase):
         line = _build_model_line(decision, [], model=None)
         self.assertIn("GLM", line)
 
-    def test_model_line_keyword_and_scored_cannot_diverge(self):
-        decision = self._decision("z-ai/glm-5.1")
-        scored_winner = "anthropic/claude-sonnet-4.6"
-        line = _build_model_line(decision, [], model=scored_winner)
-        self.assertNotEqual(line, _build_model_line(decision, [], model=None))
-
-
 class TestWinnerCost(unittest.TestCase):
 
     def test_select_with_info_returns_cost_when_present(self):

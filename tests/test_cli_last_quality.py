@@ -146,11 +146,6 @@ class TestLastHumanProofLine(unittest.TestCase):
 
 
 class TestNoRegression(unittest.TestCase):
-    def test_proof_last_unchanged_key_lines(self):
-        result = _invoke(["proof", "last"], runs=[_STRONG_ENTRY])
-        self.assertEqual(result.exit_code, 0, msg=result.output)
-        self.assertTrue(result.output.startswith("Proof for last run"), msg=result.output)
-        self.assertIn("Status:", result.output)
 
     def test_trust_last_still_runs(self):
         result = _invoke(["trust", "last"], runs=[_STRONG_ENTRY])

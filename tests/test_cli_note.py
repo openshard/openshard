@@ -31,6 +31,9 @@ def test_note_adds_note_to_last_entry():
         _runner().invoke(cli, ["note", "hello"])
         entries = _read_entries()
         assert entries[-1]["notes"][0]["text"] == "hello"
+        recorded_at = entries[-1]["notes"][0]["recorded_at"]
+        assert recorded_at and len(recorded_at) > 0
+        assert entries[-1]["notes"][0]["schema_version"] == 1
 
 
 def test_note_appends_not_overwrites():
@@ -43,35 +46,12 @@ def test_note_appends_not_overwrites():
         assert entries[-1]["notes"][1]["text"] == "second"
 
 
-def test_note_stores_recorded_at():
-    with _runner().isolated_filesystem():
-        _write_run()
-        _runner().invoke(cli, ["note", "hello"])
-        entries = _read_entries()
-        recorded_at = entries[-1]["notes"][0]["recorded_at"]
-        assert recorded_at and len(recorded_at) > 0
-
-
-def test_note_stores_schema_version():
-    with _runner().isolated_filesystem():
-        _write_run()
-        _runner().invoke(cli, ["note", "hello"])
-        entries = _read_entries()
-        assert entries[-1]["notes"][0]["schema_version"] == 1
-
-
-def test_note_exits_zero_on_success():
-    with _runner().isolated_filesystem():
-        _write_run()
-        result = _runner().invoke(cli, ["note", "hello"])
-        assert result.exit_code == 0
-
-
 def test_note_prints_confirmation():
     with _runner().isolated_filesystem():
         _write_run()
         result = _runner().invoke(cli, ["note", "hello"])
         assert "Note recorded" in result.output
+        assert result.exit_code == 0
 
 
 def test_note_no_history_exits_nonzero():

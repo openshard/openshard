@@ -267,6 +267,12 @@ def _summary_readable(
                 continue
             if simple.in_block:
                 return False
+            if not simple.words:
+                # Only an assignment or a closing bracket: it prints nothing. In pytest's own
+                # pipeline it is no line filter.
+                if sj == si and cj > ci:
+                    return False
+                continue
             if (sj, cj) < (si, ci):
                 if not _is_setup(simple.words):
                     return False

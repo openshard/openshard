@@ -119,8 +119,8 @@ def read_commit(repo: Path, rev: str = "HEAD") -> CommitFacts:
     parent = _git(repo, "rev-parse", "--verify", "--quiet", f"{sha}^") or None
     branch = _git(repo, "rev-parse", "--abbrev-ref", "HEAD")
     branch = None if not branch or branch == "HEAD" else branch
-    numstat = _git(repo, "show", "--format=", "--numstat", "--no-renames", sha) or ""
-    status = _git(repo, "show", "--format=", "--name-status", "--no-renames", sha) or ""
+    numstat = _git(repo, "-c", "core.quotePath=false", "show", "--format=", "--numstat", "--no-renames", sha) or ""
+    status = _git(repo, "-c", "core.quotePath=false", "show", "--format=", "--name-status", "--no-renames", sha) or ""
     kinds = {}
     for line in status.splitlines():
         parts = line.split("\t", 1)

@@ -37,6 +37,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 import threading
@@ -69,9 +70,16 @@ _FLUSH_LOCK_TIMEOUT = 0.2
 
 STOP_UNAUTHORIZED = "unauthorized"  # the token is expired or revoked
 STOP_FULL = "journal_full"
+_PASSING_STOPS = ("busy", "backoff", "unavailable", "error")  # may clear by themselves, so worth trying again soon
 
 _wake = threading.Event()
 _background_active = False
+
+# This process's last look at each session's history that found nothing to send or to wait for:
+# spool folder -> (what had been asked for by then, when). Never evidence that anything was delivered.
+_looked: dict[str, tuple[tuple[Any, Any], float]] = {}
+# Sessions whose look has been skipped since: when the next one is due even if nothing asks.
+_look_due: dict[str, float] = {}
 
 
 def _version() -> str:
@@ -94,9 +102,30 @@ class RemoteFlushReport:
     receipts: dict[str, Any] | None = None
     stopped: str | None = None
     repos: list[str] = field(default_factory=list)
+    retry_soon: bool = False  # a heartbeat was attempted and not accepted, or a session's flush hit a passing stop
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+    def add(self, part: RemoteFlushReport) -> None:
+        """Fold one session's report into this one, the total over every session."""
+        self.attached = self.attached or part.attached
+        for name in ("batches", "events_sent", "events_rejected", "pending"):
+            setattr(self, name, getattr(self, name) + getattr(part, name))
+        self.heartbeat = self.heartbeat or part.heartbeat
+        self.stopped = self.stopped or part.stopped
+        # ``stopped`` keeps only the first reason; a later session's passing one must not be lost.
+        self.retry_soon = self.retry_soon or part.retry_soon or part.stopped in _PASSING_STOPS
+        self.repos = list(dict.fromkeys([*self.repos, *part.repos]))
+        if part.receipts is not None:
+            if self.receipts is None:
+                self.receipts = dict(part.receipts)
+            else:
+                for key, value in part.receipts.items():
+                    if isinstance(value, int) and not isinstance(value, bool):
+                        self.receipts[key] = int(self.receipts.get(key) or 0) + value
+                    elif value and not self.receipts.get(key):
+                        self.receipts[key] = value
 
 
 # ---------------------------------------------------------------------------
@@ -151,7 +180,8 @@ def record(
         # Keep asking until the existing sync eligibility gate seals the Receipt.
         # Providers without SessionEnd still need the ordinary idle sweep/upload.
         if finalized or isinstance(entry, dict) or (isinstance(record, dict) and record.get("receipt_id")):
-            spool.update_state(env, capture_id, deliver=True)
+            asked = {"deliver_asked": secrets.token_hex(8)} if finalized else {}
+            spool.update_state(env, capture_id, deliver=True, **asked)
         if count or finalized:
             notify(env)
         return count
@@ -192,7 +222,7 @@ def request_delivery(env: dict | os._Environ | None = None, *, repo_root: Path |
         env = spool.session_env(env, capture_id)
         if repo_root is not None:
             spool.append(env, capture_id, [], repo_root=repo_root)
-        spool.update_state(env, capture_id, deliver=True)
+        spool.update_state(env, capture_id, deliver=True, deliver_asked=secrets.token_hex(8))
         notify(env)
         return True
     except Exception:
@@ -239,6 +269,47 @@ def _deliver(env: dict | os._Environ | None, link: Any, client: Any, state: dict
     return totals
 
 
+def _asked(state: dict) -> tuple[Any, Any]:
+    """Which request for delivery *state* holds: a finished Receipt or ``request_delivery`` makes a new one."""
+    return state.get("collector_id"), state.get("deliver_asked")
+
+
+def _wants_look(scope: str, state: dict, current: float, heartbeat: bool) -> bool:
+    """False when delivery is not wanted, or this process just looked and nobody has asked since.
+
+    A look parses the whole history, and ``deliver`` stays set all through an
+    open session. Skipping leaves it set, and lasts ``HEARTBEAT_SECONDS`` at most; a heartbeat pass always looks.
+    """
+    if not state.get("deliver"):
+        return False
+    asked, looked_at = _looked.get(scope, (None, 0.0))
+    if heartbeat or asked != _asked(state) or not 0 <= current - looked_at < HEARTBEAT_SECONDS:
+        return True
+    _look_due[scope] = looked_at + HEARTBEAT_SECONDS
+    return False
+
+
+def _note_look(scope: str, asked: tuple[Any, Any], current: float, receipts: dict[str, Any] | None) -> bool:
+    """Remember a look that left nothing to retry; forget the scope after any other. True when all is delivered.
+
+    *asked* is what was asked for before the look, so a Receipt finished during it is looked for again.
+    """
+    _look_due.pop(scope, None)
+    if receipts is None or any(receipts.get(key) for key in ("stopped", "pending", "usage_pending")):
+        _looked.pop(scope, None)
+        return False
+    _looked[scope] = (asked, current)
+    return not receipts.get("in_progress")
+
+
+def _skipped_look_due() -> bool:
+    """True once for each skipped look whose time has come; a flush that cannot look then waits for the heartbeat."""
+    due = [scope for scope, at in _look_due.items() if time.time() >= at]
+    for scope in due:
+        del _look_due[scope]
+    return bool(due)
+
+
 def flush(
     env: dict | os._Environ | None = None,
     *,
@@ -251,7 +322,8 @@ def flush(
 
     *deliver*: True always delivers Receipts, False never, None (default)
     only when the spool state asks for it (a session ended, or
-    ``openshard verify`` ran).
+    ``openshard verify`` ran) and, without *heartbeat*, this process has not
+    just looked (``_wants_look``).
     """
     # Flush every connected session independently; no shared queue can replace another.
     source = os.environ if env is None else env
@@ -264,21 +336,7 @@ def flush(
             total = RemoteFlushReport()
             for scoped in scopes:
                 part = flush(scoped, client=client, now=now, deliver=deliver, heartbeat=heartbeat)
-                total.attached = total.attached or part.attached
-                for name in ("batches", "events_sent", "events_rejected", "pending"):
-                    setattr(total, name, getattr(total, name) + getattr(part, name))
-                total.heartbeat = total.heartbeat or part.heartbeat
-                total.stopped = total.stopped or part.stopped
-                total.repos = list(dict.fromkeys([*total.repos, *part.repos]))
-                if part.receipts is not None:
-                    if total.receipts is None:
-                        total.receipts = dict(part.receipts)
-                    else:
-                        for key, value in part.receipts.items():
-                            if isinstance(value, int) and not isinstance(value, bool):
-                                total.receipts[key] = int(total.receipts.get(key) or 0) + value
-                            elif value and not total.receipts.get(key):
-                                total.receipts[key] = value
+                total.add(part)
             return total
     report = RemoteFlushReport()
     try:
@@ -364,9 +422,11 @@ def flush(
                 elif result.kind == "unauthorized":
                     spool.update_state(env, capture_id, stopped=STOP_UNAUTHORIZED)
                     report.stopped = STOP_UNAUTHORIZED
+                report.retry_soon = not result.accepted
 
             state = spool.read_state(env) or state
-            wants = bool(state.get("deliver")) if deliver is None else deliver
+            scope, asked = str(spool.spool_dir(env)), _asked(state)
+            wants = _wants_look(scope, state, current, heartbeat) if deliver is None else deliver
             if wants and report.stopped in (None, STOP_FULL):
                 from openshard.sync.config import SOURCE_ENV, PlatformLink
 
@@ -388,8 +448,8 @@ def flush(
                         source=SOURCE_ENV,
                     )
                 report.receipts = _deliver(env, delivery_link, client, state)
-                settled = report.receipts is not None and not report.receipts.get("stopped") and not report.receipts.get("pending") and not report.receipts.get("in_progress") and not report.receipts.get("usage_pending")
-                if settled and state.get("deliver"):
+                settled = _note_look(scope, asked, current, report.receipts)
+                if settled and state.get("deliver") and _asked(spool.read_state(env) or state) == asked:
                     spool.update_state(env, capture_id, deliver=False)
             report.pending = spool.pending_count(env)
             return report
@@ -397,6 +457,7 @@ def flush(
             lock.__exit__(None, None, None)
     except Exception:
         report.stopped = report.stopped or "error"
+        report.retry_soon = True
         return report
 
 
@@ -630,24 +691,30 @@ def flush_periodically(stop: threading.Event, *, env: dict | os._Environ | None 
     """
     global _background_active
     _background_active = True
-    last_contact = 0.0
+    last_pass = 0.0
     try:
         while not stop.is_set():
             with carry_on("cloud_capture", env):
-                last_contact = _flush_tick(stop, env, last_contact)
+                last_pass = _flush_tick(stop, env, last_pass)
                 continue
             stop.wait(FLUSH_INTERVAL_SECONDS)  # only after a failure
     finally:
         _background_active = False
+        _looked.clear()  # the last pass always looks
         with carry_on("cloud_capture", env):
             flush(env)
 
 
-def _flush_tick(stop: threading.Event, env: dict | os._Environ | None, last_contact: float) -> float:
-    """One wait and, when there is something to send, one flush. Returns when the Platform last heard from us."""
+def _flush_tick(stop: threading.Event, env: dict | os._Environ | None, last_pass: float) -> float:
+    """One wait and, when there is something to send or a heartbeat pass is due, one flush.
+
+    Returns when the Platform last heard from us, or when a due heartbeat pass
+    last found nothing to send. A pass that left a heartbeat unaccepted, or hit
+    a stop that may clear by itself, is not such a pass, so the next tick tries again.
+    """
     woke = _wake.wait(FLUSH_INTERVAL_SECONDS)
     if stop.is_set():
-        return last_contact
+        return last_pass
     if woke:
         _wake.clear()
         # Let the burst that woke us finish arriving.
@@ -657,13 +724,15 @@ def _flush_tick(stop: threading.Event, env: dict | os._Environ | None, last_cont
         if resolve_connection(env) is None or (
             ConnectedSession.from_state(state.get("connected")) is None and not spool.connected_envs(env)
         ):
-            return last_contact
-    idle_for = time.time() - last_contact
-    if spool.pending_count(env) or woke or idle_for >= HEARTBEAT_SECONDS:
-        report = flush(env, heartbeat=idle_for >= HEARTBEAT_SECONDS)
-        if report.events_sent or report.heartbeat:
+            return last_pass
+    since_pass = time.time() - last_pass
+    due = since_pass >= HEARTBEAT_SECONDS
+    if spool.pending_count(env) or woke or due or _skipped_look_due():
+        report = flush(env, heartbeat=due)
+        settled = due and not report.retry_soon and report.stopped not in _PASSING_STOPS
+        if report.events_sent or report.heartbeat or settled:
             return time.time()
-    return last_contact
+    return last_pass
 
 
 __all__ = [

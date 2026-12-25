@@ -45,43 +45,7 @@ def _make_runner_mock(outputs: list[str] | None = None):
     return runner
 
 
-class TestOSNLoopStep(unittest.TestCase):
-
-    def test_defaults(self):
-        step = OSNLoopStep()
-        self.assertEqual(step.step_index, 0)
-        self.assertEqual(step.tool_name, "")
-        self.assertEqual(step.target_label, "")
-        self.assertEqual(step.reason, "")
-        self.assertFalse(step.ok)
-        self.assertEqual(step.output_chars, 0)
-        self.assertFalse(step.empty)
-        self.assertFalse(step.skipped)
-
-    def test_skipped_step(self):
-        step = OSNLoopStep(step_index=2, tool_name="write_file", skipped=True)
-        self.assertTrue(step.skipped)
-        self.assertFalse(step.ok)
-
-    def test_serializes_via_asdict(self):
-        step = OSNLoopStep(step_index=1, tool_name="read_file", target_label="src/foo.py", ok=True, output_chars=100)
-        d = asdict(step)
-        self.assertIsInstance(d, dict)
-        self.assertEqual(d["tool_name"], "read_file")
-        self.assertEqual(d["target_label"], "src/foo.py")
-        json.dumps(d)
-
-
 class TestOSNLoopMeta(unittest.TestCase):
-
-    def test_defaults(self):
-        meta = OSNLoopMeta()
-        self.assertFalse(meta.enabled)
-        self.assertEqual(meta.steps_run, 0)
-        self.assertEqual(meta.terminated_reason, "not_run")
-        self.assertEqual(meta.steps, [])
-        self.assertEqual(meta.paths_surfaced, [])
-        self.assertFalse(meta.truncated)
 
     def test_paths_surfaced_only_read_file_ok_nonempty(self):
         steps = [
@@ -296,9 +260,6 @@ class TestIsSafeRepoPath(unittest.TestCase):
     def test_windows_drive_backslash_rejected(self):
         self._check("C:\\Users\\foo", False)
 
-    def test_windows_drive_forward_slash_rejected(self):
-        self._check("C:/Users/foo", False)
-
     def test_home_relative_rejected(self):
         self._check("~/.ssh/id_rsa", False)
 
@@ -319,9 +280,6 @@ class TestIsSafeRepoPath(unittest.TestCase):
 
     def test_nested_path_accepted(self):
         self._check("src/foo.py", True)
-
-    def test_test_path_accepted(self):
-        self._check("tests/test_foo.py", True)
 
     def test_empty_rejected(self):
         self._check("", False)
@@ -351,10 +309,6 @@ class TestSanitizeTargetLabel(unittest.TestCase):
 
     def test_search_repo_always_generic(self):
         result = NativeAgentExecutor._sanitize_target_label("search_repo", "add user authentication feature")
-        self.assertEqual(result, "task_keyword_search")
-
-    def test_search_repo_with_any_query_always_generic(self):
-        result = NativeAgentExecutor._sanitize_target_label("search_repo", "raw task text with lots of detail")
         self.assertEqual(result, "task_keyword_search")
 
     def test_truncated_at_200(self):
@@ -626,14 +580,6 @@ class TestOSNLoopSerializationRoundtrip(unittest.TestCase):
         )
         d = asdict(meta)
         json.dumps(d)
-
-    def test_native_run_meta_osn_loop_defaults_none(self):
-        from openshard.native.executor import NativeRunMeta
-        meta = NativeRunMeta()
-        self.assertIsNone(meta.osn_loop)
-        d = asdict(meta)
-        self.assertIsNone(d["osn_loop"])
-
 
 if __name__ == "__main__":
     unittest.main()

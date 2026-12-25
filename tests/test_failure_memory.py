@@ -104,23 +104,6 @@ def _make_run_entry(**kwargs) -> dict:
 
 class TestNativeFailureMemoryEventDataclass(TestCase):
 
-    def test_defaults_are_correct(self):
-        evt = NativeFailureMemoryEvent()
-        self.assertEqual(evt.schema_version, 1)
-        self.assertEqual(evt.run_id, "")
-        self.assertEqual(evt.task_summary, "")
-        self.assertEqual(evt.failure_type, "")
-        self.assertEqual(evt.exit_code, 0)
-        self.assertEqual(evt.output_chars, 0)
-        self.assertEqual(evt.verification_status, "failed")
-        self.assertFalse(evt.retry_attempted)
-        self.assertFalse(evt.retry_succeeded)
-        self.assertEqual(evt.retry_patch_files, [])
-        self.assertEqual(evt.related_file_paths, [])
-        self.assertEqual(evt.model, "")
-        self.assertEqual(evt.workflow, "")
-        self.assertFalse(evt.raw_content_stored)
-
     def test_post_init_enforces_raw_content_stored_false(self):
         evt = NativeFailureMemoryEvent(raw_content_stored=True)  # type: ignore[call-arg]
         self.assertIs(evt.raw_content_stored, False)
@@ -138,12 +121,6 @@ class TestNativeFailureMemoryEventDataclass(TestCase):
         evt = NativeFailureMemoryEvent()
         self.assertRegex(evt.timestamp, r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 
-    def test_retry_succeeded_independent_of_retry_attempted(self):
-        evt = NativeFailureMemoryEvent(retry_attempted=False, retry_succeeded=True)
-        self.assertFalse(evt.retry_attempted)
-        self.assertTrue(evt.retry_succeeded)
-
-
 # ---------------------------------------------------------------------------
 # parse_failure_summary
 # ---------------------------------------------------------------------------
@@ -158,18 +135,6 @@ class TestParseFailureSummary(TestCase):
         self.assertEqual(d["failure_type"], "test_failure")
         self.assertEqual(d["output_chars"], "842")
         self.assertEqual(d["raw_content_stored"], "false")
-
-    def test_parses_syntax_error(self):
-        s = "exit_code=1 failure_type=syntax_error output_chars=20 raw_content_stored=false"
-        self.assertEqual(parse_failure_summary(s)["failure_type"], "syntax_error")
-
-    def test_parses_import_error(self):
-        s = "exit_code=1 failure_type=import_error output_chars=50 raw_content_stored=false"
-        self.assertEqual(parse_failure_summary(s)["failure_type"], "import_error")
-
-    def test_parses_assertion_error(self):
-        s = "exit_code=1 failure_type=assertion_error output_chars=30 raw_content_stored=false"
-        self.assertEqual(parse_failure_summary(s)["failure_type"], "assertion_error")
 
     def test_handles_missing_key(self):
         s = "failure_type=test_failure output_chars=10"
@@ -279,23 +244,10 @@ class TestLogging(TestCase):
         self.assertIn("second", lines[1])
         self.assertIn("third", lines[2])
 
-    def test_append_does_not_overwrite(self):
-        log_failure_memory_event(_make_event(task_summary="alpha"))
-        log_failure_memory_event(_make_event(task_summary="beta"))
-        lines = [ln for ln in self._path.read_text().splitlines() if ln.strip()]
-        self.assertEqual(len(lines), 2)
-        self.assertIn("alpha", lines[0])
-
     def test_directory_created_automatically(self):
         self.assertFalse(Path(".openshard").exists())
         log_failure_memory_event(_make_event())
         self.assertTrue(self._path.exists())
-
-    def test_stored_json_has_raw_content_stored_false(self):
-        log_failure_memory_event(_make_event())
-        raw = json.loads(self._path.read_text().strip())
-        self.assertFalse(raw["raw_content_stored"])
-
 
 # ---------------------------------------------------------------------------
 # Load helpers
@@ -426,14 +378,6 @@ class TestRawContentStoredEnforcement(TestCase):
 
     def tearDown(self):
         self._td.__exit__(None, None, None)
-
-    def test_post_init_always_false(self):
-        self.assertFalse(NativeFailureMemoryEvent(raw_content_stored=True).raw_content_stored)  # type: ignore[call-arg]
-
-    def test_event_to_dict_always_false(self):
-        evt = NativeFailureMemoryEvent()
-        d = _event_to_dict(evt)
-        self.assertFalse(d["raw_content_stored"])
 
     def test_log_stores_false_on_disk(self):
         log_failure_memory_event(_make_event())
@@ -583,13 +527,6 @@ class TestCLIExportFailureMemory(TestCase):
         result = self._runner.invoke(cli, ["export-failure-memory", "--redacted"])
         d = json.loads(result.output.strip())
         self.assertEqual(d["workflow"], "native")
-
-    def test_raw_content_stored_always_false_in_export(self):
-        log_failure_memory_event(_make_event())
-        result = self._runner.invoke(cli, ["export-failure-memory"])
-        d = json.loads(result.output.strip())
-        self.assertFalse(d["raw_content_stored"])
-
 
 # ---------------------------------------------------------------------------
 # Pipeline integration

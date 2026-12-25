@@ -195,15 +195,6 @@ def test_get_guardrails_returns_all_keys():
     g = get_guardrails()
     for key in ("Agent", "Model", "Sandbox", "Approval", "Checks", "Receipts"):
         assert key in g
-
-
-def test_get_guardrails_agent_value():
     assert get_guardrails()["Agent"] == "OpenShard Native"
-
-
-def test_get_guardrails_sandbox_on():
     assert get_guardrails()["Sandbox"] == "On"
-
-
-def test_get_guardrails_approval_smart():
     assert get_guardrails()["Approval"] == "Smart"

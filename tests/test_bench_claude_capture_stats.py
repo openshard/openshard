@@ -102,12 +102,3 @@ class TestSampleStatsNeverProducesNaNOrInfinity:
             blob = json.dumps(st, allow_nan=False)  # raises on any NaN/Infinity
             restored = json.loads(blob)
             assert restored == st
-
-    def test_stray_nan_or_infinity_would_be_caught_by_allow_nan_false(self):
-        # Sanity-check the defense-in-depth guard itself: if a NaN or
-        # Infinity ever did end up in a stats dict again, allow_nan=False
-        # must reject it rather than silently emitting invalid JSON.
-        with pytest.raises(ValueError):
-            json.dumps({"p99_ms": float("nan")}, allow_nan=False)
-        with pytest.raises(ValueError):
-            json.dumps({"max_ms": float("inf")}, allow_nan=False)

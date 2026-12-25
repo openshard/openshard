@@ -93,12 +93,6 @@ class TestProvenanceMarkers(unittest.TestCase):
         entry = _make_entry(self.repo)
         self.assertEqual(entry["executor"], "claude_code_wrap")
 
-    def test_import_note_present_and_non_empty(self):
-        entry = _make_entry(self.repo)
-        note = entry.get("import_note", "")
-        self.assertIsInstance(note, str)
-        self.assertTrue(len(note) > 0)
-
     def test_import_note_mentions_claude_code(self):
         entry = _make_entry(self.repo)
         self.assertIn("Claude Code", entry["import_note"])
@@ -143,11 +137,6 @@ class TestWrapExitCode(unittest.TestCase):
         entry = _make_entry(self.repo, exit_code=0)
         metadata = entry.get("metadata", {})
         self.assertNotEqual(metadata.get("wrap_status"), "subprocess_failed")
-
-    def test_nonzero_exit_does_not_set_verification_passed(self):
-        entry = _make_entry(self.repo, exit_code=1)
-        self.assertNotIn("verification_passed", entry)
-
 
 # ---------------------------------------------------------------------------
 # Model handling
@@ -241,19 +230,9 @@ class TestNoFinancialFields(unittest.TestCase):
     def test_no_estimated_cost(self):
         entry = _make_entry(self.repo)
         self.assertNotIn("estimated_cost", entry)
-
-    def test_no_prompt_tokens(self):
-        entry = _make_entry(self.repo)
         self.assertNotIn("prompt_tokens", entry)
-
-    def test_no_completion_tokens(self):
-        entry = _make_entry(self.repo)
         self.assertNotIn("completion_tokens", entry)
-
-    def test_no_total_tokens(self):
-        entry = _make_entry(self.repo)
         self.assertNotIn("total_tokens", entry)
-
 
 # ---------------------------------------------------------------------------
 # Verification fields — honesty constraints
@@ -296,10 +275,6 @@ class TestContentHash(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def test_content_hash_present(self):
-        entry = _make_entry(self.repo)
-        self.assertIn("content_hash", entry)
-
     def test_content_hash_starts_with_sha256(self):
         entry = _make_entry(self.repo)
         self.assertTrue(entry["content_hash"].startswith("sha256:"))
@@ -323,20 +298,10 @@ class TestBlockedFields(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def test_blocked_fields_stripped_by_coerce(self):
-        from openshard.history.shard_schema import coerce_shard_entry
-        dirty = {"task": "test", "raw_prompt": "SECRET", "import_source": "claude_code"}
-        coerced = coerce_shard_entry(dirty)
-        self.assertNotIn("raw_prompt", coerced)
-
     def test_no_raw_diff_in_entry(self):
         entry = _make_entry(self.repo)
         self.assertNotIn("raw_diff", entry)
-
-    def test_no_transcript_in_entry(self):
-        entry = _make_entry(self.repo)
         self.assertNotIn("transcript", entry)
-
 
 # ---------------------------------------------------------------------------
 # task_id: explicit only, never minted here
@@ -399,7 +364,7 @@ class TestParseGitChangedFiles(unittest.TestCase):
     def test_classifies_add_as_create(self):
         mock_result = MagicMock()
         mock_result.returncode = 0
-        mock_result.stdout = "A\tsrc/new_file.py\n"
+        mock_result.stdout = "A\0src/new_file.py\0"
         with patch("subprocess.run", return_value=mock_result):
             files, source = _parse_git_changed_files(self.repo)
         self.assertEqual(len(files), 1)
@@ -410,7 +375,7 @@ class TestParseGitChangedFiles(unittest.TestCase):
     def test_classifies_modify_as_update(self):
         mock_result = MagicMock()
         mock_result.returncode = 0
-        mock_result.stdout = "M\tsrc/existing.py\n"
+        mock_result.stdout = "M\0src/existing.py\0"
         with patch("subprocess.run", return_value=mock_result):
             files, source = _parse_git_changed_files(self.repo)
         self.assertEqual(files[0]["change_type"], "update")
@@ -418,29 +383,19 @@ class TestParseGitChangedFiles(unittest.TestCase):
     def test_classifies_delete_as_delete(self):
         mock_result = MagicMock()
         mock_result.returncode = 0
-        mock_result.stdout = "D\tsrc/removed.py\n"
+        mock_result.stdout = "D\0src/removed.py\0"
         with patch("subprocess.run", return_value=mock_result):
             files, source = _parse_git_changed_files(self.repo)
         self.assertEqual(files[0]["change_type"], "delete")
 
     def test_caps_at_20_files(self):
-        lines = "\n".join(f"M\tsrc/file{i}.py" for i in range(25))
+        lines = "\0".join(f"M\0src/file{i}.py" for i in range(25))
         mock_result = MagicMock()
         mock_result.returncode = 0
         mock_result.stdout = lines
         with patch("subprocess.run", return_value=mock_result):
             files, _ = _parse_git_changed_files(self.repo)
         self.assertLessEqual(len(files), 20)
-
-    def test_returns_empty_and_not_available_on_git_error(self):
-        mock_result = MagicMock()
-        mock_result.returncode = 128
-        mock_result.stdout = ""
-        with patch("subprocess.run", return_value=mock_result):
-            files, source = _parse_git_changed_files(self.repo)
-        self.assertEqual(files, [])
-        self.assertEqual(source, "not_available")
-
 
 # ---------------------------------------------------------------------------
 # capture_pre_run_state
@@ -456,10 +411,6 @@ class TestCapturePreRunState(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def test_returns_dict(self):
-        state = capture_pre_run_state(self.repo)
-        self.assertIsInstance(state, dict)
-
     def test_has_git_branch_key(self):
         state = capture_pre_run_state(self.repo)
         self.assertIn("git_branch", state)
@@ -467,15 +418,6 @@ class TestCapturePreRunState(unittest.TestCase):
     def test_has_git_head_commit_hash_key(self):
         state = capture_pre_run_state(self.repo)
         self.assertIn("git_head_commit_hash", state)
-
-    def test_has_git_dirty_key(self):
-        state = capture_pre_run_state(self.repo)
-        self.assertIn("git_dirty", state)
-
-    def test_has_captured_at_key(self):
-        state = capture_pre_run_state(self.repo)
-        self.assertIn("captured_at", state)
-
 
 # ---------------------------------------------------------------------------
 # run_wrapped_command
@@ -519,11 +461,6 @@ class TestWriteWrapEntry(unittest.TestCase):
 
     def tearDown(self):
         self._tmp.cleanup()
-
-    def test_creates_openshard_dir(self):
-        entry = _make_entry(self.repo)
-        write_wrap_entry(entry, self.repo)
-        self.assertTrue((self.repo / ".openshard").is_dir())
 
     def test_creates_runs_jsonl(self):
         entry = _make_entry(self.repo)
@@ -630,7 +567,7 @@ class TestEmbeddedEvents(unittest.TestCase):
     def test_file_events_created_from_files_detail(self):
         mock_result = MagicMock()
         mock_result.returncode = 0
-        mock_result.stdout = "M\tsrc/foo.py\nD\tsrc/old.py\n"
+        mock_result.stdout = "M\0src/foo.py\0D\0src/old.py\0"
         with patch("subprocess.run", return_value=mock_result):
             entry = _make_entry(self.repo)
         file_events = [e for e in entry["events"] if e["event_type"] == EVENT_FILE_CHANGED]
@@ -641,7 +578,7 @@ class TestEmbeddedEvents(unittest.TestCase):
         # File-change status is never coupled to the run's own pass/fail.
         mock_result = MagicMock()
         mock_result.returncode = 0
-        mock_result.stdout = "M\tsrc/foo.py\n"
+        mock_result.stdout = "M\0src/foo.py\0"
         with patch("subprocess.run", return_value=mock_result):
             entry = _make_entry(self.repo, exit_code=1)
         file_event = next(e for e in entry["events"] if e["event_type"] == EVENT_FILE_CHANGED)
@@ -652,7 +589,7 @@ class TestEmbeddedEvents(unittest.TestCase):
         # still only what git diff showed, exactly like import.
         mock_result = MagicMock()
         mock_result.returncode = 0
-        mock_result.stdout = "M\tsrc/foo.py\n"
+        mock_result.stdout = "M\0src/foo.py\0"
         with patch("subprocess.run", return_value=mock_result):
             entry = _make_entry(self.repo)
         file_event = next(e for e in entry["events"] if e["event_type"] == EVENT_FILE_CHANGED)

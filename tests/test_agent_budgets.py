@@ -196,6 +196,7 @@ class TestLoopEnforcement:
         assert rec["limit_reached"] == "max_attempts" and rec["action"] == "stopped_before_attempt"
         assert rec["usage"] == {"spend_usd": 0.001, "spend_known": True, "spend_is_estimate": True, "model_calls": 1, "attempts": 1,
                                 "commands": 1, "writes": 1}
+        assert led.attempts == len(r.attempts) == 1
 
     def test_command_limit_stops_before_another_verify_run(self, repo):
         fp = FakeProvider([_writes(("out.txt", "nope")), _writes(("out.txt", "ok"))])
@@ -287,13 +288,6 @@ class TestLoopEnforcement:
         assert [m for m, _ in fp.calls] == ["cheap/m", "strong/m"]  # the third rung was never paid for
         assert led.to_record()["usage"]["spend_usd"] == 0.20 and len(r.attempts) == 3
         assert r.attempts[2].policy == {"budget_stop": "budget_max_spend_usd"}
-
-    def test_a_budget_stop_before_an_attempt_records_no_attempt_and_counts_agree(self, repo):
-        fp = FakeProvider([_writes(("out.txt", "nope")), _writes(("out.txt", "ok"))])
-        led = BudgetLedger(BudgetLimits(max_attempts=1))
-        r = run_bounded_loop(repo, "t", _model_provider(repo, fp, budget=led), CHECK, max_attempts=3, budget=led)
-        assert led.attempts == len(r.attempts) == 1
-
 
 # ---------------------------------------------------------------------------
 # receipt entry

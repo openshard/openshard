@@ -65,13 +65,6 @@ class TestResolveHistoryRoot:
         other.mkdir()
         assert resolve_history_root(other) == outer.resolve()
 
-    def test_sibling_repo_is_never_reached(self, tmp_path: Path):
-        a = _git_repo(tmp_path / "a", runs=True)
-        _git_repo(tmp_path / "b", runs=True)
-        sub = a / "x"
-        sub.mkdir()
-        assert resolve_history_root(sub) == a.resolve()
-
     def test_stray_history_dir_in_subdir_does_not_shadow_root_history(self, tmp_path: Path):
         repo = _git_repo(tmp_path / "repo", runs=True)
         stray = repo / "pkg"

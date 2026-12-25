@@ -251,13 +251,21 @@ def _running(receipt: ShardReceipt) -> bool:
     return not ended and (receipt.task_completion or "").lower().startswith("in progress")
 
 
-def verdict_of(receipt: ShardReceipt, *, checking: bool = False) -> Verdict:
+def _signature_invalid(signature: str | None) -> bool:
+    return bool(signature) and str(signature).lower().startswith("invalid")
+
+
+def verdict_of(receipt: ShardReceipt, *, checking: bool = False, signature: str | None = None) -> Verdict:
     """The one line a person acts on, by the dashboard's rules.
 
     *checking* is true while an Openshard re-run for this Receipt is under way:
     the answer is seconds off, so the card says that instead of asking for a review.
+    *signature* is the signature's wording (``signature_label``): a seal that does
+    not hold means the record cannot be trusted, whatever checks it lists.
     """
     verdict = _settled_verdict(receipt)
+    if _signature_invalid(signature) and verdict.label != BLOCKED:
+        return Verdict(FAILED, "The record does not match its signature")
     if checking and verdict.label == NEEDS_REVIEW and not _incomplete(receipt):
         return Verdict(CHECKING, "Openshard is checking this work · ask again in a moment")
     return verdict
@@ -448,7 +456,7 @@ def _proof(card: _Card, receipt: ShardReceipt, signature: str | None) -> None:
     card.row("Recorded", recorded or "Not recorded", "" if recorded else "muted")
     tamper = {"valid": ("Passed", "good"), "mismatch": ("Failed", "bad")}.get(receipt.integrity_status, ("Not recorded", "muted"))
     card.row("Tamper check", *tamper)
-    if signature and signature.lower().startswith("invalid"):
+    if signature and _signature_invalid(signature):
         card.row("Signature", signature, "bad")
     card.row("Tests checked by", *_checked_by(receipt))
 
@@ -574,8 +582,8 @@ def _barcode(seed: str) -> str:
     return "".join("█▌ ▌"[b % 4] + ("▌" if b & 64 else " ") for b in digest[:17]).strip()
 
 
-def _footer(card: _Card, receipt: ShardReceipt, checking: bool) -> None:
-    verdict = verdict_of(receipt, checking=checking)
+def _footer(card: _Card, receipt: ShardReceipt, checking: bool, signature: str | None = None) -> None:
+    verdict = verdict_of(receipt, checking=checking, signature=signature)
     glyph, tone = _VERDICT_STYLE[verdict.label]
     card.rule("━", "muted")
     card.centre(f"{glyph} {verdict.label}", f"{tone} strong")
@@ -609,7 +617,7 @@ def build_card(receipt: ShardReceipt, *, signature: str | None = None, unsafe_fi
         _control(card, receipt, kind)
         _cost(card, receipt, kind)
     _look_at(card, receipt, unsafe_findings)
-    _footer(card, receipt, checking)
+    _footer(card, receipt, checking, signature)
     return card.lines
 
 

@@ -30,20 +30,6 @@ def _build(**kwargs) -> NativeRunTrustScore:
 
 class TestNativeRunTrustScoreDefaults(unittest.TestCase):
 
-    def test_factor_defaults(self):
-        f = NativeRunTrustFactor()
-        self.assertEqual(f.name, "")
-        self.assertEqual(f.impact, 0)
-        self.assertEqual(f.reason, "")
-
-    def test_score_defaults(self):
-        s = NativeRunTrustScore()
-        self.assertEqual(s.score, 0)
-        self.assertEqual(s.level, "unknown")
-        self.assertEqual(s.factors, [])
-        self.assertEqual(s.warnings, [])
-        self.assertEqual(s.blockers, [])
-
     def test_asdict_json_serializable(self):
         s = NativeRunTrustScore(
             score=72,
@@ -349,27 +335,6 @@ class TestLevelThresholds(unittest.TestCase):
             verification_loop=NativeVerificationLoop(attempted=True, passed=True),
         )
         self.assertIn(rebuilt.level, ("fair", "good", "strong"))
-
-    def test_score_85_gives_strong(self):
-        s = NativeRunTrustScore(score=85)
-        level = "strong" if s.score >= 85 else ("good" if s.score >= 70 else ("fair" if s.score >= 45 else "weak"))
-        self.assertEqual(level, "strong")
-
-    def test_score_70_gives_good(self):
-        s = NativeRunTrustScore(score=70)
-        level = "strong" if s.score >= 85 else ("good" if s.score >= 70 else ("fair" if s.score >= 45 else "weak"))
-        self.assertEqual(level, "good")
-
-    def test_score_45_gives_fair(self):
-        s = NativeRunTrustScore(score=45)
-        level = "strong" if s.score >= 85 else ("good" if s.score >= 70 else ("fair" if s.score >= 45 else "weak"))
-        self.assertEqual(level, "fair")
-
-    def test_score_44_gives_weak(self):
-        s = NativeRunTrustScore(score=44)
-        level = "strong" if s.score >= 85 else ("good" if s.score >= 70 else ("fair" if s.score >= 45 else "weak"))
-        self.assertEqual(level, "weak")
-
 
 class TestRenderNativeRunTrustScore(unittest.TestCase):
 

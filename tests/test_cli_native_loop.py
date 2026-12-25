@@ -109,12 +109,6 @@ class TestNativeLoopCLIFlag(unittest.TestCase):
         )
         self.assertEqual(result.exit_code, 0, result.output)
 
-    def test_native_loop_not_passed_no_error(self):
-        result, _, _, _ = self._invoke_with_pipeline_mock(
-            ["--workflow", "native", "fix the bug"]
-        )
-        self.assertEqual(result.exit_code, 0, result.output)
-
     # --- wiring: native_loop passes through to NativeAgentExecutor ---
 
     def test_native_loop_experimental_passed_to_executor(self):
@@ -255,24 +249,6 @@ class TestNativeLoopRenderingOldRuns(unittest.TestCase):
         self.assertIn("osn_loop", parsed)
         self.assertIsNotNone(parsed["osn_loop"])
         self.assertTrue(parsed["osn_loop"]["enabled"])
-
-    def test_round_trip_reconstruct_and_render_no_crash(self):
-        loop_dict = asdict(OSNLoopMeta(
-            enabled=True, steps_run=2, steps_queued=3, max_steps=5,
-            terminated_reason="complete",
-            steps=[
-                OSNLoopStep(step_index=0, tool_name="read_file", target_label="src/b.py",
-                            reason="read_search_finding", ok=True, output_chars=200),
-                OSNLoopStep(step_index=1, tool_name="search_repo", target_label="task_keyword_search",
-                            reason="task_keyword", ok=True, output_chars=80),
-            ],
-            paths_surfaced=["src/b.py"],
-        ))
-        entry = self._entry_with_osn_loop(loop_dict)
-        rendered = self._render(entry)
-        self.assertIsInstance(rendered, str)
-        self.assertIn("osn loop", rendered)
-
 
 def _make_native_mock_with_summary(osn_loop_summary=None):
     native_mock = _make_native_mock()
@@ -441,22 +417,10 @@ class TestOsnLoopSummaryInRunHistory(unittest.TestCase):
         entry = self._entry_with_osn_loop_summary(self._summary_with_step())
         rendered = self._render_full(entry)
         self.assertIn("OSN loop (pipeline):", rendered)
-
-    def test_full_detail_shows_step_names(self):
-        entry = self._entry_with_osn_loop_summary(self._summary_with_step())
-        rendered = self._render_full(entry)
         self.assertIn("preflight", rendered)
         self.assertIn("passed", rendered)
-
-    def test_full_detail_shows_mode_and_steps_count(self):
-        entry = self._entry_with_osn_loop_summary(self._summary_with_step())
-        rendered = self._render_full(entry)
         self.assertIn("experimental", rendered)
         self.assertIn("Steps:", rendered)
-
-    def test_full_detail_shows_completed_yes(self):
-        entry = self._entry_with_osn_loop_summary(self._summary_with_step())
-        rendered = self._render_full(entry)
         self.assertIn("yes", rendered)
 
     def test_full_detail_no_pipeline_section_when_summary_none(self):

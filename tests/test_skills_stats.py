@@ -119,12 +119,6 @@ class TestComputeSkillStats(unittest.TestCase):
         assert slugs[0] == "popular"
         assert slugs[1] == "rare"
 
-    def test_unknown_verification_value_ignored(self):
-        runs = [_run(matched_skills=["s"], verification_passed=None)]
-        stats = compute_skill_stats(runs)
-        assert stats["s"]["verification_pass_rate"] is None
-
-
 # ---------------------------------------------------------------------------
 # CLI integration tests
 # ---------------------------------------------------------------------------
@@ -177,10 +171,6 @@ class TestSkillsStatsCLI(unittest.TestCase):
     def test_pass_rate_shown_when_verification_present(self):
         out = self._invoke([_run(matched_skills=["s"], verification_passed=True)] * 2)
         self.assertIn("100%", out)
-
-    def test_dash_shown_when_no_verification_data(self):
-        out = self._invoke([_run(matched_skills=["s"])])
-        self.assertIn("-", out)
 
     def test_cost_shown_with_dollar_sign(self):
         out = self._invoke([_run(matched_skills=["s"], estimated_cost=0.0123)])

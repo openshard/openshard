@@ -207,20 +207,7 @@ class TestSandboxCreation(unittest.TestCase):
         self.assertIsNotNone(meta.git_base_branch)
         self.assertIsNotNone(meta.git_base_commit_hash)
         self.assertEqual(meta.safe_workspace_display_name, meta.worktree_branch)
-
-    def test_create_run_sandbox_commit_hash_is_full(self):
-        repo = self._tmpdir / "repo"
-        repo.mkdir()
-        _init_git_repo(repo)
-        _, meta = create_run_sandbox(repo, "2026-05-31T10-00-00")
-        self.assertIsNotNone(meta.git_base_commit_hash)
         self.assertGreaterEqual(len(meta.git_base_commit_hash), 40)
-
-    def test_create_run_sandbox_safe_display_name_not_absolute_path(self):
-        repo = self._tmpdir / "repo"
-        repo.mkdir()
-        _init_git_repo(repo)
-        _, meta = create_run_sandbox(repo, "2026-05-31T10-00-00")
         name = meta.safe_workspace_display_name
         self.assertIsNotNone(name)
         self.assertFalse(name.startswith("/"), f"display name looks like absolute path: {name}")

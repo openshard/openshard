@@ -128,44 +128,7 @@ def _make_run_entry(**kwargs) -> dict:
 # Dataclass defaults
 # ---------------------------------------------------------------------------
 
-class TestNativeModelRetryFailureSummaryDefaults(unittest.TestCase):
-
-    def test_model_default(self):
-        s = NativeModelRetryFailureSummary()
-        self.assertEqual(s.model, "")
-
-    def test_failure_count_default(self):
-        s = NativeModelRetryFailureSummary()
-        self.assertEqual(s.failure_count, 0)
-
-    def test_failure_types_default_empty(self):
-        s = NativeModelRetryFailureSummary()
-        self.assertEqual(s.failure_types, [])
-
-    def test_failure_types_independent_instances(self):
-        a = NativeModelRetryFailureSummary()
-        b = NativeModelRetryFailureSummary()
-        a.failure_types.append("x")
-        self.assertEqual(b.failure_types, [])
-
-
 class TestNativeFailureMemoryRoutingAdvisoryDefaults(unittest.TestCase):
-
-    def test_events_scanned_default(self):
-        a = NativeFailureMemoryRoutingAdvisory()
-        self.assertEqual(a.events_scanned, 0)
-
-    def test_model_retry_summaries_default_empty(self):
-        a = NativeFailureMemoryRoutingAdvisory()
-        self.assertEqual(a.model_retry_summaries, [])
-
-    def test_hot_file_paths_default_empty(self):
-        a = NativeFailureMemoryRoutingAdvisory()
-        self.assertEqual(a.hot_file_paths, [])
-
-    def test_warnings_default_empty(self):
-        a = NativeFailureMemoryRoutingAdvisory()
-        self.assertEqual(a.warnings, [])
 
     def test_advisory_only_default_true(self):
         a = NativeFailureMemoryRoutingAdvisory()
@@ -178,13 +141,6 @@ class TestNativeFailureMemoryRoutingAdvisoryDefaults(unittest.TestCase):
     def test_sub_dataclass_raw_content_stored_absent(self):
         field_names = {f.name for f in fields(NativeModelRetryFailureSummary)}
         self.assertNotIn("raw_content_stored", field_names)
-
-    def test_lists_independent_across_instances(self):
-        a = NativeFailureMemoryRoutingAdvisory()
-        b = NativeFailureMemoryRoutingAdvisory()
-        a.warnings.append("x")
-        self.assertEqual(b.warnings, [])
-
 
 # ---------------------------------------------------------------------------
 # Builder: no events
@@ -200,24 +156,11 @@ class TestBuildAdvisoryNoEvents(unittest.TestCase):
     def tearDown(self):
         self._td.__exit__(None, None, None)
 
-    def test_returns_advisory_instance(self):
-        adv = build_native_failure_memory_routing_advisory()
-        self.assertIsInstance(adv, NativeFailureMemoryRoutingAdvisory)
-
-    def test_events_scanned_zero(self):
-        adv = build_native_failure_memory_routing_advisory()
-        self.assertEqual(adv.events_scanned, 0)
-
     def test_no_warnings(self):
         adv = build_native_failure_memory_routing_advisory()
         self.assertEqual(adv.warnings, [])
-
-    def test_no_model_retry_summaries(self):
-        adv = build_native_failure_memory_routing_advisory()
+        self.assertEqual(adv.events_scanned, 0)
         self.assertEqual(adv.model_retry_summaries, [])
-
-    def test_no_hot_file_paths(self):
-        adv = build_native_failure_memory_routing_advisory()
         self.assertEqual(adv.hot_file_paths, [])
 
     def test_advisory_only_true(self):
@@ -254,12 +197,6 @@ class TestBuildAdvisoryModelFailures(unittest.TestCase):
         _write_events(events, self._path)
         adv = build_native_failure_memory_routing_advisory()
         self.assertEqual(len([w for w in adv.warnings if "model-a" in w]), 1)
-
-    def test_warning_text_contains_model_name(self):
-        events = [_make_event(model="my-model", retry_attempted=True)] * 2
-        _write_events(events, self._path)
-        adv = build_native_failure_memory_routing_advisory()
-        self.assertTrue(any("my-model" in w for w in adv.warnings))
 
     def test_warning_text_contains_failure_count(self):
         events = [_make_event(model="model-x", retry_attempted=True)] * 3
@@ -361,15 +298,6 @@ class TestBuildAdvisoryFileFrequency(unittest.TestCase):
         file_warnings = [w for w in adv.warnings if "foo.py" in w]
         self.assertEqual(file_warnings, [])
 
-    def test_two_appearances_same_file_produces_warning(self):
-        events = [
-            _make_event(related_file_paths=["bar.py"]),
-            _make_event(related_file_paths=["bar.py"]),
-        ]
-        _write_events(events, self._path)
-        adv = build_native_failure_memory_routing_advisory()
-        self.assertTrue(any("bar.py" in w for w in adv.warnings))
-
     def test_warning_text_contains_file_path(self):
         events = [_make_event(related_file_paths=["src/main.py"])] * 2
         _write_events(events, self._path)
@@ -469,17 +397,6 @@ class TestNativeFailureMemoryRoutingAdvisorySerialization(unittest.TestCase):
     def test_advisory_only_always_true_in_dict(self):
         adv = build_native_failure_memory_routing_advisory()
         self.assertTrue(asdict(adv)["advisory_only"])
-
-    def test_nested_model_retry_summaries_serialized(self):
-        adv = NativeFailureMemoryRoutingAdvisory(
-            model_retry_summaries=[
-                NativeModelRetryFailureSummary(model="m", failure_count=3, failure_types=["e"])
-            ]
-        )
-        d = asdict(adv)
-        self.assertEqual(len(d["model_retry_summaries"]), 1)
-        self.assertEqual(d["model_retry_summaries"][0]["model"], "m")
-        self.assertEqual(d["model_retry_summaries"][0]["failure_count"], 3)
 
     def test_json_dumps_nested_does_not_raise(self):
         adv = NativeFailureMemoryRoutingAdvisory(
@@ -590,13 +507,6 @@ class TestNativeFailureMemoryRoutingAdvisoryMoreRendering(unittest.TestCase):
         combined = "\n".join(lines)
         self.assertNotIn("failure memory advisory", combined)
 
-    def test_more_does_not_expose_raw_warning_text(self):
-        meta = _meta_with_advisory()
-        lines = _render_native_demo_block(meta, detail="more")
-        combined = "\n".join(lines)
-        self.assertNotIn("repeated retry failures", combined)
-        self.assertNotIn("appears in", combined)
-
     def test_more_singular_warning_word(self):
         meta = SimpleNamespace(
             failure_memory_routing_advisory=SimpleNamespace(
@@ -624,42 +534,17 @@ class TestNativeFailureMemoryRoutingAdvisoryFullRendering(unittest.TestCase):
         lines = _render_native_demo_block(meta, detail="full")
         combined = "\n".join(lines)
         self.assertIn("[failure memory routing advisory]", combined)
+        self.assertIn("model retry failures:", combined)
+        self.assertIn("claude-sonnet-4-6", combined)
+        self.assertIn("hot files:", combined)
+        self.assertIn("pipeline.py", combined)
+        self.assertIn("warnings: 2", combined)
 
     def test_full_shows_events_scanned(self):
         meta = _meta_with_advisory(events_scanned=7)
         lines = _render_native_demo_block(meta, detail="full")
         combined = "\n".join(lines)
         self.assertIn("events_scanned: 7", combined)
-
-    def test_full_shows_model_retry_section(self):
-        meta = _meta_with_advisory()
-        lines = _render_native_demo_block(meta, detail="full")
-        combined = "\n".join(lines)
-        self.assertIn("model retry failures:", combined)
-
-    def test_full_shows_model_name(self):
-        meta = _meta_with_advisory()
-        lines = _render_native_demo_block(meta, detail="full")
-        combined = "\n".join(lines)
-        self.assertIn("claude-sonnet-4-6", combined)
-
-    def test_full_shows_hot_files_section(self):
-        meta = _meta_with_advisory()
-        lines = _render_native_demo_block(meta, detail="full")
-        combined = "\n".join(lines)
-        self.assertIn("hot files:", combined)
-
-    def test_full_shows_hot_file_path(self):
-        meta = _meta_with_advisory()
-        lines = _render_native_demo_block(meta, detail="full")
-        combined = "\n".join(lines)
-        self.assertIn("pipeline.py", combined)
-
-    def test_full_shows_warning_count(self):
-        meta = _meta_with_advisory()
-        lines = _render_native_demo_block(meta, detail="full")
-        combined = "\n".join(lines)
-        self.assertIn("warnings: 2", combined)
 
     def test_full_dict_advisory_renders_without_crash(self):
         advisory_dict = {
@@ -700,9 +585,6 @@ class TestRenderNativeFailureMemoryRoutingAdvisoryFunction(unittest.TestCase):
 
     def test_none_returns_empty_string(self):
         self.assertEqual(render_native_failure_memory_routing_advisory(None), "")
-
-    def test_none_compact_returns_empty_string(self):
-        self.assertEqual(render_native_failure_memory_routing_advisory(None, detail="compact"), "")
 
     def test_none_full_returns_empty_string(self):
         self.assertEqual(render_native_failure_memory_routing_advisory(None, detail="full"), "")

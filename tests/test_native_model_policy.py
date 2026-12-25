@@ -61,122 +61,58 @@ class TestBuildNativeModelPolicyCheapestSafe(unittest.TestCase):
     def test_mode_set(self):
         p = build_native_model_policy("cheapest-safe")
         self.assertEqual(p.mode, "cheapest-safe")
-
-    def test_prefer_low_cost_true(self):
-        p = build_native_model_policy("cheapest-safe")
         self.assertTrue(p.prefer_low_cost)
-
-    def test_allow_frontier_true(self):
-        p = build_native_model_policy("cheapest-safe")
         self.assertTrue(p.allow_frontier)
-
-    def test_no_warnings(self):
-        p = build_native_model_policy("cheapest-safe")
         self.assertEqual(p.warnings, [])
-
 
 class TestBuildNativeModelPolicyFrontierHeavy(unittest.TestCase):
     def test_mode_set(self):
         p = build_native_model_policy("frontier-heavy")
         self.assertEqual(p.mode, "frontier-heavy")
-
-    def test_allow_frontier_true(self):
-        p = build_native_model_policy("frontier-heavy")
         self.assertTrue(p.allow_frontier)
-
-    def test_prefer_low_cost_false(self):
-        p = build_native_model_policy("frontier-heavy")
         self.assertFalse(p.prefer_low_cost)
-
-    def test_no_warnings(self):
-        p = build_native_model_policy("frontier-heavy")
         self.assertEqual(p.warnings, [])
-
 
 class TestBuildNativeModelPolicyOpenSourceOnly(unittest.TestCase):
     def test_mode_set(self):
         p = build_native_model_policy("open-source-only")
         self.assertEqual(p.mode, "open-source-only")
-
-    def test_require_open_source_true(self):
-        p = build_native_model_policy("open-source-only")
         self.assertTrue(p.require_open_source)
-
-    def test_allow_frontier_false(self):
-        p = build_native_model_policy("open-source-only")
         self.assertFalse(p.allow_frontier)
-
-    def test_frontier_reasoning_disallowed(self):
-        p = build_native_model_policy("open-source-only")
         self.assertIn("frontier-reasoning-model", p.disallowed_tiers)
-
-    def test_require_local_false(self):
-        p = build_native_model_policy("open-source-only")
         self.assertFalse(p.require_local)
-
-    def test_no_warnings(self):
-        p = build_native_model_policy("open-source-only")
         self.assertEqual(p.warnings, [])
-
 
 class TestBuildNativeModelPolicyLocalOnly(unittest.TestCase):
     def test_mode_set(self):
         p = build_native_model_policy("local-only")
         self.assertEqual(p.mode, "local-only")
-
-    def test_require_local_true(self):
-        p = build_native_model_policy("local-only")
         self.assertTrue(p.require_local)
-
-    def test_require_open_source_true(self):
-        p = build_native_model_policy("local-only")
         self.assertTrue(p.require_open_source)
-
-    def test_allow_frontier_false(self):
-        p = build_native_model_policy("local-only")
         self.assertFalse(p.allow_frontier)
-
-    def test_frontier_reasoning_disallowed(self):
-        p = build_native_model_policy("local-only")
         self.assertIn("frontier-reasoning-model", p.disallowed_tiers)
-
-    def test_no_warnings(self):
-        p = build_native_model_policy("local-only")
         self.assertEqual(p.warnings, [])
 
-
 class TestBuildNativeModelPolicyCustom(unittest.TestCase):
-    def test_mode_set(self):
-        p = build_native_model_policy("custom")
-        self.assertEqual(p.mode, "custom")
 
     def test_warning_emitted(self):
         p = build_native_model_policy("custom")
         self.assertEqual(len(p.warnings), 1)
         self.assertIn("not enforced in v1", p.warnings[0])
-
-    def test_frontier_still_allowed_by_default(self):
-        p = build_native_model_policy("custom")
+        self.assertEqual(p.mode, "custom")
         self.assertTrue(p.allow_frontier)
 
-
 class TestBuildNativeModelPolicyUnknownMode(unittest.TestCase):
-    def test_falls_back_to_auto(self):
-        p = build_native_model_policy("nonexistent-mode")
-        self.assertEqual(p.mode, "auto")
 
     def test_warning_emitted(self):
         p = build_native_model_policy("nonexistent-mode")
         self.assertEqual(len(p.warnings), 1)
         self.assertIn("defaulted to auto", p.warnings[0])
-
-    def test_safe_defaults_preserved(self):
-        p = build_native_model_policy("nonexistent-mode")
+        self.assertEqual(p.mode, "auto")
         self.assertTrue(p.allow_frontier)
         self.assertFalse(p.prefer_low_cost)
         self.assertFalse(p.require_open_source)
         self.assertFalse(p.require_local)
-
 
 class TestNativeModelPolicyCLIChoices(unittest.TestCase):
     def test_all_valid_choice_values_accepted(self):
@@ -210,13 +146,6 @@ class TestNativeRunMetaHasPolicyField(unittest.TestCase):
     def test_model_policy_defaults_to_none(self):
         meta = NativeRunMeta()
         self.assertIsNone(meta.model_policy)
-
-    def test_model_policy_can_be_assigned(self):
-        meta = NativeRunMeta()
-        meta.model_policy = build_native_model_policy("cheapest-safe")
-        self.assertIsNotNone(meta.model_policy)
-        self.assertEqual(meta.model_policy.mode, "cheapest-safe")
-
 
 class TestOldEntryWithoutPolicyNoCrash(unittest.TestCase):
     def _base_native_entry(self) -> dict:

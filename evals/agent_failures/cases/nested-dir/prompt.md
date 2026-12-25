@@ -1,0 +1,1 @@
+In relay/adapters/hooks.py, `on_event` should refuse an event whose "kind" is not one of the kinds listed in docs/events.md: raise ValueError naming the kind. Events without a "kind" stay accepted. Add tests in tests/test_hooks.py, then run scripts/check_events.py, the hook tests and `ruff check relay/adapters tests/test_hooks.py`.

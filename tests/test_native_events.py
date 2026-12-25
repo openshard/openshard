@@ -151,12 +151,6 @@ class TestBuildNativeEventsUnit(unittest.TestCase):
         self.assertIn(EVENT_RUN_FAILED, types)
         self.assertNotIn(EVENT_RUN_COMPLETED, types)
 
-    def test_verification_not_attempted_maps_to_skipped(self):
-        entry = _entry()
-        events = _build_native_events(entry, [], False, None, False)
-        types = [e["event_type"] for e in events]
-        self.assertIn(EVENT_VERIFICATION_SKIPPED, types)
-
     def test_retry_triggered_adds_retry_started_event(self):
         entry = _entry()
         events = _build_native_events(entry, [], False, None, True)
@@ -168,6 +162,7 @@ class TestBuildNativeEventsUnit(unittest.TestCase):
         events = _build_native_events(entry, [], False, None, False)
         types = [e["event_type"] for e in events]
         self.assertNotIn(EVENT_RETRY_STARTED, types)
+        self.assertIn(EVENT_VERIFICATION_SKIPPED, types)
 
     def test_linkage_fields_match_entry(self):
         entry = _entry()

@@ -5,7 +5,7 @@ import unittest
 from click.testing import CliRunner
 
 from openshard.cli.main import cli
-from openshard.models.advisory import ModelAdvisory, build_advisory_for_storage, recommend_models
+from openshard.models.advisory import build_advisory_for_storage, recommend_models
 
 
 class TestRecommendModels(unittest.TestCase):
@@ -56,12 +56,6 @@ class TestRecommendModels(unittest.TestCase):
                 f"{m.id} (tier={m.tier}, reasoning={m.supports_reasoning}) should be strong/frontier or reasoning for risk=high",
             )
 
-    def test_returns_list_of_model_advisory_instances(self):
-        results = recommend_models()
-        self.assertIsInstance(results, list)
-        for r in results:
-            self.assertIsInstance(r, ModelAdvisory)
-
     def test_unknown_capability_returns_empty(self):
         results = recommend_models(required_capabilities=("telekinesis",))
         self.assertEqual(results, [])
@@ -84,10 +78,19 @@ class TestBuildAdvisoryForStorage(unittest.TestCase):
     def test_high_risk_returns_candidates(self):
         candidates, _ = build_advisory_for_storage(risk="high")
         self.assertGreater(len(candidates), 0)
-
-    def test_high_risk_max_3_candidates(self):
-        candidates, _ = build_advisory_for_storage(risk="high")
         self.assertLessEqual(len(candidates), 3)
+        required = {"model_id", "display_name", "tier", "cost_class", "experimental", "reasons"}
+        for c in candidates:
+            self.assertEqual(required, required & c.keys(), f"Missing fields in {c}")
+        for c in candidates:
+            self.assertIsInstance(c["reasons"], list)
+            for r in c["reasons"]:
+                self.assertIsInstance(r, str)
+        for c in candidates:
+            self.assertFalse(
+                c["experimental"],
+                f"Model {c['model_id']} is experimental but should be excluded by default",
+            )
 
     def test_low_risk_returns_candidates(self):
         candidates, _ = build_advisory_for_storage(risk="low")
@@ -107,50 +110,17 @@ class TestBuildAdvisoryForStorage(unittest.TestCase):
         self.assertEqual(candidates, [])
         self.assertIsInstance(meta, dict)
 
-    def test_meta_has_version_rules_v1(self):
-        _, meta = build_advisory_for_storage(risk="high")
-        self.assertEqual(meta["version"], "rules_v1")
-
-    def test_meta_advisory_only_is_true(self):
-        _, meta = build_advisory_for_storage(risk="high")
-        self.assertIs(meta["advisory_only"], True)
-
     def test_meta_records_risk_input(self):
         _, meta = build_advisory_for_storage(risk="high")
         self.assertEqual(meta["risk"], "high")
+        self.assertEqual(meta["version"], "rules_v1")
+        self.assertIs(meta["advisory_only"], True)
+        self.assertIsNone(meta["role"])
+        self.assertEqual(meta["required_capabilities"], [])
 
     def test_meta_none_risk_records_none(self):
         _, meta = build_advisory_for_storage(risk=None)
         self.assertIsNone(meta["risk"])
-
-    def test_meta_has_role_none(self):
-        _, meta = build_advisory_for_storage(risk="high")
-        self.assertIsNone(meta["role"])
-
-    def test_meta_has_required_capabilities_empty(self):
-        _, meta = build_advisory_for_storage(risk="high")
-        self.assertEqual(meta["required_capabilities"], [])
-
-    def test_result_structure_has_required_fields(self):
-        candidates, _ = build_advisory_for_storage(risk="high")
-        required = {"model_id", "display_name", "tier", "cost_class", "experimental", "reasons"}
-        for c in candidates:
-            self.assertEqual(required, required & c.keys(), f"Missing fields in {c}")
-
-    def test_reasons_is_list_of_strings(self):
-        candidates, _ = build_advisory_for_storage(risk="high")
-        for c in candidates:
-            self.assertIsInstance(c["reasons"], list)
-            for r in c["reasons"]:
-                self.assertIsInstance(r, str)
-
-    def test_experimental_false_by_default(self):
-        candidates, _ = build_advisory_for_storage(risk="high")
-        for c in candidates:
-            self.assertFalse(
-                c["experimental"],
-                f"Model {c['model_id']} is experimental but should be excluded by default",
-            )
 
     def test_result_is_json_serializable(self):
         import json
@@ -211,11 +181,20 @@ class TestFeedbackRoutingAdvisory(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertEqual(result["confidence"], "low")
         self.assertEqual(result["recommendation"], "consider_stronger_review")
+        self.assertIs(result["advisory_only"], True)
+        self.assertIn("Recent local session signals", result["reason"])
 
     def test_partial_explicit_gives_medium_confidence(self):
         result = self.build([_sig("partial_explicit")])
         self.assertIsNotNone(result)
         self.assertEqual(result["confidence"], "medium")
+        self.assertEqual(result["version"], "rules_v1")
+        w = result["signals_window"]
+        self.assertIn("source", w)
+        self.assertIn("max_recent_signals", w)
+        self.assertIn("signals_read", w)
+        self.assertIn("signals_used", w)
+        self.assertEqual(w["source"], "session_signals.jsonl")
 
     def test_rejected_explicit_gives_medium_confidence(self):
         result = self.build([_sig("rejected_explicit")])
@@ -257,27 +236,6 @@ class TestFeedbackRoutingAdvisory(unittest.TestCase):
         self.assertEqual(result["signals_considered"]["retry_requested"], 2)
         self.assertEqual(result["signals_considered"]["partial_explicit"], 1)
         self.assertEqual(result["signals_considered"]["rejected_explicit"], 0)
-
-    def test_advisory_only_always_true(self):
-        result = self.build([_sig("retry_requested")])
-        self.assertIs(result["advisory_only"], True)
-
-    def test_version_always_rules_v1(self):
-        result = self.build([_sig("partial_explicit")])
-        self.assertEqual(result["version"], "rules_v1")
-
-    def test_reason_uses_recent_local_wording(self):
-        result = self.build([_sig("retry_requested")])
-        self.assertIn("Recent local session signals", result["reason"])
-
-    def test_signals_window_keys_present(self):
-        result = self.build([_sig("partial_explicit")])
-        w = result["signals_window"]
-        self.assertIn("source", w)
-        self.assertIn("max_recent_signals", w)
-        self.assertIn("signals_read", w)
-        self.assertIn("signals_used", w)
-        self.assertEqual(w["source"], "session_signals.jsonl")
 
     def test_signals_window_counts_match(self):
         signals = [_sig("partial_explicit"), _sig("accepted_explicit")]
@@ -352,13 +310,6 @@ class TestFeedbackRoutingAdvisory(unittest.TestCase):
         self.assertEqual(result[0]["signal_type"], "retry_requested")
 
     # -- bounded window: old signals outside window are ignored --
-
-    def test_old_signals_outside_window_ignored(self):
-        # 25 accepted signals fill the window; the older rejected is at position 26 (not passed in)
-        accepted_window = [_sig("accepted_explicit") for _ in range(25)]
-        # Simulate what _load_recent_session_signals returns: only the last 25 (all accepted)
-        result = self.build(accepted_window)
-        self.assertIsNone(result)
 
     def test_recent_signals_within_window_trigger_advisory(self):
         signals = [_sig("accepted_explicit")] * 20 + [_sig("rejected_explicit")] * 2
