@@ -300,6 +300,7 @@ def pr_state(url: str, cwd: Path | None) -> str | None:
     import shutil
     import subprocess
 
+    from openshard.adapters.github_rest import pull_request_state
     from openshard.util.git import NO_WINDOW_KW
 
     try:
@@ -311,7 +312,9 @@ def pr_state(url: str, cwd: Path | None) -> str | None:
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5.0, check=False,
             **NO_WINDOW_KW,
         )
-        state = json.loads(proc.stdout or "").get("state") if proc.returncode == 0 else None
+        if proc.returncode != 0:
+            return pull_request_state(exe, url, cwd)  # GraphQL refused (Claude's cloud): ask over REST
+        state = json.loads(proc.stdout or "").get("state")
     except Exception:
         return None
     return state if isinstance(state, str) else None

@@ -313,7 +313,7 @@ class TestCanonicalRecord:
         assert write.target == "calc.py" and write.status == "unknown" and write.evidence == "agent_reported"
         assert tools["mcp__github__create_issue"].target is None
         failed = next(e for e in events if e.event_type == "tool.invoked" and e.status == "failed")
-        assert failed.target == "git" and failed.metadata["hook"] == "PostToolUseFailure"
+        assert failed.target == "git push" and failed.metadata["hook"] == "PostToolUseFailure"
         assert not [e for e in events if e.event_type.startswith("verification.")]
         started = next(e for e in events if e.event_type == "session.started")
         assert "Grok Build session observed" in started.action

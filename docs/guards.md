@@ -116,6 +116,11 @@ committed; `openshard guard list` says so. Use these lines instead:
 !.openshard/guards/
 ```
 
+## On the Platform
+
+The verification result a guard produced is sent with `origin: "guard"` on
+that check, so the website can tell a guard from the repository's own checks.
+
 ## Not yet
 
 - `openshard guard draft`: drafting the guard's test from a correction.

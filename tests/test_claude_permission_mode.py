@@ -102,7 +102,7 @@ class TestCapture:
         assert extract_hook_payload({**doc, "permission_mode": "nope"}).permission_mode is None
 
     def test_documented_modes_are_the_closed_set(self):
-        assert PERMISSION_MODES == {"default", "acceptEdits", "plan", "bypassPermissions", "dontAsk"}
+        assert PERMISSION_MODES == {"default", "acceptEdits", "plan", "auto", "bypassPermissions", "dontAsk"}
 
 
 class TestReceipt:

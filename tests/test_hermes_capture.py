@@ -438,7 +438,7 @@ class TestCanonicalRecord:
         test_cmd = next(e for e in events if e.metadata.get("command_kind") == "test")
         assert test_cmd.action.startswith("terminal: python -m pytest") and test_cmd.status == "unknown"
         assert test_cmd.metadata["duration_ms"] == 850
-        git_cmd = next(e for e in events if e.target == "git")
+        git_cmd = next(e for e in events if (e.target or "").startswith("git "))
         assert git_cmd.status == "failed" and git_cmd.metadata["tool_status"] == "error"
         assert next(e for e in events if e.metadata.get("tool") == "web_search").target is None
         assert len(tools) == 5

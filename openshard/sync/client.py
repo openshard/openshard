@@ -53,6 +53,7 @@ from openshard.sync.envelope import (
     eligibility,
     payload_hash,
     rejected_optional_key,
+    without_rejected,
 )
 from openshard.util.trouble import note_trouble
 from openshard.verification.settle import run_due_all
@@ -80,7 +81,7 @@ def _resend_without_unknown_blocks(sender, envelope: dict, result):
         key = rejected_optional_key(result, envelope["receipt"])
         if key is None:
             break
-        envelope["receipt"].pop(key)
+        without_rejected(envelope["receipt"], key)
         result = sender.send(envelope)
     return result
 
@@ -476,7 +477,12 @@ def _flush_evidence(
     send_evidence = getattr(sender, "send_evidence", None)
     if not callable(send_evidence):
         return
-    from openshard.sync.evidence import build_evidence_envelope, evidence_hash, evidence_inputs
+    from openshard.sync.evidence import (
+        build_evidence_envelope,
+        drop_check_origins,
+        evidence_hash,
+        evidence_inputs,
+    )
     from openshard.verification.post_session import AttestationIndex, load_attestations
 
     attestations = load_attestations(root / HISTORY_RELPATH.parent)
@@ -517,6 +523,8 @@ def _flush_evidence(
             _remember_decided(inputs, digest)
             continue  # already decided for exactly this evidence
         result = send_evidence(rid, envelope)
+        if result.kind == _transport.KIND_REJECTED and drop_check_origins(envelope):
+            result = send_evidence(rid, envelope)  # a Platform that predates the guard label
         budget -= 1
         report.evidence_sent += 1
         if result.accepted:

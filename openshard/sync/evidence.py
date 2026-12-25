@@ -189,6 +189,15 @@ def build_evidence_envelope(
         return None
 
 
+def drop_check_origins(envelope: dict) -> bool:
+    """Remove every check's ``origin`` in place; True when there was one to remove."""
+    dropped = False
+    for item in envelope.get("evidence") or []:
+        for check in (item.get("verification") or {}).get("checks") or []:
+            dropped = check.pop("origin", None) is not None or dropped
+    return dropped
+
+
 def evidence_hash(envelope: dict) -> str:
     """``sha256:<hex>`` of the evidence and state this machine would send. Local bookkeeping only."""
     body = {"evidence": envelope.get("evidence"), "state": envelope.get("state")}

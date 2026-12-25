@@ -150,6 +150,9 @@ _CLAIM_ONLY_MODES: frozenset[str] = frozenset(
 _NOT_OBSERVABLE_EXECUTORS: frozenset[str] = frozenset({"claude_code_import", "claude_code_wrap"})
 
 
+CHECK_ORIGIN_GUARD = "guard"
+
+
 @dataclass
 class VerificationCheck:
     name: str
@@ -170,6 +173,8 @@ class VerificationCheck:
     # Recorded only for a check Openshard ran itself: sha256 and size of its whole output.
     output_sha256: str | None = None
     output_bytes: int | None = None
+    # ``guard`` when a team guard (``.openshard/guards/``) called for the check; None otherwise.
+    origin: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {"name": self.name, "kind": self.kind, "status": self.status, "exit_code": self.exit_code}
@@ -191,6 +196,8 @@ class VerificationCheck:
                 and _count_or_none(self.output_bytes) is not None):
             out["output_sha256"] = self.output_sha256
             out["output_bytes"] = self.output_bytes
+        if self.origin == CHECK_ORIGIN_GUARD:
+            out["origin"] = CHECK_ORIGIN_GUARD
         return out
 
 
@@ -366,7 +373,8 @@ def _parse_check(raw: object) -> VerificationCheck | None:
                               duration_seconds=_duration(raw.get("duration_seconds")),
                               started_at=_stamp(raw.get("started_at")),
                               output_sha256=_sha256(raw.get("output_sha256")),
-                              output_bytes=_count_or_none(raw.get("output_bytes")))
+                              output_bytes=_count_or_none(raw.get("output_bytes")),
+                              origin=CHECK_ORIGIN_GUARD if raw.get("origin") == CHECK_ORIGIN_GUARD else None)
     if raw.get("setup_failed") is True and check.status == CHECK_UNKNOWN:
         check.setup_failed = True
         check.reported_runner = _reported_runner(raw.get("reported_runner"))

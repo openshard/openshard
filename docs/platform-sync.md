@@ -68,6 +68,11 @@ command invoked; outcome not observed), `[agent_reported]` or
 sent too, next to `task_full`, which still carries the original task text
 unchanged.
 
+`tool_calls` lists up to 200 of an agent's tool calls ([tool-calls.md](tool-calls.md)).
+A check that a team guard called for carries `origin: "guard"`. A Platform
+that predates either still takes the Receipt: sync leaves out the part it
+refused and sends the rest again.
+
 `source.receipt_schema_version` is the record's own stamped version
 (`unknown` for records that predate stamping), never today's. The
 Platform's contract is closed: it rejects any key it does not define, so a

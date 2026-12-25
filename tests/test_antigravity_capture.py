@@ -310,7 +310,7 @@ class TestCanonicalRecord:
         assert write.target == "calc.py" and write.status == "passed" and write.evidence == "agent_reported"
         test_cmd = next(e for e in tools if e.metadata.get("command_kind") == "test")
         assert test_cmd.action.startswith("run_command: python -m pytest") and test_cmd.status == "unknown"
-        git_cmd = next(e for e in tools if e.target == "git")
+        git_cmd = next(e for e in tools if (e.target or "").startswith("git "))
         assert git_cmd.status == "failed"
         assert by_tool["mcp_github_create_issue"].target is None
         assert not [e for e in events if e.event_type.startswith("verification.")]

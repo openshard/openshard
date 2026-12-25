@@ -221,7 +221,7 @@ from git config or the OS user; only the executing agent is known.
 
 **Permission mode (Claude Code).** Every Claude Code hook payload carries
 `permission_mode`, the regime the agent ran under by its own report
-(`default`, `acceptEdits`, `plan`, `bypassPermissions`, `dontAsk`). Capture
+(`default`, `acceptEdits`, `plan`, `auto`, `bypassPermissions`, `dontAsk`). Capture
 keeps the last one and every distinct one in order
 (`capture.permission_mode`, `permission_modes_seen`), the Receipt's
 `runtime_configuration` evidence carries it as `agent_reported`, and the

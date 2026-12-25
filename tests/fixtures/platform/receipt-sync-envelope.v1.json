@@ -607,12 +607,13 @@
                 "default",
                 "acceptEdits",
                 "plan",
+                "auto",
                 "bypassPermissions",
                 "dontAsk"
               ]
             },
             "permission_modes_seen": {
-              "maxItems": 5,
+              "maxItems": 6,
               "type": "array",
               "items": {
                 "type": "string",
@@ -620,6 +621,7 @@
                   "default",
                   "acceptEdits",
                   "plan",
+                  "auto",
                   "bypassPermissions",
                   "dontAsk"
                 ]
@@ -1437,6 +1439,20 @@
                             "type": "integer",
                             "minimum": 0,
                             "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "origin": {
+                        "description": "guard: a team guard (.openshard/guards) called for this check. Absent means not recorded, never \"not a guard\".",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "guard"
+                            ]
                           },
                           {
                             "type": "null"
@@ -7736,6 +7752,19 @@
                             "type": "string",
                             "maxLength": 40,
                             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "ended_at": {
+                        "description": "When the agent's hook reported the call finished.",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 40,
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
                           },
                           {
                             "type": "null"
