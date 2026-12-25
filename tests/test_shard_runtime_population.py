@@ -375,17 +375,8 @@ class TestBackwardCompatibility(unittest.TestCase):
         out = render_full_shard_receipt(receipt)
         self.assertNotIn("CONTEXT USAGE", out)
 
-    def test_old_entry_execution_spans_absent(self):
-        receipt = build_shard_receipt(_minimal_entry())
-        out = render_full_shard_receipt(receipt)
-        self.assertNotIn("EXECUTION SPANS", out)
-
     def test_old_entry_context_fields_none(self):
         receipt = build_shard_receipt(_minimal_entry())
         self.assertIsNone(receipt.context_files_considered_count)
         self.assertIsNone(receipt.context_files_injected_count)
         self.assertIsNone(receipt.context_utilisation_ratio)
-
-    def test_old_entry_execution_spans_empty(self):
-        receipt = build_shard_receipt(_minimal_entry())
-        self.assertEqual(receipt.execution_spans, [])

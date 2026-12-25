@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import json
 import unittest
-from dataclasses import asdict
 from types import SimpleNamespace
 
 from openshard.native.context import (
@@ -23,65 +21,25 @@ def _ns(**kwargs):
     return SimpleNamespace(**kwargs)
 
 
-class TestNativeModelRoleDecisionDefaults(unittest.TestCase):
-    def test_defaults(self):
-        r = NativeModelRoleDecision()
-        self.assertEqual(r.role, "")
-        self.assertEqual(r.model_tier, "")
-        self.assertEqual(r.cost_tier, "")
-        self.assertEqual(r.reason, "")
-
-
-class TestNativeModelSelectionDecisionDefaults(unittest.TestCase):
-    def test_defaults(self):
-        d = NativeModelSelectionDecision()
-        self.assertEqual(d.strategy, "cost-balanced")
-        self.assertEqual(d.task_type, "unknown")
-        self.assertEqual(d.risk_level, "unknown")
-        self.assertEqual(d.roles, [])
-        self.assertEqual(d.warnings, [])
-        self.assertEqual(d.fallback_reason, "")
-        self.assertEqual(d.confidence, "medium")
-
-
-class TestNativeModelSelectionDecisionJSONSerializable(unittest.TestCase):
-    def test_asdict_json_roundtrip(self):
-        d = NativeModelSelectionDecision(
-            strategy="frontier-heavy",
-            task_type="feature",
-            risk_level="high",
-            roles=[
-                NativeModelRoleDecision(role="planner", model_tier="frontier-reasoning-model", cost_tier="high", reason="high risk"),
-                NativeModelRoleDecision(role="executor", model_tier="frontier-reasoning-model", cost_tier="high", reason="high risk exec"),
-                NativeModelRoleDecision(role="validator", model_tier="independent-validator-model", cost_tier="medium", reason="independent"),
-            ],
-            warnings=["run trust score is weak"],
-            fallback_reason="",
-            confidence="high",
-        )
-        raw = json.dumps(asdict(d))
-        parsed = json.loads(raw)
-        self.assertEqual(parsed["strategy"], "frontier-heavy")
-        self.assertEqual(parsed["confidence"], "high")
-        self.assertEqual(len(parsed["roles"]), 3)
-        self.assertEqual(parsed["roles"][0]["role"], "planner")
-
-
 class TestNativeModelSelectionDecisionStrategyRules(unittest.TestCase):
     def test_high_risk_produces_frontier_heavy(self):
         vp = _ns(risk_level="high", task_type="feature")
         result = _build(verification_plan=vp)
         self.assertEqual(result.strategy, "frontier-heavy")
+        executor = next(r for r in result.roles if r.role == "executor")
+        self.assertEqual(executor.model_tier, "frontier-reasoning-model")
 
     def test_weak_validation_produces_frontier_heavy(self):
         vc = _ns(strength="weak", risk_level="medium")
         result = _build(validation_contract=vc)
         self.assertEqual(result.strategy, "frontier-heavy")
+        self.assertIn("validation contract is weak — signals may be unreliable", result.warnings)
 
     def test_weak_trust_produces_frontier_heavy(self):
         rts = _ns(level="weak")
         result = _build(run_trust_score=rts)
         self.assertEqual(result.strategy, "frontier-heavy")
+        self.assertIn("run trust score is weak", result.warnings)
 
     def test_weak_context_quality_produces_context_cautious(self):
         cqs = _ns(level="weak")
@@ -160,12 +118,6 @@ class TestNativeModelSelectionDecisionRoles(unittest.TestCase):
         executor = next(r for r in result.roles if r.role == "executor")
         self.assertEqual(executor.model_tier, "low-cost-coding-model")
 
-    def test_frontier_heavy_produces_frontier_executor(self):
-        vp = _ns(risk_level="high", task_type="feature")
-        result = _build(verification_plan=vp)
-        executor = next(r for r in result.roles if r.role == "executor")
-        self.assertEqual(executor.model_tier, "frontier-reasoning-model")
-
     def test_planner_always_frontier(self):
         for risk in ("low", "medium", "high"):
             vp = _ns(risk_level=risk, task_type="feature")
@@ -186,16 +138,6 @@ class TestNativeModelSelectionDecisionWarnings(unittest.TestCase):
         cqs = _ns(level="weak")
         result = _build(context_quality_score=cqs)
         self.assertIn("context quality is weak", result.warnings)
-
-    def test_weak_validation_contract_generates_warning(self):
-        vc = _ns(strength="weak", risk_level="medium")
-        result = _build(validation_contract=vc)
-        self.assertIn("validation contract is weak — signals may be unreliable", result.warnings)
-
-    def test_weak_run_trust_generates_warning(self):
-        rts = _ns(level="weak")
-        result = _build(run_trust_score=rts)
-        self.assertIn("run trust score is weak", result.warnings)
 
     def test_failure_memory_lessons_generate_warning(self):
         fm = _ns(has_lessons=True, lessons=[])
@@ -264,17 +206,9 @@ class TestNativeModelSelectionDecisionRenderer(unittest.TestCase):
         msd = self._msd()
         out = render_native_model_selection_decision(msd, detail="full")
         self.assertIn("[model selection]", out)
-
-    def test_full_contains_all_role_names(self):
-        msd = self._msd()
-        out = render_native_model_selection_decision(msd, detail="full")
         self.assertIn("planner", out)
         self.assertIn("executor", out)
         self.assertIn("validator", out)
-
-    def test_full_contains_role_tiers(self):
-        msd = self._msd()
-        out = render_native_model_selection_decision(msd, detail="full")
         self.assertIn("frontier-reasoning-model", out)
         self.assertIn("independent-validator-model", out)
 
@@ -325,6 +259,8 @@ class TestSyncNativeModelSelectionDecision(unittest.TestCase):
         result = sync_native_model_selection_decision_with_candidate_scoring(d, s)
         executor = next(r for r in result.roles if r.role == "executor")
         self.assertEqual(executor.model_tier, "balanced-coding-model")
+        self.assertIn("model selection adjusted by policy enforcement", result.warnings)
+        self.assertEqual(result.fallback_reason, "candidate scoring applied model policy constraints")
 
     def test_selected_by_role_updates_planner_tier(self):
         d = self._decision()
@@ -343,12 +279,6 @@ class TestSyncNativeModelSelectionDecision(unittest.TestCase):
         self.assertIn("reviewer", roles)
         self.assertEqual(roles["reviewer"].model_tier, "balanced-coding-model")
 
-    def test_warning_added_when_changed(self):
-        d = self._decision()
-        s = self._scoring({"executor": "balanced-coding-model"})
-        result = sync_native_model_selection_decision_with_candidate_scoring(d, s)
-        self.assertIn("model selection adjusted by policy enforcement", result.warnings)
-
     def test_warning_not_duplicated_when_already_present(self):
         d = self._decision(warnings=["model selection adjusted by policy enforcement"])
         s = self._scoring({"executor": "balanced-coding-model"})
@@ -360,12 +290,6 @@ class TestSyncNativeModelSelectionDecision(unittest.TestCase):
         s = self._scoring({"executor": "frontier-reasoning-model"})
         result = sync_native_model_selection_decision_with_candidate_scoring(d, s)
         self.assertEqual(result.warnings, [])
-
-    def test_fallback_reason_set_when_changed_and_empty(self):
-        d = self._decision()
-        s = self._scoring({"executor": "balanced-coding-model"})
-        result = sync_native_model_selection_decision_with_candidate_scoring(d, s)
-        self.assertEqual(result.fallback_reason, "candidate scoring applied model policy constraints")
 
     def test_fallback_reason_not_overwritten_when_already_set(self):
         d = self._decision(fallback_reason="existing reason")

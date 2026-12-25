@@ -198,11 +198,6 @@ class TestIsReadonlyTask(unittest.TestCase):
 
 class TestReadonlyPipelineIntegration(unittest.TestCase):
 
-    def test_readonly_task_still_calls_generate(self):
-        """Provider call runs so the model can produce an explanation."""
-        _, gen_mock = _invoke("what does openshard/cli/main.py do?")
-        gen_mock.generate.assert_called_once()
-
     def test_readonly_task_injects_readonly_instruction(self):
         """skills_context passed to generate contains the read-only instruction."""
         _, gen_mock = _invoke("what does openshard/cli/main.py do?")
@@ -211,15 +206,6 @@ class TestReadonlyPipelineIntegration(unittest.TestCase):
         self.assertIn("[IMPORTANT]", ctx)
         self.assertIn("read-only", ctx)
         self.assertIn("files` field", ctx)
-
-    def test_readonly_task_discards_returned_files(self):
-        """Files returned by the model are not written for a read-only task."""
-        result, _ = _invoke(
-            "what does openshard/cli/main.py do?",
-            result=_fake_result_with_files(),
-        )
-        self.assertEqual(result.exit_code, 0, result.output)
-        self.assertNotIn("[written]", result.output)
 
     def test_readonly_task_shows_no_file_count(self):
         """'Files:' line must not appear in output for read-only tasks."""
@@ -239,6 +225,7 @@ class TestReadonlyPipelineIntegration(unittest.TestCase):
         self.assertEqual(result.exit_code, 0, result.output)
         self.assertIn("Read-only task", result.output)
         self.assertIn("discarded", result.output)
+        self.assertNotIn("[written]", result.output)
 
     def test_dry_run_readonly_does_not_call_generate(self):
         """Dry-run must not call the provider even for a read-only task."""
@@ -282,17 +269,12 @@ class TestReadonlyPipelineIntegration(unittest.TestCase):
 
 class TestReadonlyOutputLabels(unittest.TestCase):
 
-    def test_readonly_routing_label_no_feature_implementation(self):
-        """[routing] line must not say 'feature implementation' for read-only tasks."""
-        result, _ = _invoke("what does openshard/cli/main.py do?", extra_args=("--full",))
-        self.assertEqual(result.exit_code, 0, result.output)
-        self.assertNotIn("feature implementation", result.output)
-
     def test_readonly_routing_label_says_readonly_analysis(self):
         """[routing] line must contain 'read-only analysis' for read-only tasks."""
         result, _ = _invoke("what does openshard/cli/main.py do?", extra_args=("--full",))
         self.assertEqual(result.exit_code, 0, result.output)
         self.assertIn("read-only analysis", result.output)
+        self.assertNotIn("feature implementation", result.output)
 
     def test_write_task_routing_label_unchanged(self):
         """Write task routing must still say 'standard feature implementation'."""
@@ -375,12 +357,6 @@ class TestReadonlyFastPath(unittest.TestCase):
         result, _ = _invoke("explain the auth token flow")
         self.assertEqual(result.exit_code, 0, result.output)
         self.assertNotIn("Planning", result.output)
-
-    def test_readonly_mode_ask_label_unchanged(self):
-        """Mode: Ask must still appear for read-only tasks after fast-path change."""
-        result, _ = _invoke("what does openshard/cli/main.py do?", extra_args=("--more",))
-        self.assertEqual(result.exit_code, 0, result.output)
-        self.assertIn("Mode: Ask", result.output)
 
     def test_write_task_workflow_unaffected(self):
         """Write tasks are not affected by the read-only fast path."""
@@ -495,11 +471,6 @@ class TestSfTaskPipelineIntegration(unittest.TestCase):
         self.assertIn("[IMPORTANT]", ctx)
         self.assertIn("STRUCTURED_FINDINGS", ctx)
         self.assertIn("files` array must be empty", ctx)
-
-    def test_sf_task_uses_review_max_tokens(self):
-        """max_tokens must be 8192 for SF tasks, not the 65536 OpenRouter default."""
-        _, gen_mock = _invoke(_SF_TASK, extra_args=("--workflow", "direct"))
-        gen_mock.generate.assert_called_once()
         max_tokens = gen_mock.generate.call_args[1].get("max_tokens")
         self.assertIsNotNone(max_tokens, "max_tokens was not passed to generate()")
         self.assertEqual(max_tokens, 8192)
@@ -656,14 +627,6 @@ class TestInlineReadonlyPipelineIntegration(unittest.TestCase):
         self.assertEqual(result.exit_code, 0, result.output)
         self.assertIn("Read-only task", result.output)
         self.assertIn("discarded", result.output)
-
-    def test_do_not_apply_changed_count_zero(self):
-        """Receipt must show 0 changed files for 'Do not apply changes' prompt."""
-        result, _ = _invoke(
-            _VALIDATION_PROMPT,
-            result=_fake_result_with_report(),
-        )
-        self.assertEqual(result.exit_code, 0, result.output)
         self.assertNotIn("Files: 1 created", result.output)
 
     def test_no_report_file_created_on_disk(self):
@@ -943,11 +906,6 @@ class TestDomainEvidenceAccuracy(unittest.TestCase):
         out = render_review_fallback_memo(["README.md"], is_evidence=True)
         self.assertIn("Files inspected", out)
         self.assertNotIn("Files created", out)
-
-    def test_no_generated_review_files_message_for_evidence(self):
-        """Domain evidence must not claim that generated review files are available."""
-        from openshard.cli.run_output import render_review_fallback_memo
-        out = render_review_fallback_memo(["README.md"], is_evidence=True)
         self.assertNotIn("generated review files", out)
 
     def test_tests_domain_no_files_message(self):

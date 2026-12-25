@@ -29,56 +29,16 @@ def _load_jsonl(path: Path) -> list[dict]:
 
 class TestHelp(unittest.TestCase):
 
-    def test_wrap_claude_help_exits_zero(self):
-        runner = CliRunner()
-        result = runner.invoke(cli, ["wrap", "claude", "--help"])
-        self.assertEqual(result.exit_code, 0, msg=result.output)
-
-    def test_wrap_group_help_exits_zero(self):
-        runner = CliRunner()
-        result = runner.invoke(cli, ["wrap", "--help"])
-        self.assertEqual(result.exit_code, 0, msg=result.output)
-
     def test_wrap_group_help_shows_claude_subcommand(self):
         runner = CliRunner()
         result = runner.invoke(cli, ["wrap", "--help"])
         self.assertIn("claude", result.output)
-
-    def test_wrap_claude_help_shows_task_option(self):
-        runner = CliRunner()
-        result = runner.invoke(cli, ["wrap", "claude", "--help"])
-        self.assertIn("--task", result.output)
-
-    def test_wrap_claude_help_shows_model_option(self):
-        runner = CliRunner()
-        result = runner.invoke(cli, ["wrap", "claude", "--help"])
-        self.assertIn("--model", result.output)
-
-    def test_wrap_claude_help_shows_dry_run_option(self):
-        runner = CliRunner()
-        result = runner.invoke(cli, ["wrap", "claude", "--help"])
-        self.assertIn("--dry-run", result.output)
-
-    def test_wrap_claude_help_does_not_show_notes(self):
-        runner = CliRunner()
-        result = runner.invoke(cli, ["wrap", "claude", "--help"])
-        self.assertNotIn("--notes", result.output)
-
 
 # ---------------------------------------------------------------------------
 # --dry-run
 # ---------------------------------------------------------------------------
 
 class TestDryRun(unittest.TestCase):
-
-    def test_dry_run_exits_zero(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            result = runner.invoke(
-                cli,
-                ["wrap", "claude", "--task", "Fix the auth service", "--dry-run", "--", "echo", "hello"],
-            )
-            self.assertEqual(result.exit_code, 0, msg=result.output)
 
     def test_dry_run_does_not_write_runs_jsonl(self):
         runner = CliRunner()
@@ -109,38 +69,10 @@ class TestDryRun(unittest.TestCase):
             self.assertEqual(result.exit_code, 0, msg=result.output)
             data = json.loads(result.output)
             self.assertEqual(data["import_source"], "claude_code")
-
-    def test_dry_run_json_has_no_cost(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            result = runner.invoke(
-                cli,
-                ["wrap", "claude", "--task", "Fix bug", "--dry-run", "--", "echo", "hello"],
-            )
-            data = json.loads(result.output)
             self.assertNotIn("estimated_cost", data)
-
-    def test_dry_run_json_has_content_hash(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            result = runner.invoke(
-                cli,
-                ["wrap", "claude", "--task", "Fix bug", "--dry-run", "--", "echo", "hello"],
-            )
-            data = json.loads(result.output)
             self.assertIn("content_hash", data)
             self.assertTrue(data["content_hash"].startswith("sha256:"))
-
-    def test_dry_run_json_has_import_method_wrap_v0(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            result = runner.invoke(
-                cli,
-                ["wrap", "claude", "--task", "Fix bug", "--dry-run", "--", "echo", "hello"],
-            )
-            data = json.loads(result.output)
             self.assertEqual(data["import_method"], "openshard_wrap_v0")
-
 
 # ---------------------------------------------------------------------------
 # Error handling
@@ -224,19 +156,7 @@ class TestWrapWritePath(unittest.TestCase):
             self._invoke_with_echo(runner, task="Update README")
             entry = _load_jsonl(Path(".openshard/runs.jsonl"))[0]
             self.assertEqual(entry["import_source"], "claude_code")
-
-    def test_executor_in_written_entry(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            self._invoke_with_echo(runner, task="Update README")
-            entry = _load_jsonl(Path(".openshard/runs.jsonl"))[0]
             self.assertEqual(entry["executor"], "claude_code_wrap")
-
-    def test_import_method_in_written_entry(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            self._invoke_with_echo(runner, task="Update README")
-            entry = _load_jsonl(Path(".openshard/runs.jsonl"))[0]
             self.assertEqual(entry["import_method"], "openshard_wrap_v0")
 
     def test_task_stored_in_entry(self):
@@ -374,15 +294,6 @@ class TestWrappedShardWithLastCommand(unittest.TestCase):
             data = json.loads(result.output)
             run = data.get("run", {})
             self.assertEqual(run.get("import_source"), "claude_code")
-
-    def test_last_json_has_import_method_wrap_v0(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            self._write_wrapped_shard(runner)
-            result = runner.invoke(cli, ["last", "--json"])
-            self.assertEqual(result.exit_code, 0, msg=result.output)
-            data = json.loads(result.output)
-            run = data.get("run", {})
             self.assertEqual(run.get("import_method"), "openshard_wrap_v0")
 
     def test_proof_last_exits_zero(self):

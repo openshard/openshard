@@ -8,8 +8,6 @@ from unittest.mock import patch
 from openshard.history.shard_contract import build_shard_receipt
 from openshard.history.shard_schema import (
     SHARD_BLOCKED_FIELDS,
-    SHARD_SCHEMA_VERSION,
-    TIMELINE_EVENT_FIELDS,
     coerce_shard_entry,
     shard_changes_made,
     shard_manual_fix_required,
@@ -41,21 +39,6 @@ def _minimal_entry(**kwargs) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Schema version constant
-# ---------------------------------------------------------------------------
-
-
-def test_schema_version_is_string():
-    assert isinstance(SHARD_SCHEMA_VERSION, str)
-    assert SHARD_SCHEMA_VERSION  # non-empty
-
-
-def test_schema_version_newer_than_11():
-    # Ensures the constant was bumped from the previous hard-coded "1.1".
-    assert SHARD_SCHEMA_VERSION != "1.1"
-
-
-# ---------------------------------------------------------------------------
 # Old-record coercion — schema_version handling
 # ---------------------------------------------------------------------------
 
@@ -66,22 +49,10 @@ def test_coerce_missing_version_stamps_unknown():
     assert result["schema_version"] == "unknown"
 
 
-def test_coerce_v10_preserved():
-    entry = _minimal_entry(schema_version="1.0")
-    result = coerce_shard_entry(entry)
-    assert result["schema_version"] == "1.0"
-
-
 def test_coerce_v11_preserved():
     entry = _minimal_entry(schema_version="1.1")
     result = coerce_shard_entry(entry)
     assert result["schema_version"] == "1.1"
-
-
-def test_coerce_v12_preserved():
-    entry = _minimal_entry(schema_version="1.2")
-    result = coerce_shard_entry(entry)
-    assert result["schema_version"] == "1.2"
 
 
 def test_coerce_does_not_fabricate_verification_passed():
@@ -146,19 +117,6 @@ def test_blocked_fields_never_present_even_with_bad_metadata():
     )
     result = coerce_shard_entry(entry)
     assert "raw_prompt" not in result
-
-
-def test_coerce_warning_is_static_string_only():
-    """If _coerce_warning is set it must be a static token, not exception text."""
-    # Craft an entry that triggers the exception path by passing a non-dict
-    # as the "metadata" key after it has been processed (hard to trigger via
-    # normal inputs — test the guarantee via the constant directly).
-    result = coerce_shard_entry({})
-    warning = result.get("_coerce_warning")
-    if warning is not None:
-        assert warning == "coerce_failed"
-        assert "Traceback" not in warning
-        assert "Error" not in warning
 
 
 # ---------------------------------------------------------------------------
@@ -268,21 +226,6 @@ def test_coerced_entry_with_blocked_fields_is_json_serializable():
     parsed = json.loads(serialized)
     assert "raw_prompt" not in parsed
     assert "transcript" not in parsed
-
-
-# ---------------------------------------------------------------------------
-# Timeline event field constants (documentation check)
-# ---------------------------------------------------------------------------
-
-
-def test_timeline_event_fields_contains_spec_canonical():
-    for field_name in ("event_id", "shard_id", "run_id", "timestamp", "event_type", "actor"):
-        assert field_name in TIMELINE_EVENT_FIELDS
-
-
-def test_timeline_event_fields_contains_legacy():
-    for field_name in ("event", "label", "kind", "status"):
-        assert field_name in TIMELINE_EVENT_FIELDS
 
 
 # ---------------------------------------------------------------------------

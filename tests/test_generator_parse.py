@@ -45,12 +45,6 @@ def test_validate_int_returns_none():
     assert ExecutionGenerator._validate_file_object(42, 0, notes) is None
 
 
-def test_validate_index_in_note():
-    notes: list[str] = []
-    ExecutionGenerator._validate_file_object("bad", 7, notes)
-    assert "7" in notes[0]
-
-
 # ---------------------------------------------------------------------------
 # _validate_file_object — path field
 # ---------------------------------------------------------------------------

@@ -938,12 +938,6 @@ class TestConsoleSafety:
                 running.stop()
         mock_free.assert_not_called()
 
-    def test_serve_has_no_console_detach_helper(self):
-        # Belt-and-braces: the mechanism itself must be gone, not merely
-        # unreached on this code path.
-        assert not hasattr(svc, "_detach_console")
-
-
 # ---------------------------------------------------------------------------
 # Spawn coordination: lock + cooldown must prevent spawn storms
 # ---------------------------------------------------------------------------

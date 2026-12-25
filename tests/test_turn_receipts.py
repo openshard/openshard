@@ -234,13 +234,6 @@ class TestSync:
         errors = list(jsonschema.Draft202012Validator(SCHEMA).iter_errors(doc))
         assert not errors, [e.message for e in errors[:3]]
 
-    def test_session_receipts_send_none_of_the_turn_fields(self, repo, flag_off):
-        _two_turns(repo, end=True)
-        [entry] = _entries(repo)
-        receipt = envelope.build_envelope(entry, 0, core_version="9.9.9")["receipt"]
-        assert "task_grouping" not in receipt
-        assert not {"receipt_scope", "turn_index", "previous_receipt_id"} & set(receipt["session"])
-
     def test_seal_point_matches_sync_eligibility_for_turn_receipts(self):
         now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         for capture in (
@@ -283,6 +276,9 @@ class TestDefaultAndOptOut:
         assert capture["session_end_observed"] is True and capture["prompt_count"] == 2
         assert capture["start_source"] == "startup"
         assert _paths(entry) == {"a.py", "b.py"}
+        receipt = envelope.build_envelope(entry, 0, core_version="9.9.9")["receipt"]
+        assert "task_grouping" not in receipt
+        assert not {"receipt_scope", "turn_index", "previous_receipt_id"} & set(receipt["session"])
 
     def test_config_opts_out_and_the_environment_wins(self, repo):
         assert turns.enabled(repo, env={}) is True and turns.enabled(repo / "missing", env={}) is True

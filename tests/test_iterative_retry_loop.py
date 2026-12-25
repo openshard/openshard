@@ -84,16 +84,6 @@ def _retry_meta_dict(
 # ---------------------------------------------------------------------------
 
 
-def test_retry_metadata_defaults() -> None:
-    m = RetryMetadata()
-    assert m.retry_attempted is False
-    assert m.retry_reason == ""
-    assert m.failure_summary == ""
-    assert m.retry_patch_files == []
-    assert m.retry_verification_status == ""
-    assert m.raw_content_stored is False
-
-
 def test_retry_metadata_raw_content_always_false() -> None:
     """__post_init__ enforces raw_content_stored=False regardless of init value."""
     m = RetryMetadata(raw_content_stored=True)  # type: ignore[call-arg]

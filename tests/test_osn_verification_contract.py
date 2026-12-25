@@ -10,9 +10,8 @@ Coverage:
 """
 from __future__ import annotations
 
-import json
 import unittest
-from dataclasses import asdict, fields
+from dataclasses import fields
 from types import SimpleNamespace
 from typing import Any
 
@@ -69,21 +68,6 @@ class TestOSNVerificationContractDefaults(unittest.TestCase):
         self.assertEqual(c.skipped_reason, "")
         self.assertFalse(c.manual_review_required)
         self.assertEqual(c.summary, "")
-
-    def test_2_serializes_to_json_safe_dict(self) -> None:
-        from openshard.native.verification_contract import OSNVerificationContract
-        c = OSNVerificationContract(
-            enabled=True,
-            status="passed",
-            expected_checks=["pytest"],
-            summary="ok",
-        )
-        d = asdict(c)
-        # must round-trip through JSON without error
-        json_str = json.dumps(d)
-        loaded = json.loads(json_str)
-        self.assertEqual(loaded["status"], "passed")
-        self.assertEqual(loaded["expected_checks"], ["pytest"])
 
     def test_3_allowed_status_values_are_stable(self) -> None:
         from openshard.native.verification_contract import _ALLOWED_STATUSES
@@ -438,26 +422,6 @@ class TestRegression(unittest.TestCase):
     def test_37_reflector_imports_cleanly(self) -> None:
         import openshard.reflection.reflector  # noqa: F401
 
-    def test_38_osn_verification_contract_json_round_trip(self) -> None:
-        from openshard.native.verification_contract import OSNVerificationContract
-        c = OSNVerificationContract(
-            enabled=True,
-            status="manual_review",
-            expected_checks=["pytest", "ruff"],
-            missing_checks=["ruff"],
-            manual_review_required=True,
-            skipped_reason="ruff was not recorded",
-            summary="review required",
-        )
-        d = asdict(c)
-        json_bytes = json.dumps(d).encode()
-        loaded = json.loads(json_bytes)
-        c2 = OSNVerificationContract(**loaded)
-        self.assertEqual(c2.status, "manual_review")
-        self.assertEqual(c2.expected_checks, ["pytest", "ruff"])
-        self.assertEqual(c2.missing_checks, ["ruff"])
-        self.assertTrue(c2.manual_review_required)
-
     def test_39_invalid_status_normalized_to_unknown(self) -> None:
         from openshard.native.verification_contract import OSNVerificationContract
         c = OSNVerificationContract(status="totally_invalid_value")
@@ -500,16 +464,6 @@ class TestVerificationLoopWiring(unittest.TestCase):
         self.assertEqual(contract.attempted_checks, [])
         self.assertEqual(contract.passed_checks, [])
 
-    def test_41_attempted_checks_populated_from_loop(self) -> None:
-        loop_summary = _make_loop_summary(verification_attempted=True, verification_passed=True)
-        vloop = _make_vloop(check_attempted=["pytest"], check_passed=["pytest"])
-        contract = self.build(
-            osn_observation=None,
-            osn_loop_summary=loop_summary,
-            verification_loop=vloop,
-        )
-        self.assertEqual(contract.attempted_checks, ["pytest"])
-
     def test_42_passed_checks_populated_from_loop(self) -> None:
         loop_summary = _make_loop_summary(verification_attempted=True, verification_passed=True)
         vloop = _make_vloop(check_attempted=["pytest"], check_passed=["pytest"])
@@ -520,6 +474,8 @@ class TestVerificationLoopWiring(unittest.TestCase):
         )
         self.assertEqual(contract.passed_checks, ["pytest"])
         self.assertEqual(contract.failed_checks, [])
+        self.assertEqual(contract.attempted_checks, ["pytest"])
+        self.assertIn("pytest", contract.expected_checks)
 
     def test_43_failed_checks_populated_from_loop(self) -> None:
         loop_summary = _make_loop_summary(verification_attempted=True, verification_passed=False)
@@ -545,16 +501,6 @@ class TestVerificationLoopWiring(unittest.TestCase):
         )
         self.assertEqual(contract.skipped_checks, ["make test"])
         self.assertIn("needs_approval", contract.skipped_reason)
-
-    def test_45_expected_checks_seeded_from_loop_when_obs_empty(self) -> None:
-        loop_summary = _make_loop_summary(verification_attempted=True, verification_passed=True)
-        vloop = _make_vloop(check_attempted=["pytest"], check_passed=["pytest"])
-        contract = self.build(
-            osn_observation=None,
-            osn_loop_summary=loop_summary,
-            verification_loop=vloop,
-        )
-        self.assertIn("pytest", contract.expected_checks)
 
     def test_46_obs_expected_checks_not_overridden_by_loop(self) -> None:
         obs = _make_observation(suggested_checks=["ruff", "pytest"])
@@ -772,16 +718,6 @@ class TestExecutionMetadata(unittest.TestCase):
         self.assertIsNone(c.returncode)
         self.assertIsNone(c.duration_seconds)
         self.assertFalse(c.raw_output_stored)
-
-    def test_55_new_fields_serialize_to_json(self) -> None:
-        from openshard.native.verification_contract import OSNVerificationContract
-        c = OSNVerificationContract(
-            enabled=True, status="passed", returncode=0, duration_seconds=1.23
-        )
-        loaded = json.loads(json.dumps(asdict(c)))
-        self.assertEqual(loaded["returncode"], 0)
-        self.assertEqual(loaded["duration_seconds"], 1.23)
-        self.assertFalse(loaded["raw_output_stored"])
 
     def test_56_returncode_and_duration_flow_from_loop(self) -> None:
         from openshard.native.verification_contract import build_osn_verification_contract

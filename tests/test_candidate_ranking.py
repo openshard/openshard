@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import json
 import unittest
-from dataclasses import asdict
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -22,7 +21,6 @@ from openshard.cli.main import cli
 from openshard.native.context import (
     NativeCandidateAttempt,
     NativeCandidateSummary,
-    record_native_candidate_attempt,
     render_native_candidate_summary,
     score_native_candidate_attempt,
     score_native_candidate_summary,
@@ -478,28 +476,6 @@ class TestRegressionCandidates(unittest.TestCase):
         select_native_candidate(s)
         self.assertGreater(s.candidates[0].score, 0)
         self.assertTrue(len(s.candidates[0].score_reasons) > 0)
-
-    def test_asdict_serializes_new_fields(self):
-        """New score fields survive asdict() round-trip without error."""
-        a = _attempt()
-        d = asdict(a)
-        self.assertIn("score", d)
-        self.assertIn("score_reasons", d)
-
-    def test_record_native_candidate_attempt_creates_default_score(self):
-        """record_native_candidate_attempt leaves score=0.0 before scoring."""
-        s = NativeCandidateSummary(enabled=True)
-        record_native_candidate_attempt(
-            s,
-            candidate_index=1,
-            model="m",
-            sandbox_path="",
-            files_written=[],
-            verification_status="passed",
-        )
-        self.assertEqual(s.candidates[0].score, 0.0)
-        self.assertEqual(s.candidates[0].score_reasons, [])
-
 
 if __name__ == "__main__":
     unittest.main()

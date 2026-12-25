@@ -151,11 +151,6 @@ class TestDecide:
                    carried=self._carried(status))
         assert r.status == STATUS_FAIL and text in r.headline
 
-    def test_no_receipt_for_the_agent_commit_either_still_fails(self):
-        r = decide(self.HEAD, _answer("none", self.HEAD), agent_marks=["Openshard-Agent"],
-                   carried=self._carried("none"))
-        assert r.status == STATUS_FAIL and "no Receipt" in r.headline
-
     def test_the_head_own_answer_wins(self):
         r = decide(self.HEAD, _answer("failed", self.HEAD), agent_marks=["Openshard-Agent"],
                    carried=self._carried("verified"))

@@ -53,12 +53,6 @@ class TestBuildNativeModelPolicyReceipt(unittest.TestCase):
         self.assertFalse(receipt.active)
         self.assertEqual(receipt.summary, "policy inactive")
 
-    def test_non_auto_policy_active(self):
-        receipt = build_native_model_policy_receipt(
-            model_policy=build_native_model_policy("open-source-only"),
-        )
-        self.assertTrue(receipt.active)
-
     def test_blocked_count_from_candidate_scoring(self):
         mcs = NativeModelCandidateScoring(blocked_candidates=["a", "b", "c"])
         receipt = build_native_model_policy_receipt(
@@ -80,6 +74,7 @@ class TestBuildNativeModelPolicyReceipt(unittest.TestCase):
             model_selection_decision_after=after,
         )
         self.assertEqual(receipt.changed_roles, ["planner"])
+        self.assertEqual(receipt.summary, "policy active: changed 1 role")
 
     def test_no_changed_roles_when_same(self):
         decision = NativeModelSelectionDecision(
@@ -114,17 +109,13 @@ class TestBuildNativeModelPolicyReceipt(unittest.TestCase):
         )
         self.assertTrue(receipt.affected_selection)
 
-    def test_affected_selection_false_when_nothing_changed(self):
-        receipt = build_native_model_policy_receipt(
-            model_policy=build_native_model_policy("open-source-only"),
-        )
-        self.assertFalse(receipt.affected_selection)
-
     def test_summary_no_selection_changes(self):
         receipt = build_native_model_policy_receipt(
             model_policy=build_native_model_policy("open-source-only"),
         )
         self.assertEqual(receipt.summary, "policy active: no selection changes")
+        self.assertTrue(receipt.active)
+        self.assertFalse(receipt.affected_selection)
 
     def test_summary_blocked_and_changed(self):
         mcs = NativeModelCandidateScoring(blocked_candidates=["a", "b", "c"])
@@ -152,20 +143,6 @@ class TestBuildNativeModelPolicyReceipt(unittest.TestCase):
             model_candidate_scoring=mcs,
         )
         self.assertEqual(receipt.summary, "policy active: blocked 1 candidate")
-
-    def test_summary_only_changed_roles(self):
-        before = NativeModelSelectionDecision(
-            roles=[NativeModelRoleDecision(role="planner", model_tier="fast")]
-        )
-        after = NativeModelSelectionDecision(
-            roles=[NativeModelRoleDecision(role="planner", model_tier="frontier")]
-        )
-        receipt = build_native_model_policy_receipt(
-            model_policy=build_native_model_policy("open-source-only"),
-            model_selection_decision_before=before,
-            model_selection_decision_after=after,
-        )
-        self.assertEqual(receipt.summary, "policy active: changed 1 role")
 
     def test_asdict_json_serializable(self):
         mcs = NativeModelCandidateScoring(blocked_candidates=["a", "b"])

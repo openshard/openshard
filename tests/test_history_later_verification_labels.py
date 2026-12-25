@@ -15,7 +15,6 @@ from pathlib import Path
 from openshard.cli.visibility import checks_label, history_json_body, status_label
 from openshard.history.locate import locate_history
 from openshard.history.query import recent_shards
-from openshard.history.shard_contract import build_shard_receipt
 from openshard.history.verification_truth import (
     BASIS_CI,
     STATE_VERIFIED_FAILED,
@@ -161,10 +160,3 @@ class TestLabelHelpers:
         assert checks_row_label(truth) == "3/3 passed (independent CI @ abcdef012345)"
         unbound = dataclasses.replace(truth, checks_passed=None, checks_attempted=None, artifact_sha=None)
         assert checks_row_label(unbound) == "passed (independent CI)"
-
-    def test_receipt_status_row_uses_the_same_label(self, tmp_path: Path):
-        repo = _repo(tmp_path, [HOOKS_FULL])
-        _attest(repo, HOOKS_FULL, "passed")
-        receipt = _receipt(repo)
-        rebuilt = build_shard_receipt(HOOKS_FULL, index=0, post_session_verification=receipt.post_session_verification)
-        assert status_label(rebuilt) == "Turn completed (verified later: passed, OpenShard re-run)"

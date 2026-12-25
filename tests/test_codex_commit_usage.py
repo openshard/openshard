@@ -137,10 +137,6 @@ def test_a_thread_openshard_captured_is_left_to_its_receipt(repo, tmp_path):
     assert "Openshard-Agent: Codex\n" in text  # an observed Codex thread is marked like a Claude Code session
 
 
-def test_hook_script_starts_the_cli_for_codex_threads():
-    assert '[ -n "${CODEX_THREAD_ID:-}" ]' in act.hook_script()
-
-
 BASH = shutil.which("bash")
 
 

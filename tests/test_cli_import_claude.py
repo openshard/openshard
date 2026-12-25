@@ -24,13 +24,6 @@ def _load_jsonl(path: Path) -> list[dict]:
 
 class TestImportClaudeWritePath(unittest.TestCase):
 
-    def test_creates_runs_jsonl(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            result = runner.invoke(cli, ["import", "claude", "--task", "Fix the login bug"])
-            self.assertEqual(result.exit_code, 0, msg=result.output)
-            self.assertTrue(Path(".openshard/runs.jsonl").exists())
-
     def test_writes_one_entry(self):
         runner = CliRunner()
         with runner.isolated_filesystem():
@@ -44,12 +37,6 @@ class TestImportClaudeWritePath(unittest.TestCase):
             runner.invoke(cli, ["import", "claude", "--task", "Update README"])
             entry = _load_jsonl(Path(".openshard/runs.jsonl"))[0]
             self.assertEqual(entry["import_source"], "claude_code")
-
-    def test_executor_in_written_entry(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            runner.invoke(cli, ["import", "claude", "--task", "Update README"])
-            entry = _load_jsonl(Path(".openshard/runs.jsonl"))[0]
             self.assertEqual(entry["executor"], "claude_code_import")
 
     def test_task_stored_in_entry(self):
@@ -73,21 +60,6 @@ class TestImportClaudeWritePath(unittest.TestCase):
             entry = _load_jsonl(Path(".openshard/runs.jsonl"))[0]
             self.assertEqual(entry["execution_model"], "unknown")
 
-    def test_content_hash_in_written_entry(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            runner.invoke(cli, ["import", "claude", "--task", "Minor fix"])
-            entry = _load_jsonl(Path(".openshard/runs.jsonl"))[0]
-            self.assertIn("content_hash", entry)
-            self.assertTrue(entry["content_hash"].startswith("sha256:"))
-
-    def test_no_estimated_cost_in_entry(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            runner.invoke(cli, ["import", "claude", "--task", "Minor fix"])
-            entry = _load_jsonl(Path(".openshard/runs.jsonl"))[0]
-            self.assertNotIn("estimated_cost", entry)
-
     def test_no_token_fields_in_entry(self):
         runner = CliRunner()
         with runner.isolated_filesystem():
@@ -96,13 +68,6 @@ class TestImportClaudeWritePath(unittest.TestCase):
             for field in ("prompt_tokens", "completion_tokens", "total_tokens"):
                 self.assertNotIn(field, entry, msg=f"{field} must not be set on import")
 
-    def test_verification_attempted_false(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            runner.invoke(cli, ["import", "claude", "--task", "Minor fix"])
-            entry = _load_jsonl(Path(".openshard/runs.jsonl"))[0]
-            self.assertIs(entry["verification_attempted"], False)
-
     def test_no_blocked_fields_in_entry(self):
         runner = CliRunner()
         with runner.isolated_filesystem():
@@ -110,6 +75,10 @@ class TestImportClaudeWritePath(unittest.TestCase):
             entry = _load_jsonl(Path(".openshard/runs.jsonl"))[0]
             for field in ("raw_prompt", "raw_diff", "transcript", "stack_trace", "model_output"):
                 self.assertNotIn(field, entry, msg=f"blocked field {field!r} leaked")
+            self.assertIn("content_hash", entry)
+            self.assertTrue(entry["content_hash"].startswith("sha256:"))
+            self.assertNotIn("estimated_cost", entry)
+            self.assertIs(entry["verification_attempted"], False)
 
     def test_output_mentions_openshard_did_not_control(self):
         runner = CliRunner()
@@ -182,27 +151,15 @@ class TestImportedShardWithExistingCommands(unittest.TestCase):
 
 class TestDryRun(unittest.TestCase):
 
-    def test_dry_run_does_not_write_runs_jsonl(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            result = runner.invoke(cli, ["import", "claude", "--task", "Fix bug", "--dry-run"])
-            self.assertEqual(result.exit_code, 0, msg=result.output)
-            self.assertFalse(Path(".openshard/runs.jsonl").exists())
-
     def test_dry_run_prints_json(self):
         runner = CliRunner()
         with runner.isolated_filesystem():
             result = runner.invoke(cli, ["import", "claude", "--task", "Fix bug", "--dry-run"])
             data = json.loads(result.output)
             self.assertEqual(data["import_source"], "claude_code")
-
-    def test_dry_run_json_has_no_cost(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            result = runner.invoke(cli, ["import", "claude", "--task", "Fix bug", "--dry-run"])
-            data = json.loads(result.output)
+            self.assertEqual(result.exit_code, 0, msg=result.output)
+            self.assertFalse(Path(".openshard/runs.jsonl").exists())
             self.assertNotIn("estimated_cost", data)
-
 
 # ---------------------------------------------------------------------------
 # --json flag
@@ -237,12 +194,6 @@ class TestErrorHandling(unittest.TestCase):
             result = runner.invoke(cli, ["import", "claude"])
             self.assertNotEqual(result.exit_code, 0)
 
-    def test_invalid_notes_file_exits_nonzero(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            result = runner.invoke(cli, ["import", "claude", "--task", "Fix bug", "--notes", "nonexistent.md"])
-            self.assertNotEqual(result.exit_code, 0)
-
     def test_invalid_notes_file_has_clear_message(self):
         runner = CliRunner()
         with runner.isolated_filesystem():
@@ -252,6 +203,7 @@ class TestErrorHandling(unittest.TestCase):
                 "nonexistent.md" in combined or "not found" in combined.lower(),
                 msg=f"Expected path or 'not found' in output: {combined!r}",
             )
+            self.assertNotEqual(result.exit_code, 0)
 
 
 # ---------------------------------------------------------------------------
@@ -259,11 +211,6 @@ class TestErrorHandling(unittest.TestCase):
 # ---------------------------------------------------------------------------
 
 class TestHelp(unittest.TestCase):
-
-    def test_import_claude_help_exits_zero(self):
-        runner = CliRunner()
-        result = runner.invoke(cli, ["import", "claude", "--help"])
-        self.assertEqual(result.exit_code, 0, msg=result.output)
 
     def test_import_group_help_exits_zero(self):
         runner = CliRunner()
@@ -279,12 +226,7 @@ class TestHelp(unittest.TestCase):
         runner = CliRunner()
         result = runner.invoke(cli, ["import", "claude", "--help"])
         self.assertIn("--task", result.output)
-
-    def test_import_claude_help_shows_notes_option(self):
-        runner = CliRunner()
-        result = runner.invoke(cli, ["import", "claude", "--help"])
         self.assertIn("--notes", result.output)
-
 
 # ---------------------------------------------------------------------------
 # Notes file

@@ -24,6 +24,10 @@ class TestDetectOpencode(unittest.TestCase):
                 result = detect_opencode()
         self.assertFalse(result.available)
         self.assertIsNone(result.path)
+        self.assertGreater(len(result.install_guidance), 0)
+        self.assertIsNotNone(result.reason)
+        self.assertIn("PATH", result.reason)
+        self.assertIsInstance(result, OpenCodeAvailability)
 
     def test_available_when_on_path(self):
         with patch("shutil.which", return_value="/usr/local/bin/opencode"):
@@ -31,33 +35,10 @@ class TestDetectOpencode(unittest.TestCase):
         self.assertTrue(result.available)
         self.assertEqual(result.path, "/usr/local/bin/opencode")
 
-    def test_unavailable_includes_guidance(self):
-        with patch("shutil.which", return_value=None):
-            with patch("openshard.execution.opencode_adapter.sys") as mock_sys:
-                mock_sys.platform = "linux"
-                result = detect_opencode()
-        self.assertGreater(len(result.install_guidance), 0)
-
     def test_available_has_no_reason(self):
         with patch("shutil.which", return_value="/usr/bin/opencode"):
             result = detect_opencode()
         self.assertIsNone(result.reason)
-
-    def test_unavailable_has_reason(self):
-        with patch("shutil.which", return_value=None):
-            with patch("openshard.execution.opencode_adapter.sys") as mock_sys:
-                mock_sys.platform = "linux"
-                result = detect_opencode()
-        self.assertIsNotNone(result.reason)
-        self.assertIn("PATH", result.reason)
-
-    def test_never_raises_when_missing(self):
-        with patch("shutil.which", return_value=None):
-            with patch("openshard.execution.opencode_adapter.sys") as mock_sys:
-                mock_sys.platform = "linux"
-                result = detect_opencode()
-        self.assertIsInstance(result, OpenCodeAvailability)
-
 
 class TestInstallGuidance(unittest.TestCase):
     def test_includes_npm_option(self):
@@ -67,11 +48,6 @@ class TestInstallGuidance(unittest.TestCase):
     def test_includes_windows_option(self):
         guidance = get_opencode_install_guidance(platform="win32")
         self.assertTrue(any("scoop" in g or "choco" in g for g in guidance))
-
-    def test_windows_platform_returns_list(self):
-        guidance = get_opencode_install_guidance(platform="win32")
-        self.assertIsInstance(guidance, list)
-        self.assertGreater(len(guidance), 0)
 
     def test_linux_platform_includes_curl(self):
         guidance = get_opencode_install_guidance(platform="linux")
@@ -106,17 +82,6 @@ class TestAdapterDoctor(unittest.TestCase):
                 result = runner.invoke(cli, ["adapters", "doctor"])
         self.assertEqual(result.exit_code, 0, result.output)
         self.assertIn("not installed", result.output.lower())
-
-    def test_output_includes_install_options_when_missing(self):
-        from click.testing import CliRunner
-
-        from openshard.cli.main import cli
-
-        with patch("openshard.execution.opencode_adapter.shutil.which", return_value=None):
-            with patch("openshard.execution.opencode_adapter.sys") as mock_sys:
-                mock_sys.platform = "linux"
-                runner = CliRunner()
-                result = runner.invoke(cli, ["adapters", "doctor"])
         self.assertIn("npm", result.output)
 
     def test_doctor_never_calls_subprocess(self):
@@ -229,12 +194,6 @@ class TestRunOpenCodeTask(unittest.TestCase):
         serialized = json.dumps(data)
         self.assertIn("exit_code", serialized)
 
-    def test_command_field_is_list(self):
-        with patch("shutil.which", return_value="/usr/bin/opencode"):
-            with patch("subprocess.run", return_value=self._make_proc()):
-                result = run_opencode_task("fix tests", Path("/repo"))
-        self.assertIsInstance(result.command, list)
-
     def test_executor_field_is_opencode(self):
         with patch("shutil.which", return_value="/usr/bin/opencode"):
             with patch("subprocess.run", return_value=self._make_proc()):
@@ -318,52 +277,9 @@ class TestAdapterMetaCapture(unittest.TestCase):
         self.assertEqual(meta["adapter"], "opencode")
         self.assertTrue(meta["adapter_available"])
         self.assertEqual(meta["adapter_exit_code"], 0)
-
-    def test_adapter_meta_has_duration_ms(self):
-        from openshard.execution.opencode_executor import OpenCodeExecutor
-
-        with patch("openshard.execution.opencode_executor._resolve_opencode_binary", return_value="/usr/bin/opencode"):
-            with patch("openshard.execution.opencode_executor._snapshot", return_value=self._make_snapshot()):
-                with patch("openshard.execution.opencode_executor._classify_changes", return_value=[]):
-                    with patch("subprocess.run", return_value=self._make_proc()):
-                        with patch("openshard.execution.opencode_executor.load_config", return_value={
-                            "model_tiers": [{"name": "balanced", "model": "claude-sonnet-4-6"}]
-                        }):
-                            executor = OpenCodeExecutor()
-                            result = executor.generate("fix tests", workspace=Path("/repo"))
-
         self.assertIsInstance(result.adapter_meta["adapter_duration_ms"], int)
-
-    def test_adapter_command_is_list(self):
-        from openshard.execution.opencode_executor import OpenCodeExecutor
-
-        with patch("openshard.execution.opencode_executor._resolve_opencode_binary", return_value="/usr/bin/opencode"):
-            with patch("openshard.execution.opencode_executor._snapshot", return_value=self._make_snapshot()):
-                with patch("openshard.execution.opencode_executor._classify_changes", return_value=[]):
-                    with patch("subprocess.run", return_value=self._make_proc()):
-                        with patch("openshard.execution.opencode_executor.load_config", return_value={
-                            "model_tiers": [{"name": "balanced", "model": "claude-sonnet-4-6"}]
-                        }):
-                            executor = OpenCodeExecutor()
-                            result = executor.generate("fix tests", workspace=Path("/repo"))
-
         self.assertIsInstance(result.adapter_meta["adapter_command"], list)
-
-    def test_stderr_summary_is_none(self):
-        from openshard.execution.opencode_executor import OpenCodeExecutor
-
-        with patch("openshard.execution.opencode_executor._resolve_opencode_binary", return_value="/usr/bin/opencode"):
-            with patch("openshard.execution.opencode_executor._snapshot", return_value=self._make_snapshot()):
-                with patch("openshard.execution.opencode_executor._classify_changes", return_value=[]):
-                    with patch("subprocess.run", return_value=self._make_proc()):
-                        with patch("openshard.execution.opencode_executor.load_config", return_value={
-                            "model_tiers": [{"name": "balanced", "model": "claude-sonnet-4-6"}]
-                        }):
-                            executor = OpenCodeExecutor()
-                            result = executor.generate("fix tests", workspace=Path("/repo"))
-
         self.assertIsNone(result.adapter_meta["adapter_stderr_summary"])
-
 
 class TestAdapterShardReceipt(unittest.TestCase):
     """Tests for adapter metadata fields in ShardReceipt and receipt rendering."""
@@ -409,14 +325,6 @@ class TestAdapterShardReceipt(unittest.TestCase):
         self.assertIn("ADAPTER", rendered)
         self.assertIn("opencode", rendered)
 
-    def test_full_receipt_omits_adapter_section_when_absent(self):
-        from openshard.history.shard_contract import build_shard_receipt, render_full_shard_receipt
-
-        entry = {"task": "fix tests", "timestamp": "2026-01-01T00:00:00Z"}
-        receipt = build_shard_receipt(entry)
-        rendered = render_full_shard_receipt(receipt)
-        self.assertNotIn("ADAPTER", rendered)
-
     def test_stdout_summary_is_safe_length(self):
         from openshard.history.shard_contract import build_shard_receipt
 
@@ -424,12 +332,6 @@ class TestAdapterShardReceipt(unittest.TestCase):
         entry["adapter_stdout_summary"] = "x" * 500
         receipt = build_shard_receipt(entry)
         self.assertLessEqual(len(receipt.adapter_stdout_summary), 1000)
-
-    def test_adapter_command_is_list_not_string(self):
-        from openshard.history.shard_contract import build_shard_receipt
-
-        receipt = build_shard_receipt(self._opencode_entry())
-        self.assertIsInstance(receipt.adapter_command, list)
 
     def test_missing_availability_represented_safely(self):
         from openshard.history.shard_contract import build_shard_receipt

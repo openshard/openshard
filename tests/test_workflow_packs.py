@@ -43,14 +43,11 @@ class TestWorkflowPacksLoad(unittest.TestCase):
 
 class TestWorkflowPacksCLI(unittest.TestCase):
 
-    def test_packs_list_exits_zero(self):
-        result = CliRunner().invoke(cli, ["packs", "list"])
-        self.assertEqual(result.exit_code, 0)
-
     def test_packs_list_shows_known_ids(self):
         result = CliRunner().invoke(cli, ["packs", "list"])
         self.assertIn("production-iac-hardening", result.output)
         self.assertIn("repo-explanation", result.output)
+        self.assertEqual(result.exit_code, 0)
 
     def test_packs_show_displays_metadata(self):
         result = CliRunner().invoke(cli, ["packs", "show", "production-iac-hardening"])
@@ -66,6 +63,7 @@ class TestWorkflowPacksCLI(unittest.TestCase):
         self.assertNotIn("Title:", result.output)
         self.assertNotIn("Category:", result.output)
         self.assertNotIn("Tags:", result.output)
+        self.assertIn("This command only prints the prompt", result.output)
 
     def test_packs_show_unknown_id_exits_nonzero(self):
         result = CliRunner().invoke(cli, ["packs", "show", "this-does-not-exist"])
@@ -78,12 +76,6 @@ class TestWorkflowPacksCLI(unittest.TestCase):
     def test_packs_show_unknown_lists_available_ids(self):
         result = CliRunner().invoke(cli, ["packs", "show", "bad-id"])
         self.assertIn("repo-explanation", result.output)
-
-    def test_packs_prompt_includes_run_note(self):
-        result = CliRunner().invoke(cli, ["packs", "prompt", "production-iac-hardening"])
-        self.assertEqual(result.exit_code, 0)
-        self.assertIn("This command only prints the prompt", result.output)
-
 
 class TestWorkflowPacksSafety(unittest.TestCase):
 

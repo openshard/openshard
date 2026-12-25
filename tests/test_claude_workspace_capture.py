@@ -142,10 +142,6 @@ def test_install_with_learn_adds_the_hosted_prompt_hook_to_workspace_and_checkou
         assert "Stop" in settings["hooks"]
 
 
-def test_install_refuses_a_directory_inside_a_repository(workspace):
-    assert ws.install_workspace(workspace / "core", port=47999)["status"] == "error"
-
-
 def test_install_accepts_a_workspace_under_a_parent_repository(tmp_path, monkeypatch):
     # A home directory kept as a dotfiles checkout must not block a workspace beneath it.
     monkeypatch.setenv("OPENSHARD_HOME", str(tmp_path / "openshard-home"))

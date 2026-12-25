@@ -32,39 +32,11 @@ class TestNativeRoutingReceiptDefaults(unittest.TestCase):
     def setUp(self) -> None:
         self.receipt = NativeRoutingReceipt()
 
-    def test_strategy_default(self):
-        self.assertEqual(self.receipt.strategy, "")
-
-    def test_planner_tier_default(self):
-        self.assertEqual(self.receipt.planner_tier, "unknown")
-
-    def test_executor_tier_default(self):
-        self.assertEqual(self.receipt.executor_tier, "unknown")
-
-    def test_validator_tier_default(self):
-        self.assertEqual(self.receipt.validator_tier, "unknown")
-
     def test_policy_mode_default(self):
         self.assertEqual(self.receipt.policy_mode, "auto")
 
     def test_policy_affected_default(self):
         self.assertFalse(self.receipt.policy_affected)
-
-    def test_blocked_count_default(self):
-        self.assertEqual(self.receipt.blocked_count, 0)
-
-    def test_trust_level_default(self):
-        self.assertEqual(self.receipt.trust_level, "unknown")
-
-    def test_confidence_default(self):
-        self.assertEqual(self.receipt.confidence, "medium")
-
-    def test_warnings_count_default(self):
-        self.assertEqual(self.receipt.warnings_count, 0)
-
-    def test_summary_default(self):
-        self.assertEqual(self.receipt.summary, "")
-
 
 # ---------------------------------------------------------------------------
 # All-None inputs — no crash
@@ -78,22 +50,11 @@ class TestBuildNativeRoutingReceiptAllNone(unittest.TestCase):
 
     def test_strategy_empty(self):
         self.assertEqual(_build().strategy, "")
-
-    def test_trust_level_unknown(self):
         self.assertEqual(_build().trust_level, "unknown")
-
-    def test_policy_affected_false(self):
         self.assertFalse(_build().policy_affected)
-
-    def test_blocked_count_zero(self):
         self.assertEqual(_build().blocked_count, 0)
-
-    def test_warnings_count_zero(self):
         self.assertEqual(_build().warnings_count, 0)
-
-    def test_confidence_medium(self):
         self.assertEqual(_build().confidence, "medium")
-
 
 # ---------------------------------------------------------------------------
 # Derives fields from routing_preview
@@ -119,33 +80,12 @@ class TestBuildNativeRoutingReceiptFromRoutingPreview(unittest.TestCase):
     def test_strategy(self):
         r = _build(routing_preview=self._preview())
         self.assertEqual(r.strategy, "frontier-heavy")
-
-    def test_planner_tier(self):
-        r = _build(routing_preview=self._preview())
         self.assertEqual(r.planner_tier, "frontier")
-
-    def test_executor_tier(self):
-        r = _build(routing_preview=self._preview())
         self.assertEqual(r.executor_tier, "fast")
-
-    def test_validator_tier(self):
-        r = _build(routing_preview=self._preview())
         self.assertEqual(r.validator_tier, "low-cost")
-
-    def test_policy_mode(self):
-        r = _build(routing_preview=self._preview())
         self.assertEqual(r.policy_mode, "strict")
-
-    def test_blocked_count(self):
-        r = _build(routing_preview=self._preview())
         self.assertEqual(r.blocked_count, 2)
-
-    def test_confidence(self):
-        r = _build(routing_preview=self._preview())
         self.assertEqual(r.confidence, "high")
-
-    def test_summary(self):
-        r = _build(routing_preview=self._preview())
         self.assertIn("frontier-heavy", r.summary)
 
     def test_trust_from_preview_fallback(self):
@@ -258,13 +198,6 @@ class TestNativeRoutingReceiptAsdict(unittest.TestCase):
         self.assertTrue(parsed["policy_affected"])
         self.assertEqual(parsed["blocked_count"], 2)
 
-    def test_asdict_round_trip(self):
-        r = _build()
-        d = asdict(r)
-        self.assertIn("strategy", d)
-        self.assertIn("warnings_count", d)
-
-
 # ---------------------------------------------------------------------------
 # Old entries without routing_receipt do not crash
 # ---------------------------------------------------------------------------
@@ -298,11 +231,6 @@ class TestNativeMetaFromEntryRoutingReceipt(unittest.TestCase):
         rr = getattr(meta, "routing_receipt", None)
         self.assertIsNotNone(rr)
         self.assertEqual(getattr(rr, "strategy", None), "cost-balanced")
-
-    def test_non_native_entry_returns_none(self):
-        meta = _native_meta_from_entry({"task": "x"})
-        self.assertIsNone(meta)
-
 
 # ---------------------------------------------------------------------------
 # Rendering

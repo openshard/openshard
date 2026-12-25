@@ -163,20 +163,8 @@ def _invoke_native_write(
 # ---------------------------------------------------------------------------
 
 
-def test_attempt_default_attempt_index_zero() -> None:
-    assert NativeEditLoopAttempt().attempt_index == 0
-
-
-def test_attempt_default_purpose_empty() -> None:
-    assert NativeEditLoopAttempt().purpose == ""
-
-
 def test_attempt_default_verification_status_empty() -> None:
     assert NativeEditLoopAttempt().verification_status == ""
-
-
-def test_attempt_default_files_written_empty_list() -> None:
-    assert NativeEditLoopAttempt().files_written == []
 
 
 def test_attempt_default_exit_code_none() -> None:
@@ -208,16 +196,8 @@ def test_attempt_files_written_lists_are_independent() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_summary_enabled_by_default() -> None:
-    assert NativeEditLoopSummary().enabled is True
-
-
 def test_summary_max_attempts_is_two() -> None:
     assert NativeEditLoopSummary().max_attempts == 2
-
-
-def test_summary_attempts_empty_by_default() -> None:
-    assert NativeEditLoopSummary().attempts == []
 
 
 def test_summary_completed_false_by_default() -> None:
@@ -429,50 +409,8 @@ def test_render_compact_is_single_line() -> None:
     )
     out = render_native_edit_loop_summary(s, detail="compact")
     assert "\n" not in out
-
-
-def test_render_compact_shows_final_status() -> None:
-    s = NativeEditLoopSummary()
-    record_native_edit_loop_attempt(
-        s, attempt_index=1, purpose="initial", files_written=[],
-        verification_status="passed", exit_code=0, output_chars=0,
-    )
-    out = render_native_edit_loop_summary(s, detail="compact")
     assert "passed" in out
-
-
-def test_render_compact_shows_attempt_count() -> None:
-    s = NativeEditLoopSummary()
-    record_native_edit_loop_attempt(
-        s, attempt_index=1, purpose="initial", files_written=[],
-        verification_status="passed", exit_code=0, output_chars=0,
-    )
-    out = render_native_edit_loop_summary(s, detail="compact")
     assert "1/2" in out
-
-
-def test_render_full_two_attempts_is_multiline() -> None:
-    s = NativeEditLoopSummary()
-    record_native_edit_loop_attempt(
-        s, attempt_index=1, purpose="initial", files_written=["a.py"],
-        verification_status="failed", exit_code=1, output_chars=842,
-    )
-    record_native_edit_loop_attempt(
-        s, attempt_index=2, purpose="repair", files_written=["a.py"],
-        verification_status="passed", exit_code=0, output_chars=120,
-    )
-    out = render_native_edit_loop_summary(s, detail="full")
-    assert "\n" in out
-
-
-def test_render_full_shows_purpose_initial() -> None:
-    s = NativeEditLoopSummary()
-    record_native_edit_loop_attempt(
-        s, attempt_index=1, purpose="initial", files_written=[],
-        verification_status="passed", exit_code=0, output_chars=0,
-    )
-    out = render_native_edit_loop_summary(s, detail="full")
-    assert "initial" in out
 
 
 def test_render_full_shows_exit_code() -> None:
@@ -655,50 +593,14 @@ def test_full_shows_attempt_detail() -> None:
 def test_pipeline_creates_edit_loop_summary() -> None:
     _, g = _invoke_native_write(verify_side_effects=[(0, "ok")])
     assert g.native_meta.edit_loop_summary is not None
-
-
-def test_pipeline_edit_loop_enabled_true() -> None:
-    _, g = _invoke_native_write(verify_side_effects=[(0, "ok")])
     assert g.native_meta.edit_loop_summary.enabled is True
-
-
-def test_pipeline_edit_loop_max_attempts_two() -> None:
-    _, g = _invoke_native_write(verify_side_effects=[(0, "ok")])
     assert g.native_meta.edit_loop_summary.max_attempts == 2
-
-
-def test_pipeline_initial_pass_one_attempt() -> None:
-    _, g = _invoke_native_write(verify_side_effects=[(0, "ok")])
     assert len(g.native_meta.edit_loop_summary.attempts) == 1
-
-
-def test_pipeline_initial_pass_attempt_index_is_1() -> None:
-    _, g = _invoke_native_write(verify_side_effects=[(0, "ok")])
     assert g.native_meta.edit_loop_summary.attempts[0].attempt_index == 1
-
-
-def test_pipeline_initial_pass_purpose_is_initial() -> None:
-    _, g = _invoke_native_write(verify_side_effects=[(0, "ok")])
     assert g.native_meta.edit_loop_summary.attempts[0].purpose == "initial"
-
-
-def test_pipeline_initial_pass_verification_status_passed() -> None:
-    _, g = _invoke_native_write(verify_side_effects=[(0, "ok")])
     assert g.native_meta.edit_loop_summary.attempts[0].verification_status == "passed"
-
-
-def test_pipeline_initial_pass_final_status_passed() -> None:
-    _, g = _invoke_native_write(verify_side_effects=[(0, "ok")])
     assert g.native_meta.edit_loop_summary.final_status == "passed"
-
-
-def test_pipeline_initial_pass_repair_used_false() -> None:
-    _, g = _invoke_native_write(verify_side_effects=[(0, "ok")])
     assert g.native_meta.edit_loop_summary.repair_used is False
-
-
-def test_pipeline_initial_pass_completed_true() -> None:
-    _, g = _invoke_native_write(verify_side_effects=[(0, "ok")])
     assert g.native_meta.edit_loop_summary.completed is True
 
 
@@ -713,68 +615,14 @@ def test_pipeline_fail_then_pass_two_attempts() -> None:
         verify_side_effects=[(1, "FAILED: 1 error"), (0, "ok")]
     )
     assert len(g.native_meta.edit_loop_summary.attempts) == 2
-
-
-def test_pipeline_fail_then_pass_attempt1_purpose_initial() -> None:
-    _, g = _invoke_native_write(
-        verify_side_effects=[(1, "FAILED: 1 error"), (0, "ok")]
-    )
     assert g.native_meta.edit_loop_summary.attempts[0].purpose == "initial"
-
-
-def test_pipeline_fail_then_pass_attempt1_index_is_1() -> None:
-    _, g = _invoke_native_write(
-        verify_side_effects=[(1, "FAILED: 1 error"), (0, "ok")]
-    )
     assert g.native_meta.edit_loop_summary.attempts[0].attempt_index == 1
-
-
-def test_pipeline_fail_then_pass_attempt1_status_failed() -> None:
-    _, g = _invoke_native_write(
-        verify_side_effects=[(1, "FAILED: 1 error"), (0, "ok")]
-    )
     assert g.native_meta.edit_loop_summary.attempts[0].verification_status == "failed"
-
-
-def test_pipeline_fail_then_pass_attempt2_purpose_repair() -> None:
-    _, g = _invoke_native_write(
-        verify_side_effects=[(1, "FAILED: 1 error"), (0, "ok")]
-    )
     assert g.native_meta.edit_loop_summary.attempts[1].purpose == "repair"
-
-
-def test_pipeline_fail_then_pass_attempt2_index_is_2() -> None:
-    _, g = _invoke_native_write(
-        verify_side_effects=[(1, "FAILED: 1 error"), (0, "ok")]
-    )
     assert g.native_meta.edit_loop_summary.attempts[1].attempt_index == 2
-
-
-def test_pipeline_fail_then_pass_attempt2_status_passed() -> None:
-    _, g = _invoke_native_write(
-        verify_side_effects=[(1, "FAILED: 1 error"), (0, "ok")]
-    )
     assert g.native_meta.edit_loop_summary.attempts[1].verification_status == "passed"
-
-
-def test_pipeline_fail_then_pass_repair_used_true() -> None:
-    _, g = _invoke_native_write(
-        verify_side_effects=[(1, "FAILED: 1 error"), (0, "ok")]
-    )
     assert g.native_meta.edit_loop_summary.repair_used is True
-
-
-def test_pipeline_fail_then_pass_final_status_passed() -> None:
-    _, g = _invoke_native_write(
-        verify_side_effects=[(1, "FAILED: 1 error"), (0, "ok")]
-    )
     assert g.native_meta.edit_loop_summary.final_status == "passed"
-
-
-def test_pipeline_fail_then_pass_completed_true() -> None:
-    _, g = _invoke_native_write(
-        verify_side_effects=[(1, "FAILED: 1 error"), (0, "ok")]
-    )
     assert g.native_meta.edit_loop_summary.completed is True
 
 
@@ -789,26 +637,8 @@ def test_pipeline_both_fail_two_attempts() -> None:
         verify_side_effects=[(1, "fail1"), (1, "fail2")]
     )
     assert len(g.native_meta.edit_loop_summary.attempts) == 2
-
-
-def test_pipeline_both_fail_final_status_failed() -> None:
-    _, g = _invoke_native_write(
-        verify_side_effects=[(1, "fail1"), (1, "fail2")]
-    )
     assert g.native_meta.edit_loop_summary.final_status == "failed"
-
-
-def test_pipeline_both_fail_completed_true() -> None:
-    _, g = _invoke_native_write(
-        verify_side_effects=[(1, "fail1"), (1, "fail2")]
-    )
     assert g.native_meta.edit_loop_summary.completed is True
-
-
-def test_pipeline_both_fail_repair_used_true() -> None:
-    _, g = _invoke_native_write(
-        verify_side_effects=[(1, "fail1"), (1, "fail2")]
-    )
     assert g.native_meta.edit_loop_summary.repair_used is True
 
 
@@ -823,20 +653,8 @@ def test_pipeline_skipped_one_attempt() -> None:
     summary = g.native_meta.edit_loop_summary
     assert summary is not None
     assert len(summary.attempts) == 1
-
-
-def test_pipeline_skipped_verification_status_skipped() -> None:
-    _, g = _invoke_native_write(repo=_PYTHON_REPO_NO_TEST_CMD)
     assert g.native_meta.edit_loop_summary.attempts[0].verification_status == "skipped"
-
-
-def test_pipeline_skipped_attempt_index_is_1() -> None:
-    _, g = _invoke_native_write(repo=_PYTHON_REPO_NO_TEST_CMD)
     assert g.native_meta.edit_loop_summary.attempts[0].attempt_index == 1
-
-
-def test_pipeline_skipped_completed_true() -> None:
-    _, g = _invoke_native_write(repo=_PYTHON_REPO_NO_TEST_CMD)
     assert g.native_meta.edit_loop_summary.completed is True
 
 

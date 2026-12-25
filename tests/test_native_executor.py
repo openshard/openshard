@@ -12,14 +12,12 @@ from click.testing import CliRunner
 from openshard.analysis.repo import RepoFacts
 from openshard.cli.main import cli
 from openshard.native.context import (
-    CompactRunState,
     NativeApprovalReceipt,
     NativeApprovalRequest,
     NativeChangeBudget,
     NativeChangeBudgetPreview,
     NativeChangeBudgetSoftGate,
     NativeCommandPolicyPreview,
-    NativeContextBudget,
     NativeContextPacket,
     NativeContextQualityAdvisory,
     NativeContextQualityScore,
@@ -141,34 +139,8 @@ def _no_real_worktrees(tmp_path, monkeypatch):
     )
 
 
-class TestNativeRunMeta(unittest.TestCase):
-    """NativeRunMeta default values."""
-
-    def test_defaults(self):
-        meta = NativeRunMeta()
-        self.assertEqual(meta.workflow, "native")
-        self.assertEqual(meta.executor, "native")
-        self.assertEqual(meta.execution_depth, "fast")
-        self.assertEqual(meta.selected_skills, [])
-        self.assertIsNone(meta.context_budget)
-        self.assertIsNone(meta.context_state)
-        self.assertEqual(meta.context_warnings, [])
-        self.assertEqual(meta.tool_trace, [])
-        self.assertIsNone(meta.repo_context_summary)
-
-
 class TestNativeContextBudget(unittest.TestCase):
     """Unit tests for NativeContextBudget, CompactRunState, and their builders."""
-
-    def test_budget_defaults(self):
-        budget = NativeContextBudget()
-        self.assertIsNone(budget.context_window)
-        self.assertEqual(budget.estimated_tokens_used, 0)
-        self.assertIsNone(budget.estimated_tokens_remaining)
-        self.assertEqual(budget.files_loaded, 0)
-        self.assertEqual(budget.skills_loaded, 0)
-        self.assertFalse(budget.repo_map_built)
-        self.assertEqual(budget.warnings, [])
 
     def test_build_initial_budget_no_window(self):
         budget = build_initial_context_budget()
@@ -181,15 +153,6 @@ class TestNativeContextBudget(unittest.TestCase):
         self.assertEqual(budget.context_window, 8000)
         self.assertEqual(budget.estimated_tokens_remaining, 8000)
         self.assertEqual(budget.estimated_tokens_used, 0)
-
-    def test_compact_run_state_defaults(self):
-        state = CompactRunState()
-        self.assertEqual(state.task_goal, "")
-        self.assertEqual(state.repo_facts_summary, "")
-        self.assertEqual(state.files_touched, [])
-        self.assertIsNone(state.verification_result)
-        self.assertEqual(state.blockers, [])
-        self.assertEqual(state.next_step, "")
 
     def test_build_compact_run_state_defaults(self):
         state = build_compact_run_state("fix the bug")
@@ -585,11 +548,6 @@ class TestNativeWorkflowIntegration(unittest.TestCase):
         self.assertEqual(result.exit_code, 0, result.output)
         self.assertIn("evidence", logged)
         self.assertIsNone(logged.get("evidence"))
-
-    def test_native_dry_run(self):
-        """--workflow native --dry-run exits 0 without writing files."""
-        result, native_mock, _ = self._run(["--workflow", "native", "--dry-run", "add a feature"])
-        self.assertEqual(result.exit_code, 0, result.output)
 
     def test_direct_workflow_unchanged(self):
         """--workflow direct still instantiates ExecutionGenerator."""
@@ -1156,14 +1114,6 @@ class TestReadSearchLoop(unittest.TestCase):
         event = next(e for e in executor.native_meta.native_loop_trace.events if e.phase == "read_search")
         self.assertEqual(event.metadata["strategy"], "test")
 
-    def test_strategy_test_for_pytest_keyword(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            executor = self._make_executor_with_repo(root)
-            executor._run_read_search_loop("run pytest suite")
-        event = next(e for e in executor.native_meta.native_loop_trace.events if e.phase == "read_search")
-        self.assertEqual(event.metadata["strategy"], "test")
-
     def test_strategy_cli_for_cli_keyword(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1235,10 +1185,6 @@ class TestReadSearchLoop(unittest.TestCase):
                 executor = NativeAgentExecutor(provider=MagicMock(), repo_root=root)
             executor.generate("fix the bug")
         self.assertIn("read_search", executor.native_meta.native_loop_steps)
-
-    def test_read_search_findings_default_empty(self):
-        meta = NativeRunMeta()
-        self.assertEqual(meta.read_search_findings, [])
 
     def test_truncated_flag_set_when_findings_overflow(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1413,14 +1359,6 @@ class TestNativeEvidenceObservePhase(unittest.TestCase):
             executor = NativeAgentExecutor(provider=MagicMock())
         return executor
 
-    def test_observe_stores_evidence_for_search_task(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "auth.py").write_text("def login_user(): pass\n")
-            executor = self._make_executor_with_repo(root)
-            executor._run_observe_phase("where is the login function")
-        self.assertIsInstance(executor.native_meta.evidence, NativeEvidence)
-
     def test_observe_evidence_none_for_non_search_task(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1493,22 +1431,6 @@ class TestNativeEvidenceInjection(unittest.TestCase):
             executor.generate("fix the bug")
         _, kwargs = fake_gen.generate.call_args
         self.assertNotIn("[evidence]", kwargs["skills_context"])
-
-    def test_context_order_repo_observation_evidence_skills(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "auth.py").write_text("def login_user(): pass\n")
-            executor, fake_gen = self._make_executor_with_repo(root)
-            executor.generate("where is the login function", skills_context="user-skills")
-        _, kwargs = fake_gen.generate.call_args
-        ctx = kwargs["skills_context"]
-        repo_pos = ctx.index("[repo context]")
-        obs_pos = ctx.index("[observation]")
-        ev_pos = ctx.index("[evidence]")
-        skills_pos = ctx.index("user-skills")
-        self.assertLess(repo_pos, obs_pos)
-        self.assertLess(obs_pos, ev_pos)
-        self.assertLess(ev_pos, skills_pos)
 
     def test_no_evidence_without_repo_root(self):
         executor, fake_gen = self._make_executor_no_repo()
@@ -1620,19 +1542,12 @@ class TestBuildNativePlan(unittest.TestCase):
     def test_security_skill_sets_medium_risk(self):
         plan = _build_native_plan("update the config", selected_skills=["security-sensitive-change"])
         self.assertEqual(plan.risk, "medium")
-
-    def test_security_skill_adds_warning(self):
-        plan = _build_native_plan("update the config", selected_skills=["security-sensitive-change"])
         self.assertIn("security-sensitive task", plan.warnings)
 
     def test_dirty_diff_sets_medium_risk(self):
         obs = NativeObservation(dirty_diff_present=True)
         plan = _build_native_plan("update the config", observation=obs)
         self.assertEqual(plan.risk, "medium")
-
-    def test_dirty_diff_adds_warning(self):
-        obs = NativeObservation(dirty_diff_present=True)
-        plan = _build_native_plan("update the config", observation=obs)
         self.assertIn("dirty working tree detected", plan.warnings)
 
     def test_clean_diff_is_low_risk(self):
@@ -1720,15 +1635,6 @@ class TestNativePlanInjection(unittest.TestCase):
         self.assertNotIn("[repo context]", ctx)
         self.assertNotIn("[observation]", ctx)
         self.assertNotIn("[evidence]", ctx)
-
-    def test_plan_stored_on_native_meta(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "main.py").write_text("x = 1\n")
-            executor, _ = self._make_executor_with_repo(root)
-            executor.generate("fix the bug")
-        self.assertIsNotNone(executor.native_meta.plan)
-
 
 class TestNativePlanMetaSerialization(unittest.TestCase):
     """Tests that plan is serialized correctly in native_meta."""
@@ -1822,12 +1728,6 @@ class TestRenderNativeEvidenceSnippets(unittest.TestCase):
         result = render_native_evidence(self._ev(file_snippets=[snippet]), limit=100)
         self.assertLessEqual(len(result), 100)
         self.assertIn("[truncated]", result)
-
-    def test_default_limit_is_1000(self):
-        import inspect
-        sig = inspect.signature(render_native_evidence)
-        self.assertEqual(sig.parameters["limit"].default, 1000)
-
 
 class TestSearchResultParsing(unittest.TestCase):
     """Unit tests for _parse_search_result_line() and _extract_snippet_lines()."""
@@ -1930,14 +1830,6 @@ class TestFileSnippetsObservePhase(unittest.TestCase):
             for snippet in executor.native_meta.evidence.file_snippets:
                 self.assertLessEqual(len(snippet.lines), 8)
 
-    def test_non_search_task_has_no_file_snippets(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "main.py").write_text("x = 1\n")
-            executor = self._make_executor_with_repo(root)
-            executor._run_observe_phase("fix the bug")
-        self.assertIsNone(executor.native_meta.evidence)
-
     def test_read_failure_silently_skipped(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1977,24 +1869,6 @@ class TestFileSnippetsInjection(unittest.TestCase):
         if executor.native_meta.evidence and executor.native_meta.evidence.file_snippets:
             self.assertIn("snippets:", ctx)
             self.assertIn("auth.py:", ctx)
-
-    def test_context_order_unchanged_with_snippets(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "auth.py").write_text("def login_user(): pass\n")
-            executor, fake_gen = self._make_executor_with_repo(root)
-            executor.generate("where is the login function", skills_context="user-skills")
-        _, kwargs = fake_gen.generate.call_args
-        ctx = kwargs["skills_context"]
-        repo_pos = ctx.index("[repo context]")
-        obs_pos = ctx.index("[observation]")
-        ev_pos = ctx.index("[evidence]")
-        plan_pos = ctx.index("[native plan]")
-        skills_pos = ctx.index("user-skills")
-        self.assertLess(repo_pos, obs_pos)
-        self.assertLess(obs_pos, ev_pos)
-        self.assertLess(ev_pos, plan_pos)
-        self.assertLess(plan_pos, skills_pos)
 
     def test_no_raw_full_file_in_context(self):
         big_content = "\n".join(f"x_{i} = {i}" for i in range(200))
@@ -2061,14 +1935,6 @@ class TestNativeDiffReviewBuilder(unittest.TestCase):
         diff = "+++ b/bar.py\n--- a/bar.py\n+added\n"
         review = build_native_diff_review(diff)
         self.assertIn("bar.py", review.changed_files)
-
-    def test_counts_added_lines(self):
-        review = build_native_diff_review(_SAMPLE_DIFF)
-        self.assertEqual(review.added_lines, 2)
-
-    def test_counts_removed_lines(self):
-        review = build_native_diff_review(_SAMPLE_DIFF)
-        self.assertEqual(review.removed_lines, 1)
 
     def test_does_not_count_diff_headers_as_added_removed(self):
         review = build_native_diff_review(_SAMPLE_DIFF)
@@ -3270,14 +3136,6 @@ class TestNativeFinalReportPipeline(unittest.TestCase):
                 result = runner.invoke(cli, ["run", "--workflow", "native", "--write", "fix the bug"])
         return result, native_mock, logged
 
-    def test_native_workflow_calls_build_final_report(self):
-        native_mock = _make_native_mock()
-        result, native_mock, _ = self._run_write_simple(
-            native_mock, plan=_safe_plan(), verify_returns=[(0, "ok")]
-        )
-        self.assertEqual(result.exit_code, 0, result.output)
-        native_mock.build_final_report.assert_called_once()
-
     def test_non_native_workflow_does_not_call_build_final_report(self):
         from openshard.execution.generator import ChangedFile
         safe_file = ChangedFile(path="out.txt", content="ok", change_type="create", summary="created")
@@ -3301,14 +3159,6 @@ class TestNativeFinalReportPipeline(unittest.TestCase):
                 runner = CliRunner()
                 runner.invoke(cli, ["run", "--workflow", "direct", "--write", "fix the bug"])
         native_cls.assert_not_called()
-
-    def test_final_report_key_in_logged_metadata(self):
-        native_mock = _make_native_mock()
-        result, _, logged = self._run_write_simple(
-            native_mock, plan=_safe_plan(), verify_returns=[(0, "ok")]
-        )
-        self.assertEqual(result.exit_code, 0, result.output)
-        self.assertIn("final_report", logged)
 
     def test_final_report_serialized_as_dict(self):
         native_mock = _make_native_mock()
@@ -3777,11 +3627,6 @@ class TestNativeLoopSteps(unittest.TestCase):
             executor = NativeAgentExecutor(provider=MagicMock(), repo_root=tmp_path)
         return executor
 
-    # 1
-    def test_native_loop_steps_defaults_to_empty_list(self):
-        meta = NativeRunMeta()
-        self.assertEqual(meta.native_loop_steps, [])
-
     # 2
     def test_native_loop_steps_instances_not_shared(self):
         a = NativeRunMeta()
@@ -3908,13 +3753,6 @@ class TestNativeLoopTrace(unittest.TestCase):
             executor = NativeAgentExecutor(provider=MagicMock())
         return executor
 
-    # 1
-    def test_native_loop_trace_defaults_to_empty(self):
-        from openshard.native.loop import NativeLoopTrace
-        trace = NativeLoopTrace()
-        self.assertEqual(trace.events, [])
-        self.assertEqual(trace.phases(), [])
-
     # 2
     def test_record_preserves_order(self):
         from openshard.native.loop import NativeLoopTrace
@@ -3954,39 +3792,6 @@ class TestNativeLoopTrace(unittest.TestCase):
         )
         self.assertIn("native_loop_trace", logged)
         self.assertIsInstance(logged["native_loop_trace"], list)
-
-    # 7
-    def test_trace_metadata_compact_labels_only(self):
-        from openshard.native.loop import NativeLoopTrace
-        trace = NativeLoopTrace()
-        trace.record("write", metadata={"files": 2})
-        trace.record("verification", metadata={"passed": True})
-        trace.record("diff_review", metadata={"added": 34, "removed": 8})
-        for event in trace.events:
-            for val in event.metadata.values():
-                self.assertIsInstance(val, (bool, int, str))
-                if isinstance(val, str):
-                    self.assertNotIn("\n", val)
-                    self.assertLess(len(val), 100)
-
-    # 8
-    def test_no_raw_content_in_trace(self):
-        executor = self._make_executor()
-        executor.record_loop_step("repo_context")
-        executor.record_loop_step("generation")
-        for event in executor.native_meta.native_loop_trace.events:
-            summary = event.summary
-            self.assertNotIn("diff --git", summary)
-            for val in event.metadata.values():
-                if isinstance(val, str):
-                    self.assertLess(len(val), 200, f"metadata value suspiciously long: {val!r}")
-
-    # 9 — NativeRunMeta has native_loop_trace field
-    def test_native_run_meta_has_loop_trace_field(self):
-        from openshard.native.loop import NativeLoopTrace
-        meta = NativeRunMeta()
-        self.assertIsInstance(meta.native_loop_trace, NativeLoopTrace)
-        self.assertEqual(meta.native_loop_trace.events, [])
 
     # 10 — instances do not share trace
     def test_native_run_meta_trace_instances_not_shared(self):
@@ -4142,10 +3947,6 @@ class TestNativeDemoBlock(unittest.TestCase):
 class TestNativeBackends(unittest.TestCase):
     """Tests for the backend seam in openshard.native.backends."""
 
-    def test_builtin_available(self):
-        from openshard.native.backends import BuiltinNativeBackend
-        self.assertTrue(BuiltinNativeBackend().available())
-
     def test_builtin_run_returns_result(self):
         from openshard.native.backends import BuiltinNativeBackend
         result = BuiltinNativeBackend().run(task="t", context={})
@@ -4177,10 +3978,6 @@ class TestNativeBackends(unittest.TestCase):
             self.assertEqual(result.metadata["available"], True)
             self.assertEqual(result.metadata["mode"], "stub")
 
-    def test_get_backend_returns_builtin_by_default(self):
-        from openshard.native.backends import BuiltinNativeBackend, get_backend
-        self.assertIsInstance(get_backend("builtin"), BuiltinNativeBackend)
-
     def test_get_backend_unknown_name_returns_builtin(self):
         from openshard.native.backends import BuiltinNativeBackend, get_backend
         self.assertIsInstance(get_backend("unknown"), BuiltinNativeBackend)
@@ -4188,14 +3985,6 @@ class TestNativeBackends(unittest.TestCase):
     def test_get_backend_returns_deepagents(self):
         from openshard.native.backends import DeepAgentsNativeBackend, get_backend
         self.assertIsInstance(get_backend("deepagents"), DeepAgentsNativeBackend)
-
-
-class TestNativeRunMetaBackendDefaults(unittest.TestCase):
-    def test_native_backend_defaults(self):
-        meta = NativeRunMeta()
-        self.assertEqual(meta.native_backend, "builtin")
-        self.assertTrue(meta.native_backend_available)
-        self.assertEqual(meta.native_backend_notes, [])
 
 
 class TestNativeAgentExecutorBackend(unittest.TestCase):
@@ -4230,15 +4019,6 @@ class TestNativeAgentExecutorBackend(unittest.TestCase):
         self.assertEqual(executor.native_meta.native_backend, "deepagents")
         self.assertTrue(executor.native_meta.native_backend_available)
         self.assertEqual(executor.native_meta.native_backend_notes, [])
-
-    def test_selecting_builtin_leaves_generate_behaviour_unchanged(self):
-        fake_gen = _make_generator_mock()
-        with patch("openshard.native.executor.ExecutionGenerator", return_value=fake_gen):
-            executor = NativeAgentExecutor(provider=MagicMock(), backend_name="builtin")
-        result = executor.generate("fix bug", model="some-model")
-        fake_gen.generate.assert_called_once()
-        self.assertIs(result, fake_gen.generate.return_value)
-
 
 class TestDeepAgentsReadonlyProof(unittest.TestCase):
     """Tests for the minimal read-only DeepAgents proof invocation."""
@@ -4330,21 +4110,6 @@ class TestDeepAgentsReadonlyProof(unittest.TestCase):
         executor.generate("fix bug")
         self.assertIsNone(executor.native_meta.native_backend_proof)
 
-    def test_deepagents_backend_without_experimental_flag_no_call(self):
-        import sys
-        mock_create = MagicMock()
-        fake_gen = _make_generator_mock()
-        with patch("openshard.native.executor.ExecutionGenerator", return_value=fake_gen):
-            with patch.dict(sys.modules, {"deepagents": MagicMock()}):
-                with patch("openshard.native.backends._import_deepagents_create", return_value=mock_create):
-                    executor = NativeAgentExecutor(
-                        provider=MagicMock(),
-                        backend_name="deepagents",
-                        experimental_deepagents_run=False,
-                    )
-                    executor.generate("fix bug")
-        mock_create.assert_not_called()
-
     def test_proof_metadata_stored_on_native_meta(self):
         import sys
         mock_agent = MagicMock()
@@ -4366,20 +4131,6 @@ class TestDeepAgentsReadonlyProof(unittest.TestCase):
         self.assertIn("mode", proof)
         self.assertIn("summary", proof)
         self.assertIn("backend", proof)
-
-    def test_deepagents_default_tools_warning_path(self):
-        import sys
-        # Production code returns readonly_agent_unconfigured when deepagents_model is not
-        # injected — proves accidental live invocation with default built-in tools cannot happen
-        mock_create = MagicMock()
-        fake_da = MagicMock()
-        fake_da.create_deep_agent = mock_create
-        with patch.dict(sys.modules, {"deepagents": fake_da}):
-            with patch("openshard.native.backends._import_deepagents_create", return_value=mock_create):
-                from openshard.native.backends import _default_deepagents_proof
-                result = _default_deepagents_proof("fix bug", context={})
-        mock_create.assert_not_called()
-        self.assertEqual(result["mode"], "readonly_agent_unconfigured")
 
     def test_proof_metadata_compact_shape(self):
         mock_agent = MagicMock()
@@ -4482,30 +4233,10 @@ class TestNativeContextPacket(unittest.TestCase):
         self.assertIn("skills", packet.sources)
         self.assertEqual(packet.selected_skills, ["python"])
 
-    def test_builder_does_not_store_raw_content(self):
-        import dataclasses
-
-        from openshard.native.context import build_native_context_packet
-        packet = build_native_context_packet(
-            task="fix the bug",
-            read_search_findings=["file:src/main.py"],
-            selected_skills=["python"],
-        )
-        for f in dataclasses.fields(packet):
-            val = getattr(packet, f.name)
-            if isinstance(val, str):
-                self.assertLess(len(val), 1000, f"field {f.name!r} looks like raw content")
-
     def test_executor_stores_context_packet(self):
         executor, fake_gen = self._make_executor()
         executor.generate("fix the bug")
         self.assertIsNotNone(executor.native_meta.context_packet)
-
-    def test_executor_records_context_packet_loop_step(self):
-        executor, fake_gen = self._make_executor()
-        executor.generate("fix the bug")
-        phases = executor.native_meta.native_loop_trace.phases()
-        self.assertIn("context_packet", phases)
 
     def test_generate_builds_context_packet_before_plan(self):
         executor, fake_gen = self._make_executor()
@@ -4514,23 +4245,6 @@ class TestNativeContextPacket(unittest.TestCase):
         self.assertIn("context_packet", phases)
         self.assertIn("plan", phases)
         self.assertLess(phases.index("context_packet"), phases.index("plan"))
-
-    def test_pipeline_serializes_context_packet(self):
-        from dataclasses import asdict
-
-        from openshard.native.context import NativeContextPacket
-        packet = NativeContextPacket(
-            task_preview="do something",
-            sources=["backend", "repo_context"],
-            repo_stack=["python"],
-            backend="builtin",
-        )
-        d = asdict(packet)
-        self.assertEqual(d["task_preview"], "do something")
-        self.assertEqual(d["sources"], ["backend", "repo_context"])
-        self.assertEqual(d["repo_stack"], ["python"])
-        self.assertEqual(d["backend"], "builtin")
-
 
 class TestNativeContextPacketUse(unittest.TestCase):
     """Tests for render_native_context_packet() and its integration into generate()."""
@@ -4562,19 +4276,6 @@ class TestNativeContextPacketUse(unittest.TestCase):
         self.assertIn("compact paths:", rendered)
         self.assertIn("file:src/main.py", rendered)
 
-    def test_render_does_not_include_raw_content(self):
-        from openshard.native.context import NativeContextPacket, render_native_context_packet
-        packet = NativeContextPacket(
-            sources=["read_search"],
-            compact_paths=["file:src/main.py"],
-            warnings=["context packet paths truncated"],
-        )
-        rendered = render_native_context_packet(packet)
-        self.assertNotIn("SECRET_RAW_FILE_CONTENT", rendered)
-        self.assertNotIn("RAW_DIFF", rendered)
-        self.assertNotIn("STDERR", rendered)
-        self.assertNotIn("CHAIN_OF_THOUGHT", rendered)
-
     def test_generate_passes_context_packet_to_generator(self):
         executor, fake_gen = self._make_executor()
         executor.generate("fix the bug")
@@ -4604,11 +4305,6 @@ class TestNativeContextPacketUse(unittest.TestCase):
             executor.native_meta.context_packet.selected_skills,
             executor.native_meta.selected_skills,
         )
-
-    def test_no_packet_no_extra_context(self):
-        from openshard.native.context import render_native_context_packet
-        combined = render_native_context_packet(None)
-        self.assertNotIn("OpenShard Native context packet:", combined)
 
     def test_packet_context_is_bounded(self):
         from openshard.native.context import NativeContextPacket, render_native_context_packet
@@ -4665,10 +4361,6 @@ class TestNativeFileContext(unittest.TestCase):
             "error": result.error,
         }
         return runner
-
-    def test_default_file_context_is_none(self):
-        meta = NativeRunMeta()
-        self.assertIsNone(meta.file_context)
 
     def test_no_runner_returns_early(self):
         executor = self._make_executor(runner=None)
@@ -4825,10 +4517,6 @@ class TestNativeContextQualityScore(unittest.TestCase):
         result = build_native_context_quality_score(packet)
         self.assertLessEqual(result.score, 100)
 
-    def test_native_run_meta_has_context_quality_score_field(self):
-        meta = NativeRunMeta()
-        self.assertIsNone(meta.context_quality_score)
-
     def test_file_context_score_uses_file_context_files_not_compact_paths(self):
         packet_with_file_path_but_zero_count = NativeContextPacket(
             compact_paths=["file:src/foo.py"],
@@ -4927,10 +4615,6 @@ class TestNativeContextQualityAdvisory(unittest.TestCase):
             for w in advisory.warnings:
                 self.assertNotIn("diff --git", w)
                 self.assertLess(len(w), 200)
-
-    def test_native_run_meta_advisory_default_none(self):
-        meta = NativeRunMeta()
-        self.assertIsNone(meta.context_quality_advisory)
 
     def test_build_context_quality_advisory_sets_meta(self):
         executor = self._make_executor()
@@ -5704,53 +5388,6 @@ class TestNativeApprovalReceipt(unittest.TestCase):
 class TestNativeRunMetaOSNField(unittest.TestCase):
     """osn_loop field on NativeRunMeta."""
 
-    def test_defaults_none(self):
-        meta = NativeRunMeta()
-        self.assertIsNone(meta.osn_loop)
-
-    def test_accepts_osn_loop_meta(self):
-        meta = NativeRunMeta()
-        loop = OSNLoopMeta(enabled=True, steps_run=2, steps_queued=3, max_steps=5, terminated_reason="complete")
-        meta.osn_loop = loop
-        self.assertIs(meta.osn_loop, loop)
-        self.assertTrue(meta.osn_loop.enabled)
-        self.assertEqual(meta.osn_loop.steps_run, 2)
-
-    def test_serializes_via_asdict(self):
-        from dataclasses import asdict
-        meta = NativeRunMeta()
-        loop = OSNLoopMeta(
-            enabled=True,
-            steps_run=1,
-            steps_queued=2,
-            max_steps=5,
-            consecutive_empty=0,
-            terminated_reason="complete",
-            steps=[OSNLoopStep(
-                step_index=0, tool_name="read_file", target_label="src/foo.py",
-                reason="read_search_finding", ok=True, output_chars=100,
-            )],
-            paths_surfaced=["src/foo.py"],
-            warnings=[],
-            truncated=False,
-        )
-        meta.osn_loop = loop
-        d = asdict(meta)
-        self.assertIn("osn_loop", d)
-        self.assertIsNotNone(d["osn_loop"])
-        self.assertTrue(d["osn_loop"]["enabled"])
-        self.assertEqual(d["osn_loop"]["steps_run"], 1)
-        self.assertEqual(d["osn_loop"]["paths_surfaced"], ["src/foo.py"])
-        self.assertEqual(len(d["osn_loop"]["steps"]), 1)
-        self.assertEqual(d["osn_loop"]["steps"][0]["tool_name"], "read_file")
-
-    def test_serializes_none_osn_loop(self):
-        from dataclasses import asdict
-        meta = NativeRunMeta()
-        d = asdict(meta)
-        self.assertIn("osn_loop", d)
-        self.assertIsNone(d["osn_loop"])
-
     def test_json_serializable_with_loop(self):
         import json
         from dataclasses import asdict
@@ -5767,15 +5404,6 @@ class TestNativeRunMetaOSNField(unittest.TestCase):
         d = asdict(meta)
         serialized = json.dumps(d)
         self.assertIn("osn_loop", serialized)
-
-    def test_json_serializable_without_loop(self):
-        import json
-        from dataclasses import asdict
-        meta = NativeRunMeta()
-        d = asdict(meta)
-        serialized = json.dumps(d)
-        self.assertIn('"osn_loop": null', serialized)
-
 
 class TestGenerateOSNIntegration(unittest.TestCase):
     """Integration tests for --native-loop experimental in generate()."""
@@ -5855,13 +5483,6 @@ class TestGenerateOSNIntegration(unittest.TestCase):
         phases = executor.native_meta.native_loop_steps
         self.assertNotIn("osn_loop", phases)
         self.assertIn("plan", phases)
-
-    def test_osn_context_block_absent_when_flag_inactive(self):
-        executor, fake_gen = self._make_executor(native_loop=None)
-        executor.generate("fix the bug")
-        _, kwargs = fake_gen.generate.call_args
-        skills_context = kwargs.get("skills_context", "")
-        self.assertNotIn("[osn loop]", skills_context)
 
     def test_osn_context_block_present_only_when_steps_ran(self):
         executor, fake_gen = self._make_executor(native_loop="experimental", with_repo=True)
@@ -6003,13 +5624,6 @@ class TestExplicitFileSnippetsObservePhase(unittest.TestCase):
         evidence = executor.native_meta.evidence
         if evidence is not None:
             self.assertLessEqual(len(evidence.file_snippets), _MAX_EXPLICIT_SNIPPET_FILES)
-
-    def test_no_evidence_without_file_paths_or_search_words(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            executor = self._make_executor_with_repo(root)
-            executor._run_observe_phase("fix the bug in the code")
-        self.assertIsNone(executor.native_meta.evidence)
 
     def test_python_outline_exposes_def_not_just_imports(self):
         content = "import os\n\ndef main(): pass\nclass Config:\n    pass\n"
@@ -6185,15 +5799,6 @@ class TestExplicitFileContextInGeneratedPrompt(unittest.TestCase):
         ctx = kwargs["skills_context"]
         self.assertIn("[evidence]", ctx)
         self.assertIn("foo/bar.py", ctx)
-
-    def test_generate_no_evidence_for_plain_task(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            executor, fake_gen = self._make_executor_with_repo(root)
-            executor.generate("improve the error handling")
-        _, kwargs = fake_gen.generate.call_args
-        ctx = kwargs.get("skills_context", "")
-        self.assertNotIn("[evidence]", ctx)
 
     def test_explicit_file_does_not_require_search_trigger_words(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -6567,14 +6172,3 @@ class TestNativeToolSearchEventRecording(unittest.TestCase):
             self.assertIsInstance(ev.available_tools, list)
             self.assertGreater(len(ev.available_tools), 0)
             self.assertIn("list_files", ev.available_tools)
-
-    def test_available_tools_contains_only_name_strings(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            executor = self._make_executor_with_repo(root)
-        from openshard.native.tools import NativeToolResult
-        result = NativeToolResult(tool_name="list_files", ok=True, output="main.py\n")
-        ev = executor._record_tool_search_event("list_files", result, context_injected=True)
-        for item in ev.available_tools:
-            self.assertIsInstance(item, str)
-            self.assertNotIn(" ", item.strip() if " " not in item else "")

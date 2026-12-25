@@ -75,6 +75,7 @@ class TestBuildNoContract(unittest.TestCase):
         r = _build(validation_contract=None, verification_loop=_loop())
         self.assertEqual(r.overall_status, "unknown")
         self.assertEqual(r.checks, [])
+        self.assertFalse(r.raw_content_stored)
 
     def test_none_contract_reason_set(self):
         r = _build(validation_contract=None, verification_loop=None)
@@ -102,9 +103,6 @@ class TestBuildVerificationSkipped(unittest.TestCase):
         self.assertEqual(r.overall_status, "skipped")
         for ck in r.checks:
             self.assertEqual(ck.status, "skipped")
-
-    def test_none_loop_reason_not_attempted(self):
-        r = _build(validation_contract=_contract(), verification_loop=None)
         self.assertIn("not attempted", r.reason)
 
     def test_not_attempted_loop_all_checks_skipped(self):
@@ -133,14 +131,11 @@ class TestBuildVerificationPassed(unittest.TestCase):
         for ck in r.checks:
             self.assertEqual(ck.status, "passed")
 
-    def test_passed_reason_set(self):
-        r = _build(validation_contract=_contract(), verification_loop=_loop(passed=True))
-        self.assertIn("passed", r.reason)
-
     def test_passed_source_is_verification_loop(self):
         r = _build(validation_contract=_contract(), verification_loop=_loop(passed=True))
         for ck in r.checks:
             self.assertEqual(ck.verification_source, "verification_loop")
+        self.assertIn("passed", r.reason)
 
     def test_passed_evidence_contains_exit_code(self):
         r = _build(validation_contract=_contract(), verification_loop=_loop(passed=True, exit_code=0, output_chars=200))
@@ -157,14 +152,11 @@ class TestBuildVerificationFailed(unittest.TestCase):
         for ck in r.checks:
             self.assertEqual(ck.status, "failed")
 
-    def test_failed_reason_set(self):
-        r = _build(validation_contract=_contract(), verification_loop=_loop(attempted=True, passed=False))
-        self.assertIn("failed", r.reason)
-
     def test_failed_source_is_verification_loop(self):
         r = _build(validation_contract=_contract(), verification_loop=_loop(attempted=True, passed=False))
         for ck in r.checks:
             self.assertEqual(ck.verification_source, "verification_loop")
+        self.assertIn("failed", r.reason)
 
     def test_failed_evidence_contains_exit_code(self):
         r = _build(
@@ -195,11 +187,6 @@ class TestRawContentNeverStored(unittest.TestCase):
         self.assertFalse(r.raw_content_stored)
         for ck in r.checks:
             self.assertFalse(ck.raw_content_stored)
-
-    def test_no_contract_raw_content_false(self):
-        r = _build(validation_contract=None, verification_loop=_loop())
-        self.assertFalse(r.raw_content_stored)
-
 
 class TestCheckIds(unittest.TestCase):
 

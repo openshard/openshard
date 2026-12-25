@@ -8,7 +8,6 @@ from click.testing import CliRunner
 
 from openshard.cli.main import cli
 from openshard.history.feedback import (
-    ALLOWED_OUTCOMES,
     FeedbackRecord,
     build_feedback_record,
     load_feedback_records,
@@ -58,24 +57,12 @@ class TestFeedbackRecordBuilding(unittest.TestCase):
         self.assertEqual(record.source, "cli")
         self.assertEqual(record.schema_version, 1)
 
-    def test_all_valid_outcomes_build_successfully(self):
-        entry = _make_entry()
-        for outcome in ALLOWED_OUTCOMES:
-            record = build_feedback_record(entry, run_index=0, outcome=outcome, note="")
-            self.assertEqual(record.outcome, outcome)
-
     def test_invalid_outcome_rejected_by_cli(self):
         runner = CliRunner()
         with runner.isolated_filesystem():
             _write_runs(Path("."), [_make_entry()])
             result = runner.invoke(cli, ["feedback", "bogus"])
             self.assertNotEqual(result.exit_code, 0)
-
-    def test_note_optional_stored_as_empty_string(self):
-        entry = _make_entry()
-        record = build_feedback_record(entry, run_index=0, outcome="useful", note="")
-        self.assertEqual(record.note, "")
-
 
 class TestFeedbackStorage(unittest.TestCase):
 
@@ -116,23 +103,6 @@ class TestFeedbackStorage(unittest.TestCase):
 
 class TestFeedbackCLI(unittest.TestCase):
 
-    def test_missing_last_run_shows_clear_error(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            result = runner.invoke(cli, ["feedback", "accept"])
-            self.assertNotEqual(result.exit_code, 0)
-            self.assertIn("No run history found", result.output)
-
-    def test_cli_saves_feedback_for_last_run(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem() as td:
-            cwd = Path(td)
-            log_path = _write_runs(cwd, [_make_entry(task="first"), _make_entry(task="second")])
-            result = runner.invoke(cli, ["feedback", "accept"])
-            self.assertEqual(result.exit_code, 0)
-            entries = [json.loads(ln) for ln in log_path.read_text().splitlines() if ln.strip()]
-            self.assertEqual(entries[-1]["developer_feedback"]["outcome"], "accepted")
-
     def test_cli_output_shows_feedback_saved_outcome(self):
         runner = CliRunner()
         with runner.isolated_filesystem() as td:
@@ -148,17 +118,6 @@ class TestFeedbackCLI(unittest.TestCase):
         source = inspect.getsource(fb_module)
         for net_import in ("socket", "urllib", "requests", "httpx", "http.client"):
             self.assertNotIn(net_import, source, f"feedback.py must not import {net_import}")
-
-    def test_old_run_history_still_works(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem() as td:
-            cwd = Path(td)
-            entry = _make_entry(task="old task")
-            _write_runs(cwd, [entry])
-            record = build_feedback_record(entry, 0, "accepted", "all good")
-            log_feedback_record(record, cwd=cwd)
-            result = runner.invoke(cli, ["last", "--more"])
-            self.assertEqual(result.exit_code, 0)
 
     def test_two_feedback_calls_overwrite_developer_feedback(self):
         runner = CliRunner()

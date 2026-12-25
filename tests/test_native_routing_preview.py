@@ -47,42 +47,11 @@ class TestNativeRoutingPreviewDefaults(unittest.TestCase):
     def setUp(self) -> None:
         self.preview = NativeRoutingPreview()
 
-    def test_strategy_default(self):
-        self.assertEqual(self.preview.strategy, "cost-balanced")
-
     def test_policy_mode_default(self):
         self.assertEqual(self.preview.policy_mode, "auto")
 
-    def test_planner_tier_default(self):
-        self.assertEqual(self.preview.planner_tier, "unknown")
-
-    def test_executor_tier_default(self):
-        self.assertEqual(self.preview.executor_tier, "unknown")
-
-    def test_validator_tier_default(self):
-        self.assertEqual(self.preview.validator_tier, "unknown")
-
-    def test_risk_level_default(self):
-        self.assertEqual(self.preview.risk_level, "unknown")
-
-    def test_confidence_default(self):
-        self.assertEqual(self.preview.confidence, "medium")
-
-    def test_blocked_count_default(self):
-        self.assertEqual(self.preview.blocked_count, 0)
-
     def test_policy_affected_default(self):
         self.assertFalse(self.preview.policy_affected)
-
-    def test_trust_level_default(self):
-        self.assertEqual(self.preview.trust_level, "unknown")
-
-    def test_summary_default(self):
-        self.assertEqual(self.preview.summary, "")
-
-    def test_warnings_default(self):
-        self.assertEqual(self.preview.warnings, [])
-
 
 # ---------------------------------------------------------------------------
 # Build – all None inputs
@@ -295,28 +264,6 @@ class TestNativeRoutingPreviewAsdict(unittest.TestCase):
         except (TypeError, ValueError) as exc:
             self.fail(f"asdict(preview) is not JSON-serializable: {exc}")
 
-    def test_asdict_round_trips_fields(self):
-        preview = NativeRoutingPreview(
-            strategy="cheapest-safe",
-            policy_mode="cheapest-safe",
-            planner_tier="fast",
-            executor_tier="fast",
-            validator_tier="fast",
-            risk_level="low",
-            confidence="high",
-            blocked_count=2,
-            policy_affected=True,
-            trust_level="good",
-            summary="cheapest-safe | planner=fast executor=fast validator=fast | policy=cheapest-safe",
-            warnings=["w"],
-        )
-        d = asdict(preview)
-        self.assertEqual(d["strategy"], "cheapest-safe")
-        self.assertEqual(d["blocked_count"], 2)
-        self.assertTrue(d["policy_affected"])
-        self.assertEqual(d["warnings"], ["w"])
-
-
 # ---------------------------------------------------------------------------
 # Rendering
 # ---------------------------------------------------------------------------
@@ -392,18 +339,13 @@ class TestNativeRoutingPreviewRendering(unittest.TestCase):
         combined = "\n".join(lines)
         self.assertNotIn("internal warning", combined)
 
-    def test_warnings_count_not_raw_text_in_full(self):
-        meta = self._meta_with_preview()
-        lines = _render_native_demo_block(meta, detail="full")
-        combined = "\n".join(lines)
-        self.assertNotIn("internal warning", combined)
-        self.assertIn("warnings:", combined)
-
     def test_full_shows_warnings_count(self):
         meta = self._meta_with_preview()
         lines = _render_native_demo_block(meta, detail="full")
         combined = "\n".join(lines)
         self.assertIn("warnings:                1", combined)
+        self.assertNotIn("internal warning", combined)
+        self.assertIn("warnings:", combined)
 
 
 # ---------------------------------------------------------------------------

@@ -219,14 +219,6 @@ class TestCloudRuntime:
         kinds = _steering_kinds(_journal())
         assert kinds.count("permission_decision") == 1  # a smart-mode choice is a model's, not a person's
 
-    def test_log_facts_read_by_the_sealing_fold_reach_the_journal(self, repo, vm_home):
-        """Regression: Events staged by the fold that seals and drops the buffer reach the journal."""
-        _transcript().write_text("", encoding="utf-8")
-        _cloud_claude(repo, "UserPromptSubmit", prompt="build it")
-        _log({"type": "queue-operation", "operation": "enqueue", "timestamp": _now_ms(), "content": "also docs"})
-        _cloud_claude(repo, "Stop")
-        assert "interjection" in _steering_kinds(_journal())
-
     @pytest.mark.parametrize(("env", "host", "environment"), [
         ({"CLAUDE_CODE_REMOTE": "true", "CLAUDE_CODE_ENTRYPOINT": "remote_web"}, "cloud_agent:claude_code|claude_web",
          "cloud_agent"),

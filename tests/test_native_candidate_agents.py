@@ -143,48 +143,12 @@ def _invoke_native_write_candidates(
 # NativeCandidateAttempt — dataclass defaults and invariants
 # ---------------------------------------------------------------------------
 
-def test_attempt_default_candidate_index_zero():
-    assert NativeCandidateAttempt().candidate_index == 0
-
-
-def test_attempt_default_model_empty():
-    assert NativeCandidateAttempt().model == ""
-
-
 def test_attempt_default_verification_status_empty():
     assert NativeCandidateAttempt().verification_status == ""
 
 
-def test_attempt_default_files_written_empty_list():
-    assert NativeCandidateAttempt().files_written == []
-
-
-def test_attempt_default_exit_code_none():
-    assert NativeCandidateAttempt().exit_code is None
-
-
-def test_attempt_default_output_chars_zero():
-    assert NativeCandidateAttempt().output_chars == 0
-
-
-def test_attempt_default_selected_false():
-    assert NativeCandidateAttempt().selected is False
-
-
-def test_attempt_default_selection_reason_empty():
-    assert NativeCandidateAttempt().selection_reason == ""
-
-
 def test_attempt_raw_content_stored_always_false():
     assert NativeCandidateAttempt().raw_content_stored is False
-
-
-def test_attempt_raw_content_stored_reset_by_post_init():
-    a = NativeCandidateAttempt()
-    a.raw_content_stored = True
-    # post_init already ran; confirm the field default is False on a fresh instance
-    b = NativeCandidateAttempt()
-    assert b.raw_content_stored is False
 
 
 def test_attempt_files_written_lists_are_independent():
@@ -203,26 +167,6 @@ def test_attempt_serializes_cleanly():
 # ---------------------------------------------------------------------------
 # NativeCandidateSummary — dataclass defaults and invariants
 # ---------------------------------------------------------------------------
-
-def test_summary_enabled_false_by_default():
-    assert NativeCandidateSummary().enabled is False
-
-
-def test_summary_requested_count_one_by_default():
-    assert NativeCandidateSummary().requested_count == 1
-
-
-def test_summary_completed_count_zero_by_default():
-    assert NativeCandidateSummary().completed_count == 0
-
-
-def test_summary_selected_index_none_by_default():
-    assert NativeCandidateSummary().selected_index is None
-
-
-def test_summary_candidates_empty_by_default():
-    assert NativeCandidateSummary().candidates == []
-
 
 def test_summary_raw_content_stored_always_false():
     assert NativeCandidateSummary().raw_content_stored is False
@@ -418,21 +362,11 @@ def test_render_disabled_summary_returns_empty_string():
     assert render_native_candidate_summary(s) == ""
 
 
-def test_render_enabled_summary_returns_nonempty():
-    s = NativeCandidateSummary(enabled=True, requested_count=2, completed_count=2)
-    assert render_native_candidate_summary(s) != ""
-
-
-def test_render_compact_is_single_line():
-    s = NativeCandidateSummary(enabled=True, requested_count=2, completed_count=2)
-    out = render_native_candidate_summary(s, detail="compact")
-    assert "\n" not in out
-
-
 def test_render_compact_shows_count():
     s = NativeCandidateSummary(enabled=True, requested_count=2, completed_count=2)
     out = render_native_candidate_summary(s, detail="compact")
     assert "2/2" in out
+    assert "\n" not in out
 
 
 def test_render_compact_shows_selected_one_based():
@@ -605,10 +539,6 @@ def test_pipeline_candidates_one_generate_called_once():
 def test_pipeline_candidates_one_no_candidate_summary():
     _, g = _invoke_native_write_candidates(candidates=1, verify_side_effects=[(0, "ok")])
     assert g.native_meta.candidate_summary is None
-
-
-def test_pipeline_candidates_one_edit_loop_summary_still_set():
-    _, g = _invoke_native_write_candidates(candidates=1, verify_side_effects=[(0, "ok")])
     assert g.native_meta.edit_loop_summary is not None
 
 
@@ -642,15 +572,7 @@ def test_pipeline_candidates_two_candidate_summary_set():
 def test_pipeline_candidates_two_enabled_true():
     _, g = _invoke_native_write_candidates(candidates=2, verify_side_effects=[(0, "ok"), (1, "fail")])
     assert g.native_meta.candidate_summary.enabled is True
-
-
-def test_pipeline_candidates_two_requested_count():
-    _, g = _invoke_native_write_candidates(candidates=2, verify_side_effects=[(0, "ok"), (1, "fail")])
     assert g.native_meta.candidate_summary.requested_count == 2
-
-
-def test_pipeline_candidates_two_completed_count():
-    _, g = _invoke_native_write_candidates(candidates=2, verify_side_effects=[(0, "ok"), (1, "fail")])
     assert g.native_meta.candidate_summary.completed_count == 2
 
 

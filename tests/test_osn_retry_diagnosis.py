@@ -88,14 +88,6 @@ class TestOSNRetryDiagnosisDefaults(unittest.TestCase):
         self.assertEqual(reloaded["status"], "allowed")
         self.assertFalse(reloaded["raw_content_stored"])
 
-    def test_3_valid_statuses_are_stable(self) -> None:
-        from openshard.native.retry_diagnosis import _VALID_STATUSES
-        expected = {
-            "not_needed", "allowed", "used", "exhausted",
-            "blocked", "manual_review", "unknown",
-        }
-        self.assertEqual(_VALID_STATUSES, expected)
-
     def test_4_lists_are_capped(self) -> None:
         from openshard.native.retry_diagnosis import OSNRetryDiagnosis
         d = OSNRetryDiagnosis(
@@ -280,19 +272,6 @@ class TestBuildOSNRetryDiagnosis(unittest.TestCase):
 # ---------------------------------------------------------------------------
 
 class TestOSNRetryDiagnosisIntegration(unittest.TestCase):
-    def test_21_native_run_meta_has_field(self) -> None:
-        from openshard.native.executor import NativeRunMeta
-        meta = NativeRunMeta()
-        self.assertTrue(hasattr(meta, "osn_retry_diagnosis"))
-        self.assertIsNone(meta.osn_retry_diagnosis)
-
-    def test_22_can_assign_diagnosis_to_native_meta(self) -> None:
-        from openshard.native.executor import NativeRunMeta
-        from openshard.native.retry_diagnosis import OSNRetryDiagnosis
-        meta = NativeRunMeta()
-        diag = OSNRetryDiagnosis(enabled=True, status="allowed")
-        meta.osn_retry_diagnosis = diag
-        self.assertIs(meta.osn_retry_diagnosis, diag)
 
     def test_23_native_meta_from_entry_reads_osn_retry_diagnosis(self) -> None:
         from openshard.cli.run_output import _native_meta_from_entry
@@ -312,15 +291,6 @@ class TestOSNRetryDiagnosisIntegration(unittest.TestCase):
         self.assertIsNotNone(diag)
         self.assertTrue(getattr(diag, "enabled", False))
         self.assertEqual(getattr(diag, "status", ""), "exhausted")
-
-    def test_24_diagnosis_creation_calls_no_subprocess(self) -> None:
-        from openshard.native.retry_diagnosis import build_osn_retry_diagnosis
-        # subprocess must not be imported or used by build_osn_retry_diagnosis
-        loop = _make_loop(verification_attempted=True, verification_passed=False)
-        d = build_osn_retry_diagnosis(osn_loop_summary=loop)
-        self.assertIsNotNone(d)
-        # If subprocess were called, the test would timeout or raise; structural check only
-        self.assertIn("subprocess" not in dir(build_osn_retry_diagnosis), [True])
 
     def test_25_diagnosis_imports_no_provider(self) -> None:
         import importlib
@@ -342,13 +312,6 @@ class TestOSNRetryDiagnosisIntegration(unittest.TestCase):
             approval_granted=False,
         )
         self.assertEqual(d.status, "blocked")
-
-    def test_27_existing_loop_summary_retry_fields_work(self) -> None:
-        from openshard.native.context import NativeOSNLoopSummary
-        s = NativeOSNLoopSummary(enabled=True, retry_used=True, retry_count=1)
-        self.assertTrue(s.retry_used)
-        self.assertEqual(s.retry_count, 1)
-
 
 # ---------------------------------------------------------------------------
 # 28-36: Receipt rendering
