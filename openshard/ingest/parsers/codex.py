@@ -22,6 +22,7 @@ threads); the first one identifies the session. Unknown ``type`` /
 
 from __future__ import annotations
 
+import io
 import json
 import re
 from collections.abc import Callable, Iterator
@@ -110,6 +111,19 @@ class CodexParser:
             if r.get("type") == "session_meta" and isinstance(p, dict):
                 return {"session_id": p.get("id"), "cwd": p.get("cwd"), "start": normalize_stamp(p.get("timestamp"))}
         return {}
+
+    def settled_cwd(self, head: bytes) -> str | None:
+        """The ``cwd`` :meth:`parse` reports for any source starting with *head* (whole lines).
+
+        The first ``session_meta`` decides. ``None`` when *head* has none, or it
+        lacks an id (parse refuses) or a directory (``turn_context`` may supply it).
+        """
+        probe = ParsedSession(parser=self.name, agent=AGENT, native_session_id="")
+        for _lineno, rec in iter_json_lines(io.BytesIO(head), probe):
+            if rec.get("type") == "session_meta":
+                meta = as_dict(rec.get("payload"))
+                return as_str(meta.get("cwd")) if as_str(meta.get("id")) else None
+        return None
 
     def parse(
         self, stream: BinaryIO, obj: SourceObject, *, checkpoint: Callable[[], None] | None = None

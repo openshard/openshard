@@ -9,6 +9,8 @@ against actual commit-graph queries.
 
 from __future__ import annotations
 
+import dataclasses
+import io
 import json
 import os
 import subprocess
@@ -406,6 +408,152 @@ class TestImport:
         assert result["decisions"] == {"write": 2}
         assert result["evidence_coverage"]["approvals"] == {"unknown": 2}
         assert not (repo / ".openshard").exists()
+
+
+def _line(**record) -> str:
+    return json.dumps(record) + "\n"
+
+
+def _claude_line(sid: str | None = "s", cwd: object = None, rtype: str = "user", **extra) -> str:
+    rec = {"type": rtype, "timestamp": "2026-03-01T10:00:00.000Z", "cwd": cwd, "message": {"content": "hi"}, **extra}
+    return _line(**rec, **({"sessionId": sid} if sid else {}))
+
+
+def _codex_meta(sid: object = "c", cwd: object = None) -> str:
+    return _line(type="session_meta", timestamp="2026-03-01T10:00:00.000Z", payload={"id": sid, "cwd": cwd})
+
+
+def _codex_turn(cwd: object) -> str:
+    return _line(type="turn_context", timestamp="2026-03-01T10:00:00.000Z", payload={"model": "m", "cwd": cwd})
+
+
+class TestScanRoutesBeforeParsing:
+    """Scan skips parsing sessions of other repositories; its report must not change."""
+
+    @pytest.fixture
+    def tree(self, homes, hist_repo, tmp_path) -> dict:
+        repo, other = hist_repo["repo"], tmp_path / "other"
+        for made in (other, repo / "nested", tmp_path / "opted"):
+            made.mkdir()
+            _git(made, "init", "-q")
+        (tmp_path / "opted" / ".openshard").mkdir()
+        (tmp_path / "plain").mkdir()
+        return {"repo": repo, "mine": str(repo), "sub": str(repo / "src"), "other": str(other),
+                "nested": str(repo / "nested"), "opted": str(tmp_path / "opted"), "plain": str(tmp_path / "plain"),
+                "moved": str(tmp_path / "moved-away"), "homes": homes, "hist": hist_repo}
+
+    def _claude(self, t: dict, name: str, text: str, **kw) -> None:
+        write_claude(t["homes"], t["hist"], name, text=text, **kw)
+
+    def _codex(self, t: dict, name: str, text: str) -> None:
+        d = t["homes"]["codex"] / "sessions" / "2026" / "03" / "01"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / f"rollout-{name}.jsonl").write_text(text, encoding="utf-8")
+        os.utime(d / f"rollout-{name}.jsonl", (OLD, OLD))
+
+    def _reports(self, t: dict, monkeypatch, **kw) -> tuple[str, str]:
+        """The report as text (key order included), then the one made by parsing everything."""
+        spec = JobSpec(sources=["claude-code", "codex"], **kw)
+        early = json.dumps(scan(spec, t["repo"], sleep=_no_sleep))
+        with monkeypatch.context() as m:
+            for parser in (ClaudeCodeParser, CodexParser):
+                m.setattr(parser, "settled_cwd", lambda self, head: None)
+            return early, json.dumps(scan(spec, t["repo"], sleep=_no_sleep))
+
+    def test_only_sessions_of_this_repository_are_parsed(self, homes, hist_repo, tree, monkeypatch):
+        t = tree
+        for i in range(5):
+            self._claude(t, f"o{i}", _claude_line(cwd=t["other"]) * 3)
+            self._codex(t, f"o{i}", _codex_meta(cwd=t["other"]) + _codex_turn(t["other"]))
+        self._claude(t, "mine", _claude_line("mine", t["mine"]))
+        self._codex(t, "mine", _codex_meta("mine", t["mine"]))
+        parsed: list[str] = []
+        for parser in (ClaudeCodeParser, CodexParser):
+            real = parser.parse
+            monkeypatch.setattr(parser, "parse", lambda self, stream, obj, real=real, **kw: (
+                parsed.append(Path(obj.locator).stem), real(self, stream, obj, **kw))[1])
+        result = scan(JobSpec(sources=["claude-code", "codex"]), t["repo"], sleep=_no_sleep)
+        assert parsed == ["mine", "rollout-mine"]
+        assert result["decisions"] == {"write": 2}
+        assert result["counters"]["filtered_by_reason"] == {"other_repository": 10}
+
+    @pytest.mark.parametrize("options", [{}, {"all_repos": True}, {"since": "2026-04-01"}])
+    def test_awkward_sessions_are_reported_the_same(self, tree, monkeypatch, options):
+        t = tree
+        here, there = _claude_line(cwd=t["mine"]), _claude_line(cwd=t["other"])
+        big = "x" * (300 * 1024)  # past the head the early look reads
+        claude = {
+            "moves-in": there + here, "moves-out": here + there, "no-cwd": _claude_line() * 2, "empty": "",
+            "late-cwd": _claude_line() + here, "late-other": _claude_line() + there,
+            "metadata-cwd": _claude_line(cwd=t["other"], rtype="mode") + here,
+            "unknown-type-cwd": _claude_line(cwd=t["other"], rtype="future") + here,
+            "odd-cwd": _claude_line(cwd=7) + _claude_line(cwd="") + there,
+            "no-id": _claude_line(None, t["other"]) * 2, "late-id": _claude_line(None, t["other"]) + here,
+            "bad-first": '{"type": "user", "cwd":\n[1]\n\n' + there, "bad-first-mine": "garbage\n" + here,
+            "two-objects": there.strip() + "{}\n" + here, "unfinished": there.rstrip(), "torn": there + here[:40],
+            "crlf": there.replace("\n", "\r\n"), "past-head": _claude_line(cwd=None, pad=big) + there,
+            "past-head-id": _claude_line(None, t["other"], pad=big) + here,
+            **{name: _claude_line(cwd=t[name]) for name in ("sub", "nested", "opted", "plain", "moved")},
+        }
+        codex = {
+            "two-metas": _codex_meta(cwd=t["other"]) + _codex_meta("d", t["mine"]),
+            "turn-first": _codex_turn(t["other"]) + _codex_meta(cwd=t["mine"]),
+            "turn-only-cwd": _codex_meta() + _codex_turn(t["other"]),
+            "meta-empty-cwd": _codex_meta(cwd="") + _codex_turn(t["mine"]),
+            "turn-moves": _codex_meta(cwd=t["other"]) + _codex_turn(t["mine"]),
+            "no-id": _codex_meta(None, t["other"]) + _codex_meta("d", t["other"]),
+            "no-meta": _codex_turn(t["other"]) * 2, "claude-inside": _claude_line(cwd=t["other"]),
+            "bad-first": "nope\n" + _codex_meta(cwd=t["other"]), "unfinished": _codex_meta(cwd=t["other"]).rstrip(),
+        }
+        for name, text in claude.items():
+            self._claude(t, name, text)
+        for name, text in codex.items():
+            self._codex(t, name, text)
+        self._claude(t, "live", there, mtime=time.time())
+        early, full = self._reports(t, monkeypatch, **options)
+        assert early == full
+        assert json.loads(early)["counters"]["discovered"] == len(claude) + len(codex) + 1
+
+    def test_a_linked_path_to_this_repository_is_still_this_repository(self, tree, monkeypatch, tmp_path):
+        link = tmp_path / "link"
+        try:
+            link.symlink_to(tree["repo"], target_is_directory=True)
+        except OSError:
+            pytest.skip("symlinks unavailable")
+        self._claude(tree, "linked", _claude_line(cwd=str(link)))
+        early, full = self._reports(tree, monkeypatch)
+        assert early == full and json.loads(early)["decisions"] == {"write": 1}
+
+    @pytest.mark.parametrize("limit", [None, 300 * 1024])
+    def test_a_source_that_fails_after_its_head_is_still_reported(self, tree, monkeypatch, limit):
+        """A read error (or a source grown past the size limit) is found, not hidden by early routing."""
+        self._claude(tree, "o", _claude_line(cwd=tree["other"]) * 4000)
+        if limit is None:
+            class Failing(io.BufferedReader):
+                def _check(self):
+                    if self.tell() > 300 * 1024:
+                        raise OSError("bad sector")
+
+                def read(self, n=-1):
+                    self._check()
+                    return super().read(n)
+
+                def readline(self, n=-1):
+                    self._check()
+                    return super().readline(n)
+
+            monkeypatch.setattr(LocalAgentHistoryConnector, "open",
+                                lambda self, obj: Failing(io.FileIO(obj.locator)))
+        else:
+            monkeypatch.setattr(jobs_mod, "MAX_OBJECT_BYTES", limit)
+            real = LocalAgentHistoryConnector._object
+            monkeypatch.setattr(LocalAgentHistoryConnector, "_object",
+                                lambda self, path: dataclasses.replace(real(self, path), size=1))
+        early, full = self._reports(tree, monkeypatch)
+        counters = json.loads(early)["counters"]
+        assert early == full
+        assert (counters["failed"], counters["retries"], counters["quarantined"]) == (
+            (1, 4, 0) if limit is None else (0, 0, 1))
 
 
 class TestPrivacy:
