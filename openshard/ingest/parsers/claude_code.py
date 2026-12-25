@@ -21,6 +21,7 @@ counted once per message id.
 
 from __future__ import annotations
 
+import io
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import PurePath
@@ -114,6 +115,23 @@ class ClaudeCodeParser:
             if stamp and "start" not in out:
                 out["start"] = stamp
         return out
+
+    def settled_cwd(self, head: bytes) -> str | None:
+        """The ``cwd`` :meth:`parse` reports for any source starting with *head* (whole lines).
+
+        ``None`` when *head* does not settle it: no conversation record names a
+        directory yet, or no session id has been seen, so parse may still refuse.
+        """
+        cwd: str | None = None
+        has_id = False
+        probe = ParsedSession(parser=self.name, agent=AGENT, native_session_id="")
+        for _lineno, rec in iter_json_lines(io.BytesIO(head), probe):
+            has_id = has_id or as_str(rec.get("sessionId")) is not None
+            if cwd is None and rec.get("type") in _CONVERSATION_TYPES:
+                cwd = as_str(rec.get("cwd"))
+            if cwd is not None and has_id:
+                return cwd
+        return None
 
     def parse(
         self, stream: BinaryIO, obj: SourceObject, *, checkpoint: Callable[[], None] | None = None

@@ -218,6 +218,14 @@ class _TooLarge(Exception):
     pass
 
 
+def _read_to_end(raw: BinaryIO, limit: int) -> None:
+    """Read the rest of *raw*, so an unreadable or oversized source is still found."""
+    while chunk := raw.read(1 << 20):
+        limit -= len(chunk)
+        if limit < 0:
+            raise _TooLarge()
+
+
 # ---------------------------------------------------------------------------
 # Per-object processing shared by scan (dry run) and run
 # ---------------------------------------------------------------------------
@@ -228,15 +236,17 @@ class _Prepared:
     parser: Parser
     source_sha256: str
     sessions: list[ParsedSession]
+    filtered: str | None = None  # routed elsewhere from the head alone; never parsed or hashed
 
 
 class _Pipeline:
     def __init__(self, spec: JobSpec, target_root: Path, *, sleep: Callable[[float], None],
-                 checkpoint: Callable[[], None] | None = None) -> None:
+                 checkpoint: Callable[[], None] | None = None, route_first: bool = False) -> None:
         self.spec = spec
         self.target_root = target_root.resolve()
         self.sleep = sleep
         self.checkpoint = checkpoint
+        self.route_first = route_first
         self._stores: dict[Path, tuple[LocalHistoryStore, StoreSnapshot]] = {}
 
     def store(self, root: Path) -> tuple[LocalHistoryStore, StoreSnapshot]:
@@ -269,11 +279,28 @@ class _Pipeline:
             parser = select_parser(head, obj)
             if parser is None:
                 raise ParseError("unrecognized_format")
+            elsewhere = self._routed_elsewhere(parser, head) if self.route_first else None
+            if elsewhere is not None:
+                _read_to_end(raw, MAX_OBJECT_BYTES - len(head))
+                return _Prepared(parser, "", [], filtered=elsewhere)
             raw.seek(0)
             reader = _HashingReader(raw, MAX_OBJECT_BYTES)
             sessions = list(parser.parse(reader, obj, checkpoint=self.checkpoint))  # type: ignore[arg-type]
             reader.drain()
             return _Prepared(parser, reader.hexdigest(), sessions)
+
+    def _routed_elsewhere(self, parser: Parser, head: bytes) -> str | None:
+        """Why :meth:`plan` will filter this session, when *head* already settles that; else None."""
+        try:
+            # A last line without its newline may still be being written.
+            cwd = parser.settled_cwd(head[: head.rfind(b"\n") + 1])
+            if cwd is None:
+                return None
+            route = route_session(cwd, self.target_root, all_repos=self.spec.all_repos,
+                                  allow_home_repo=self.spec.allow_home_repo)
+        except Exception:  # the full parse meets it again, where it is reported
+            return None
+        return None if route.ok else route.status
 
     def plan(self, parsed: ParsedSession, source_sha256: str) -> tuple[str, Any]:
         """``(status, detail)``: ``("filtered", reason)`` or ``("ok", (root, hs, decision))``."""
@@ -372,8 +399,12 @@ def discover_sources(repo_path: Path, *, env: Mapping[str, str] | None = None) -
 
 def scan(spec: JobSpec, repo_path: Path, *, env: Mapping[str, str] | None = None,
          sleep: Callable[[float], None] = time.sleep) -> dict:
-    """Dry run: discover, parse and plan every object. Writes nothing."""
-    pipe = _Pipeline(spec, repo_path, sleep=sleep)
+    """Dry run: discover, parse and plan every object. Writes nothing.
+
+    A session whose first records already place it in another repository is
+    read but not parsed: nothing else in it is reported.
+    """
+    pipe = _Pipeline(spec, repo_path, sleep=sleep, route_first=True)
     counters = Counters()
     decisions: dict[str, int] = {}
     coverage: dict[str, dict[str, int]] = {}
@@ -396,6 +427,9 @@ def scan(spec: JobSpec, repo_path: Path, *, env: Mapping[str, str] | None = None
                 continue
             except OSError:
                 counters.failed += 1
+                continue
+            if prepared.filtered is not None:
+                counters.filtered(prepared.filtered)
                 continue
             for parsed in prepared.sessions:
                 status, detail = pipe.plan(parsed, prepared.source_sha256)
