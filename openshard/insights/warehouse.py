@@ -11,9 +11,7 @@ never do.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
-
-import duckdb
+from typing import TYPE_CHECKING, Any
 
 from openshard.history.failures import classify_failure
 from openshard.history.run_cost import run_total_cost
@@ -24,6 +22,9 @@ from openshard.history.views import receipt_to_dict
 from openshard.insights.economics import canonical_surface
 from openshard.learning.signals import task_category_for
 from openshard.routing.adaptive.outcome import outcome_from_receipt
+
+if TYPE_CHECKING:
+    import duckdb  # imported where it is used: every CLI command loads this module, few query it
 
 
 def _number(value: object) -> float | None:
@@ -56,6 +57,8 @@ class ReceiptWarehouse:
     """A disposable, read-only analytical projection of Receipt history."""
 
     def __init__(self, root: Path, *, runs_path: Path | None = None):
+        import duckdb
+
         self.root = Path(root)
         self.runs_path = runs_path or self.root / ".openshard" / "runs.jsonl"
         self.conn = duckdb.connect(database=":memory:")

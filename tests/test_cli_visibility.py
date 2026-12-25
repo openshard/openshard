@@ -182,6 +182,8 @@ class TestLast:
         out = _ok(_invoke(["last"], sub))
         assert "No run history found" in out
         assert "openshard setup" in out
+        assert "Claude Code" not in out
+        assert "openshard last" in out and "openshard doctor" in out
         payload = json.loads(_ok(_invoke(["last", "--json"], repo)))
         assert payload["status"] == "not_found"
         assert payload["repo"]["name"] == "widget"
