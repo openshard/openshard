@@ -71,7 +71,7 @@ def test_only_the_persons_messages_count_as_stepping_in(tmp_path, session_receip
     facts = evidence["autonomy"]
     assert facts["human_inputs_by_kind"]["follow_up"] == 1
     assert facts["intents"] == {"correction": 1}
-    assert summary_line(evidence) == "1 correction · 1 message from another agent · you stepped in 1 time"
+    assert summary_line(evidence) == "1 correction · 1 message from another agent"  # a next ask, not mid-task
 
 
 def test_a_task_another_agent_started_has_no_person_in_it(tmp_path):

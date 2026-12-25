@@ -220,3 +220,43 @@ def test_doctor_reports_blocked_hooks_and_json(env, monkeypatch, tmp_path):
     assert human.exit_code == 0, human.output
     assert "✗ Auto-capture hooks (managed settings set allowManagedHooksOnly" in human.output
     assert "Ready -- use Claude Code normally" not in human.output
+
+
+# --- folders Claude Code does not trust ------------------------------------------------------------
+
+
+def test_repository_hooks_are_reported_when_claude_code_trusts_no_folder(env) -> None:
+    _install(env)
+    env["env"]["CLAUDE_CODE_IGNORE_PERSISTED_TRUST"] = "1"
+    result = _check(env)
+    assert _codes(result) == ["folder_not_trusted"]
+    row = health.doctor_rows(result)[0]
+    assert row[:2] == ("Hook health", False) and "transcript" in row[2]
+    warning = health.trust_warning(env["repo"], env=env["env"], managed_dirs=[env["managed"]])
+    assert warning and "skips this repository's hooks" in warning
+
+
+@pytest.mark.parametrize("value", ["", "0", "false"])
+def test_no_trust_warning_when_the_setting_is_off(env, value) -> None:
+    _install(env)
+    env["env"]["CLAUDE_CODE_IGNORE_PERSISTED_TRUST"] = value
+    assert _codes(_check(env)) == []
+
+
+def test_no_trust_warning_when_user_settings_hold_the_hooks(env) -> None:
+    _install(env)
+    _write(env["user"] / "settings.json", {"hooks": build_hook_config(8765, "cap-token")})
+    env["env"]["CLAUDE_CODE_IGNORE_PERSISTED_TRUST"] = "1"
+    assert "folder_not_trusted" not in _codes(_check(env))
+
+
+@pytest.mark.parametrize("executor, proven", [
+    ("claude_code_transcript_import", False), ("claude_code_history_import", False), ("claude_code_hooks", True),
+])
+def test_only_a_hook_delivered_session_proves_capture(tmp_path: Path, executor: str, proven: bool) -> None:
+    from openshard.adapters.agent_setup import agent_capture_observed
+
+    (tmp_path / ".openshard").mkdir()
+    (tmp_path / ".openshard" / "runs.jsonl").write_text(
+        json.dumps({"executor": executor, "import_source": "claude_code"}) + "\n", encoding="utf-8")
+    assert agent_capture_observed("claude_code", tmp_path) is proven

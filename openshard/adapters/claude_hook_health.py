@@ -13,6 +13,7 @@ be known locally, without running Claude Code:
 * whether each hook's target resolves: the command's executable on this
   shell's PATH (or the script path exists and is executable), something
   listening on the HTTP hook's local port;
+* an environment in which Claude Code trusts no folder, so skips repository hooks;
 * timeouts short enough to drop events or long enough to stall the agent.
 
 ``hook_config_hash`` is a stable digest of the installed OpenShard hook
@@ -244,6 +245,37 @@ def _switch_issues(sources: list[SettingsSource], entries: list[dict[str, Any]])
     return issues
 
 
+IGNORE_TRUST_ENV = "CLAUDE_CODE_IGNORE_PERSISTED_TRUST"
+_TRUST_DETAIL = (
+    "Claude Code is set not to trust folders here (CLAUDE_CODE_IGNORE_PERSISTED_TRUST), so it skips this "
+    "repository's hooks; Openshard can then only record commits, rebuilt from Claude Code's transcript"
+)
+_TRUST_FIX = "start Claude Code without that setting, or put the hooks in your user or managed Claude settings"
+
+
+def _trust_issue(entries: list[dict[str, Any]], env: Mapping[str, str] | None) -> dict[str, str] | None:
+    """Repository hooks that Claude Code ignores because it treats every folder as untrusted.
+
+    Seen in Claude's cloud containers: Claude Code prints "This folder is not trusted, so these
+    settings in its .claude files are ignored: hooks". User and managed settings still apply.
+    """
+    value = str((os.environ if env is None else env).get(IGNORE_TRUST_ENV) or "").strip().lower()
+    if value in ("", "0", "false", "no", "off"):
+        return None
+    if not entries or any(e["scope"] in (SCOPE_USER, SCOPE_MANAGED) for e in entries):
+        return None
+    return _issue("folder_not_trusted", SEVERITY_WARNING, _TRUST_DETAIL, _TRUST_FIX)
+
+
+def trust_warning(repo_root: Path | None, **kwargs: Any) -> str | None:
+    """One sentence for ``openshard setup`` when Claude Code will skip this repository's hooks. Never raises."""
+    try:
+        issue = _trust_issue(openshard_entries(settings_sources(repo_root, **kwargs)), kwargs.get("env"))
+    except Exception:
+        return None
+    return f"{issue['detail']}. To record sessions live, {issue['fix']}." if issue else None
+
+
 def _timeout_issue(entry: dict[str, Any]) -> dict[str, str] | None:
     timeout = entry.get("timeout")
     if timeout is None:
@@ -287,6 +319,9 @@ def check_claude_hooks(
                                      f"fix or remove {source.path}"))
         if entries:
             issues.extend(_switch_issues(sources, entries))
+            untrusted = _trust_issue(entries, env)
+            if untrusted:
+                issues.append(untrusted)
             seen_targets: set[str] = set()
             for entry in entries:
                 target = entry["target"]

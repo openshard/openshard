@@ -46,6 +46,7 @@ from typing import Any
 from openshard.adapters.claude_capture_client import capture_home
 from openshard.history.jsonl_store import history_file_lock
 from openshard.safety.sanitize import is_absolute_path
+from openshard.util.trouble import LIMIT_KIND, SessionReceiptLimit, note_trouble
 
 SPOOL_DIRNAME = "remote-capture"
 SPOOL_FILENAME = "spool.jsonl"
@@ -56,7 +57,9 @@ _SCOPE_ENV = "OPENSHARD_REMOTE_SPOOL_SCOPE"
 _SCOPE_RE = re.compile(r"^connected-[0-9a-f]{32}$")
 
 BATCH_EVENTS = 100  # Platform: REMOTE_CAPTURE_LIMITS.batchEvents
-MAX_LINKS = 10  # Platform: receiptsPerCapture
+BATCH_LINKS = 50  # Platform: REMOTE_CAPTURE_LIMITS.batchLinks
+MAX_LINKS = 500  # Platform: receiptsPerCapture
+_FORMER_MAX_LINKS = 10  # what a spool written before ``links_whole`` stopped at, without saying so
 MAX_SPOOLED_EVENTS = 5000  # Platform: eventsPerCapture; past it the journal is full anyway
 _MAX_FILE_EVENT_IDS = 2000
 _MAX_REPOS = 16
@@ -229,6 +232,8 @@ def _new_state(capture_id: str) -> dict[str, Any]:
         "next_seq": 1,
         "acked_seq": 0,
         "links": [],
+        "links_whole": True,  # no Receipt was ever left out of ``links`` in silence
+        "links_over": 0,  # Receipts past MAX_LINKS: kept on this machine, never sent through this capture
         "repos": [],
         "file_event_ids": [],
         "spooled": 0,
@@ -303,6 +308,52 @@ def update_state(env: dict | os._Environ | None, capture_id: str, **fields: Any)
 # ---------------------------------------------------------------------------
 
 
+def _add_link(env: dict | os._Environ | None, state: dict[str, Any], link: dict[str, Any] | None) -> None:
+    """Name one more Receipt in *state*. One past ``MAX_LINKS`` is counted and noted for ``openshard doctor``."""
+    links = [item for item in (state.get("links") or []) if isinstance(item, dict)]
+    state["links"] = links
+    if len(links) < _FORMER_MAX_LINKS:
+        state["links_whole"] = True  # an older version had not reached its limit
+    if link is None or any(item.get("receipt_id") == link["receipt_id"] for item in links):
+        return
+    if len(links) < MAX_LINKS:
+        links.append(link)
+    elif state.get("links_over_last") != link["receipt_id"]:  # every hook of a turn names its Receipt again
+        state["links_over_last"] = link["receipt_id"]
+        state["links_over"] = int(state.get("links_over") or 0) + 1
+        note_trouble(LIMIT_KIND, SessionReceiptLimit(), env)
+
+
+def not_sent(state: dict[str, Any]) -> str:
+    """The extra line ``openshard remote status`` shows when Receipts went past ``MAX_LINKS``, else nothing."""
+    over = int(state.get("links_over") or 0)
+    return (f"\n  not sent:  {over} Receipt(s) past the {MAX_LINKS} one session can send; they are still on this machine"
+            if over else "")
+
+
+def former_cut(state: dict[str, Any]) -> str | None:
+    """The last Receipt an older version linked before it stopped at ten, or None when nothing was left out."""
+    links = [item for item in (state.get("links") or []) if isinstance(item, dict)]
+    if state.get("links_whole") or len(links) < _FORMER_MAX_LINKS:
+        return None
+    last = links[_FORMER_MAX_LINKS - 1].get("receipt_id")
+    return last if isinstance(last, str) else None
+
+
+def add_links(env: dict | os._Environ | None, capture_id: str, records: list[dict]) -> dict[str, Any]:
+    """Link the Receipts an older version left out, once, and ask for their delivery. Returns the new state."""
+    env = session_env(env, capture_id)
+    with _lock(env):
+        state = _state_for(env, capture_id)
+        for record in records:
+            _add_link(env, state, wire_link(record))
+        state["links_whole"] = True
+        if records:
+            state["deliver"], state["deliver_asked"] = True, secrets.token_hex(8)
+        _write_state(env, state)
+        return state
+
+
 def append(
     env: dict | os._Environ | None,
     capture_id: str,
@@ -332,12 +383,7 @@ def append(
             wire.append(w)
         state["file_event_ids"] = file_ids[-_MAX_FILE_EVENT_IDS:]
 
-        wire_link_value = wire_link(link)
-        links = [item for item in (state.get("links") or []) if isinstance(item, dict)]
-        if wire_link_value and all(item.get("receipt_id") != wire_link_value["receipt_id"] for item in links):
-            if len(links) < MAX_LINKS:
-                links.append(wire_link_value)
-        state["links"] = links
+        _add_link(env, state, wire_link(link))
         if repo_root is not None:
             repos = [r for r in (state.get("repos") or []) if isinstance(r, str)]
             text = str(repo_root)
@@ -460,9 +506,14 @@ def witnessed_ids(env: dict | os._Environ | None = None) -> set[str]:
 
 __all__ = [
     "BATCH_EVENTS",
+    "BATCH_LINKS",
+    "MAX_LINKS",
     "MAX_SPOOLED_EVENTS",
     "acknowledge",
+    "add_links",
     "append",
+    "former_cut",
+    "not_sent",
     "now_stamp",
     "pending",
     "pending_count",

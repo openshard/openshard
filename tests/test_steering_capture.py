@@ -192,7 +192,7 @@ class TestClaudeCode:
         receipt = build_shard_receipt(entries[-1], index=len(entries) - 1)
         line = next(row for row in render_compact_shard_receipt(receipt).splitlines() if "Steering" in row)
         assert re.search(r"Steering\s+1 correction · 1 redirect · 1 new ask · 1 interrupt · 1 permission denied · "
-                         r"2 files changed between turns, not by the agent · you stepped in 6 times", line)
+                         r"2 files changed between turns, not by the agent · you stepped in 3 times", line)  # interjection, interrupt, denial
         first = build_shard_receipt(entries[0], index=0)
         assert "no steering observed" in render_compact_shard_receipt(first)
 
@@ -234,7 +234,143 @@ class TestClaudeCode:
         assert steering_view.summary_line(_block(first)) == "no steering observed"
         assert _kinds(second) == ["follow_up"]
         assert "from_queue" not in _one(second, "follow_up")
+        assert steering_view.summary_line(_block(second)) == "1 correction"  # the next ask is not stepping in
+
+    def test_a_prompt_queued_in_the_same_second_as_its_hook_is_not_an_interjection(self, repo):
+        # ``claude -p`` (live session, 2026-12-25): queued at 45.252, and its hook, stamped in whole seconds, at 45.
+        _claude_transcript().write_text("", encoding="utf-8")
+        _claude(repo, "SessionStart", source="startup")
+        next_second()
+        _claude_log(_enqueue("fix the bug"), {"type": "queue-operation", "operation": "dequeue", "timestamp": _now_ms()},
+                    _enqueue("and add a docstring too"))  # another message in that second still counts
+        _claude(repo, "UserPromptSubmit", prompt="fix the bug")
+        _claude(repo, "Stop")
+        entry = _entries(repo)[0]
+        assert _kinds(entry) == ["initial_prompt", "interjection"]
+        assert _one(entry, "interjection")["prompt_chars"] == len("and add a docstring too")
+
+    @pytest.mark.parametrize("with_text", [True, False], ids=["plain text", "content blocks"])
+    def test_a_message_delivered_inside_the_running_turn_is_counted_once(self, repo, with_text):
+        # Live sessions, 2026-12-25 (Claude Code 2.1.358): the prompt hook fires on delivery, then the "remove"
+        # line. A message sent as content blocks has no text on its "enqueue" line, only on "remove".
+        text = "No, that's wrong: write goodbye instead"
+        _claude_transcript().write_text("", encoding="utf-8")
+        _claude(repo, "SessionStart", source="startup")
+        _claude(repo, "UserPromptSubmit", prompt="write hello")
+        next_second()
+        queued = _enqueue(text)
+        _claude_log(queued if with_text else {k: v for k, v in queued.items() if k != "content"})
+        next_second()
+        _claude(repo, "UserPromptSubmit", prompt=text)
+        next_second()
+        _claude_log({"type": "queue-operation", "operation": "remove", "timestamp": _now_ms(), "content": text})
+        _claude(repo, "Stop")
+        entry = _entries(repo)[0]
+        assert _kinds(entry) == ["initial_prompt", "interjection", "follow_up"]
+        assert _one(entry, "interjection")["intent"] == "correction"
+        assert _one(entry, "follow_up")["from_queue"] is True
+        assert steering_view.summary_line(_block(entry)) == "1 correction · you stepped in 1 time"
+
+    def test_a_message_without_its_text_that_waits_for_the_turn_to_end_is_still_mid_task(self, repo):
+        text = "No, that's wrong: write goodbye instead"
+        _claude_transcript().write_text("", encoding="utf-8")
+        _claude(repo, "SessionStart", source="startup")
+        _claude(repo, "UserPromptSubmit", prompt="write hello")
+        next_second()
+        _claude_log({"type": "queue-operation", "operation": "enqueue", "timestamp": _now_ms()})
+        next_second()
+        _claude(repo, "Stop")
+        next_second()
+        _claude_log({"type": "queue-operation", "operation": "dequeue", "timestamp": _now_ms()})
+        _claude(repo, "UserPromptSubmit", prompt=text)
+        _claude(repo, "Stop")
+        first, second = _entries(repo)
+        assert _kinds(first) == ["initial_prompt"]
+        assert _kinds(second) == ["interjection", "follow_up"]
+        assert _one(second, "follow_up")["from_queue"] is True
         assert steering_view.summary_line(_block(second)) == "1 correction · you stepped in 1 time"
+
+    def test_ordinary_tasks_sent_as_content_blocks_seconds_apart_are_not_stepping_in(self, repo):
+        # Live session, 2026-12-25: an earlier turn's enqueue is still inside the next turn's reading window.
+        _claude_transcript().write_text("", encoding="utf-8")
+        _claude(repo, "SessionStart", source="startup")
+        for ask in ("add two", "create c.txt", "rename c.txt", "list the files"):
+            next_second()
+            _claude_log({"type": "queue-operation", "operation": "enqueue", "timestamp": _now_ms()},
+                        {"type": "queue-operation", "operation": "dequeue", "timestamp": _now_ms()})
+            _claude(repo, "UserPromptSubmit", prompt=ask)
+            next_second()
+            _claude(repo, "Stop")
+        assert [_kinds(e) for e in _entries(repo)] == [["initial_prompt"], ["follow_up"], ["follow_up"], ["follow_up"]]
+
+    def test_a_textless_message_that_waited_in_the_second_the_turn_ended_is_unclear(self, repo):
+        # Turn ends are whole seconds: whether it came before or after this one is not known.
+        _claude_transcript().write_text("", encoding="utf-8")
+        _claude(repo, "SessionStart", source="startup")
+        _claude(repo, "UserPromptSubmit", prompt="write hello")
+        next_second()
+        _claude(repo, "Stop")
+        _claude_log({"type": "queue-operation", "operation": "enqueue", "timestamp": _now_ms()},
+                    {"type": "queue-operation", "operation": "dequeue", "timestamp": _now_ms(1.0)})
+        next_second()
+        _claude(repo, "UserPromptSubmit", prompt="No, that's wrong")
+        _claude(repo, "Stop")
+        second = _entries(repo)[1]
+        assert _kinds(second) == ["follow_up"]
+        assert steering_view.summary_line(_block(second)).endswith("1 message that may have been sent while it worked")
+
+    def test_another_sessions_message_sent_while_idle_is_the_next_ask(self, repo):
+        # Live session, 2026-12-25: its text opens with a tag, and its follow-up was marked as from the queue.
+        text = '<cross-session-message from="Planner">Next, add a test</cross-session-message>'
+        _claude_transcript().write_text("", encoding="utf-8")
+        _claude(repo, "SessionStart", source="startup")
+        _claude(repo, "UserPromptSubmit", prompt="write hello")
+        _claude(repo, "Stop")
+        time.sleep(2.1)
+        _claude_log(_enqueue(text), {"type": "queue-operation", "operation": "dequeue", "timestamp": _now_ms()})
+        _claude(repo, "UserPromptSubmit", prompt=text)
+        _claude(repo, "Stop")
+        delivered = _one(_entries(repo)[1], "follow_up")
+        assert "from_queue" not in delivered
+        assert (delivered["origin"], delivered["after"]) == ("agent", "turn_end")
+
+    @pytest.mark.parametrize("late", ["the turn it was sent in", "the turn it opened"])
+    def test_a_late_read_of_the_log_changes_nothing(self, repo, late):
+        # The log can be read after the next lines are in it: before one turn's Receipt is sealed, or only after
+        # the turn a message opened has ended.
+        waited = late == "the turn it was sent in"
+        _claude_transcript().write_text("", encoding="utf-8")
+        _claude(repo, "SessionStart", source="startup")
+        _claude(repo, "UserPromptSubmit", prompt="write hello")
+        next_second()
+        if waited:
+            _claude_log({"type": "queue-operation", "operation": "enqueue", "timestamp": _now_ms()})
+            next_second()
+            _claude_log({"type": "queue-operation", "operation": "dequeue", "timestamp": _now_ms(0.3)})
+            _claude(repo, "Stop")
+        else:
+            _claude(repo, "Stop")
+            time.sleep(2.1)
+            next_second()
+            sent = [{"type": "queue-operation", "operation": op, "timestamp": _now_ms(0.05)} for op in ("enqueue", "dequeue")]
+        _claude(repo, "UserPromptSubmit", prompt="now write goodbye")
+        next_second()
+        if not waited:
+            _claude_log(*sent)
+        _claude(repo, "Stop")
+        second = _entries(repo)[1]
+        assert _kinds(second) == (["interjection", "follow_up"] if waited else ["follow_up"])
+        assert ("from_queue" in _one(second, "follow_up")) is waited
+
+    def test_a_message_that_may_have_been_sent_mid_task_is_said_to_be_unclear(self, repo):
+        # No transcript to read, as in some cloud threads: nothing shows whether the first turn had ended.
+        _claude(repo, "SessionStart", source="startup")
+        _claude(repo, "UserPromptSubmit", prompt="write hello")
+        next_second()
+        _claude(repo, "UserPromptSubmit", prompt="No, that's wrong: write goodbye instead")
+        _claude(repo, "Stop")
+        line = steering_view.summary_line(_block(_entries(repo)[0]))
+        assert line == "1 correction · 1 message that may have been sent while it worked"
 
     def test_slash_commands_in_the_queue_are_not_interjections(self, repo):
         _claude_transcript().write_text("", encoding="utf-8")
