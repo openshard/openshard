@@ -632,11 +632,13 @@ def auto_reconcile_usage(
     totals without a captured run id, and reused session IDs that cannot be split.
     HTTP failures and pending exports leave existing usage untouched for a later poll.
     """
+    agent_key = env.get(ENV_API_KEY, "").strip()
+    admin_key = env.get(ENV_ADMIN_API_KEY, "").strip()
+    if not agent_key and not admin_key:
+        return False  # before the entry, which may not be parsed yet
     keys = receipt_keys(entry)
     if not keys:
         return False
-    agent_key = env.get(ENV_API_KEY, "").strip()
-    admin_key = env.get(ENV_ADMIN_API_KEY, "").strip()
     agent_id = keys.get(KEY_CLOUD_AGENT, (None,))[0]
     run_id = stored_cursor_run_id(entry)
     queried = False

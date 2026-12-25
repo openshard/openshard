@@ -55,6 +55,7 @@ from openshard.sync.envelope import (
     rejected_optional_key,
     without_rejected,
 )
+from openshard.sync.known_records import KnownRecords
 from openshard.sync.quiet import QuietRepos, quiet_mark
 from openshard.util.trouble import note_trouble
 from openshard.verification.settle import run_due_all
@@ -145,13 +146,24 @@ class Discovery:
         return len(self.candidates)
 
 
+# What an earlier load of the same history left for the next one.
+_Reuse = dict[str, dict] | KnownRecords | None
+
+
+def _load(root: Path, reuse: _Reuse) -> list[dict]:
+    path = root / HISTORY_RELPATH
+    if isinstance(reuse, KnownRecords):
+        return reuse.load(path)
+    return load_history(path, coerce=True, reuse=reuse)
+
+
 def discover(
     root: Path,
     *,
     link: PlatformLink,
     now: datetime | None = None,
     records: dict[str, dict] | None = None,
-    reuse: dict[str, dict] | None = None,
+    reuse: _Reuse = None,
 ) -> Discovery:
     """Compare the canonical history with the outbox for *link*. Read-only.
 
@@ -162,7 +174,7 @@ def discover(
     """
     root = Path(root)
     found = Discovery()
-    entries = load_history(root / HISTORY_RELPATH, coerce=True, reuse=reuse)
+    entries = _load(root, reuse)
     state = records if records is not None else _outbox.load_outbox(root)
     current = now if now is not None else datetime.now(UTC)
     for index, entry in enumerate(entries):
@@ -316,7 +328,7 @@ def flush(
     now: datetime | None = None,
     limit: int = DEFAULT_FLUSH_LIMIT,
     receipt_ids: frozenset[str] | None = None,
-    reuse: dict[str, dict] | None = None,
+    reuse: _Reuse = None,
 ) -> FlushReport:
     """Send every eligible unsynced receipt in *root* to the Platform. Never raises.
 
@@ -465,7 +477,7 @@ def _flush_evidence(
     stamp: float | None,
     limit: int,
     receipt_ids: frozenset[str] | None = None,
-    reuse: dict[str, dict] | None = None,
+    reuse: _Reuse = None,
 ) -> None:
     """Send later verification evidence for Receipts whose hosted copy is the local one.
 
@@ -491,7 +503,7 @@ def _flush_evidence(
         return
     named = AttestationIndex(attestations)
     records = _outbox.load_outbox(root)
-    entries = load_history(root / HISTORY_RELPATH, coerce=True, reuse=reuse)
+    entries = _load(root, reuse)
     budget = max(0, int(limit))
     for index, entry in enumerate(entries):
         if budget <= 0:
@@ -608,7 +620,7 @@ def _flush_usage(
     stamp: float | None,
     limit: int,
     receipt_ids: frozenset[str] | None = None,
-    reuse: dict[str, dict] | None = None,
+    reuse: _Reuse = None,
 ) -> None:
     """Send later usage evidence for Receipts whose hosted copy is the local one.
 
@@ -623,7 +635,7 @@ def _flush_usage(
     from openshard.verification.post_session import AttestationIndex
 
     records = _outbox.load_outbox(root)
-    entries = load_history(root / HISTORY_RELPATH, coerce=True, reuse=reuse)
+    entries = _load(root, reuse)
     _poll_usage(root, link, entries, records, report, env, stamp, receipt_ids)
     attestations = load_usage_attestations(root / HISTORY_RELPATH.parent)
     if not attestations:
@@ -742,7 +754,7 @@ def flush_if_changed(
     unchanged = quiet.report(root, before)
     if unchanged is not None:
         return unchanged
-    report = flush(root, env=env, link=link, transport=transport, now=now)
+    report = flush(root, env=env, link=link, transport=transport, now=now, reuse=quiet.records(root))
     quiet.remember(root, before, report)
     return report
 

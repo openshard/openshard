@@ -19,6 +19,7 @@ from openshard.history.locate import HISTORY_RELPATH
 from openshard.history.store import _settled_stamp
 from openshard.history.usage_evidence import usage_path
 from openshard.sync.config import PlatformLink
+from openshard.sync.known_records import KnownRecords
 from openshard.sync.outbox import outbox_path
 from openshard.verification.post_session import ATTESTATIONS_FILENAME
 
@@ -53,6 +54,11 @@ class QuietRepos:
 
     def __init__(self) -> None:
         self._held: dict[Path, tuple[tuple[Any, ...], FlushReport]] = {}
+        self._records: dict[Path, KnownRecords] = {}
+
+    def records(self, root: Path) -> KnownRecords:
+        """What earlier passes read of *root*'s history."""
+        return self._records.setdefault(root, KnownRecords())
 
     def report(self, root: Path, current: tuple[Any, ...] | None) -> FlushReport | None:
         """The report of the last pass when *root* is still exactly as that pass left it."""

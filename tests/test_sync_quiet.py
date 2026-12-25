@@ -6,13 +6,15 @@ one of the files a pass reads changes. ``openshard sync now`` always looks.
 
 from __future__ import annotations
 
+import copy
+import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from openshard.adapters.cursor_usage import ENV_ADMIN_API_KEY, ENV_API_KEY
 from openshard.history import store
-from openshard.sync import client, config, outbox
+from openshard.sync import client, config, known_records, outbox
 from openshard.sync.quiet import QuietRepos
 from openshard.sync.transport import KIND_UNAVAILABLE, RecordingPlatformTransport, SendResult
 from tests.test_cursor_usage import _cursor_session
@@ -25,8 +27,8 @@ def reads(monkeypatch) -> list:
     """How often the history was read. Files count as settled at once."""
     monkeypatch.setattr(store, "_SETTLED_SECONDS", 0.0)
     calls: list = []
-    real = client.load_history
-    monkeypatch.setattr(client, "load_history", lambda *a, **k: calls.append(a) or real(*a, **k))
+    real = client._load
+    monkeypatch.setattr(client, "_load", lambda *a: calls.append(a) or real(*a))
     return calls
 
 
@@ -137,3 +139,55 @@ def test_the_timer_skips_and_sync_now_does_not(repo, env, reads):  # noqa: F811
     client.flush(repo, env=env, transport=sender)
     assert reads
     assert (repo / RUNS).is_file()
+
+
+def test_a_new_receipt_does_not_make_the_timer_parse_the_old_ones(repo, timer, monkeypatch):  # noqa: F811
+    entry = _cursor_session(repo, ended=True)
+    for _ in range(5):
+        _append_copy(repo, entry)
+    _rerun(repo, entry)
+    assert timer()[0].created == 6
+    timer()
+
+    added = _append_copy(repo, entry)
+    parsed = []
+    real = known_records._record
+    monkeypatch.setattr(known_records, "_record", lambda line: parsed.append(json.loads(line)) or real(line))
+    report, _ = timer()
+    assert (report.created, report.scanned) == (1, 7)
+    assert {record["receipt_id"] for record in parsed} == {added["receipt_id"]}
+
+
+def test_an_amended_receipt_is_noticed(repo, timer):  # noqa: F811
+    _cursor_session(repo, ended=True)
+    _settle(timer)
+    store.amend_latest_record(repo / RUNS, "note", lambda record: record.__setitem__("note", "reviewed"))
+    report, _ = timer()
+    assert (report.stale, report.sent) == (1, 0)
+
+
+def test_known_records_read_like_load_history(repo):  # noqa: F811
+    entry = _cursor_session(repo, ended=True)
+    _append_copy(repo, entry)
+    path = repo / RUNS
+    tampered = json.dumps({**entry, "task": "edited \u2028 by hand", "_integrity_as_stored": "valid"})
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(f'{tampered}\nnot json\n\n[1]\n{{"task": "old, without ids"}}\n')
+    plain = store.load_history(path)
+    known = known_records.KnownRecords()
+    known.load(path)
+    wanted = json.dumps(plain)
+
+    assert json.dumps(known.load(path)) == wanted
+    assert json.dumps([dict(r) for r in known.load(path)]) == wanted
+    assert json.dumps([{**r} for r in known.load(path)]) == wanted
+    assert json.dumps([copy.deepcopy(r) for r in known.load(path)]) == wanted
+    assert known.load(path) == plain
+    for field in ("task", "receipt_id", "run_id", "content_hash", "_integrity_as_stored", "capture", "no_such_field"):
+        assert [r.get(field) for r in known.load(path)] == [r.get(field) for r in plain]
+        assert [field in r for r in known.load(path)] == [field in r for r in plain]
+    assert [len(r) for r in known.load(path)] == [len(r) for r in plain]
+
+
+def test_a_missing_history_reads_as_empty(tmp_path):
+    assert known_records.KnownRecords().load(tmp_path / "runs.jsonl") == []
