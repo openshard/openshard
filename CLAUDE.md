@@ -258,6 +258,30 @@ If something cannot be verified, state that explicitly.
 
 
 
+\### Keep waiting short
+
+
+
+Run tests in parallel: `python -m pytest -n auto <files>`. Plain `pytest` uses one core.
+
+
+
+While iterating, run only the test files the change affects, then re-run only the failures. Run the full suite once, on the finished change, in the background, and keep working while it runs.
+
+
+
+If a capture service test fails only in the parallel run, re-run that file alone before treating it as a real failure.
+
+
+
+Never wait with a fixed `sleep`. Run the command in the background and act when it ends, or loop on the real condition with a short interval and a time limit.
+
+
+
+Send independent commands together, not one after another.
+
+
+
 \## Current priority
 
 

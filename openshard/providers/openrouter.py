@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import httpx
+from typing import TYPE_CHECKING
 
 # Re-export shared data types so existing imports from this module keep working.
 from openshard.providers.base import (
@@ -16,6 +16,9 @@ from openshard.providers.base import (
     guard_prompt_before_send,
 )
 from openshard.providers.cache import load_cache
+
+if TYPE_CHECKING:
+    import httpx  # imported where it is used: every CLI command loads this module, few send a request
 
 __all__ = [
     "OpenRouterClient",
@@ -149,6 +152,8 @@ class OpenRouterClient(BaseProvider):
     def __init__(self, api_key: str) -> None:
         if not api_key:
             raise ValueError("api_key must not be empty")
+        import httpx
+
         self._client = httpx.Client(
             base_url=_BASE_URL,
             headers={
@@ -276,6 +281,8 @@ class OpenRouterClient(BaseProvider):
     # ------------------------------------------------------------------
 
     def _get(self, path: str) -> dict:
+        import httpx
+
         try:
             response = self._client.get(path)
         except httpx.RequestError as exc:
@@ -283,6 +290,8 @@ class OpenRouterClient(BaseProvider):
         return self._parse(response)
 
     def _post(self, path: str, payload: dict) -> dict:
+        import httpx
+
         try:
             response = self._client.post(path, json=payload)
         except httpx.RequestError as exc:
