@@ -103,7 +103,12 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
-from openshard.history.brief_records import SETTLED_SECONDS, BriefRecords, file_fingerprint, whole_record
+from openshard.history.brief_records import (
+    SETTLED_SECONDS,
+    BriefRecords,
+    file_fingerprint,
+    whole_record,
+)
 from openshard.history.event import events_from_entry, tool_identity
 from openshard.history.metrics import load_runs
 from openshard.history.receipt_identity import is_receipt_id, stored_receipt_id
