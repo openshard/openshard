@@ -55,6 +55,7 @@ from openshard.sync.envelope import (
     rejected_optional_key,
     without_rejected,
 )
+from openshard.sync.quiet import QuietRepos, quiet_mark
 from openshard.util.trouble import note_trouble
 from openshard.verification.settle import run_due_all
 
@@ -718,20 +719,52 @@ def status(root: Path, *, env: dict | os._Environ | None = None, now: datetime |
         return {"connected": False, "link": None, "disabled": None, "paused": None, "error": "unavailable"}
 
 
+def flush_if_changed(
+    root: Path,
+    quiet: QuietRepos,
+    *,
+    env: dict | os._Environ | None = None,
+    transport: _transport.PlatformTransport | None = None,
+    now: datetime | None = None,
+) -> FlushReport:
+    """``flush``, unless *root* is still exactly as its last pass left it, with nothing to do.
+
+    For a caller that flushes the same repositories again and again. An open session is still
+    closed on time: that writes to the history, which makes *root* changed.
+    """
+    env = os.environ if env is None else env
+    link = resolve_link(env)
+    stamp = now.timestamp() if now is not None else None
+    if link is None or sync_disabled(env, _repo_config(root)) or _transport.in_backoff(env, now=stamp):
+        return flush(root, env=env, transport=transport, now=now)  # it says why it stopped
+    _close_idle_sessions(root, now)
+    before = quiet_mark(root, link, env, now)
+    unchanged = quiet.report(root, before)
+    if unchanged is not None:
+        return unchanged
+    report = flush(root, env=env, link=link, transport=transport, now=now)
+    quiet.remember(root, before, report)
+    return report
+
+
+# What this process's timer found nothing to do in; ``openshard sync now`` always looks.
+_QUIET_REPOS = QuietRepos()
+
+
 def flush_repos(
     roots: Iterable[Path],
     *,
     env: dict | os._Environ | None = None,
     transport: _transport.PlatformTransport | None = None,
 ) -> list[FlushReport]:
-    """``flush`` for each repository root that still has a history file. Never raises."""
+    """``flush_if_changed`` for each repository root that still has a history file. Never raises."""
     reports: list[FlushReport] = []
     for raw in roots:
         try:
             root = Path(raw)
             if not (root / HISTORY_RELPATH).is_file():
                 continue
-            reports.append(flush(root, env=env, transport=transport))
+            reports.append(flush_if_changed(root, _QUIET_REPOS, env=env, transport=transport))
         except Exception as exc:
             note_trouble("upload", exc, env)
     return reports
