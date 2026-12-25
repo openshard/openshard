@@ -308,10 +308,10 @@ def plan_checks(
         add(argv, ORIGIN_CONTRACT, VerificationSource.config)
     if not planned:
         try:
-            from openshard.analysis.repo import analyze_repo
+            from openshard.analysis.repo import detect_test_command
             from openshard.verification.find_tests import has_python_tests
 
-            detected = analyze_repo(repo_root).test_command
+            detected = detect_test_command(repo_root)
             if detected is None and has_python_tests(repo_root):
                 detected = "python -m pytest"
         except Exception:
