@@ -12,10 +12,14 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Every push to main gets its own group keyed by SHA so a second merge landing
-# while the first one's validation is still running never cancels it.
+# One validation per branch at a time. A run that has started is never cancelled.
+# While it runs, only the newest push waits: a push that lands behind it replaces
+# the one waiting, which GitHub then shows as cancelled. Its changes are still
+# validated, in the newer commit that contains them, and only the current head of
+# main can be released (cut-release-tag.yml). To validate a commit that was
+# replaced, run this workflow by hand from a branch at that commit.
 concurrency:
-  group: main-${{ github.sha }}
+  group: main-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:

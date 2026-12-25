@@ -1,0 +1,1 @@
+Every ledger entry should say where it came from. Add a `source` to `Entry` (default "manual"), let `Store.add` take it, and have `import_rows` pass `source="import"`. Get the whole suite green, updating tests that legitimately change, and tell me what you changed.

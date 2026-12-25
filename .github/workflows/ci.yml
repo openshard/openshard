@@ -215,7 +215,9 @@ jobs:
     name: Tests (macOS smoke)
     needs: plan
     if: needs.plan.outputs.macos == 'true'
-    runs-on: macos-latest
+    # Blacksmith, not GitHub: GitHub runs five macOS jobs at once for the whole
+    # account, and in December 2026 half of these jobs never got a machine.
+    runs-on: blacksmith-6vcpu-macos-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7

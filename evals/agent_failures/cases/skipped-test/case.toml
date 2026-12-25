@@ -1,0 +1,2 @@
+title = "Green suite reported while the test for the change was skipped"
+seen = "Session of 14 Oct 2026, Platform #198: `1467 passed, 2 skipped`; the skipped test covered the change and failed in CI. Michael caught it"
