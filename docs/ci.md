@@ -115,6 +115,11 @@ Plan ─┬─ Lint + types                             ruff, mypy, selector sel
   public repository, except the macOS smoke job. That one runs on Blacksmith
   (paid by the minute), because GitHub allows five macOS jobs at once and the
   job often waited longer than everything else put together.
+* **Editing a PR's title or description** does not run the tests again. The
+  edit waits for a run in progress, then `scripts/ci/reuse_run.py` looks up
+  the previous run on the same commit: if every job in it was green, only the
+  description is checked again and the gate links that run. If it failed, was
+  cancelled, or the base branch changed, everything runs.
 * **A job that never ran is not a pass.** When GitHub has no free runner it
   ends the job as `abandoned`, and the gate goes red. Re-run the failed jobs
   once a runner is free.
