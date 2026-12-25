@@ -2473,10 +2473,12 @@ def render_post_run(
     review_domain: str = "",
     domain_files: "list[str] | None" = None,
     routing_selected_model: "str | None" = None,
+    files_written: bool = True,
 ) -> None:
     """Render the post-execution receipt in compact shard format."""
     import click
 
+    from openshard.cli.run_notes import echo_not_evidence
     from openshard.history.receipt_render import render_compact_shard_receipt
     from openshard.history.shard_contract import build_live_run_receipt
 
@@ -2528,7 +2530,7 @@ def render_post_run(
         routing_model=_routing_model,
         risk=risk,
         sandbox=sandbox,
-        files_changed=len(final_files) if final_files else 0,
+        files_changed=len(final_files or []) * files_written,
         verification_attempted=verification_attempted,
         verification_passed=verification_passed,
         approval=approval,
@@ -2542,6 +2544,7 @@ def render_post_run(
     )
     click.echo("")
     click.echo(_safe_console_text(render_compact_shard_receipt(receipt)))
+    echo_not_evidence(final_files, files_written, validator_result, detail)
 
     if detail == "default":
         return

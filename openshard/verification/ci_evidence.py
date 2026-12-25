@@ -119,7 +119,9 @@ REFUSAL_TEXT: dict[str, str] = {
 _SHA_RE = re.compile(r"^[0-9a-f]{40,64}$")
 _FAILED_CONCLUSIONS = frozenset({"failure", "timed_out", "action_required", "startup_failure"})
 _SKIPPED_CONCLUSIONS = frozenset({"skipped", "neutral"})
-_MAX_RUNS = 200
+_MAX_RUNS = 1000
+_WORKFLOW_ID = "openshard_workflow_id"  # added to a run by ``_name_workflows``; not a GitHub field
+_RUNS_PER_PAGE = 100
 
 # The merge gate's own check run: its verdict is read from this evidence, so it is never evidence itself.
 GATE_CHECK_NAME = "Openshard gate"
@@ -245,16 +247,29 @@ def _run_state(run: dict) -> str:
     return "unknown"  # ``stale`` or a conclusion this version does not know
 
 
+def _suite_id(run: dict) -> object:
+    suite = run.get("check_suite")
+    return suite.get("id") if isinstance(suite, dict) else None
+
+
+def _check_origin(run: dict) -> str:
+    """What tells apart two checks with one name: the workflow when known, else the check suite."""
+    if run.get(_WORKFLOW_ID) is not None:
+        return f"workflow:{run[_WORKFLOW_ID]}"
+    return f"suite:{_suite_id(run) or ''}"
+
+
 def classify_check_runs(check_runs: object, sha: str, *, ignore: list[str] | tuple[str, ...] = ()) -> CIResult:
     """Turn a forge's check-run list into a verdict for *sha*. Pure; never raises.
 
     A run whose ``head_sha`` is not exactly *sha* is dropped: CI for another
     commit says nothing about this one. When a check was re-run, only its
-    newest run counts. The merge gate's own run, and any run named in
+    newest run counts; checks that only share a name (``test`` in two
+    workflows) are separate checks and all count. The merge gate's own run, and any run named in
     *ignore* (case-insensitive), is left out of the verdict and listed in
     ``excluded``.
     """
-    latest: dict[str, tuple[str, dict]] = {}
+    latest: dict[tuple[str, str], tuple[str, dict]] = {}
     foreign = 0
     for run in (check_runs if isinstance(check_runs, list) else [])[:_MAX_RUNS]:
         if not isinstance(run, dict):
@@ -266,13 +281,13 @@ def classify_check_runs(check_runs: object, sha: str, *, ignore: list[str] | tup
         if not isinstance(name, str) or not name.strip():
             continue
         stamp = str(run.get("started_at") or run.get("completed_at") or "")
-        key = name.strip()
+        key = (name.strip(), _check_origin(run))
         if key not in latest or stamp >= latest[key][0]:
             latest[key] = (stamp, run)
     ignored = {n.strip().casefold() for n in ignore if isinstance(n, str) and n.strip()}
     runs: list[CIRun] = []
     excluded: list[tuple[str, str]] = []
-    for name, (_, run) in latest.items():
+    for (name, _origin), (_, run) in latest.items():
         folded = name.casefold()
         if folded == GATE_CHECK_NAME.casefold():
             excluded.append((name, EXCLUDE_GATE))
@@ -317,10 +332,31 @@ def fetch_github_check_runs(repo_root: Path, sha: str, *, runner: Runner | None 
     if exe is None:
         return None, "the GitHub CLI (gh) is not installed"
     run = runner or subprocess.run
+    runs: list = []
+    total: object = None
+    for page in range(1, _MAX_RUNS // _RUNS_PER_PAGE + 1):
+        body, error = _gh_json(run, exe, repo_root, f"commits/{sha}/check-runs?per_page={_RUNS_PER_PAGE}&page={page}")
+        if error:
+            return None, error
+        found = body.get("check_runs") if isinstance(body, dict) else None
+        if not isinstance(found, list):
+            return None, "GitHub returned an unreadable response"
+        runs += found
+        total = body.get("total_count")
+        if not found or not isinstance(total, int) or len(runs) >= total:
+            break
+    if isinstance(total, int) and len(runs) < total:
+        # A verdict from part of the list could hide a failure in the rest.
+        return None, f"only {len(runs)} of {total} check runs could be read for this commit"
+    _name_workflows(run, exe, repo_root, sha, runs)
+    return runs, ""
+
+
+def _gh_json(run: Runner, exe: str, repo_root: Path, path: str) -> tuple[Any, str]:
+    """``(body, "")`` for one read-only GET under this repository, or ``(None, reason)``. Never raises."""
     try:
         proc = run(
-            [exe, "api", "-H", "Accept: application/vnd.github+json",
-             f"repos/{{owner}}/{{repo}}/commits/{sha}/check-runs?per_page=100"],
+            [exe, "api", "-H", "Accept: application/vnd.github+json", f"repos/{{owner}}/{{repo}}/{path}"],
             cwd=repo_root, capture_output=True, text=True, timeout=30, check=False,
         )
     except (OSError, subprocess.SubprocessError):
@@ -328,13 +364,31 @@ def fetch_github_check_runs(repo_root: Path, sha: str, *, runner: Runner | None 
     if getattr(proc, "returncode", 1) != 0:
         return None, "GitHub did not return check runs for this commit (not pushed, no access, or not a GitHub repository)"
     try:
-        body = json.loads(getattr(proc, "stdout", "") or "")
+        return json.loads(getattr(proc, "stdout", "") or ""), ""
     except (json.JSONDecodeError, ValueError, TypeError):
         return None, "GitHub returned an unreadable response"
-    runs = body.get("check_runs") if isinstance(body, dict) else None
-    if not isinstance(runs, list):
-        return None, "GitHub returned an unreadable response"
-    return runs, ""
+
+
+def _name_workflows(run: Runner, exe: str, repo_root: Path, sha: str, runs: list) -> None:
+    """Say which workflow each check belongs to, when one name appears in several check suites.
+
+    That is either one workflow run again (its newest run counts) or two
+    workflows with a same-named job (both count), and only the workflow tells
+    which. When GitHub does not say, the suites stay apart, so a failure in
+    either still counts.
+    """
+    suites: dict[str, set] = {}
+    for item in runs:
+        if isinstance(item, dict) and _suite_id(item) is not None:
+            suites.setdefault(str(item.get("name")), set()).add(_suite_id(item))
+    if not any(len(ids) > 1 for ids in suites.values()):
+        return
+    body, error = _gh_json(run, exe, repo_root, f"actions/runs?head_sha={sha}&per_page={_RUNS_PER_PAGE}")
+    listed = body.get("workflow_runs") if not error and isinstance(body, dict) else None
+    workflow_of = {w.get("check_suite_id"): w.get("workflow_id") for w in listed or [] if isinstance(w, dict)}
+    for item in runs:
+        if isinstance(item, dict) and workflow_of.get(_suite_id(item)) is not None:
+            item[_WORKFLOW_ID] = workflow_of[_suite_id(item)]
 
 
 _CONFIG_PATHS = (".openshard/config.yml", "config.yml")

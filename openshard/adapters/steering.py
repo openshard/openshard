@@ -433,6 +433,9 @@ def _note_prompt(buf: dict, facts: dict | None, repo_root: Path, now: str, promp
     if while_busy and earlier and state.get("turn_open") is not False:
         _busy_message(buf, facts, now, prompt_event)
         return
+    # Esc on a permission prompt fires no hook. A new prompt means that one was not allowed,
+    # so the same tool running later is not its answer.
+    state.pop("pending_permission", None)
     event: dict[str, Any] = {"at": now, "turn_index": _turn_index(buf, opening=True), "source": SOURCE_HOOK}
     if not earlier and buf.get("start_source") not in ("turn", "resume"):
         event.update(kind=KIND_INITIAL, after="none")

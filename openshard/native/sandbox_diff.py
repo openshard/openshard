@@ -56,7 +56,7 @@ def get_sandbox_diff(sandbox_path: Path, *, full: bool = False) -> SandboxDiffRe
             )
 
         name_proc = subprocess.run(
-            ["git", "diff", "--name-only"],
+            ["git", "diff", "--relative", "--name-only"],
             cwd=str(sandbox_path),
             capture_output=True,
             text=True,

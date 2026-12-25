@@ -55,8 +55,10 @@ MODULE_LINE_BUDGETS = {
     # +2: the compact Receipt names files changed only in another agent's commit (other_commit).
     "openshard/history/shard_contract.py": 1812,
     "openshard/run/pipeline.py": 2827,
-    "openshard/cli/run_output.py": 2580,
-    "openshard/cli/osn_cmd.py": 2388,
+    # +3: a run without --write shows no changed file; the wording lives in cli/run_notes.py.
+    "openshard/cli/run_output.py": 2583,
+    # +7: a refused apply keeps the verified result, and --commit takes only the applied files.
+    "openshard/cli/osn_cmd.py": 2395,
     "openshard/native/executor.py": 1683,
     "openshard/adapters/claude_capture_service.py": 1637,
 }
@@ -140,7 +142,7 @@ COMPLEXITY_BUDGETS = {
 
 BROAD_EXCEPT_BUDGETS = {
     "openshard/adapters/claude_hooks.py": 26,
-    "openshard/run/pipeline.py": 27,
+    "openshard/run/pipeline.py": 26,
     "openshard/adapters/claude_capture_client.py": 19,
     "openshard/run/_pipeline_helpers.py": 17,
     "openshard/cli/main.py": 14,

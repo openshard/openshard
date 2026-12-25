@@ -20,6 +20,8 @@ from typing import TYPE_CHECKING
 
 import click
 
+from openshard.cli.run_notes import echo_nothing_applied
+
 if TYPE_CHECKING:
     from openshard.learning.retrieval import LearningContext
     from openshard.learning.snapshot import LearningSnapshot
@@ -719,7 +721,7 @@ def osn_run(task, verify_cmd, model, escalate, provider, context_files, max_atte
     # Construct the reader before role hooks so planning and execution share one
     # ordered steering stream. The checkpoint file itself is written below,
     # before any model call can run.
-    steering = SteeringReader(repo_root, checkpoint_id)
+    steering = SteeringReader(repo_root, checkpoint_id, resumed=prior_checkpoint is not None)
     planner_hook, verifier_hook, role_skips, role_usage = _resolve_roles(
         loop_mode=loop_mode, roles_mode=roles_mode, planner_model=planner_model, verifier_model=verifier_model,
         explore=explore, decompose=topology_request in ("auto", "parallel"),
@@ -1110,6 +1112,8 @@ def _offer_apply(repo_root: Path, run_checkpoint, receipt, entry: dict, permissi
         click.echo(later)
         return
     applied, skipped = _promote(repo_root, receipt, entry, assume_yes, permissions)
+    if not applied:
+        return echo_nothing_applied(run_checkpoint.run_id, run_checkpoint.receipt_id, skipped)
     run_checkpoint.applied = {
         "at": ckpt.now_stamp(), "how": "end_of_run_prompt", "files_applied": list(applied),
         "files_skipped": list(skipped), "commit": None, "bound_verification": None,
@@ -1806,6 +1810,8 @@ def osn_apply(run_id, commit_result, assume_yes, as_json):
     verified = SimpleNamespace(sandbox_path=str(staging), changed_files=files,
                                verified_file_hashes=dict(cp.verified_files or {}))
     applied, skipped = _promote(repo_root, verified, entry, assume_yes, permissions)
+    if not applied:
+        return echo_nothing_applied(run_id, cp.receipt_id, skipped, as_json=as_json)
     commit_record: dict | None = None
     bound: dict | None = None
     if commit_result and applied:
@@ -2228,8 +2234,9 @@ def _commit_promoted(repo_root: Path, files: list[str], task: str, entry: dict) 
 
     Returns ``{"sha", "branch", "files", "reason"}``: ``sha`` is None with a
     reason when nothing was committed (nothing staged, git identity missing,
-    a hook refused). Only the promoted paths are staged, so unrelated local
-    changes are never swept into the commit.
+    a hook refused). Only the promoted paths are staged and committed, so
+    unrelated local changes, staged ones included, are never swept in; what
+    the person had staged stays staged.
     """
     from openshard.util.git import run_git
 
@@ -2245,7 +2252,7 @@ def _commit_promoted(repo_root: Path, files: list[str], task: str, entry: dict) 
     if run_git(repo_root, ["add", "--", *files]) is None:
         record["reason"] = "git_add_failed"
         return record
-    staged = run_git(repo_root, ["diff", "--cached", "--name-only"])
+    staged = run_git(repo_root, ["diff", "--cached", "--name-only", "--", *files])
     if staged is None or not staged.strip():
         record["reason"] = "nothing_staged"
         return record
@@ -2253,7 +2260,7 @@ def _commit_promoted(repo_root: Path, files: list[str], task: str, entry: dict) 
         import subprocess
 
         proc = subprocess.run(
-            ["git", "commit", "-q", "-F", "-"], cwd=str(repo_root), input=message, text=True,
+            ["git", "commit", "-q", "-F", "-", "--only", "--", *files], cwd=str(repo_root), input=message, text=True,
             capture_output=True, timeout=120,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:

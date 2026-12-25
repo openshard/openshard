@@ -34,6 +34,7 @@ is treated as auto with a warning; no silent failure.
 from __future__ import annotations
 
 import logging
+import re
 import warnings
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -438,6 +439,72 @@ def _parse_dogfood_candidates(raw, canonical) -> tuple[tuple[str, str], ...]:
 # ---------------------------------------------------------------------------
 
 
+def _refusal(
+    policy: ModelPolicyConfig, ids: set[str], vendor: str, cost_class: str | None, *, openrouter_only: bool,
+) -> str | None:
+    """The ``REASON_POLICY_*`` token for a model known by any of *ids*, or None when *policy* permits it."""
+    # 1. Custom roster gate
+    if policy.mode == "custom_roster" and ids.isdisjoint(policy.custom_roster_models):
+        return REASON_POLICY_CUSTOM_ROSTER
+    # 2. Blocked models (wins over allowed_models)
+    if not ids.isdisjoint(policy.blocked_models):
+        return REASON_POLICY_BLOCKED_MODEL
+    # 3. Allowed models (non-empty list = explicit allowlist)
+    if policy.allowed_models and ids.isdisjoint(policy.allowed_models):
+        return REASON_POLICY_NOT_ALLOWED_MODEL
+    # 4. Blocked providers
+    if vendor in policy.blocked_providers:
+        return REASON_POLICY_BLOCKED_PROVIDER
+    # 5. Allowed providers (non-empty = explicit allowlist)
+    if policy.allowed_providers and vendor not in policy.allowed_providers:
+        return REASON_POLICY_NOT_ALLOWED_PROVIDER
+    # 6. Max cost class
+    if policy.max_cost_class is not None:
+        cap = COST_CLASS_ORDER.get(policy.max_cost_class, 4)
+        if COST_CLASS_ORDER.get(cost_class or "unknown", 5) > cap:
+            return REASON_POLICY_COST_CLASS
+    # 7. OpenRouter-wide restriction
+    if not policy.allow_openrouter_wide and openrouter_only:
+        return REASON_POLICY_OPENROUTER_WIDE
+    return None
+
+
+_DATE_SUFFIX_RE = re.compile(r"-(?:\d{8}|\d{4}-\d{2}-\d{2})$")
+
+
+def _same_model_key(model_id: str) -> str:
+    """One spelling for a model's registry id (``anthropic/claude-opus-4.7``) and its provider's
+    own name (``claude-opus-4-7-20260101``): what follows the vendor, dots as dashes, no date."""
+    return _DATE_SUFFIX_RE.sub("", model_id.lstrip("~").split("/", 1)[-1].replace(".", "-").lower())
+
+
+def policy_refusal(
+    policy: ModelPolicyConfig | None, model_id: str | None, *, provider: str | None = None,
+    detected_providers: Iterable[str] = (),
+) -> str | None:
+    """Why *policy* refuses a call to *model_id*, or None when it permits the call.
+
+    For a model about to be called by a path that did not pick it from the
+    routable pool (scored selection, escalation, planning). *provider* is the
+    provider the call goes to; it names the vendor when the id is the
+    provider's own (``claude-opus-4-7``). A model the registry does not know
+    has an unknown cost class, which a cost cap refuses.
+    """
+    if policy is None or not model_id:
+        return None
+    vendor = _model_vendor(model_id) if "/" in model_id else (provider or "")
+    key = _same_model_key(model_id)
+    entry = next((e for e in all_models() if e.id == model_id), None) or next(
+        (e for e in all_models() if _model_vendor(e.id) == vendor and _same_model_key(e.id) == key), None)
+    ids = {model_id} | ({entry.id} if entry is not None else set())
+    named = {*policy.blocked_models, *policy.allowed_models, *policy.custom_roster_models}
+    ids |= {m for m in named if _model_vendor(m) == vendor and _same_model_key(m) == key}
+    return _refusal(
+        policy, ids, vendor, entry.cost_class if entry is not None else None,
+        openrouter_only=provider == "openrouter" and vendor not in set(detected_providers),
+    )
+
+
 def apply_model_policy(
     available: list[ModelAvailability],
     policy: ModelPolicyConfig,
@@ -466,46 +533,10 @@ def apply_model_policy(
             continue
 
         entry = ma.entry
-        mid = entry.id
-        vendor = _model_vendor(mid)
-
-        policy_reason: str | None = None
-
-        # 1. Custom roster gate
-        if policy.mode == "custom_roster":
-            if mid not in policy.custom_roster_models:
-                policy_reason = REASON_POLICY_CUSTOM_ROSTER
-
-        # 2. Blocked models (wins over allowed_models)
-        if policy_reason is None and mid in policy.blocked_models:
-            policy_reason = REASON_POLICY_BLOCKED_MODEL
-
-        # 3. Allowed models (non-empty list = explicit allowlist)
-        if policy_reason is None and policy.allowed_models:
-            if mid not in policy.allowed_models:
-                policy_reason = REASON_POLICY_NOT_ALLOWED_MODEL
-
-        # 4. Blocked providers
-        if policy_reason is None and vendor in policy.blocked_providers:
-            policy_reason = REASON_POLICY_BLOCKED_PROVIDER
-
-        # 5. Allowed providers (non-empty = explicit allowlist)
-        if policy_reason is None and policy.allowed_providers:
-            if vendor not in policy.allowed_providers:
-                policy_reason = REASON_POLICY_NOT_ALLOWED_PROVIDER
-
-        # 6. Max cost class
-        if policy_reason is None and policy.max_cost_class is not None:
-            model_cost = entry.cost_class or "unknown"
-            cap = COST_CLASS_ORDER.get(policy.max_cost_class, 4)
-            if COST_CLASS_ORDER.get(model_cost, 5) > cap:
-                policy_reason = REASON_POLICY_COST_CLASS
-
-        # 7. OpenRouter-wide restriction
-        if policy_reason is None and not policy.allow_openrouter_wide:
-            if ma.via == ("openrouter",):
-                policy_reason = REASON_POLICY_OPENROUTER_WIDE
-
+        policy_reason = _refusal(
+            policy, {entry.id}, _model_vendor(entry.id), entry.cost_class,
+            openrouter_only=ma.via == ("openrouter",),
+        )
         if policy_reason is not None:
             result.append(ModelAvailability(entry, False, (), policy_reason))
         else:
