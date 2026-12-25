@@ -86,12 +86,23 @@ def _is_project_status(prompt: str) -> bool:
     return _RE_WAKE_ONLY.fullmatch(rest) is not None and not any(mark in rest for mark in _WAKE_REQUEST_MARKS)
 
 
-def usage_unreadable(buf: Mapping[str, Any], tokens_current: object) -> bool:
-    """True when the session's token totals can't be known: only the status line's last call was
-    seen, or Claude Code named no transcript at all (some cloud sessions send an empty path)."""
+def no_usage_reason(buf: Mapping[str, Any], tokens_current: object) -> str | None:
+    """Why the session's token totals can't be known, or None when nothing hides them.
+
+    ``transcript_unavailable``: only the status line's last call was seen, or Claude Code named no
+    transcript at all (some cloud sessions send an empty path). ``no_agent_reply_seen``: Claude Code
+    was asked, but no reply, finished tool call or finished turn ever reached Openshard, so there is
+    no usage to read and no model to name.
+    """
     if buf.get("tokens_scope") == "last_call":
-        return True
-    return buf.get("agent") == "claude_code" and not tokens_current and not buf.get("transcript_path")
+        return "transcript_unavailable"
+    if buf.get("agent") != "claude_code" or tokens_current:
+        return None
+    if not buf.get("transcript_path"):
+        return "transcript_unavailable"
+    if buf.get("prompt_count") and not any(buf.get(k) for k in ("turn_count", "tool_call_count", "tool_failure_count")):
+        return "no_agent_reply_seen"
+    return None
 
 
 def reported_cost(buf: Mapping[str, Any], total: float, baseline: float) -> float | None:

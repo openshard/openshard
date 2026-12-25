@@ -415,7 +415,9 @@ never invented evidence.
   is stored. The status line's `context_window.current_usage` is the last
   API call only and is never recorded as session totals: without a
   readable transcript tokens stay unknown with
-  `capture.tokens_not_recorded_reason: transcript_unavailable`. Codex hooks do not carry token counters directly, but they do expose `transcript_path`: when that runtime transcript proves the same session id, Openshard counts each model request of the turn, its sub-agents' included (`adapters/codex_turn.py`). Tokens are `vendor_telemetry`; cached input and cache writes are separated from uncached input, and every request is priced at its own model's dated list rate. A Codex too old to label its requests by turn is read by its cumulative `token_count`, and priced only when one known model served it. Otherwise tokens/cost stay *Not recorded* rather than guessed. OpenCode
+  `capture.tokens_not_recorded_reason: transcript_unavailable`. A session that
+  took a prompt but never showed a reply, a finished tool call or a finished
+  turn says `no_agent_reply_seen`. Codex hooks do not carry token counters directly, but they do expose `transcript_path`: when that runtime transcript proves the same session id, Openshard counts each model request of the turn, its sub-agents' included (`adapters/codex_turn.py`). Tokens are `vendor_telemetry`; cached input and cache writes are separated from uncached input, and every request is priced at its own model's dated list rate. A Codex too old to label its requests by turn is read by its cumulative `token_count`, and priced only when one known model served it. Otherwise tokens/cost stay *Not recorded* rather than guessed. OpenCode
   reports `cost` and `tokens` on each assistant message; the buffer keeps
   the latest report per message id and sums them, so a message re-reported
   while streaming replaces rather than adds; stamped `agent_reported` and

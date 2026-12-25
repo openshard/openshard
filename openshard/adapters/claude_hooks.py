@@ -897,7 +897,6 @@ TOKENS_SOURCE_TRANSCRIPT = "transcript"
 # receipt's model when nothing else names one (headless ``claude -p`` has no
 # status line). Provider-reported, never guessed; a status-line model wins.
 MODEL_SOURCE_TRANSCRIPT = "transcript"
-TOKENS_NOT_RECORDED_TRANSCRIPT_UNAVAILABLE = "transcript_unavailable"
 # Kept equal to claude_workspace.USAGE_ELSEWHERE_REASON (asserted in tests).
 USAGE_ELSEWHERE_REASON = "workspace_usage_attributed_to_other_repository"
 TOKENS_INCOMPLETE_FILES_CAPPED = "transcript_files_capped"
@@ -3278,11 +3277,11 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
     elif buf.get("usage_elsewhere") == USAGE_ELSEWHERE_REASON:
         tokens_current = estimated_cost = cost_provenance = None  # a status-line cost here is the owner's too
         tokens_not_recorded = USAGE_ELSEWHERE_REASON
-    elif fidelity.usage_unreadable(buf, tokens_current):
+    elif no_usage := fidelity.no_usage_reason(buf, tokens_current):
         # No transcript, or only the status line's last-call figures: never recorded
         # as session totals. Unknown, with the reason, beats an undercount.
         tokens_current = None
-        tokens_not_recorded = TOKENS_NOT_RECORDED_TRANSCRIPT_UNAVAILABLE
+        tokens_not_recorded = no_usage
     cost_not_recorded = fidelity.cost_reason(tokens_not_recorded, estimated_cost)
     if buf.get("message_cost_missing"):
         cost_not_recorded = "no_official_rate_for_usage"

@@ -143,3 +143,16 @@ def test_a_status_line_cost_that_never_moved_is_not_free(repo: Path):
     (line,) = (repo / ".openshard" / "runs.jsonl").read_text(encoding="utf-8").splitlines()
     receipt = receipt_payload(json.loads(line), 1)
     assert receipt.get("cost_usd") is None and receipt["cost_not_recorded_reason"] == UNREADABLE
+
+
+def test_a_session_that_never_replied_says_so(repo: Path):
+    """The real case: a chat opened from the desktop app took its prompts, then ended with no step finished."""
+    base = {"session_id": SID, "cwd": str(repo), "transcript_path": _write(
+        repo.parent / ".claude/projects/app" / f"{SID}.jsonl", [{"type": "user", "message": {"content": "Fix it"}}])}
+    for event, extra in (("SessionStart", {"source": "startup"}), ("UserPromptSubmit", {"prompt": "Fix it"}),
+                         ("SessionEnd", {"reason": "other"})):
+        handle_hook({**base, **extra, "hook_event_name": event}, agent="claude_code")
+    (line,) = (repo / ".openshard" / "runs.jsonl").read_text(encoding="utf-8").splitlines()
+    receipt = receipt_payload(json.loads(line), 1)
+    assert receipt["tokens_not_recorded_reason"] == receipt["cost_not_recorded_reason"] == "no_agent_reply_seen"
+    assert receipt.get("tokens_input") is None and receipt.get("cost_usd") is None
