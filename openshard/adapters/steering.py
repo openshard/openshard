@@ -58,6 +58,7 @@ from openshard.adapters.capture_agents import (
 )
 from openshard.adapters.prompt_origin import ORIGIN_AGENT, prompt_origin
 from openshard.adapters.steering_intent import CONFIDENCES, INTENTS, METHOD, classify_intent
+from openshard.history.task_title import split_t3_sender_line
 
 VERSION = 1
 
@@ -269,7 +270,7 @@ def prompt_facts(prompt: object) -> dict[str, Any] | None:
     (``prompt_origin``); the text itself is not kept."""
     if not isinstance(prompt, str) or not prompt.strip():
         return None
-    result = classify_intent(prompt)
+    result = classify_intent(split_t3_sender_line(prompt)[1])
     facts = {"intent": result.intent, "confidence": result.confidence, "rule": result.rule, "chars": len(prompt)}
     origin = prompt_origin(prompt)
     return {**facts, "origin": origin} if origin else facts

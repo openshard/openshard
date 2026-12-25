@@ -43,14 +43,32 @@ _RE_NOISE_BLOCK = re.compile(
     r"|^[ \t]*Most of this message was pasted rather than typed\b[^\n]*", re.S | re.I | re.M
 )
 
+# The line T3 Code puts before a prompt nobody typed in its chat: another agent, a schedule or its own tools sent it.
+_RE_T3_SENDER = re.compile(
+    r"\A\s*\[T3 Code: (?:"
+    r"(?P<agent>the agent in T3 thread \"(?:[^\"\\\n]|\\.)*\"(?: on linked environment \"(?:[^\"\\\n]|\\.)*\")?"
+    r" sent this message, not the user)"
+    r"|scheduled task \"(?:[^\"\\\n]|\\.)*\" sent this prompt, not the user typing in this chat"
+    r"|this message came through T3 Code's tools, not from the user typing in this chat"
+    r")\.\][ \t]*(?:\r?\n|\Z)"
+)
+
+
+def split_t3_sender_line(text: str) -> tuple[bool, str]:
+    """Whether T3 Code says another agent sent *text*, and *text* without the line that says who did."""
+    line = _RE_T3_SENDER.match(text)
+    return (line.group("agent") is not None, text[line.end():]) if line else (False, text)
+
+
 def strip_transport_blocks(text: str) -> str:
-    """*text* without whole transport wrappers (``<system-reminder>…</system-reminder>``, command echoes, a relay's frame).
+    """*text* without whole transport wrappers (``<system-reminder>…</system-reminder>``, command echoes, a relay's
+    frame, T3 Code's sender line).
 
     Callers that cut a prompt short must do this first: a cut that lands inside
     a wrapper loses its closing tag, and the wrapper's words are then read as
     the task.
     """
-    return _strip_relay_frame(_RE_NOISE_BLOCK.sub(" ", text))
+    return _strip_relay_frame(split_t3_sender_line(_RE_NOISE_BLOCK.sub(" ", text))[1])
 
 
 # A Claude project thread gets its work inside ``<relay from="...">``: the person's own

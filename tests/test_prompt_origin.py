@@ -81,3 +81,40 @@ def test_a_task_another_agent_started_has_no_person_in_it(tmp_path):
     sent = envelope.build_envelope(entry, 0, core_version="9.9.9")["receipt"]["steering"]
     assert sent["events"][0]["origin"] == "agent"
     assert "changelog" not in json.dumps(sent)
+
+
+# T3 Code's own lines (withMessageSenderNote in its packages/contracts/src/orchestrationV2.ts, 64a13e6e).
+T3_AGENT = '[T3 Code: the agent in T3 thread "t-1" sent this message, not the user.]\n\n'
+T3_LINKED = '[T3 Code: the agent in T3 thread "r" on linked environment "e" sent this message, not the user.]\n\n'
+T3_SCHEDULE = '[T3 Code: scheduled task "s" sent this prompt, not the user typing in this chat.]\n\n'
+T3_TOOLS = "[T3 Code: this message came through T3 Code's tools, not from the user typing in this chat.]\n\n"
+
+
+@pytest.mark.parametrize("line", [T3_AGENT, T3_LINKED])
+def test_a_message_from_a_t3_code_agent_is_an_agents(line):
+    assert prompt_origin(line + "Rebase first") == "agent"
+
+
+@pytest.mark.parametrize("prompt", [
+    T3_SCHEDULE + "Update the changelog",  # a person may have set the schedule up
+    T3_TOOLS + "Update the changelog",  # a person's `t3 thread start` gets this line too
+    "Why does T3 Code add this line?\n" + T3_AGENT + "Rebase first",
+    T3_AGENT + "Rebase first\n\nUser message:\nNo, leave the branch alone",
+    "[T3 Code: the agent is slow today] Fix the login page",
+])
+def test_t3_code_lines_that_do_not_prove_an_agent_wrote_it(prompt):
+    assert prompt_origin(prompt) is None
+
+
+@pytest.mark.parametrize("line", [T3_AGENT, T3_LINKED, T3_SCHEDULE, T3_TOOLS])
+def test_a_t3_code_line_is_not_the_task(tmp_path, line):
+    entry = _session(_make_repo(tmp_path / "factory"), line + "Fix the login page on Safari")
+    assert entry["task_title"] == "Fix login page on Safari"
+    assert "T3 Code" not in json.dumps(entry)
+
+
+def test_a_t3_code_agents_message_is_not_the_person_stepping_in(tmp_path, session_receipts):
+    entry = _session(_make_repo(tmp_path / "factory"), "Fix the login page", T3_AGENT + "No, use the old colour")
+    evidence = steering_evidence(entry)
+    assert [(e.get("origin"), e.get("intent")) for e in evidence["events"]] == [(None, None), ("agent", "correction")]
+    assert evidence["autonomy"]["human_inputs_by_kind"]["follow_up"] == 0
