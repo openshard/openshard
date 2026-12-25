@@ -888,6 +888,10 @@ def _scan(buf: dict, path: Path, agent: str) -> None:
     offset = log["offset"] if same and log["offset"] <= size else 0
     if offset == 0:
         log = {}  # a new or rewritten file: its task state starts again too
+    if not same and agent == AGENT_CLAUDE_CODE:  # a new turn: skip the lines proven older than it
+        from openshard.adapters.claude_transcript_window import start_offset
+
+        offset = start_offset(path, _parse(buf.get("started_at")))
     log = {"path": str(path), "offset": offset, **{k: v for k, v in log.items() if k in _LOG_STATE_KEYS}}
     window = _parse(buf.get("started_at"))
     with path.open("rb") as stream:

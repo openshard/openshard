@@ -245,6 +245,21 @@ def _close_message(state: dict, mid: str, model: str, row: list) -> None:
         long[-1] += 1
 
 
+def _skip_before_window(state: dict, files: list[Path]) -> None:
+    """Start files this state has not read yet after the lines proven older than its window."""
+    from openshard.adapters.claude_transcript_window import start_offset
+
+    since = _parse_utc(state.get("since"))
+    for index, file in enumerate(files):
+        key = "main" if index == 0 else file.name
+        if key in state["files"]:
+            continue
+        head = _file_head(file)  # taken first: a file replaced from here on is caught by the reader's own check
+        offset = start_offset(file, since)
+        if offset:
+            state["files"][key] = {"offset": offset, "recent": {}, "head": head}
+
+
 def _read_transcript_increment(state: dict, files: list[Path]) -> bool:
     """Read what was appended to *files* since *state*'s offsets. False when the main file is unreadable.
 
