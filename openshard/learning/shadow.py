@@ -25,18 +25,21 @@ each pick from earlier Receipts only, so a pick never sees its own outcome.
 """
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, deque
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from openshard.learning.scoreboard import (
     MIN_VERIFIED_FOR_RATE,
     PairObservation,
     PairRow,
+    RowsByClass,
+    add_to_rows,
     build_rows,
     pair_observations,
+    sorted_rows,
 )
 
 SHADOW_VERSION = 1
@@ -91,20 +94,29 @@ class ShadowPick:
         }
 
 
+def _window_start(at: datetime) -> datetime:
+    return at - timedelta(days=DEFAULT_WINDOW_DAYS)
+
+
+def _most_used(uses: dict[Pair, tuple[int, datetime]]) -> Pair | None:
+    """The pair with the most uses, then the latest use, then the first in *uses*.
+
+    *uses* maps each pair to (uses, last used), in the order the window first saw them.
+    """
+    return max(uses, key=lambda p: uses[p]) if uses else None
+
+
 def default_pair(prior: list[PairObservation], at: Any = None) -> Pair | None:
     """The pair used most in the window before *at* (ties: the most recently used)."""
     if not prior:
         return None
-    dated = [o for o in prior if o.timestamp is not None]
-    recent = dated
+    recent = [(o.pair, o.timestamp) for o in prior if o.timestamp is not None]
     if at is not None:
-        cutoff = at - timedelta(days=DEFAULT_WINDOW_DAYS)
-        recent = [o for o in dated if o.timestamp >= cutoff]
-    if not recent:
-        return None
-    counts = Counter(o.pair for o in recent)
-    last_used = {o.pair: o.timestamp for o in recent}  # prior is in time order
-    return max(counts, key=lambda p: (counts[p], last_used[p]))
+        cutoff = _window_start(at)
+        recent = [(pair, used) for pair, used in recent if used >= cutoff]
+    counts = Counter(pair for pair, _ in recent)
+    last_used = dict(recent)  # prior is in time order
+    return _most_used({p: (n, last_used[p]) for p, n in counts.items()})
 
 
 def _row_evidence(row: PairRow) -> dict[str, Any]:
@@ -120,12 +132,16 @@ def _row_evidence(row: PairRow) -> dict[str, Any]:
 def pick_pair(prior: list[PairObservation], task_category: str | None, at: Any = None) -> ShadowPick:
     """The pick for a task of *task_category*, from Receipts recorded before it."""
     category = task_category or "unclassified"
+    rows = [r for r in build_rows(prior) if r.task_category == category]
+    return _decide(category, default_pair(prior, at), rows)
+
+
+def _decide(category: str, default: Pair | None, rows: list[PairRow]) -> ShadowPick:
+    """The rule itself, given the default pair and the rows of the task's own class."""
     high_stakes = category in HIGH_STAKES_CLASSES
-    default = default_pair(prior, at)
     if default is None:
         return ShadowPick(category, None, None, REASON_NO_HISTORY, high_stakes)
 
-    rows = [r for r in build_rows(prior) if r.task_category == category]
     proven = [r for r in rows if r.verified >= MIN_VERIFIED_FOR_RATE]
     if not any(r.verified for r in rows):
         return ShadowPick(category, default, default, REASON_NO_VERIFIED, high_stakes)
@@ -162,6 +178,42 @@ def pick_pair(prior: list[PairObservation], task_category: str | None, at: Any =
     _, winner, reason = best
     return ShadowPick(category, default, (winner.agent, winner.model), reason, high_stakes,
                       {**evidence, "picked": _row_evidence(winner)})
+
+
+class _RunningPrior:
+    """``pick_pair`` over a history that only grows, without re-reading it for every pick.
+
+    Observations are added, and picks asked for, in time order
+    (``pair_observations``), so a use that has left the window never comes back.
+    """
+
+    def __init__(self) -> None:
+        self._rows: RowsByClass = {}
+        # Each pair's dated uses still inside the window, as (position, timestamp).
+        self._recent: dict[Pair, deque[tuple[int, datetime]]] = {}
+        self._added = 0
+
+    def add(self, o: PairObservation) -> None:
+        add_to_rows(self._rows, o)
+        if o.timestamp is not None:
+            self._recent.setdefault(o.pair, deque()).append((self._added, o.timestamp))
+        self._added += 1
+
+    def _default(self, at: datetime | None) -> Pair | None:
+        if at is not None and self._recent:
+            cutoff = _window_start(at)
+            for pair, uses in list(self._recent.items()):
+                while uses and uses[0][1] < cutoff:
+                    uses.popleft()
+                if not uses:
+                    del self._recent[pair]
+        first_seen = sorted(self._recent.items(), key=lambda item: item[1][0][0])
+        return _most_used({pair: (len(uses), uses[-1][1]) for pair, uses in first_seen})
+
+    def pick(self, task_category: str | None, at: datetime | None) -> ShadowPick:
+        category = task_category or "unclassified"
+        rows = sorted_rows(self._rows.get(category, {}).values())
+        return _decide(category, self._default(at), rows)
 
 
 @dataclass(frozen=True)
@@ -222,10 +274,10 @@ class ReplayReport:
 
 def replay(entries: Iterable[object]) -> ReplayReport:
     """Make the pick for every Receipt from the Receipts before it, in time order."""
-    observations = pair_observations(entries)
+    prior = _RunningPrior()
     steps: list[ReplayStep] = []
-    for i, o in enumerate(observations):
-        pick = pick_pair(observations[:i], o.task_category, o.timestamp)
+    for o in pair_observations(entries):
+        pick = prior.pick(o.task_category, o.timestamp)
         steps.append(ReplayStep(
             receipt_id=o.receipt_id,
             timestamp=o.timestamp.strftime("%Y-%m-%dT%H:%M:%SZ") if o.timestamp else None,
@@ -233,6 +285,7 @@ def replay(entries: Iterable[object]) -> ReplayReport:
             pick=pick,
             verified_success=o.verified_success,
         ))
+        prior.add(o)
     return ReplayReport(steps)
 
 
