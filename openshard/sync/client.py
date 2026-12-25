@@ -149,16 +149,18 @@ def discover(
     link: PlatformLink,
     now: datetime | None = None,
     records: dict[str, dict] | None = None,
+    reuse: dict[str, dict] | None = None,
 ) -> Discovery:
     """Compare the canonical history with the outbox for *link*. Read-only.
 
     A record synced to this link whose ``content_hash`` has since changed
     is reported in ``newly_stale`` (the caller decides whether to persist
     that). A record synced to another link is a candidate for this one.
+    *reuse* is ``load_history``'s, for a caller that loads the history again.
     """
     root = Path(root)
     found = Discovery()
-    entries = load_history(root / HISTORY_RELPATH, coerce=True)
+    entries = load_history(root / HISTORY_RELPATH, coerce=True, reuse=reuse)
     state = records if records is not None else _outbox.load_outbox(root)
     current = now if now is not None else datetime.now(UTC)
     for index, entry in enumerate(entries):
@@ -334,7 +336,10 @@ def flush(
 
         _close_idle_sessions(root, now)
         records = _outbox.load_outbox(root)
-        found = discover(root, link=link, now=now, records=records)
+        # Each step still re-reads the file, so it sees changes made while sending; only lines
+        # unchanged since the last load skip parsing. Their records are shared: never mutate one.
+        reuse: dict[str, dict] = {}
+        found = discover(root, link=link, now=now, records=records, reuse=reuse)
         if receipt_ids is not None:
             found.candidates = [c for c in found.candidates if c.receipt_id in receipt_ids]
             found.newly_stale = [rid for rid in found.newly_stale if rid in receipt_ids]
@@ -414,8 +419,10 @@ def flush(
                 _transport.record_failure(env, now=now.timestamp() if now is not None else None)
                 report.stopped = "paused: unavailable"
                 return report
-        _flush_evidence(root, link, sender, report, env=env, version=version, stamp=stamp, limit=limit, receipt_ids=receipt_ids)
-        _flush_usage(root, link, sender, report, env=env, version=version, stamp=stamp, limit=limit, receipt_ids=receipt_ids)
+        _flush_evidence(root, link, sender, report, env=env, version=version, stamp=stamp, limit=limit,
+                        receipt_ids=receipt_ids, reuse=reuse)
+        _flush_usage(root, link, sender, report, env=env, version=version, stamp=stamp, limit=limit,
+                     receipt_ids=receipt_ids, reuse=reuse)
         return report
     except Exception:
         report.stopped = report.stopped or "error"
@@ -433,6 +440,7 @@ def _flush_evidence(
     stamp: float | None,
     limit: int,
     receipt_ids: frozenset[str] | None = None,
+    reuse: dict[str, dict] | None = None,
 ) -> None:
     """Send later verification evidence for Receipts whose hosted copy is the local one.
 
@@ -452,7 +460,7 @@ def _flush_evidence(
     if not attestations:
         return
     records = _outbox.load_outbox(root)
-    entries = load_history(root / HISTORY_RELPATH, coerce=True)
+    entries = load_history(root / HISTORY_RELPATH, coerce=True, reuse=reuse)
     budget = max(0, int(limit))
     for index, entry in enumerate(entries):
         if budget <= 0:
@@ -562,6 +570,7 @@ def _flush_usage(
     stamp: float | None,
     limit: int,
     receipt_ids: frozenset[str] | None = None,
+    reuse: dict[str, dict] | None = None,
 ) -> None:
     """Send later usage evidence for Receipts whose hosted copy is the local one.
 
@@ -575,7 +584,7 @@ def _flush_usage(
     from openshard.sync.usage import build_usage_envelope, usage_hash
 
     records = _outbox.load_outbox(root)
-    entries = load_history(root / HISTORY_RELPATH, coerce=True)
+    entries = load_history(root / HISTORY_RELPATH, coerce=True, reuse=reuse)
     _poll_usage(root, link, entries, records, report, env, stamp, receipt_ids)
     attestations = load_usage_attestations(root / HISTORY_RELPATH.parent)
     if not attestations:

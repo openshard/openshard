@@ -49,15 +49,15 @@ git tag -a vX.Y.Z -m "OpenShard vX.Y.Z"
 git push origin vX.Y.Z
 ```
 
-The workflow then, in order:
+The workflow then:
 
 1. checks out the tag and verifies `vX.Y.Z` == `pyproject.toml` version and
    that the tagged commit is on `main`;
 2. runs ruff, mypy and the full test suite on Linux, macOS and Windows;
-3. builds the wheel and sdist, checks the build left the tree untouched,
-   runs `twine check --strict`, and checks the artifact names carry the
-   tagged version;
-4. waits for the `pypi` environment approval, then publishes through PyPI
+3. alongside, builds the wheel and sdist, checks the build left the tree
+   untouched, runs `twine check --strict`, and checks the artifact names carry
+   the tagged version;
+4. once all of that has passed, waits for the `pypi` environment approval, then publishes through PyPI
    Trusted Publishing (OIDC; no token exists anywhere);
 5. creates the GitHub Release from the `CHANGELOG.md` section and attaches
    the wheel and sdist.

@@ -133,6 +133,10 @@ def cost_label(receipt: ShardReceipt) -> str:
     return display if display.endswith("est.") else f"{display} est."
 
 
+_REVIEW_STATUS = {"passed": "Passed", "failed": "Failed", "partial": "Partly passed", "skipped": "Checks skipped",
+                  "not_run": "No checks run"}
+
+
 def status_label(receipt: ShardReceipt) -> str:
     """The most truthful one-word-ish status for a row.
 
@@ -147,7 +151,7 @@ def status_label(receipt: ShardReceipt) -> str:
     status = receipt.status or "Not recorded"
     if status.startswith("Checks:"):
         # Review-style checks carry their detail in the checks column already.
-        return "Failed" if verification_status_from_receipt(receipt) == "failed" else "Passed"
+        return _REVIEW_STATUS.get(verification_status_from_receipt(receipt), "Not verified")
     return status + agent_reported_suffix(receipt)
 
 

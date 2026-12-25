@@ -50,6 +50,7 @@ showing work the hook stream lacks. There is no score.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 
 from openshard.history.shard import (
@@ -174,6 +175,34 @@ def merge_reasons(reasons: Iterable[dict]) -> list[dict]:
     return list(merged.values())[:_MAX_REASONS]
 
 
+_REASON_WORDS_RE = re.compile(r"[a-z][a-z_]{0,63}")
+
+
+def _stored_reasons(raw: object) -> list[dict]:
+    """The reasons of a stored block. Reasons an older writer stored as plain words are kept.
+
+    A transcript reconstruction names its gaps that way (``git_state_not_observed``).
+    Dropping one would turn a known gap into a claim that nothing is missing.
+    """
+    out: list[dict] = []
+    words: list[str] = []
+    unreadable = 0
+    for item in raw if isinstance(raw, list) else []:
+        if isinstance(item, dict) and item.get("kind") in VALID_REASONS:
+            out.append(item)
+        elif isinstance(item, str) and item in VALID_REASONS:
+            out.append(make_reason(item))
+        elif isinstance(item, str) and _REASON_WORDS_RE.fullmatch(item):
+            words.append(item.replace("_", " "))
+        else:
+            unreadable += 1
+    if words or unreadable:
+        known = any(r["kind"] == REASON_INTEGRATION_LIMITATION for r in out)
+        if not known:
+            out.append(make_reason(REASON_INTEGRATION_LIMITATION, detail=", ".join(words) or None))
+    return merge_reasons(out)
+
+
 def build_completeness(reasons: Iterable[dict]) -> dict:
     """The stored block for a record this version writes: ``incomplete`` when
     any loss reason exists, else ``complete`` (every loss detector at zero)."""
@@ -209,8 +238,7 @@ def derive_capture_completeness(entry: object) -> dict:
     if isinstance(stored, dict) and (
         stored.get("status") in VALID_STATUSES or stored.get("status") in _LEGACY_COMPLETE_STATUSES
     ):
-        raw_reasons = stored.get("reasons")
-        merged = merge_reasons(raw_reasons if isinstance(raw_reasons, list) else [])
+        merged = _stored_reasons(stored.get("reasons"))
         status = stored["status"]
         if status in _LEGACY_COMPLETE_STATUSES:
             status = COMPLETENESS_INCOMPLETE if merged else COMPLETENESS_COMPLETE

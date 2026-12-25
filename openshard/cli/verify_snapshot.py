@@ -46,6 +46,7 @@ def run_verify_snapshot(entry: dict, loc, receipt_label: str, *, unattended: boo
             stream=not as_json, on_plan=None if as_json else show,
             on_start=None if as_json else (lambda c: click.echo(f"\n[verify] running {c.name}")),
             lock_wait=snapshot_run.UNATTENDED_LOCK_WAIT_SECONDS if unattended else None,
+            skip_attested=unattended and not strict,
         )
     except LockTimeoutError:
         message = "Another verification is still running; this one was not started."
@@ -54,7 +55,7 @@ def run_verify_snapshot(entry: dict, loc, receipt_label: str, *, unattended: boo
     messages = {
         snapshot_run.STATUS_NO_SNAPSHOT: "Git could not snapshot this checkout; nothing was run.",
         snapshot_run.STATUS_NO_CHANGE: "Nothing is uncommitted; commit verification covers committed work.",
-        snapshot_run.STATUS_ALREADY_VERIFIED: "These exact uncommitted changes are already verified for this receipt.",
+        snapshot_run.STATUS_ALREADY_VERIFIED: "These exact uncommitted changes were already checked for this receipt.",
     }
     if run.status in messages:
         _emit(as_json, _machine_envelope("verify", run.status, receipt=receipt_label), messages[run.status])

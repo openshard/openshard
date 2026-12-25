@@ -71,7 +71,10 @@ def create_run_sandbox(repo_root: Path, run_id: str) -> tuple[Path, NativeSandbo
     """
     Return (workspace_path, meta).
 
-    Tries to create a git worktree when inside a git repo.
+    Tries to create a git worktree when inside a git repo. The workspace is
+    the folder in it that matches *repo_root*: for a run started in a
+    subfolder, the same subfolder, so files and checks land where the run's
+    own relative paths point.
     Falls back to a plain temp dir if not a git repo or if worktree creation fails.
     Never raises — all exceptions are captured into fallback_reason.
     """
@@ -102,10 +105,12 @@ def create_run_sandbox(repo_root: Path, run_id: str) -> tuple[Path, NativeSandbo
         )
         if result.returncode != 0:
             raise RuntimeError(result.stderr.strip() or "git worktree add failed")
-        return worktree_path, NativeSandboxMeta(
+        workspace = worktree_path / Path(repo_root).resolve().relative_to(Path(git_root).resolve())
+        workspace.mkdir(parents=True, exist_ok=True)  # a subfolder git does not track yet
+        return workspace, NativeSandboxMeta(
             sandbox_enabled=True,
             sandbox_type="worktree",
-            worktree_path=str(worktree_path),
+            worktree_path=str(workspace),
             worktree_branch=branch,
             git_base_branch=_base_branch,
             git_base_commit_hash=_base_commit,

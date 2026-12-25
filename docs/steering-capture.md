@@ -53,8 +53,9 @@ How the new sources are read, and their limits:
   hook with a person's answer. Core installs a `Notification` hook (matcher
   `permission_prompt`), which by Claude Code's design cannot answer or block
   the prompt; the tool it names (`"... permission to use Bash"`) running next
-  (`PostToolUse`) is recorded as `allow`. A failed call, another tool, or the
-  turn ending first clears the prompt with no claim. The VS Code extension
+  (`PostToolUse`) is recorded as `allow`. A failed call, a new
+  prompt from the person, or the turn ending first clears the prompt with no
+  claim; another tool running meanwhile is not taken as the answer. The VS Code extension
   fires no such notification, and a notification Claude Code sends late or
   for no visible dialog (known Claude Code issues) can misattribute one.
   Core never installs `PermissionRequest` (it sits in the decision path).

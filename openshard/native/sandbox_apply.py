@@ -91,7 +91,7 @@ def list_sandbox_changed_files(repo_root: Path, sandbox_path: Path) -> list[str]
     """
     try:
         diff = subprocess.run(
-            ["git", "diff", "--name-only"],
+            ["git", "diff", "--relative", "--name-only"],
             cwd=str(sandbox_path),
             capture_output=True,
             text=True,

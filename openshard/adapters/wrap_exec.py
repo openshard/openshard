@@ -29,79 +29,49 @@ from typing import Any
 from openshard.history.task_title import derive_task_title
 from openshard.history.verification import not_observable_verification
 
-_MAX_FILES = 20
-_SUMMARY_CAP = 300
 _TASK_CAP = 500
-_PATH_CAP = 200
 
-_STATUS_TO_CHANGE_TYPE: dict[str, str] = {
-    "A": "create",
-    "M": "update",
-    "D": "delete",
-    "R": "update",  # renamed: treat as update
-    "C": "update",  # copied: treat as update
-    "T": "update",  # type change
-    "U": "update",  # unmerged
-}
+def _untracked_stamps(repo_path: Path) -> dict[str, tuple[int, int]] | None:
+    """Size and modification time of each untracked file, or None when git could not list them."""
+    from openshard.adapters.claude_code_import import _list_untracked_files
+
+    paths = _list_untracked_files(repo_path)
+    if paths is None:
+        return None
+    stamps: dict[str, tuple[int, int]] = {}
+    for path in paths:
+        try:
+            st = (repo_path / path).lstat()
+        except OSError:
+            continue
+        stamps[path] = (st.st_size, st.st_mtime_ns)
+    return stamps
 
 
-def _parse_git_changed_files(repo_path: Path) -> tuple[list[dict], str]:
-    """Return changed files from ``git diff HEAD --name-status`` in *repo_path*.
+def _parse_git_changed_files(repo_path: Path, pre_state: dict[str, Any] | None = None) -> tuple[list[dict], str]:
+    """What git shows changed since *pre_state* (``claude_code_import._parse_git_changed_files``).
 
-    Returns ``(files, files_source)`` where ``files`` is a list of
-    ``{path, change_type, summary}`` dicts and ``files_source`` is either
-    ``"git_diff_inferred"`` or ``"not_available"``.  Never raises.
-
-    File paths are stored relative to the repo root.  At most _MAX_FILES
-    entries are returned.
+    Compared with the commit the run started from, so work the agent committed
+    is still listed. A new untracked file is listed as created; one that was
+    already there and is unchanged is not. Without a *pre_state* (a dry run)
+    only uncommitted edits to tracked files are listed. Never raises.
     """
-    try:
-        result = subprocess.run(
-            # --no-optional-locks: never refresh the index through index.lock
-            # under the agent whose run is being observed (see util/git.py).
-            ["git", "--no-optional-locks", "diff", "HEAD", "--name-status"],
-            cwd=repo_path,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=5.0,
-        )
-        if result.returncode != 0:
-            return [], "not_available"
-        lines = [ln.strip() for ln in result.stdout.splitlines() if ln.strip()]
-        if not lines:
-            return [], "git_diff_inferred"
-    except Exception:
-        return [], "not_available"
+    from openshard.adapters.claude_code_import import _parse_git_changed_files as _shared
 
-    from openshard.safety.sanitize import sanitize_path
-
-    files: list[dict] = []
-    for line in lines:
-        if len(files) >= _MAX_FILES:
-            break
-        parts = line.split("\t", maxsplit=1)
-        if len(parts) < 2:
-            continue
-        status_raw, path_raw = parts[0].strip(), parts[1].strip()
-        status_code = status_raw[0] if status_raw else "M"
-        change_type = _STATUS_TO_CHANGE_TYPE.get(status_code, "update")
-        # path_raw is repo-relative (git diff never emits absolute paths
-        # outside the repo); sanitize_path -- not sanitize_text, whose
-        # generic long-opaque-run heuristic false-positives on any
-        # ordinarily nested path (see sanitize_path docstring).
-        safe_path = sanitize_path(path_raw, _PATH_CAP)
-        if not safe_path:
-            continue
-        files.append({
-            "path": safe_path,
-            "change_type": change_type,
-            "summary": "inferred from git diff",
-        })
-
-    return files, "git_diff_inferred"
+    pre = pre_state or {}
+    before = pre.get("untracked")
+    skip: set[str] = set()
+    if isinstance(before, dict):
+        now = _untracked_stamps(repo_path) or {}
+        skip = {path for path, stamp in before.items() if now.get(path) == stamp}
+    start = pre.get("git_head_commit_hash")
+    known = isinstance(before, dict)
+    files, source = _shared(repo_path, base_ref=start if isinstance(start, str) and start else "HEAD",
+                            include_untracked=known, skip_untracked=skip)
+    if source == "not_available" and start:
+        # The starting commit is gone (rewritten history): fall back to uncommitted changes.
+        files, source = _shared(repo_path, include_untracked=known, skip_untracked=skip)
+    return files, source
 
 
 def _sanitize_task(task: str) -> str:
@@ -130,6 +100,7 @@ def capture_pre_run_state(repo_path: Path) -> dict[str, Any]:
         "git_branch": git_info.branch,
         "git_head_commit_hash": git_info.head_commit,
         "git_dirty": git_info.dirty,
+        "untracked": _untracked_stamps(repo_path),
         "captured_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
 
@@ -263,7 +234,7 @@ def build_wrap_entry(
     safe_task = _sanitize_task(task)
     safe_model = _sanitize_model(model)
 
-    changed_files, files_source = _parse_git_changed_files(repo_path)
+    changed_files, files_source = _parse_git_changed_files(repo_path, pre_state)
 
     now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 

@@ -319,7 +319,7 @@ def _collect_import_names(lines: list[str]) -> list[str]:
         m = _IMPORT_RE.match(stripped)
         if m:
             raw = m.group(1) or m.group(2).split(",")[0].strip()
-            root = raw.split(".")[0].split()[0]
+            root = raw.split(".")[0].strip().split(" ")[0]  # "" for a relative import (from . import x)
             if root and root not in seen:
                 seen.append(root)
         elif stripped.startswith("__") and "=" in stripped:
