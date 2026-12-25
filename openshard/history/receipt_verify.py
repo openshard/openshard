@@ -308,15 +308,18 @@ def signature_status(
             "verdict_rules": rs.VERDICT_RULES_VERSION}
 
 
-def attach_signature_status(rows: list[dict], runs_path: Path) -> None:
+def attach_signature_status(rows: list[dict], runs_path: Path, stored: list[dict] | None = None) -> None:
     """Add ``signature_status`` to each ``history --json`` row, from one read of
-    the history, the seals, the attestations and the keys. Every row is still checked."""
+    the history, the seals, the attestations and the keys. Every row is still checked.
+
+    *stored* is the history when the caller already loaded it (``load_history(coerce=False)``)."""
     from openshard.history.store import load_history
 
-    try:
-        stored = load_history(runs_path, coerce=False)
-    except Exception:
-        stored = []
+    if stored is None:
+        try:
+            stored = load_history(runs_path, coerce=False)
+        except Exception:
+            stored = []
     latest = {rid: (i, e) for i, e in enumerate(stored) if (rid := stored_receipt_id(e))}
     found_rows = [latest.get(row.get("receipt_id") or "") for row in rows]
     local = None

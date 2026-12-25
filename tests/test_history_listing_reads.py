@@ -3,17 +3,24 @@
 from __future__ import annotations
 
 import base64
+import copy
 import json
+import random
 from pathlib import Path
 
 import pytest
+from click.testing import CliRunner
 
+from openshard.cli import main as cli_main
+from openshard.history import query as q
 from openshard.history import receipt_keys as rk
 from openshard.history import receipt_signing as rs
 from openshard.history import receipt_verify as rv
+from openshard.history import store
 from openshard.history.jsonl_store import append_jsonl
 from openshard.history.receipt_identity import new_receipt_id
 from openshard.history.shard_hash import compute_shard_hash
+from openshard.history.shard_schema import SHARD_BLOCKED_FIELDS, coerce_shard_entry
 from openshard.history.store import amend_latest_record, load_history
 
 
@@ -151,3 +158,106 @@ def test_a_failed_shared_read_is_reported_per_row(repo, monkeypatch):
     rv.attach_signature_status(rows, _runs(repo))
     assert [r["signature_status"] for r in rows] == _row_by_row(repo)
     assert rows[0]["signature_status"]["reason"] == "check_failed"
+
+
+# ---------------------------------------------------------------------------
+# One load, and only the shown Shards coerced and hash-checked
+# ---------------------------------------------------------------------------
+
+GROUPING_FIELDS = {"shard_id", "timestamp", "attempt_number", "repo_identity", "repo_name", "workspace_path"}
+
+
+def _awkward_history(repo: Path) -> None:
+    """Records the loader, the coercion or the grouping treats specially, some of them sealed."""
+    _seal_history(repo)
+    plain = _record(1, receipt_id=None)
+    no_hash = {k: v for k, v in _record(11).items() if k != "content_hash"}
+    entries = [
+        _record(8, shard_id="retried", verification_passed=False),
+        _record(9, shard_id="retried", attempt_number=2, raw_prompt="SECRET", capture={"raw_output": "SECRET"},
+                metadata={"path": "/abs/x", "n": 1, "deep": {"a": 1}}),
+        _record(8, shard_id="retried", attempt_number="3", repo_name="Beta"),
+        {**_record(10), "task": "edited after hashing"},
+        no_hash,
+        {**_record(12), "_integrity_as_stored": "valid", "task": "forged marker"},
+        _stamped({k: v for k, v in _record(13).items() if k not in ("shard_id", "schema_version")}),
+        _stamped({**plain, "shard_id": None, "timestamp": None}),
+        _stamped({**plain, "shard_id": "", "timestamp": {"raw_prompt": "SECRET"}}),
+        _stamped({**plain, "shard_id": ["x"], "timestamp": [1], "attempt_number": None}),
+        _record(14, some_future_key={"a": [{"transcript": "SECRET"}]}, repo_identity="github.com/o/Alpha"),
+        _record(15, repo_name={"raw_prompt": "x"}, workspace_path="C:\\src\\gamma\\"),
+        _record(16, review_checks=[{"status": "failed"}], raw_diff="SECRET"),
+    ]
+    with _runs(repo).open("a", encoding="utf-8") as fh:
+        fh.write("\n   \n{broken\n[1, 2]\nnull\n\"text\"\n")
+        fh.writelines(json.dumps(e) + "\n" for e in entries)
+
+
+@pytest.mark.parametrize("repo_filter", [None, "alpha", "BETA", "o/alpha", "gamma", "nowhere"])
+def test_a_page_of_stored_records_is_the_page_of_a_full_load(repo, repo_filter):
+    _awkward_history(repo)
+    stored = load_history(_runs(repo), coerce=False)
+    held = copy.deepcopy(stored)
+    for limit in (None, 0, 1, 2, 3, 10, 1000):
+        assert q.recent_shards(limit=limit, repo=repo_filter, repo_path=repo, stored=stored) == q.recent_shards(
+            limit=limit, repo=repo_filter, repo_path=repo)
+    assert stored == held
+
+
+def test_an_empty_history_gives_an_empty_page(repo):
+    assert q.recent_shards(repo_path=repo, stored=[]) == q.recent_shards(repo_path=repo)
+
+
+def test_grouping_reads_only_fields_that_coercion_leaves_alone(repo):
+    _awkward_history(repo)
+    read: set = set()
+
+    class Spy(dict):
+        def get(self, key, default=None):
+            read.add(key)
+            return super().get(key, default)
+
+        def _not_expected(self, *_args):
+            raise AssertionError("grouping reads records with .get() only")
+
+        __getitem__ = __contains__ = __iter__ = keys = values = items = _not_expected
+
+    groups = q._groups_of([Spy(e) for e in load_history(_runs(repo), coerce=False)], repo)
+    q._in_repo(groups, "nowhere")
+    assert read == GROUPING_FIELDS
+    assert not GROUPING_FIELDS & (SHARD_BLOCKED_FIELDS | {"metadata", "schema_version", "content_hash"})
+    rng = random.Random(5)
+    values = [None, True, 0, -1, 2.5, "", "x", " /abs/x ", "api_key: z", "2026-10-01T00:00:00Z", "\x00"]
+    for _ in range(500):
+        entry = {f: rng.choice(values) for f in GROUPING_FIELDS if rng.random() < 0.8}
+        entry |= {rng.choice(sorted(SHARD_BLOCKED_FIELDS)): "x", "metadata": {"k": rng.choice(values)}}
+        coerced = coerce_shard_entry(entry, stamp_hash=False)
+        assert {f: coerced[f] for f in GROUPING_FIELDS & coerced.keys()} == {
+            f: entry[f] for f in GROUPING_FIELDS & entry.keys()}
+
+
+@pytest.mark.parametrize("args", [(), ("--json",)])
+def test_history_loads_once_and_hash_checks_only_what_it_shows(repo, monkeypatch, args):
+    _awkward_history(repo)
+    reads = _count(monkeypatch, store, "_read_settled")
+    coerced = _count(monkeypatch, store, "coerce_shard_entry")
+    result = CliRunner().invoke(cli_main.cli, ["history", "--limit", "2", *args])
+    assert result.exit_code == 0, result.output
+    assert len(reads) == 1
+    assert len(coerced) == 2  # the page's two Shards have one attempt each
+
+
+def test_integrity_is_the_verdict_over_the_stored_record(repo):
+    _awkward_history(repo)
+    stored = load_history(_runs(repo), coerce=False)
+    page = q.recent_shards(limit=None, repo_path=repo, stored=stored)
+    verdicts = {i.receipt.task_short: i.receipt.integrity_status for i in page.items}
+    assert verdicts["edited after hashing"] == verdicts["forged marker"] == "mismatch"
+    assert verdicts["task 11"] == "missing"
+    assert verdicts["task 16"] == "valid"  # although a blocked field is stripped for display
+    result = CliRunner().invoke(cli_main.cli, ["history", "--limit", "100", "--json"])
+    assert result.exit_code == 0 and "SECRET" not in result.output
+    rows = {r["receipt_id"]: r["signature_status"] for r in json.loads(result.output)["shards"] if r["receipt_id"]}
+    assert rows and rows == {
+        e["receipt_id"]: rv.signature_status(_runs(repo), e, i) for i, e in enumerate(stored)
+        if e.get("receipt_id") in rows}

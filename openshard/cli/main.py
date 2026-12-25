@@ -2494,7 +2494,8 @@ def history_cmd(limit: int, repo_filter: str | None, as_json: bool) -> None:
 
     loc = _locate_history()
     _t0 = time.perf_counter()
-    page = recent_shards(limit=limit, repo=repo_filter, repo_path=loc.root)
+    stored = _load_run_entries(loc.runs_path)  # the one read this listing is built from
+    page = recent_shards(limit=limit, repo=repo_filter, repo_path=loc.root, stored=stored)
     _telemetry_emit("history.queried", command="history", results=len(page.items),
                     duration_ms=int((time.perf_counter() - _t0) * 1000))
 
@@ -2503,8 +2504,8 @@ def history_cmd(limit: int, repo_filter: str | None, as_json: bool) -> None:
         from openshard.remote.witness import attach_capture_witness
 
         body = history_json_body(page, loc)
-        attach_signature_status(body["shards"], loc.runs_path)
-        attach_capture_witness(body["shards"], _load_run_entries(loc.runs_path) if loc.runs_path.exists() else [])
+        attach_signature_status(body["shards"], loc.runs_path, stored)
+        attach_capture_witness(body["shards"], stored)
         click.echo(json.dumps(_machine_envelope("history", "ok" if page.items else "not_found", **body), indent=2))
         return
     if not page.items:
