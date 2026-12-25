@@ -7,7 +7,7 @@ from itertools import count
 from openshard.history.verification import build_verification
 
 REPO = "github.com/acme/shop"
-NOW = datetime(2026, 9, 30, 12, 0, tzinfo=UTC)
+NOW = datetime.now(UTC).replace(microsecond=0)  # a fixed date would age out of "recent" evidence
 _seq = count(1)
 
 
