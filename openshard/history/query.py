@@ -302,7 +302,7 @@ class HistoryCache:
         self._key: tuple | None = None
         self._groups: list[_ShardGroup] = []
         self._history_dir: Path | None = None
-        self._lines: dict[str, dict] = {}
+        self._lines: dict[bytes, dict] = {}
         self._attestations: list[dict] = []
         # file index -> (entry, attestations, searchable text of the Receipt built from them)
         self._searchable: dict[int, tuple[dict, list[dict], dict[str, str]]] = {}

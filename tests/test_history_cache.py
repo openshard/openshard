@@ -125,7 +125,7 @@ def test_a_tampered_line_still_reads_as_a_mismatch(root):
     _runs(root).write_text(text, encoding="utf-8")
     seen = q.get_receipt("s5", repo_path=root, cache=cache)
     assert seen == q.get_receipt("s5", repo_path=root)
-    assert cache._lines[text.splitlines()[-1]]["_integrity_as_stored"] == "mismatch"
+    assert cache._lines[store._line_key(text.splitlines()[-1])]["_integrity_as_stored"] == "mismatch"
 
 
 def test_later_verification_evidence_changes_search_answers(root):
