@@ -83,6 +83,7 @@ from openshard.learning.signals import (
     STALE,
     STRENGTH_MODERATE,
     STRENGTH_STRONG,
+    TEST_SIGNAL_MAX_TERMS,
     LearningIndex,
     LearningSignal,
     derive_signals,
@@ -470,7 +471,7 @@ def _signal(raw: object, now_ts: float) -> LearningSignal:
     return LearningSignal(
         sid, kind, repo, category, subject, samples, stats, strength, freshness,
         _str_list(sources, limit=8), _str_list(receipts, limit=10), _str_list(shards, limit=10),
-        first_seen, last_seen, _str_list(terms, limit=16, item_limit=24), _str_list(areas, limit=6),
+        first_seen, last_seen, _str_list(terms, limit=TEST_SIGNAL_MAX_TERMS, item_limit=24), _str_list(areas, limit=6),
         summary,
     )
 

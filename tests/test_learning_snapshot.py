@@ -34,7 +34,7 @@ from openshard.learning import worker
 from openshard.learning.record import build_learning_record
 from openshard.learning.retrieval import consult
 from openshard.learning.routing import ScopedHistoryEvidence, load_scoped_history
-from openshard.learning.signals import load_learning_index
+from openshard.learning.signals import KIND_TEST, TEST_SIGNAL_MAX_TERMS, load_learning_index
 from openshard.osn.routing import HARNESS
 from openshard.routing.adaptive.history_evidence import load_history_evidence
 from openshard.sync.envelope import build_envelope
@@ -583,6 +583,39 @@ def test_a_malformed_stored_signal_makes_the_snapshot_corrupt(tmp_path, damage):
     bad = _published(repo)
     bad.pop("snapshot_id")
     damage(bad["signals"][0])
+    snap.publish_snapshot(repo / ".openshard", bad)
+    assert _lookup(repo).status == "corrupt"
+
+
+def _long_history(repo_name="shop") -> list[dict]:
+    """A test signal at its term limit: a long task plus words only the test's name has."""
+    entries = []
+    for _ in range(2):
+        e = osn_entry("Fix parser tokens invoice ledger totals rounding currency export import column header footer "
+                      "locale margin gutter spacing", attempts=[("m/a", "failed")], repo=repo_name)
+        e["osn_loop"]["attempts"][0]["verification"]["failed_tests"] = [
+            "tests/test_layout.py::test_mobile_viewport_rejects_negative_widths"]
+        entries.append(e)
+    return entries
+
+
+def test_a_test_signal_at_its_term_limit_is_read_back_and_not_rebuilt(tmp_path, real_learning_scheduler):
+    repo = _seeded(tmp_path, _long_history())
+    _settled(repo, real_learning_scheduler)
+    stored = [s for s in _published(repo)["signals"] if s["kind"] == KIND_TEST]
+    assert [len(s["terms"]) for s in stored] == [TEST_SIGNAL_MAX_TERMS]
+    found = _lookup(repo)
+    assert found.status == "available"
+    [signal] = [s for s in found.index.signals if s.kind == KIND_TEST]
+    [derived] = [s for s in load_learning_index(repo, repo="shop").signals if s.kind == KIND_TEST]
+    assert (signal.signal_id, signal.terms) == (derived.signal_id, derived.terms)
+    assert worker.nudge(_runs_path(repo), found) is False and real_learning_scheduler == []
+
+
+def test_a_signal_with_more_terms_than_any_writer_stores_is_corrupt(tmp_path):
+    repo = _seeded(tmp_path, _long_history())
+    bad = _published(repo)
+    bad["signals"][0]["terms"] = [f"term{i}" for i in range(TEST_SIGNAL_MAX_TERMS + 1)]
     snap.publish_snapshot(repo / ".openshard", bad)
     assert _lookup(repo).status == "corrupt"
 
