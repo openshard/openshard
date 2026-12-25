@@ -1441,16 +1441,15 @@ def _resolve_budget(
 
 def _count_repo_files(repo_root: Path, cap: int = 200) -> int:
     """How many files the repository has, up to *cap* (enough to tell a tiny fixture from a project)."""
+    from openshard.osn.files import iter_files
+
     ignored = {".git", ".openshard", "__pycache__", ".venv", "venv", "node_modules", ".pytest_cache"}
     count = 0
     try:
-        for p in repo_root.rglob("*"):
-            if any(part in ignored for part in p.relative_to(repo_root).parts):
-                continue
-            if p.is_file():
-                count += 1
-                if count >= cap:
-                    break
+        for _ in iter_files(repo_root, skip=ignored):
+            count += 1
+            if count >= cap:
+                break
     except OSError:
         return count
     return count
