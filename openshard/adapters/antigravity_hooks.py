@@ -193,7 +193,7 @@ def _cwd(data: Mapping[str, Any]) -> str | None:
     return None
 
 
-def _first_str(args: Mapping[str, Any], keys: tuple[str, ...], limit: int) -> str | None:
+def _first_str(args: Mapping[str, Any], keys: tuple[str, ...], limit: int | None = None) -> str | None:
     for key in keys:
         value = args.get(key)
         if isinstance(value, str) and value:
@@ -252,7 +252,7 @@ def extract_antigravity_payload(
     if not isinstance(args, dict):
         args = {}
     if kind == TOOL_KIND_COMMAND:
-        payload.command = _first_str(args, _COMMAND_KEYS, 4_000)
+        payload.command = _first_str(args, _COMMAND_KEYS)
         # A non-empty ``error`` already makes this PostToolUseFailure (the
         # agent's failure report). An empty one is never read as a pass: the
         # command may still be running in the background (module docstring).

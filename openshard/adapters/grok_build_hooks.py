@@ -212,7 +212,7 @@ def resolve_event_name(data: Mapping[str, Any], event_override: str | None) -> s
     return None
 
 
-def _first_str(args: Mapping[str, Any], keys: tuple[str, ...], limit: int) -> str | None:
+def _first_str(args: Mapping[str, Any], keys: tuple[str, ...], limit: int | None = None) -> str | None:
     for key in keys:
         value = args.get(key)
         if isinstance(value, str) and value:
@@ -301,7 +301,7 @@ def extract_grok_build_payload(
         if not isinstance(tool_input, dict):
             tool_input = {}
         if kind == TOOL_KIND_COMMAND:
-            payload.command = _first_str(tool_input, ("command",), 4_000)
+            payload.command = _first_str(tool_input, ("command",))
             if name == "PostToolUse":
                 payload.command_exit_code = _terminal_exit_code(data)
         elif kind == TOOL_KIND_FILE:
