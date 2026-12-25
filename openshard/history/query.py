@@ -103,7 +103,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
-from openshard.history.brief_records import BriefRecords, whole_record
+from openshard.history.brief_records import SETTLED_SECONDS, BriefRecords, file_fingerprint, whole_record
 from openshard.history.event import events_from_entry, tool_identity
 from openshard.history.metrics import load_runs
 from openshard.history.receipt_identity import is_receipt_id, stored_receipt_id
@@ -266,21 +266,6 @@ def _in_repo(groups: list[_ShardGroup], repo: str | None) -> list[_ShardGroup]:
     return [g for g in groups if entry_matches_repo(g.latest[1], repo)] if repo else groups
 
 
-# A file changed this recently may change again without its size or timestamp
-# moving (coarse filesystem clocks, same-length in-place line updates), so it is
-# read again rather than trusted.
-_SETTLED_SECONDS = 2.0
-
-
-def _fingerprint(path: Path) -> tuple[int, int, int] | None:
-    """``(inode, size, mtime)`` of *path*, or None when there is no such file."""
-    try:
-        st = path.stat()
-    except OSError:
-        return None
-    return (st.st_ino, st.st_size, st.st_mtime_ns)
-
-
 class HistoryCache:
     """Parsed history kept between calls by one long-lived reader (the MCP server).
 
@@ -291,7 +276,7 @@ class HistoryCache:
 
     * both files unchanged and settled: the previous groups are returned;
     * anything else (appended, updated in place, replaced, deleted, or simply
-      written in the last ``_SETTLED_SECONDS``): the files are read again, and
+      written in the last ``SETTLED_SECONDS``): the files are read again, and
       only lines that differ are parsed again.
 
     Answers are the same as without a cache. Cached entries are shared between
@@ -314,7 +299,7 @@ class HistoryCache:
         with self._lock:
             now = time.time()
             today = datetime.now(UTC).date()  # an entry without a timestamp gets an id dated today
-            files = (_fingerprint(history_dir / "runs.jsonl"), _fingerprint(history_dir / ATTESTATIONS_FILENAME))
+            files = (file_fingerprint(history_dir / "runs.jsonl"), file_fingerprint(history_dir / ATTESTATIONS_FILENAME))
             key = (history_dir, today, files)
             if key == self._key:
                 return list(self._groups)
@@ -329,7 +314,7 @@ class HistoryCache:
                 self._attestations = attestations
             groups = _group_entries(entries, attestations=self._attestations)
             groups.sort(key=lambda g: g.sort_key, reverse=True)
-            settled = all(f is None or f[2] / 1e9 < now - _SETTLED_SECONDS for f in files)
+            settled = all(f is None or f[2] / 1e9 < now - SETTLED_SECONDS for f in files)
             self._key = key if settled else (history_dir, today, None)
             self._groups = groups
             return list(groups)

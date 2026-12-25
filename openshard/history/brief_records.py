@@ -87,6 +87,21 @@ def whole_record(entry: dict) -> dict:
     return coerced_record(parsed)
 
 
+# A file changed this recently may change again without its size or timestamp
+# moving (coarse filesystem clocks, same-length in-place line updates), so it is
+# read again rather than trusted.
+SETTLED_SECONDS = 2.0
+
+
+def file_fingerprint(path: Path) -> tuple[int, int, int] | None:
+    """``(inode, size, mtime)`` of *path*, or None when there is no such file."""
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return (st.st_ino, st.st_size, st.st_mtime_ns)
+
+
 class BriefRecords:
     """The records of one history file, read again on every ``load``.
 
@@ -125,4 +140,4 @@ class BriefRecords:
         return records
 
 
-__all__ = ["BRIEF_FIELDS", "BriefRecord", "BriefRecords", "whole_record"]
+__all__ = ["BRIEF_FIELDS", "SETTLED_SECONDS", "BriefRecord", "BriefRecords", "file_fingerprint", "whole_record"]
