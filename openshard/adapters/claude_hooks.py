@@ -172,9 +172,8 @@ from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
-from openshard.adapters import claude_session_fidelity as fidelity
-from openshard.adapters import claude_stop_failure as stop_failure
 from openshard.adapters import (
+    agent_control_log,
     claude_subagents,
     codex_turn,
     hook_approvals,
@@ -182,6 +181,8 @@ from openshard.adapters import (
     steering,
     task_continuation,
 )
+from openshard.adapters import claude_session_fidelity as fidelity
+from openshard.adapters import claude_stop_failure as stop_failure
 from openshard.adapters import claude_turn_receipts as turns
 from openshard.adapters.agent_env import agent_host_or_none as _agent_host_or_none
 from openshard.adapters.agent_env import agent_provider_or_none as _agent_provider_or_none
@@ -3380,6 +3381,7 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
     if buf.get("correlation_conflicts"):
         entry["capture"]["correlation_conflicts"] = _stored_count(buf["correlation_conflicts"])
     _stamp_git_outcome(entry, buf)
+    agent_control_log.stamp(entry, buf, repo_root)  # what the control hook refused or sent to a person
     merge_check.stamp(entry, buf)  # finalisation-time comparison with the default branch, when made
     files_base = _stamp_files_base(entry, buf)  # set when the agent switched branch
     _stamp_line_counts(entry, repo_root, changed_files, files_source, files_truncated, base=files_base)
@@ -3473,12 +3475,9 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
             entry[REPO_IDENTITY_FIELD] = identity
     except Exception:
         pass
+    from openshard.learning import external
 
-    from openshard.learning.external import captured_learning
-
-    learning = captured_learning(repo_root, profile.key, str(buf.get("session_id") or ""), str(buf.get("started_at") or ""))
-    if learning is not None:
-        entry["learning"] = learning
+    external.stamp(entry, buf, repo_root, profile.key)
     steering.stamp(entry, buf)  # reads the session log's new lines first, so it may stage Events
     entry["events"] = [dict(e) for e in buf["events"] if isinstance(e, dict)] + file_events
     stamp_gaming_signals(entry, buf, repo_root)  # observations only; never changes the verdict

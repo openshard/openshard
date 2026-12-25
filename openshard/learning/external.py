@@ -115,6 +115,13 @@ def emit_hook(stream: Any, output: Any, agent: str, *, env: Any = None, hosted: 
                 pass
 
 
+def stamp(entry: dict, buf: dict, root: Path, agent: str) -> None:
+    """``entry["learning"]``: the last handoff in this capture segment, when there was one."""
+    learning = captured_learning(root, agent, str(buf.get("session_id") or ""), str(buf.get("started_at") or ""))
+    if learning is not None:
+        entry["learning"] = learning
+
+
 def captured_learning(root: Path, agent: str, session: str, started_at: str) -> dict | None:
     """Last handoff in this capture segment, bounded and privacy-projected.
 

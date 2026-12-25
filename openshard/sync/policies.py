@@ -218,7 +218,7 @@ def _parse_policy_document(value: Any) -> dict[str, Any] | None:
     }
 
 
-def _parse_response(body: bytes, *, organisation_id: str) -> OrganisationPolicyState | None:
+def parse_policy_response(body: bytes, *, organisation_id: str) -> OrganisationPolicyState | None:
     try:
         data = json.loads(body[:_MAX_BODY_BYTES].decode("utf-8", "replace"))
     except ValueError:
@@ -290,7 +290,7 @@ def fetch_organisation_policy(
         return None
     if len(body) > _MAX_BODY_BYTES:
         return None
-    return _parse_response(body, organisation_id=link.organisation_id)
+    return parse_policy_response(body, organisation_id=link.organisation_id)
 
 
 def resolve_organisation_policy(

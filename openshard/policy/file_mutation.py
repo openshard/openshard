@@ -61,19 +61,21 @@ def evaluate_file_write(
     *,
     blocked_patterns: tuple[str, ...] = (),
     approval_patterns: tuple[str, ...] = (),
+    builtin: bool = True,
 ) -> PolicyDecision:
     """Evaluate a proposed write to *rel* (repo-relative). Pure; no I/O.
 
     Organisation patterns can only tighten the built-in policy. A built-in
     deny always wins, then organisation denies, then either source may require
-    approval.
+    approval. ``builtin=False`` applies the organisation's patterns alone
+    (another agent's writes, ``policy/agent_gate.py``).
     """
-    if ":" in rel:  # NTFS alternate data streams / drive-relative forms
+    if builtin and ":" in rel:  # NTFS alternate data streams / drive-relative forms
         return make_deny(
             ACTION_FILE_WRITE, rel, "path contains ':' (alternate stream or drive form)",
             source=SOURCE, severity="high",
         )
-    if _matches(rel, _DENY_PATTERNS):
+    if builtin and _matches(rel, _DENY_PATTERNS):
         return make_deny(
             ACTION_FILE_WRITE, rel, "protected path (secrets/VCS/OpenShard state)",
             source=SOURCE, severity="high",
@@ -83,7 +85,7 @@ def evaluate_file_write(
             ACTION_FILE_WRITE, rel, "blocked by organisation write-path policy",
             source="organisation_policy", severity="high",
         )
-    if _matches(rel, _ASK_PATTERNS):
+    if builtin and _matches(rel, _ASK_PATTERNS):
         return make_ask(ACTION_FILE_WRITE, rel, "sensitive path requires approval", source=SOURCE)
     if approval_patterns and _matches(rel, approval_patterns):
         return make_ask(
