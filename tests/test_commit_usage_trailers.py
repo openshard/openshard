@@ -329,3 +329,25 @@ def test_the_hook_adds_no_usage_outside_a_cloud_commit_of_ones_own(repo, tmp_pat
 
 def test_no_true_number_adds_nothing_and_never_blocks(repo, tmp_path):
     assert _hook_commit(repo, {"CLAUDE_CODE_REMOTE": "true"}) == "Do the work\n"  # no transcript at all
+
+
+@pytest.mark.skipif(BASH is None or not shutil.which("jq"), reason="requires bash and jq")
+@pytest.mark.parametrize("total,hour", [("4000", "1000"), ("", "4194"), ("0", "0"), ("", "")])
+def test_workflow_preserves_cache_duration_in_hosted_payload(total, hour):
+    workflow = Path(__file__).parents[1] / ".github/workflows/openshard-cloud-receipts.yml"
+    steps = yaml.safe_load(workflow.read_text())["jobs"]["capture"]["steps"]
+    run = next(s["run"] for s in steps if "payload=$(jq -cn" in s.get("run", ""))
+    block = run.split("payload=$(jq -cn", 1)[1].split("\n\n", 1)[0]
+    command = (
+        "set -e\ncost_is_estimate=false duration=1 checks='[]' files='[]' files_truncated=false\n"
+        "added=0 removed=0 attach_only=false change_findings='[]' steering=null\n"
+        'payload=$(jq -cn' + block + '\nprintf "%s" "$payload"'
+    )
+    env = dict(os.environ, tokens_cache_creation=total, tokens_cache_creation_1h=hour)
+    result = subprocess.run([str(BASH), "-c", command], text=True, capture_output=True, check=True, env=env)
+    payload = json.loads(result.stdout)
+    assert payload["tokens_cache_creation"] == (int(total) if total else None)
+    if hour:
+        assert payload["tokens_cache_creation_1h"] == int(hour)
+    else:
+        assert "tokens_cache_creation_1h" not in payload
