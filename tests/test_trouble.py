@@ -66,20 +66,25 @@ def test_many_failing_at_once_leave_a_whole_file(tmp_path):
 def test_one_bad_moment_does_not_stop_a_cloud_session_being_sent(monkeypatch, tmp_path):
     """An error outside ``flush`` used to end the sending thread for good, with nothing recorded."""
     stop, sent, reads = threading.Event(), [], []
+    env = {"OPENSHARD_HOME": str(tmp_path)}
 
-    def attachment(_env):
+    # A service an earlier test stopped can still have its sending thread for a few
+    # seconds. That thread meets these fakes too, with its own env: it must not count.
+    def attachment(for_env):
+        if for_env is not env:
+            return None
         reads.append(1)
         return _boom() if len(reads) == 1 else object()
 
-    def flush(_env, **_kwargs):
-        sent.append(1)
-        stop.set()
+    def flush(for_env, **_kwargs):
+        if for_env is env:
+            sent.append(1)
+            stop.set()
         return collector.RemoteFlushReport()
 
     monkeypatch.setattr(collector, "FLUSH_INTERVAL_SECONDS", 0.01)
     monkeypatch.setattr(collector, "resolve_attachment", attachment)
     monkeypatch.setattr(collector, "flush", flush)
-    env = {"OPENSHARD_HOME": str(tmp_path)}
     thread = threading.Thread(target=collector.flush_periodically, args=(stop,), kwargs={"env": env})
     thread.start()
     thread.join(10)
