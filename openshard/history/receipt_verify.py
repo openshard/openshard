@@ -249,9 +249,29 @@ def _lines_for(history_dir: Path, receipt_id: str) -> list[dict]:
     return [ln for ln in rs.read_sidecar(history_dir) if rs._line_receipt_id(ln) == receipt_id]
 
 
-def verify_local(runs_path: Path, stored_entry: dict, index: int) -> SignatureVerdict:
+@dataclass(frozen=True)
+class _LocalSeals:
+    """What a check reads besides the record itself, read once for a whole listing."""
+
+    lines: dict[str, list[dict]]  # receipt id -> its sidecar lines, oldest first
+    attestations: list[dict]
+    ring: dict[str, rk.PublicKey]
+
+
+def _read_local_seals(history_dir: Path) -> _LocalSeals:
+    lines: dict[str, list[dict]] = {}
+    for line in rs.read_sidecar(history_dir):
+        receipt_id = rs._line_receipt_id(line)
+        if receipt_id is not None:
+            lines.setdefault(receipt_id, []).append(line)
+    return _LocalSeals(lines, rs._attestations(history_dir), rk.keyring())
+
+
+def verify_local(
+    runs_path: Path, stored_entry: dict, index: int, *, local: _LocalSeals | None = None,
+) -> SignatureVerdict:
     """Check one stored record against this repository's sidecar and the keys
-    trusted here. Never creates a key."""
+    trusted here (*local* when the caller already read them). Never creates a key."""
     history_dir = Path(runs_path).parent
     receipt_id = stored_receipt_id(stored_entry)
     if receipt_id is None:
@@ -259,9 +279,12 @@ def verify_local(runs_path: Path, stored_entry: dict, index: int) -> SignatureVe
         integrity = verify_shard_hash(stored_entry)["status"]
         reason = "no_receipt_id" if integrity == "valid" else f"content_hash_{integrity}"
         return SignatureVerdict(rs.VERDICT_NOT_SIGNED, reason, None, "local", content_hash_status=integrity)
-    projection = rs.receipt_projection(stored_entry, index, rs._attestations(history_dir))
-    return evaluate(_lines_for(history_dir, receipt_id), receipt_id=receipt_id, source="local",
-                    ring=rk.keyring(), record=stored_entry, projection=projection)
+    attestations = local.attestations if local is not None else rs._attestations(history_dir)
+    projection = rs.receipt_projection(stored_entry, index, attestations)
+    lines = local.lines.get(receipt_id, []) if local is not None else _lines_for(history_dir, receipt_id)
+    return evaluate(lines, receipt_id=receipt_id, source="local",
+                    ring=local.ring if local is not None else rk.keyring(),
+                    record=stored_entry, projection=projection)
 
 
 def status_label(result: SignatureVerdict) -> str:
@@ -271,10 +294,12 @@ def status_label(result: SignatureVerdict) -> str:
     return rs.signature_label(rs.SignatureCheck(verdict, result.reason, result.keyid))
 
 
-def signature_status(runs_path: Path, stored_entry: dict, index: int) -> dict:
+def signature_status(
+    runs_path: Path, stored_entry: dict, index: int, *, local: _LocalSeals | None = None,
+) -> dict:
     """``signature_status`` for ``last --json`` and ``history --json`` rows. Never raises."""
     try:
-        result = verify_local(runs_path, stored_entry, index)
+        result = verify_local(runs_path, stored_entry, index, local=local)
     except Exception:  # a view must render even when the check cannot run
         return {"verdict": None, "reason": "check_failed", "label": "Seal not checked", "keyid": None,
                 "signature_checked": False, "verdict_rules": rs.VERDICT_RULES_VERSION}
@@ -284,7 +309,8 @@ def signature_status(runs_path: Path, stored_entry: dict, index: int) -> dict:
 
 
 def attach_signature_status(rows: list[dict], runs_path: Path) -> None:
-    """Add ``signature_status`` to each ``history --json`` row, from one read of the history."""
+    """Add ``signature_status`` to each ``history --json`` row, from one read of
+    the history, the seals, the attestations and the keys. Every row is still checked."""
     from openshard.history.store import load_history
 
     try:
@@ -292,9 +318,15 @@ def attach_signature_status(rows: list[dict], runs_path: Path) -> None:
     except Exception:
         stored = []
     latest = {rid: (i, e) for i, e in enumerate(stored) if (rid := stored_receipt_id(e))}
-    for row in rows:
-        found = latest.get(row.get("receipt_id") or "")
-        row["signature_status"] = signature_status(runs_path, found[1], found[0]) if found else None
+    found_rows = [latest.get(row.get("receipt_id") or "") for row in rows]
+    local = None
+    if any(found_rows):
+        try:
+            local = _read_local_seals(Path(runs_path).parent)
+        except Exception:  # each row then reads for itself and reports its own outcome
+            local = None
+    for row, found in zip(rows, found_rows, strict=True):
+        row["signature_status"] = signature_status(runs_path, found[1], found[0], local=local) if found else None
 
 
 # ---------------------------------------------------------------------------
