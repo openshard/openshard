@@ -42,6 +42,9 @@ Reasons (``kind`` values) and what produces them:
 * ``stopped_on_error`` / ``stopped_at_cap`` -- the agent reported that a turn
   ended on an API error, or at its output limit, instead of completing
   (Claude Code ``StopFailure``; ``adapters/claude_stop_failure.py``).
+* ``started_partway`` -- capture began in the middle of a turn (Openshard was
+  installed or enabled while the agent was working), so what it did and spent
+  before that is not in the record (``adapters/claude_hook_coverage.py``).
 
 Nothing here infers a loss: every reason is backed by a counter the
 capture path incremented when it happened, or by the agent's own transcript
@@ -80,12 +83,14 @@ REASON_SESSION_IDLE_SEALED = "session_idle_sealed"
 # Silent hooks: the agent's transcript shows work no hook delivered.
 REASON_TOOL_CALLS_WITHOUT_HOOK = "tool_calls_without_hook"
 REASON_HOOK_EVENTS_STOPPED = "hook_events_stopped"
+# Capture began in the middle of a turn: what the agent did and spent before that is not in the record.
+REASON_STARTED_PARTWAY = "started_partway"
 # How a turn ended when it did not complete, as the agent reported it.
 REASON_STOPPED_ON_ERROR = "stopped_on_error"
 REASON_STOPPED_AT_CAP = "stopped_at_cap"
 VALID_REASONS = frozenset({
     REASON_TOOL_CALLS_WITHOUT_HOOK, REASON_HOOK_EVENTS_STOPPED,
-    REASON_STOPPED_ON_ERROR, REASON_STOPPED_AT_CAP,
+    REASON_STOPPED_ON_ERROR, REASON_STOPPED_AT_CAP, REASON_STARTED_PARTWAY,
     REASON_SESSION_IDLE_SEALED,
     REASON_CORRUPT_QUEUED_EVENT, REASON_DROPPED_HOOK_EVENTS,
     REASON_SESSION_END_NOT_OBSERVED, REASON_INTEGRATION_LIMITATION,
@@ -139,6 +144,8 @@ def reason_detail(kind: str, count: int) -> str:
         return f"{count} {_plural(count, 'tool call', 'tool calls')} in the transcript reached no hook"
     if kind == REASON_HOOK_EVENTS_STOPPED:
         return "hooks stopped arriving while the session continued"
+    if kind == REASON_STARTED_PARTWAY:
+        return "capture started partway through the turn: earlier work, tokens and cost are not included"
     if kind == REASON_STOPPED_ON_ERROR:
         return "the agent reported the turn stopped on an error"
     if kind == REASON_STOPPED_AT_CAP:

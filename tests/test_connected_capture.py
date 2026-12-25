@@ -739,8 +739,8 @@ class TestLookingForReceipts:
         """The session each later look was for."""
         seen: list[str] = []
         real = collector._deliver
-        monkeypatch.setattr(collector, "_deliver", lambda env, link, client, state: (
-            seen.append(state["capture_id"]), real(env, link, client, state))[1])
+        monkeypatch.setattr(collector, "_deliver", lambda env, link, client, state, history: (
+            seen.append(state["capture_id"]), real(env, link, client, state, history))[1])
         return seen
 
     def _tool(self, repo) -> None:

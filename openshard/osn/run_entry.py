@@ -12,6 +12,7 @@ beside the model actually executed, ``applied`` when (behind the
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -482,6 +483,29 @@ def _shadow_provenance(
         return None
 
 
+# A character of ``shard-YYYYMMDD-NNNN`` spelled as a JSON escape. ``json.dumps`` never writes one.
+_ESCAPED_ID_CHARACTER = re.compile(r"\\u00(?:3[0-9]|2[dD]|6[18]|7[23]|64)")
+
+
+def _stored_shard_ids(lines: list[str], *, naming: str) -> set[str]:
+    """The ``shard_id`` of every record in *lines* whose id could contain *naming* (part of a shard id).
+
+    Only lines holding that text, or an escape that could spell it, are
+    parsed: parsing a long history takes seconds, under the lock.
+    """
+    held: set[str] = set()
+    for raw in lines:
+        if naming not in raw and not ("\\u00" in raw and _ESCAPED_ID_CHARACTER.search(raw)):
+            continue
+        try:
+            parsed = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(parsed, dict) and isinstance(parsed.get("shard_id"), str):
+            held.add(parsed["shard_id"])
+    return held
+
+
 def assign_history_shard_id(entry: dict, existing_lines: list[str]) -> dict:
     """Final ``shard_id`` for an OSN entry about to be appended after *existing_lines*.
 
@@ -497,16 +521,11 @@ def assign_history_shard_id(entry: dict, existing_lines: list[str]) -> dict:
     from openshard.history.shard_contract import _make_shard_id
     from openshard.history.shard_hash import SHARD_HASH_FIELD, compute_shard_hash
 
-    taken: set[str] = set()
-    for raw in existing_lines:
-        try:
-            parsed = json.loads(raw)
-        except ValueError:
-            continue
-        if isinstance(parsed, dict) and isinstance(parsed.get("shard_id"), str):
-            taken.add(parsed["shard_id"])
     index = len(existing_lines)
     shard_id = _make_shard_id(entry["timestamp"], index)
+    taken = _stored_shard_ids(existing_lines, naming=shard_id)
+    if shard_id in taken:  # the ids after it, which are of the same day, may be held too
+        taken = _stored_shard_ids(existing_lines, naming=shard_id.rpartition("-")[0] + "-")
     while shard_id in taken:
         index += 1
         shard_id = _make_shard_id(entry["timestamp"], index)

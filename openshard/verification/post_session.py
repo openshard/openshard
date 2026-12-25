@@ -1034,6 +1034,34 @@ def evidence_for_entry(entry: dict, attestations: list[dict]) -> list[dict]:
     return [summarize_attestation(item) for item in matched[-MAX_EVIDENCE:]]
 
 
+class AttestationIndex:
+    """*attestations* by the id they name, for joining them onto a whole listing.
+
+    ``evidence_for_entry`` reads every attestation given to it, and automatic
+    re-runs leave about one per Receipt. Give it ``naming(entry)`` instead of
+    the full list: a superset of what names *entry*, in recorded order, so it
+    still decides and its answer is the same. A list changed later needs a new
+    index.
+    """
+
+    def __init__(self, attestations: list[dict]) -> None:
+        self._by_id: dict[tuple[str, str], list[dict]] = {}
+        for item in attestations:
+            if not isinstance(item, dict):
+                continue
+            for key in ("receipt_id", "run_id"):
+                if isinstance(item.get(key), str):
+                    self._by_id.setdefault((key, item[key]), []).append(item)
+
+    def naming(self, entry: dict) -> list[dict]:
+        """The attestations that may name *entry*: by its ``receipt_id``, else its ``run_id``."""
+        for key in ("receipt_id", "run_id"):
+            value = entry.get(key)
+            if isinstance(value, str) and value:
+                return self._by_id.get((key, value), [])
+        return []
+
+
 def latest_for_entry(entry: dict, attestations: list[dict]) -> dict | None:
     """The later evidence recorded for *entry*, or None when there is none.
 
@@ -1188,6 +1216,7 @@ __all__ = [
     "ATTESTATION_KINDS",
     "KIND_CI",
     "KIND_POST_SESSION",
+    "AttestationIndex",
     "CheckRun",
     "PlannedCheck",
     "NO_CHECKS_DOCS_ONLY",

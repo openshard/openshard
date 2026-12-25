@@ -198,6 +198,73 @@ def test_each_cli_run_is_its_own_shard(tmp_path, monkeypatch):
     assert len(osn_shards) == 2 and all(s.attempt_count == 1 for s in osn_shards)
 
 
+def _spelled_with_escapes(record: dict) -> str:
+    """*record* as JSON with every character of its shard_id written as an escape."""
+    plain = record["shard_id"]
+    return json.dumps(record).replace(plain, "".join(f"\\u{ord(c):04X}" for c in plain))
+
+
+def _id_by_parsing_every_line(timestamp: str, lines: list[str]) -> str:
+    taken = set()
+    for raw in lines:
+        try:
+            parsed = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(parsed, dict) and isinstance(parsed.get("shard_id"), str):
+            taken.add(parsed["shard_id"])
+    n = len(lines) + 1
+    while (candidate := f"shard-{timestamp[:10].replace('-', '')}-{n:04d}") in taken:
+        n += 1
+    return candidate
+
+
+def test_the_shard_id_is_free_whatever_the_history_holds():
+    from openshard.osn.run_entry import assign_history_shard_id
+
+    def held(n: int, **extra) -> dict:
+        return {"shard_id": f"shard-20260801-{n:04d}", **extra}
+
+    noise = ["\n", "not json\n", "[]\n", "null\n", '{"shard_id": 7}\n', '{"note": "shard-20260801-0012"}\n',
+             '{"note": "\\u00e9 \\u2028 \\\\u0073"}\n', '{"shard_id": "shard-20260731-0011"}\n']
+    cases = {
+        "nothing in the way": [],
+        "plain": [json.dumps(held(12))],
+        "several in a row": [json.dumps(held(n)) for n in (12, 13, 14, 16)],
+        "escaped": [_spelled_with_escapes(held(12)), _spelled_with_escapes(held(13)).lower()],
+        "one character escaped": [json.dumps(held(12)).replace("-0012", "\\u002d0012")],
+        "named in another field only": [json.dumps({"parent": "shard-20260801-0012", "shard_id": "x"})],
+        "given twice, the last one wins": ['{"shard_id": "shard-20260801-0012", "shard_id": "x"}'],
+        "cut short": [json.dumps(held(12))[:-1]],
+    }
+    minted = {}
+    for name, rows in cases.items():
+        lines = [*(row + "\n" for row in rows), *noise]
+        lines += ["{}\n"] * (11 - len(lines))
+        entry = assign_history_shard_id({"timestamp": "2026-08-01T10:00:00Z"}, lines)
+        minted[name] = entry["shard_id"]
+        assert minted[name] == _id_by_parsing_every_line("2026-08-01T10:00:00Z", lines), name
+    assert minted["escaped"] != minted["nothing in the way"]
+
+
+def test_choosing_a_shard_id_parses_only_records_that_could_hold_it(monkeypatch):
+    from openshard.osn import run_entry
+
+    lines = [json.dumps({"shard_id": f"shard-20260701-{n:04d}", "summary": "caf\u00e9"}) + "\n" for n in range(200)]
+    lines.append(json.dumps({"shard_id": "shard-20260801-0202"}) + "\n")
+    parsed: list[str] = []
+    real = json.loads
+    monkeypatch.setattr(run_entry.json, "loads", lambda raw: parsed.append(raw) or real(raw))
+    entry = run_entry.assign_history_shard_id({"timestamp": "2026-08-01T10:00:00Z"}, lines)
+    assert entry["shard_id"] == "shard-20260801-0203"
+    assert set(parsed) == set(lines[-1:])
+
+    parsed.clear()
+    lines[-1] = json.dumps({"shard_id": "shard-20260801-0007"}) + "\n"  # same day, not in the way
+    assert run_entry.assign_history_shard_id({"timestamp": "2026-08-01T10:00:00Z"}, lines)["shard_id"].endswith("-0202")
+    assert parsed == []
+
+
 def test_cli_promote_blocked_path_never_written(tmp_path, monkeypatch):
     repo = _git_repo(tmp_path)
     monkeypatch.chdir(repo)

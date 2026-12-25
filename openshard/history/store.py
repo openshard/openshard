@@ -57,10 +57,11 @@ from __future__ import annotations
 import copy
 import datetime
 import json
+import time
 from collections.abc import Callable
 from pathlib import Path
 
-from openshard.history.jsonl_store import amend_last_jsonl, history_file_lock
+from openshard.history.jsonl_store import _redo_path, amend_last_jsonl, history_file_lock
 from openshard.history.shard_hash import (
     INTEGRITY_AS_STORED_FIELD,
     SHARD_HASH_FIELD,
@@ -106,6 +107,63 @@ def _read_settled(runs_path: Path) -> str:
         return runs_path.read_text(encoding="utf-8")
 
 
+# Two writes this close can carry the same mtime, so a file this fresh is always read again.
+_SETTLED_SECONDS = 2.0
+
+
+def _settled_stamp(path: Path) -> tuple[int, ...] | None:
+    """The identity, size and change times of *path*, or None when it is missing or was only just written.
+
+    Also None while a write a crash interrupted waits to be redone, which reading under the lock does.
+    """
+    try:
+        st = path.stat()
+        if _redo_path(path).exists():
+            return None
+    except OSError:
+        return None
+    if time.time_ns() - max(st.st_mtime_ns, st.st_ctime_ns) < _SETTLED_SECONDS * 1e9:
+        return None
+    return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
+
+
+class PassRecords(dict[str, dict]):
+    """``load_history``'s *reuse* for one pass of many loads (every connected session of one flush).
+
+    A load whose file is still the one the last load read does not read it
+    again; after any change it is read again and only unchanged lines keep
+    their records. Holds one file at a time. Make a new one for every pass.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._path: Path | None = None
+        self._stamp: tuple[int, ...] | None = None  # of the file *_records* were read from
+        self._reading: tuple[int, ...] | None = None  # taken before the read, so a write during it shows
+        self._records: list[dict] = []
+
+    def current(self, path: Path) -> list[dict] | None:
+        """The records of *path* when it has not changed since they were read, else None: read it, then ``keep``."""
+        stamp = _settled_stamp(path)
+        if stamp is not None and path == self._path and stamp == self._stamp:
+            return list(self._records)
+        if path != self._path:
+            self.clear()  # never hold two repositories' histories
+        self._path, self._stamp, self._reading, self._records = path, None, stamp, []
+        return None
+
+    def keep(self, records: list[dict]) -> None:
+        self._records, self._stamp = list(records), self._reading
+
+
+def coerced_record(stored: dict) -> dict:
+    """*stored* as ``load_history(coerce=True)`` presents it: a coerced copy that
+    carries the integrity verdict of the record as stored. *stored* is not changed."""
+    record = coerce_shard_entry(stored, stamp_hash=False)
+    record[INTEGRITY_AS_STORED_FIELD] = verify_shard_hash(stored)["status"]
+    return record
+
+
 def load_history(
     runs_path: Path, *, coerce: bool = True, reuse: dict[str, dict] | None = None,
 ) -> list[dict]:
@@ -132,9 +190,13 @@ def load_history(
     line that is byte-for-byte unchanged keeps its record; any other line is
     parsed, verified and coerced as usual. It is updated in place to hold the
     lines of this load only. The caller must never mutate the records. Used
-    with ``coerce=True`` only.
+    with ``coerce=True`` only. A ``PassRecords`` also skips reading an unchanged
+    file.
     """
     runs_path = Path(runs_path)
+    held = reuse if coerce and isinstance(reuse, PassRecords) else None
+    if held is not None and (unchanged := held.current(runs_path)) is not None:
+        return unchanged
     previous = dict(reuse) if reuse is not None and coerce else {}
     if reuse is not None:
         reuse.clear()
@@ -156,13 +218,14 @@ def load_history(
             continue
         parsed.pop(INTEGRITY_AS_STORED_FIELD, None)
         if coerce:
-            record = coerce_shard_entry(parsed, stamp_hash=False)
-            record[INTEGRITY_AS_STORED_FIELD] = verify_shard_hash(parsed)["status"]
+            record = coerced_record(parsed)
             records.append(record)
             if reuse is not None:
                 reuse[line] = record
         else:
             records.append(parsed)
+    if held is not None:
+        held.keep(records)
     return records
 
 

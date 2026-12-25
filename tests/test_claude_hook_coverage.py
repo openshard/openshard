@@ -329,3 +329,42 @@ def test_sync_payload_carries_gaps_only_through_the_existing_completeness_reason
     assert "2 tool calls in the transcript reached no hook" in payload
     for leaked in ("hook_coverage", "hook_config_hash", "ok_settled", "SECRET INPUT", "RAW TOOL OUTPUT"):
         assert leaked not in payload
+
+
+def _partway(repo: Path, *, between: str | None = None, last: str = "tool") -> dict:
+    """A turn whose first hook is a tool call: Openshard arrived while (or after) the agent was working."""
+    transcript = Transcript()
+    earlier = _now() - timedelta(minutes=3)
+    if last == "tool":
+        transcript.tool("Bash", earlier)
+    else:
+        transcript.text(earlier)
+    if between is not None:
+        transcript._append({"type": "user", "sessionId": SID, "timestamp": _stamp(earlier + timedelta(seconds=5)),
+                            "message": {"role": "user", "content": between}})
+    transcript.tool("Bash", _now())
+    _tool_hook(repo)
+    _run(repo, "Stop", stop_hook_active=False)
+    return _entry(repo)
+
+
+def test_a_turn_already_running_when_capture_began_says_its_cost_is_partial(repo):
+    entry = _partway(repo)
+    assert _reasons(entry)["started_partway"]["detail"].startswith("capture started partway through the turn")
+    assert entry["capture"]["completeness"]["status"] == "incomplete"
+    assert "RAW" not in json.dumps(entry)
+
+
+@pytest.mark.parametrize("fields", [{"between": "Now tidy the module"}, {"last": "text"}])
+def test_a_turn_seen_from_its_start_is_not_called_partial(repo, fields):
+    assert "started_partway" not in _reasons(_partway(repo, **fields))
+
+
+def test_a_prompt_that_reached_a_hook_is_a_start(repo):
+    transcript = Transcript()
+    transcript.tool("Bash", _now() - timedelta(minutes=3))
+    _run(repo, "UserPromptSubmit", prompt="Tidy the module")
+    transcript.tool("Bash", _now())
+    _tool_hook(repo)
+    _run(repo, "Stop", stop_hook_active=False)
+    assert "started_partway" not in _reasons(_entry(repo))

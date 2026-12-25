@@ -549,11 +549,11 @@ class RunPipeline:
             if _log_p.exists():
                 with _log_p.open("r", encoding="utf-8") as _lf:
                     _receipt_index = sum(1 for _ in _lf)
-        except Exception:
+        except OSError:  # a history that is not UTF-8 raises: stop here, not after a model call
             pass
         from openshard.history.run_attempt import resolve_shard_for_attempt
         _resolved_shard_id, _resolved_attempt_number = resolve_shard_for_attempt(
-            self._shard_id, load_runs(), _run_id, _receipt_index,
+            self._shard_id, load_runs() if self._shard_id else [], _run_id, _receipt_index,
         )
 
         opencode_mode = (effective_executor == "opencode")

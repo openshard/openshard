@@ -259,7 +259,24 @@ class VerificationEvidence:
 # ---------------------------------------------------------------------------
 
 
+# Names the scrub below returned exactly as given. A history repeats a few names
+# thousands of times. Only the scrub's own output is held, never a value it changed.
+_CLEAN_NAMES: set[str] = set()
+_MAX_CLEAN_NAMES = 4096
+
+
 def _check_name_text(value: str) -> str | None:
+    if value in _CLEAN_NAMES:
+        return value
+    name = _scrubbed_name(value)
+    if name == value:
+        if len(_CLEAN_NAMES) >= _MAX_CLEAN_NAMES:
+            _CLEAN_NAMES.clear()
+        _CLEAN_NAMES.add(name)
+    return name
+
+
+def _scrubbed_name(value: str) -> str | None:
     try:
         from openshard.safety.sanitize import sanitize_words
         from openshard.security.redaction import scrub_sensitive_text

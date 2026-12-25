@@ -16,7 +16,9 @@ from textual.widgets import Label, Static, TextArea
 from openshard.history.session_events import SessionEventWriter, _truncate
 from openshard.tui.ask_mode import answer_ask_mode
 from openshard.tui.commands import TuiCommand, parse_tui_input
+from openshard.tui.markup import escape_markup, styled
 from openshard.tui.plan_mode import answer_plan_mode
+from openshard.tui.transcript import Transcript
 
 _BRAND_ANSI_SHADOW = (
     "██████╗ ██████╗ ███████╗███╗   ██╗███████╗██╗  ██╗ █████╗ ██████╗ ██████╗\n"
@@ -27,6 +29,7 @@ _BRAND_ANSI_SHADOW = (
     " ╚═════╝ ╚═╝     ╚══════╝╚═╝  ╚═══╝╚══════╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═════╝"
 )
 _BRAND_FALLBACK = "✦ OpenShard"
+_ORANGE = "#ff8c00"  # hex, because Textual and Rich spell this colour's name differently
 _BRAND_MIN_WIDTH = 100  # conservative threshold; avoids Windows Terminal wrapping/clipping
 
 try:
@@ -132,15 +135,16 @@ def _render_pack_detail(pack_id: str | None) -> str:
 def _render_user_block(text: str) -> str:
     # v1: styled label + guide line; v2 will add action/file/check sub-blocks
     rail = "[blue]│[/blue]"
-    lines = text.split("\n")
+    lines = escape_markup(text).split("\n")
     header = f"{rail}  [bold]YOU[/bold]"
     body = "\n".join(f"{rail}  {line}" for line in lines)
     return f"{header}\n{body}\n"
 
 
-def _render_openshard_block(text: str) -> str:
-    # v1: styled label only; body unchanged to preserve receipt alignment
-    return f"[dark_orange]OPENSHARD[/dark_orange]\n{text}\n"
+def _render_openshard_block(text: str, *, summary_markup: str = "") -> str:
+    # v1: styled label only; body unchanged to preserve receipt alignment.
+    # ``text`` is shown literally; only ``summary_markup`` may carry the app's own tags.
+    return f"[{_ORANGE}]OPENSHARD[/{_ORANGE}]\n{summary_markup}{escape_markup(text)}\n"
 
 
 def _extract_receipt_block(output: str) -> str | None:
@@ -294,7 +298,7 @@ class OpenShardTui(App):
         self._path = path or Path.cwd()
         self._git_info: dict = {}
         self._guardrails: dict = {}
-        self._output_lines: list[str] = []
+        self._transcript = Transcript()
         self._run_in_progress: bool = False
         self._run_start: float = 0.0
         self._pack_suffix: str = ""
@@ -309,7 +313,10 @@ class OpenShardTui(App):
                 yield Static(TAGLINE, id="header-tagline")
                 yield Static("", id="header-project")
             yield Static(_VERSION, id="header-version")
-        yield ScrollableContainer(Static("", id="output-content"), id="output-panel")
+        output = Static("", id="output-content")
+        # The transcript never holds links, and looking for them visits every row on each redraw.
+        output.auto_links = False
+        yield ScrollableContainer(output, id="output-panel")
         with Horizontal(id="mode-strip"):
             yield Static(_MODE_STRIP_DEFAULT, id="mode-strip-left")
             yield Static("Agent: OpenShard Native (OSN)", id="mode-strip-right")
@@ -355,8 +362,8 @@ class OpenShardTui(App):
         branch = gi.get("branch", "unknown")
         labels = f"[dim]{'PROJECT':<{col}}{'BRANCH':<{col}}REPO[/dim]"
         values = (
-            f"[white]{pname:<{col}}[/white]"
-            f"[white]{branch:<{col}}[/white]"
+            f"{styled('white', f'{pname:<{col}}')}"
+            f"{styled('white', f'{branch:<{col}}')}"
             f"[{color}]{state_label}[/{color}]"
         )
         self.query_one("#header-project", Static).update(f"{labels}\n{values}")
@@ -454,7 +461,7 @@ class OpenShardTui(App):
         if len(task_text) > 60:
             short += "…"
         self.query_one("#mode-strip-left", Static).update(
-            f"[dim]  ● Executing: {short}  (0s)[/dim]"
+            styled("dim", f"  ● Executing: {short}  (0s)")
         )
         self.set_timer(1.0, self._tick_run_status)
 
@@ -545,11 +552,13 @@ class OpenShardTui(App):
             if _action_summary:
                 _raw_display = _strip_run_timeline_block(_raw_display)
             _run_display = _raw_display.rstrip("\n") + "\n" + status
-            display = ("\n" + _action_summary + "\n" + _run_display) if _action_summary else _run_display
+            summary_markup = f"\n{_action_summary}\n" if _action_summary else ""
+            display = _run_display
         else:
+            summary_markup = ""
             display = output.rstrip("\n") + "\n" + status
 
-        self._append_output(_render_openshard_block(display))
+        self._append_output(_render_openshard_block(display, summary_markup=summary_markup))
 
         self._session_writer.write(
             "openshard_response",
@@ -564,10 +573,9 @@ class OpenShardTui(App):
             self._refresh_widgets()
 
     def _append_output(self, text: str) -> None:
-        self._output_lines.append(text)
-        self.query_one("#output-content", Static).update("\n".join(self._output_lines))
+        self.query_one("#output-content", Static).update(self._transcript.append(text))
         self.query_one("#output-panel", ScrollableContainer).scroll_end(animate=False)
 
     def _clear_output(self) -> None:
-        self._output_lines.clear()
+        self._transcript = Transcript()
         self.query_one("#output-content", Static).update("")

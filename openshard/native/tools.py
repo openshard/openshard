@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import subprocess
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -136,6 +137,40 @@ _BINARY_SUFFIXES: frozenset[str] = frozenset({
 })
 
 
+def _walk(top: Path, repo_resolved: Path, unwanted: frozenset[str]) -> Iterator[tuple[str, str, list[str]]]:
+    """``(folder, what to put before a name in it to get its path in the repository, names)`` under *top*.
+
+    Leaves out ignored folders and names whose suffix is *unwanted*. String
+    work only: building a ``Path`` for every file and folder is most of the
+    cost of listing a large repository.
+    """
+    try:
+        inside = str(top.relative_to(repo_resolved))
+    except ValueError:
+        return
+    before = "" if inside == "." else inside + os.sep
+    cut = len(str(top))
+    endings = tuple(unwanted)
+    for dirpath, dirnames, filenames in os.walk(str(top)):
+        dirnames[:] = [d for d in dirnames if d not in _IGNORE_DIRS]
+        below = dirpath[cut:].strip(os.sep)
+        yield dirpath, before + (below + os.sep if below else ""), [
+            f for f in filenames if not (f.endswith(endings) and Path(f).suffix in unwanted)
+        ]
+
+
+def _lines_to_search(path: str, query_lower: str) -> list[str]:
+    """The file's lines, or none of them when no line can hold *query_lower*. Raises ``OSError``."""
+    with open(path, "rb", buffering=0) as fh:
+        data = fh.readall()
+    if data.isascii() and query_lower.encode("utf-8", "surrogatepass") not in data.lower():
+        return []
+    text = data.decode("utf-8", "replace")
+    # No line separator affects how the letters beside it are lowered, so a
+    # line holds the query only if the whole text does.
+    return text.splitlines() if query_lower in text.lower() else []
+
+
 def _exec_list_files(repo_root: Path, subdir: str = ".") -> NativeToolResult:
     try:
         if subdir == ".":
@@ -148,17 +183,8 @@ def _exec_list_files(repo_root: Path, subdir: str = ".") -> NativeToolResult:
     repo_resolved = repo_root.resolve()
     paths: list[str] = []
 
-    for dirpath, dirnames, filenames in os.walk(base):
-        dirnames[:] = [d for d in dirnames if d not in _IGNORE_DIRS]
-        for fname in filenames:
-            if Path(fname).suffix in _IGNORE_SUFFIXES:
-                continue
-            full = Path(dirpath) / fname
-            try:
-                rel = full.relative_to(repo_resolved)
-                paths.append(str(rel))
-            except ValueError:
-                continue
+    for _, prefix, names in _walk(base, repo_resolved, _IGNORE_SUFFIXES):
+        paths.extend(prefix + name for name in names)
 
     output = "\n".join(sorted(paths))
     return NativeToolResult(tool_name="list_files", ok=True, output=output)
@@ -188,24 +214,15 @@ def _exec_search_repo(
     matches: list[str] = []
     truncated = False
 
-    for dirpath, dirnames, filenames in os.walk(repo_resolved):
-        dirnames[:] = [d for d in dirnames if d not in _IGNORE_DIRS]
-        for fname in filenames:
-            p = Path(fname)
-            if p.suffix in _IGNORE_SUFFIXES or p.suffix in _BINARY_SUFFIXES:
-                continue
-            full = Path(dirpath) / fname
+    for dirpath, prefix, names in _walk(repo_resolved, repo_resolved, _IGNORE_SUFFIXES | _BINARY_SUFFIXES):
+        for name in names:
             try:
-                rel = str(full.relative_to(repo_resolved))
-            except ValueError:
-                continue
-            try:
-                text = full.read_text(encoding="utf-8", errors="replace")
+                lines = _lines_to_search(os.path.join(dirpath, name), query_lower)
             except OSError:
                 continue
-            for lineno, line in enumerate(text.splitlines(), start=1):
+            for lineno, line in enumerate(lines, start=1):
                 if query_lower in line.lower():
-                    matches.append(f"{rel}:{lineno}:{line.rstrip()}")
+                    matches.append(f"{prefix}{name}:{lineno}:{line.rstrip()}")
                     if len(matches) >= max_matches_int:
                         truncated = True
                         break
