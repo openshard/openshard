@@ -22,7 +22,8 @@ MAX_FAILED_TESTS = 5
 MAX_ID_CHARS = 160
 
 _PYTEST = re.compile(r"^(?:FAILED|ERROR)\s+([\w./\\-]+\.py)((?:::[A-Za-z_]\w*)+)(?:\[[^\]\n]*\])?", re.M)
-_JS = re.compile(r"^\s*(?:FAIL|×|✕)\s+([\w./\\-]+\.(?:test|spec)\.[cm]?[jt]sx?)\b", re.M)
+# ``[^\S\n]``, not ``\s``, which would scan a gap of blank lines again from each one.
+_JS = re.compile(r"^[^\S\n]*(?:FAIL|×|✕)\s+([\w./\\-]+\.(?:test|spec)\.[cm]?[jt]sx?)\b", re.M)
 # Colour (FORCE_COLOR) output: OSC sequences such as hyperlinks (ESC]...BEL or
 # ESC]...ESC\), CSI sequences (ESC[ params final-byte) and other two-byte escapes.
 _ANSI = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[@-Z\\-_]")
