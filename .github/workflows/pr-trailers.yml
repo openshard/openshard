@@ -15,10 +15,13 @@ name: PR Trailers
 # edits Blacksmith makes more than an hour after the pull request was opened.
 # The two can then never undo each other's edits forever. The time of the edit
 # counts, not the time the job got a machine.
+#
+# Runs on a push too: GitHub starts nothing for a pull request opened with a
+# merge conflict, so the push that fixes the conflict is the first chance.
 
 on:
   pull_request:
-    types: [opened, edited, reopened]
+    types: [opened, edited, reopened, synchronize]
 
 permissions: {}
 
