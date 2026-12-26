@@ -221,9 +221,11 @@ def _sandbox_diff(repo_root: Path, sandbox: Path, rels: list[str], *, limit: int
     for rel in rels:
         try:
             after_p = resolve_safe_repo_path(sandbox, rel)
+            before_p = resolve_safe_repo_path(repo_root, rel)
         except UnsafePathError:
             continue
-        before_p = repo_root / rel
+        if is_protected_path(rel) or is_protected_path(before_p.relative_to(repo_root.resolve()).as_posix()):
+            continue  # never shown to a model, not even the repository's own side
         before = before_p.read_text(encoding="utf-8", errors="replace").splitlines() if before_p.is_file() else []
         after = after_p.read_text(encoding="utf-8", errors="replace").splitlines() if after_p.is_file() else []
         diff = difflib.unified_diff(before, after, fromfile=f"a/{rel}", tofile=f"b/{rel}", lineterm="")
@@ -667,6 +669,13 @@ def _posix_paths(text: str, kind: str) -> str:
     return "\n".join(out)
 
 
+def _refuse_protected(rec: ActionRecord) -> None:
+    rec.decision, rec.decision_source = DECISION_DENY, "file_mutation_policy"
+    rec.decision_reason = "protected path (secrets/VCS/OpenShard state)"
+    rec.error_class, rec.ok = ERROR_PROTECTED_PATH, False
+    rec.result = {"_text": "refused: protected path", "summary": "protected path"}
+
+
 def _execute_read(
     action: AgentAction,
     rec: ActionRecord,
@@ -688,12 +697,12 @@ def _execute_read(
             rec.result = {"_text": f"refused: {exc}", "summary": "unsafe path"}
             return
         if is_protected_path(rel):
-            rec.decision, rec.decision_source = DECISION_DENY, "file_mutation_policy"
-            rec.decision_reason = "protected path (secrets/VCS/OpenShard state)"
-            rec.error_class, rec.ok = ERROR_PROTECTED_PATH, False
-            rec.result = {"_text": "refused: protected path", "summary": "protected path"}
+            _refuse_protected(rec)
             return
     if action.kind == KIND_GET_DIFF:
+        if target and is_protected_path(target):
+            _refuse_protected(rec)
+            return
         rels = [target] if target else list(changed)
         text = _sandbox_diff(repo_root, sandbox, rels, limit=DIFF_LIMIT_CHARS)
         rec.executed, rec.ok = True, True

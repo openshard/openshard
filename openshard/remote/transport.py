@@ -37,6 +37,7 @@ from openshard.sync.transport import (
     classify_evidence_status,
     classify_status,
 )
+from openshard.util.http import open_without_redirects
 
 TOTAL_TIMEOUT_SECONDS = 10.0
 _MAX_BODY_BYTES = 64 * 1024
@@ -68,7 +69,7 @@ class RemoteCaptureClient:
             headers["Content-Type"] = "application/json"
         request = urllib.request.Request(self.base + path, data=data, method=method, headers=headers)
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:  # noqa: S310 - https/loopback only
+            with open_without_redirects(request, timeout=self.timeout) as response:
                 raw = response.read(_MAX_BODY_BYTES)
                 try:
                     parsed = json.loads(raw.decode("utf-8", "replace")) if raw else None
