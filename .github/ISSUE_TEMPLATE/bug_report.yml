@@ -1,0 +1,65 @@
+name: Something is wrong
+description: Openshard crashed, missed something, or a Receipt says something untrue
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Remove private code, prompts, keys and file paths before you paste anything.
+        If this is a security problem, stop here and follow [SECURITY.md](https://github.com/openshard/openshard/blob/main/SECURITY.md) instead.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened, and what did you expect?
+      description: For a wrong Receipt, paste the line that is wrong and say what really happened.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we make it happen again?
+      placeholder: |
+        1. Run ...
+        2. Ask the agent to ...
+        3. Run `openshard last`
+    validations:
+      required: true
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Which agent were you using?
+      multiple: true
+      options:
+        - Claude Code
+        - Codex
+        - Cursor
+        - OpenCode
+        - Another agent
+        - None
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: Which system?
+      multiple: true
+      options:
+        - Windows
+        - macOS
+        - Linux
+        - A cloud session
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Openshard version
+      description: The output of `openshard --version`
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `openshard doctor`
+      description: Run it in the same repository. It can show file paths, so check it first.
+      render: text

@@ -170,7 +170,7 @@ Openshard Native (`openshard run`) runs a task itself, choosing the model and en
 ## Status
 
 Alpha, shipping most days. Tested on macOS, Linux and Windows on every change.
-Found a bug or something odd? [Open an issue](https://github.com/openshard/openshard/issues), or email michael@openshard.dev.
+Found a bug or something odd? [Open an issue](https://github.com/openshard/openshard/issues/new/choose), or email michael@openshard.dev.
 Security issues: please report privately, see [SECURITY.md](SECURITY.md).
 
 [Contributing](CONTRIBUTING.md) · [Architecture](docs/architecture.md) · [Changelog](CHANGELOG.md) · [License](LICENSE)
