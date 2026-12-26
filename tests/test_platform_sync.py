@@ -803,6 +803,59 @@ class TestFlush:
         assert len(recording.envelopes) == 2
         assert outbox.load_outbox(a) and outbox.load_outbox(b) and not outbox.outbox_path(empty).exists()
 
+    def _waits(self, repo, env, monkeypatch, passes: int) -> list[float]:
+        """How long the timer waits before each of its first *passes* passes and the one after."""
+        waits: list[float] = []
+
+        def tick(stop: threading.Event, interval: float) -> bool:
+            waits.append(interval)
+            if len(waits) > passes:
+                stop.set()
+            return not stop.is_set()
+
+        monkeypatch.setattr(client, "_next_tick", tick)
+        client.sync_periodically(threading.Event(), repos=lambda: [repo], env=env, interval=300.0)
+        return waits
+
+    def test_a_backlog_goes_out_without_waiting_for_the_next_tick(self, repo, env, link, recording, monkeypatch):
+        monkeypatch.setattr(client.flush, "__kwdefaults__", {**client.flush.__kwdefaults__, "limit": 2})
+        for n in range(5):
+            _session(repo, _sid(n + 1))
+        pause = client.BACKLOG_PAUSE_SECONDS
+        assert self._waits(repo, env, monkeypatch, 3) == [300.0, pause, pause, 300.0]
+        assert len(recording.envelopes) == 5
+
+    def test_a_receipt_made_during_a_backlog_goes_out_in_the_next_pass(self, repo, env, link, recording):
+        for n in range(5):
+            _session(repo, _sid(n + 1))
+        ids = [e["receipt_id"] for e in load_history(repo / RUNS)]
+        client.flush(repo, env=env, limit=2)
+        _session(repo, _sid(6))
+        new = load_history(repo / RUNS)[-1]["receipt_id"]
+        client.flush(repo, env=env, limit=2)
+        client.flush(repo, env=env, limit=2)
+        sent = [e["receipt"]["receipt_id"] for e in recording.envelopes]
+        assert sent == [ids[4], ids[3], new, ids[2], ids[1], ids[0]]
+
+    @pytest.mark.parametrize("kind", [transport.KIND_UNAVAILABLE, transport.KIND_UNAUTHORIZED])
+    def test_a_backlog_the_platform_does_not_take_waits_for_the_next_tick(self, repo, env, link, recording, monkeypatch, kind):
+        monkeypatch.setattr(client.flush, "__kwdefaults__", {**client.flush.__kwdefaults__, "limit": 2})
+        for n in range(5):
+            _session(repo, _sid(n + 1))
+        recording.results = [transport.SendResult(transport.KIND_CREATED, 201), transport.SendResult(kind, 503)]
+        assert self._waits(repo, env, monkeypatch, 2) == [300.0, 300.0, 300.0]
+        assert len(recording.envelopes) == 2  # the second pass found the backoff
+
+    def test_receipts_that_cannot_be_built_do_not_keep_the_timer_busy(self, repo, env, link, recording, monkeypatch):
+        for n in range(3):
+            _session(repo, _sid(n + 1))
+
+        def broken(*_args, **_kwargs):
+            raise KeyError("x")
+
+        monkeypatch.setattr(client, "build_envelope", broken)
+        assert self._waits(repo, env, monkeypatch, 2) == [300.0, 300.0, 300.0]
+
     def test_periodic_sync_is_a_no_op_without_a_link(self, tmp_path, env, recording):
         a = _make_repo(tmp_path / "a")
         _session(a, _sid(1))

@@ -76,18 +76,27 @@ def _seconds_since(stamp: object, now: datetime) -> float | None:
     return (now - then).total_seconds()
 
 
+def settled_reason(entry: dict) -> str | None:
+    """Why *entry* may be synced whatever the time is, or None when that depends on how long it has been idle."""
+    capture = entry.get("capture")
+    if not isinstance(capture, dict) or "session_end_observed" not in capture:
+        return REASON_RECORD_COMPLETE
+    if capture.get("session_end_observed") is True or capture.get("status") == "ended":
+        return REASON_SESSION_ENDED
+    if capture.get("receipt_scope") == "turn" and isinstance(capture.get("turn_sealed_at"), str):
+        # A per-turn Receipt (docs/per-turn-receipts.md) is final once its turn completed.
+        return REASON_TURN_SEALED
+    return None
+
+
 def eligibility(entry: dict, *, now: datetime | None = None) -> Eligibility:
     """Whether *entry* may be synced right now, and why (not). Never raises."""
     if stored_receipt_id(entry) is None:
         return Eligibility(False, REASON_NO_RECEIPT_ID)
-    capture = entry.get("capture")
-    if not isinstance(capture, dict) or "session_end_observed" not in capture:
-        return Eligibility(True, REASON_RECORD_COMPLETE)
-    if capture.get("session_end_observed") is True or capture.get("status") == "ended":
-        return Eligibility(True, REASON_SESSION_ENDED)
-    if capture.get("receipt_scope") == "turn" and isinstance(capture.get("turn_sealed_at"), str):
-        # A per-turn Receipt (docs/per-turn-receipts.md) is final once its turn completed.
-        return Eligibility(True, REASON_TURN_SEALED)
+    settled = getattr(entry, "settled", None) or settled_reason(entry)  # a ``KnownRecord`` may hold the answer
+    if settled is not None:
+        return Eligibility(True, settled)
+    capture = entry["capture"]
     completeness = capture.get("completeness")
     reasons = completeness.get("reasons", []) if isinstance(completeness, dict) else []
     if any(isinstance(r, dict) and r.get("kind") == "session_end_not_observed" for r in reasons):

@@ -2,8 +2,8 @@
 
 Every sealed turn starts a sync pass, and nearly all of the history it reads was
 there last time. For each line it has seen, ``KnownRecords`` keeps a digest and
-the few fields a pass needs to tell that the Receipt is already hosted. Those
-lines come back as ``KnownRecord``s, which parse their line only when something
+the little a pass needs to tell that the Receipt is already hosted, or may be
+sent. Those lines come back as ``KnownRecord``s, which parse their line only when something
 else is asked of them.
 """
 
@@ -17,6 +17,7 @@ from typing import Any
 from openshard.history.receipt_identity import RECEIPT_ID_FIELD
 from openshard.history.shard_hash import INTEGRITY_AS_STORED_FIELD, SHARD_HASH_FIELD
 from openshard.history.store import _line_key, _parse_record, _read_settled, coerced_record
+from openshard.sync.envelope import settled_reason
 
 _FIELDS = (RECEIPT_ID_FIELD, "run_id", SHARD_HASH_FIELD, INTEGRITY_AS_STORED_FIELD)
 
@@ -31,13 +32,17 @@ def _record(line: str) -> dict | None:
 
 
 class KnownRecord(dict):
-    """A stored record that holds ``_FIELDS`` and reads the rest from its line when first asked."""
+    """A stored record that holds ``_FIELDS`` and reads the rest from its line when first asked.
 
-    __slots__ = ("_line",)
+    ``settled`` is what ``settled_reason`` says of the whole record.
+    """
 
-    def __init__(self, held: dict[str, Any], line: str) -> None:
+    __slots__ = ("_line", "settled")
+
+    def __init__(self, held: dict[str, Any], line: str, settled: str | None = None) -> None:
         super().__init__(held)
         self._line: str | None = line
+        self.settled = settled
 
     def _whole(self) -> None:
         line, self._line = self._line, None
@@ -97,7 +102,7 @@ class KnownRecords:
     """The lines of one repository's history that earlier passes read."""
 
     def __init__(self) -> None:
-        self._held: dict[bytes, dict[str, Any]] = {}
+        self._held: dict[bytes, tuple[dict[str, Any], str | None]] = {}
 
     def load(self, runs_path: Path) -> list[dict]:
         """The same records as ``load_history(runs_path, coerce=True)``."""
@@ -116,7 +121,7 @@ class KnownRecords:
                 record = _record(line)
                 if record is None:
                     continue
-                held = {name: record[name] for name in _FIELDS if name in record}
+                held = {name: record[name] for name in _FIELDS if name in record}, settled_reason(record)
             self._held[digest] = held
-            records.append(KnownRecord(held, line))
+            records.append(KnownRecord(held[0], line, held[1]))
         return records
