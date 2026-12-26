@@ -119,7 +119,8 @@ Code turn is its own Receipt, eligible as soon as its `Stop` seals it
 its next 5-minute tick. Its `task_id` is sent with `task_grouping` (`session`
 when OpenShard grouped the session's turns, `explicit` when declared).
 
-One pass sends at most 50 Receipts, oldest first. While the Platform is taking
+One pass sends at most 50 Receipts, newest first, so new work does not wait
+behind a backlog. While the Platform is taking
 them and more are waiting, the capture service starts the next pass 10 seconds
 later instead of at its next tick. Any backoff below still applies.
 

@@ -122,8 +122,10 @@ def test_a_record_appended_during_the_flush_is_seen_by_the_later_steps(repo, env
 
 
 def test_the_later_loads_parse_only_changed_lines_and_never_mutate_a_record(repo, env, monkeypatch):
-    first = _session_with_later_evidence(repo)
-    _append_copy(repo, first)
+    _append_copy(repo, _session_with_later_evidence(repo))
+    history = repo / RUNS
+    # The one with evidence last, so it goes out first and the other is amended meanwhile.
+    history.write_text("".join(reversed(history.read_text(encoding="utf-8").splitlines(keepends=True))), encoding="utf-8")
     parsed: list[str] = []
     loads: list[list[dict]] = []
     parse, load = store._parse_record, client.load_history
@@ -145,7 +147,10 @@ def test_the_later_loads_parse_only_changed_lines_and_never_mutate_a_record(repo
     monkeypatch.setattr(client, "load_history", recording_load)
 
     def amend() -> None:
-        amend_latest_record(repo / RUNS, "note", lambda rec: rec.__setitem__("note", "reviewed"))
+        older, newer = history.read_text(encoding="utf-8").splitlines(keepends=True)
+        record = {**json.loads(older), "note": "reviewed"}
+        record["content_hash"] = compute_shard_hash(record)
+        history.write_text(json.dumps(record) + "\n" + newer, encoding="utf-8")
 
     sender = _DuringSend(amend)
     report = client.flush(repo, env=env, transport=sender)
@@ -153,11 +158,11 @@ def test_the_later_loads_parse_only_changed_lines_and_never_mutate_a_record(repo
     assert (len(sender.evidence_envelopes), len(sender.usage_envelopes)) == (1, 1)
     assert len(loads) == 3  # receipts, evidence, usage: every step still reads the file
     # Two lines at first, then the amended one; the usage step finds nothing new to parse.
-    assert len(parsed) == 3 and parsed[2] == (repo / RUNS).read_text(encoding="utf-8").splitlines()[1]
+    assert len(parsed) == 3 and parsed[2] == history.read_text(encoding="utf-8").splitlines()[0]
     # Shared between the steps, so each record must still be exactly what the file says.
     monkeypatch.undo()
     assert loads[2] == load_history(repo / RUNS)
-    assert loads[0][0] is loads[2][0]
+    assert loads[0][1] is loads[2][1]
 
 
 def test_nothing_parsed_is_kept_for_the_next_flush(repo, env, monkeypatch):

@@ -332,13 +332,13 @@ def test_a_busy_history_is_read_without_its_lock_and_a_busy_sidecar_defers(repo,
 
 
 def test_a_receipt_changed_by_another_process_mid_flush_waits_for_the_next_one(repo, env, link):
-    first, second = _backlog(repo, 2)
+    second, first = _backlog(repo, 2)  # the newest goes out first
     changed = _restamped(second, task="changed while the first was being sent")
 
     class ChangesHistory(transport.RecordingPlatformTransport):
         def send(self, doc):
             if not self.envelopes:  # discovery has read the old record; its seal is not made yet
-                _runs(repo).write_text(json.dumps(first) + "\n" + json.dumps(changed) + "\n")
+                _runs(repo).write_text(json.dumps(changed) + "\n" + json.dumps(first) + "\n")
             return super().send(doc)
 
     rt = ChangesHistory()

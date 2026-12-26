@@ -218,6 +218,7 @@ def discover(
                 found.in_progress += 1
             continue
         found.candidates.append(Candidate(rid, index, entry, verdict.reason))
+    found.candidates.reverse()  # newest first: a Receipt made while a backlog goes out does not wait behind it
     return found
 
 
