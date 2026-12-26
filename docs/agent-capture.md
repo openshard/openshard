@@ -567,6 +567,15 @@ never invented evidence.
   directory is refused as a capture root; `.codex/` and `.opencode/` join
   `.openshard/`/`.claude/` as local state that is never counted as the
   task's changed files.
+* **Deleted worktrees**: a linked worktree has its own `.openshard/`, which
+  `git worktree remove` deletes without a warning. While the capture service
+  runs, it copies that history to
+  `<OPENSHARD_HOME>/worktrees/<name>-<key>/`. Once the worktree is gone,
+  `openshard history` in the main checkout says where the copy is, and
+  anything not yet sent to a linked Platform is sent from it, unless either
+  checkout switched sync off. Copies are not removed automatically. Work
+  recorded after the service's last pass (at most five minutes, sooner after
+  a turn ends) or without the service is not copied.
 
 ## Verification evidence (v2)
 
