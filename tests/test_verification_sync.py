@@ -117,11 +117,6 @@ def _envelope(repo: Path) -> dict | None:
     )
 
 
-# ---------------------------------------------------------------------------
-# the envelope
-# ---------------------------------------------------------------------------
-
-
 class TestEvidenceEnvelope:
     def test_no_later_evidence_means_nothing_to_send(self, repo):
         _agent_session(repo)
@@ -209,11 +204,6 @@ def _rerun_dict(entry: dict) -> dict:
         entry, [ps.CheckRun(check, "passed", exit_code=0)], before=tree, after=tree,
         started_at="2026-09-30T14:43:00Z", completed_at="2026-09-30T14:43:00Z",
     )
-
-
-# ---------------------------------------------------------------------------
-# flush
-# ---------------------------------------------------------------------------
 
 
 class TestEvidenceFlush:

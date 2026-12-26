@@ -191,11 +191,6 @@ def _walk_evidence(obj, out: list) -> None:
             _walk_evidence(v, out)
 
 
-# ---------------------------------------------------------------------------
-# Parsers
-# ---------------------------------------------------------------------------
-
-
 class TestClaudeParser:
     def test_golden_session(self, homes, hist_repo):
         path = write_claude(homes, hist_repo)
@@ -300,11 +295,6 @@ class TestCodexParser:
                         encoding="utf-8")
         with pytest.raises(ParseError):
             _parse(CodexParser(), path)
-
-
-# ---------------------------------------------------------------------------
-# End-to-end import
-# ---------------------------------------------------------------------------
 
 
 class TestImport:
@@ -637,11 +627,6 @@ class TestPrivacy:
             assert "task_context" not in json.dumps(rec)
 
 
-# ---------------------------------------------------------------------------
-# Git evidence
-# ---------------------------------------------------------------------------
-
-
 class TestGitEvidence:
     def test_sha_in_tool_output_is_git_verified(self, homes, hist_repo):
         write_claude(homes, hist_repo)
@@ -734,11 +719,6 @@ class TestGitEvidence:
         assert "dirty_today.py" not in paths and "README.md" not in paths
 
 
-# ---------------------------------------------------------------------------
-# Dedupe / immutability
-# ---------------------------------------------------------------------------
-
-
 class TestDedupe:
     def test_reimport_is_a_noop(self, homes, hist_repo):
         write_claude(homes, hist_repo)
@@ -824,11 +804,6 @@ class TestDedupe:
         with pytest.raises(SealedReceiptError):
             amend_latest_record(repo / ".openshard" / "runs.jsonl", "note", lambda r: r.update(notes=[]))
         assert (repo / ".openshard" / "runs.jsonl").read_bytes() == before
-
-
-# ---------------------------------------------------------------------------
-# Jobs
-# ---------------------------------------------------------------------------
 
 
 def _three_sessions(homes, hist):
@@ -960,11 +935,6 @@ class TestJobs:
         assert result.counters.filtered_by_reason == {"before_since": 1}
 
 
-# ---------------------------------------------------------------------------
-# Routing
-# ---------------------------------------------------------------------------
-
-
 class TestRouting:
     def test_other_repo_is_skipped_by_default_and_all_repos_needs_opt_in(self, homes, hist_repo, tmp_path):
         other = (tmp_path / "other").resolve()
@@ -999,11 +969,6 @@ class TestRouting:
         write_claude(homes, hist_repo, sid=CLAUDE_SID2, text=text)
         result = _run(hist_repo["repo"], sources=["claude-code"])
         assert result.counters.filtered_by_reason == {"cwd_no_longer_exists": 1}
-
-
-# ---------------------------------------------------------------------------
-# CLI
-# ---------------------------------------------------------------------------
 
 
 class TestCli:

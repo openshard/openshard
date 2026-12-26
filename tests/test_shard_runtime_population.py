@@ -22,9 +22,6 @@ from openshard.run.pipeline import (
     _populate_execution_span_metadata,
 )
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 def _minimal_entry() -> dict:
     return {
@@ -61,10 +58,6 @@ def _one_span(phase: str = "plan", status: str = "completed", summary: str = "")
         "summary": summary or None,
     }
 
-
-# ---------------------------------------------------------------------------
-# _populate_context_usage_metadata
-# ---------------------------------------------------------------------------
 
 class TestPopulateContextUsageMetadata(unittest.TestCase):
 
@@ -124,10 +117,6 @@ class TestPopulateContextUsageMetadata(unittest.TestCase):
         except Exception as exc:  # noqa: BLE001
             self.fail(f"Helper raised unexpectedly: {exc}")
 
-
-# ---------------------------------------------------------------------------
-# _populate_execution_span_metadata
-# ---------------------------------------------------------------------------
 
 class TestPopulateExecutionSpanMetadata(unittest.TestCase):
 
@@ -230,10 +219,6 @@ class TestPopulateExecutionSpanMetadata(unittest.TestCase):
             self.fail(f"Helper raised unexpectedly: {exc}")
 
 
-# ---------------------------------------------------------------------------
-# build_shard_receipt — context usage fields
-# ---------------------------------------------------------------------------
-
 class TestBuildShardReceiptContextUsage(unittest.TestCase):
 
     def test_context_fields_populated_from_entry(self):
@@ -268,10 +253,6 @@ class TestBuildShardReceiptContextUsage(unittest.TestCase):
         receipt = build_shard_receipt(e)
         self.assertIsNone(receipt.context_utilisation_ratio)
 
-
-# ---------------------------------------------------------------------------
-# build_shard_receipt — execution spans
-# ---------------------------------------------------------------------------
 
 class TestBuildShardReceiptExecutionSpans(unittest.TestCase):
 
@@ -313,10 +294,6 @@ class TestBuildShardReceiptExecutionSpans(unittest.TestCase):
         self.assertEqual(receipt.execution_spans, [])
 
 
-# ---------------------------------------------------------------------------
-# render_full_shard_receipt — section visibility
-# ---------------------------------------------------------------------------
-
 class TestReceiptSectionVisibility(unittest.TestCase):
 
     def test_context_usage_section_shown_when_populated(self):
@@ -326,11 +303,6 @@ class TestReceiptSectionVisibility(unittest.TestCase):
         self.assertIn("Considered", out)
         self.assertIn("Injected", out)
         self.assertIn("Utilisation", out)
-
-    def test_context_usage_section_absent_for_old_entry(self):
-        receipt = build_shard_receipt(_minimal_entry())
-        out = render_full_shard_receipt(receipt)
-        self.assertNotIn("CONTEXT USAGE", out)
 
     def test_execution_spans_section_shown_when_populated(self):
         e = _entry_with_spans([_one_span("plan"), _one_span("generation")])

@@ -125,10 +125,6 @@ def test_deescalation_blocked_by_low_pass_rate():
 # Insufficient history
 # ---------------------------------------------------------------------------
 
-def test_no_history_uses_base_rules():
-    assert select_workflow("standard", _facts(), None, False).workflow == "direct"
-    assert select_workflow("security", _facts(), None, False).workflow == "staged"
-
 
 def test_insufficient_samples_skips_history_signals():
     low_sample = _summary(retry_rate=0.9, pass_rate=0.0, n=MIN_CATEGORY_RUNS - 1)

@@ -90,11 +90,6 @@ def _raw(mid: str, *, created: int, out_price: str = "0.000002", inputs=("text",
     }
 
 
-# ---------------------------------------------------------------------------
-# Field categories
-# ---------------------------------------------------------------------------
-
-
 class TestFieldCategories:
     def test_legacy_advisory_fields_are_named_and_not_required_by_requirement_classes(self):
         assert set(LEGACY_ADVISORY_FIELDS) == {"tier", "roles", "latency_class", "experimental", "cost_class"}
@@ -108,11 +103,6 @@ class TestFieldCategories:
         d = catalog_entry_to_dict(live_catalog.get(OLD_MAIN))
         assert d["promotion_state"] == STATE_STABLE
         assert d["tier"] == "mid"  # still shown; not a routing input for V2
-
-
-# ---------------------------------------------------------------------------
-# Promotion state
-# ---------------------------------------------------------------------------
 
 
 class TestPromotionState:
@@ -139,11 +129,6 @@ class TestPromotionState:
     def test_retired_wins_over_dogfood_naming(self, live_catalog):
         e = live_catalog.get("minimax/m2.7")
         assert promotion_state(e, dogfood=frozenset({e.id})) == STATE_RETIRED
-
-
-# ---------------------------------------------------------------------------
-# Stale / retired defaults
-# ---------------------------------------------------------------------------
 
 
 class TestStaleDefaults:
@@ -282,11 +267,6 @@ class TestSuccessors:
         assert all(":" not in m for m in sel.shadow_candidates)
 
 
-# ---------------------------------------------------------------------------
-# Dogfood candidates
-# ---------------------------------------------------------------------------
-
-
 class TestDogfoodCandidates:
     def _policy(self, live_catalog, monkeypatch, tmp_path):
         from openshard.models import openrouter_fetcher as orf
@@ -339,11 +319,6 @@ class TestDogfoodCandidates:
         assert c is not None and c.dogfood and c.promotion_state == STATE_DOGFOOD_CANDIDATE
         assert not c.explicit
         assert build_candidate_set(live_catalog, OPENROUTER).get(NEW_GLM) is None
-
-
-# ---------------------------------------------------------------------------
-# Hard rules before ranking
-# ---------------------------------------------------------------------------
 
 
 class TestHardRules:
@@ -460,11 +435,6 @@ class TestRanking:
         assert set(LEGACY_CLASS_TO_REQUIREMENT) == set(ROUTING_CLASSES)
 
 
-# ---------------------------------------------------------------------------
-# Determinism and offline behaviour
-# ---------------------------------------------------------------------------
-
-
 class TestDeterminismAndOffline:
     def test_equal_inputs_reproduce_selection(self, live_catalog):
         a = select_all_requirements(live_catalog)
@@ -479,11 +449,6 @@ class TestDeterminismAndOffline:
         cat = load_catalog(refresh="never", cache_path=tmp_path / "missing.json", fetcher=no_network)
         for name, sel in select_all_requirements(cat).items():
             assert sel.model is not None, name
-
-
-# ---------------------------------------------------------------------------
-# Old Receipts remain readable
-# ---------------------------------------------------------------------------
 
 
 class TestOldReceipts:

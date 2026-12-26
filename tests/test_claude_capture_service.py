@@ -47,13 +47,6 @@ from tests.capture_fixtures import (
 SECRET = "sk-ant-api03-SECRETSECRET12345678901234567890"
 
 
-# ---------------------------------------------------------------------------
-# Helpers / fixtures
-# ---------------------------------------------------------------------------
-
-
-
-
 def _drive_session_http(port: int, repo: Path, session_id: str = SID) -> None:
     assert _post(port, _payload("SessionStart", repo, session_id, source="startup"), project_dir=str(repo))
     assert _post(port, _payload("UserPromptSubmit", repo, session_id, prompt="Add a calculator module"), project_dir=str(repo))
@@ -81,11 +74,6 @@ def _drive_session_inline(repo: Path, session_id: str = SID) -> None:
     run("PostToolUse", tool_name="Bash", tool_input={"command": "python -m pytest -q"})
     run("Stop", last_assistant_message="done")
     run("SessionEnd", reason="prompt_input_exit")
-
-
-# ---------------------------------------------------------------------------
-# Lifecycle
-# ---------------------------------------------------------------------------
 
 
 class TestLifecycle:
@@ -250,11 +238,6 @@ class TestLifecycle:
             assert client.request_shutdown(env, wait_seconds=15)
         assert _wait_for(lambda: not svc._pid_alive(doc["pid"]), timeout=15)
         assert not Path(client.state_path(env)).exists()
-
-
-# ---------------------------------------------------------------------------
-# Blocking path
-# ---------------------------------------------------------------------------
 
 
 class TestBlockingPath:
@@ -507,13 +490,6 @@ class TestEventualConsistency:
         assert _post(service.port, raw, project_dir=str(repo), event_override="UserPromptSubmit")
         assert _wait_for(lambda: len(_lines(repo)) == 1)
         assert _lines(repo)[0]["capture"]["prompt_count"] == 1
-
-
-# ---------------------------------------------------------------------------
-# Recovery and idempotence
-# ---------------------------------------------------------------------------
-
-
 
 
 class TestReplayRetryNeverLosesEvidence:
@@ -1063,12 +1039,6 @@ class TestPortRaceGrace:
             blocker.close()
         assert result is False
         assert 0.35 <= elapsed <= 3.0, elapsed
-
-    def test_wait_for_owner_health_recognizes_a_real_service_promptly(self, service):
-        # The success path already exercised implicitly by every other test
-        # in this file (siblings never duplicate a live service); this pins
-        # down the specific helper _bind relies on to make that call.
-        assert svc._wait_for_owner_health(service.port, timeout=2.0) is True
 
 
 # ---------------------------------------------------------------------------

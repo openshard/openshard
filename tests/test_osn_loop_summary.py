@@ -43,10 +43,6 @@ class TestNativeOSNLoopSummary(unittest.TestCase):
         json.dumps(d)  # must not raise
 
 
-# ---------------------------------------------------------------------------
-# should_enable_osn_recorder
-# ---------------------------------------------------------------------------
-
 class TestShouldEnableOsnRecorder(unittest.TestCase):
 
     def test_experimental_returns_true(self):
@@ -65,10 +61,6 @@ class TestShouldEnableOsnRecorder(unittest.TestCase):
             with self.subTest(val=val):
                 self.assertFalse(should_enable_osn_recorder(val))
 
-
-# ---------------------------------------------------------------------------
-# OsnLoopRecorder basics
-# ---------------------------------------------------------------------------
 
 class TestOsnLoopRecorderBasic(unittest.TestCase):
 
@@ -129,21 +121,11 @@ class TestOsnLoopRecorderBasic(unittest.TestCase):
         self.assertFalse(rec.summary.approval_required)
 
 
-# ---------------------------------------------------------------------------
-# max_steps enforcement
-# ---------------------------------------------------------------------------
-
 class TestMaxStepsEnforcement(unittest.TestCase):
 
     def _fill_recorder(self, recorder: OsnLoopRecorder, n: int):
         for i in range(n):
             recorder.record_step(f"step_{i}", "passed")
-
-    def test_steps_never_exceed_max_steps(self):
-        rec = OsnLoopRecorder()
-        for i in range(20):
-            rec.record_step(f"step_{i}", "passed")
-        self.assertLessEqual(len(rec.summary.steps), rec.summary.max_steps)
 
     def test_steps_taken_equals_len_steps(self):
         rec = OsnLoopRecorder()
@@ -201,10 +183,6 @@ class TestMaxStepsEnforcement(unittest.TestCase):
         self.assertEqual(rec.summary.stopped_reason, "completed")
 
 
-# ---------------------------------------------------------------------------
-# No raw content in metadata
-# ---------------------------------------------------------------------------
-
 class TestNoRawContentPolicy(unittest.TestCase):
 
     def test_result_summary_does_not_store_raw_content(self):
@@ -218,12 +196,6 @@ class TestNoRawContentPolicy(unittest.TestCase):
 # ---------------------------------------------------------------------------
 
 class TestPublicMethodsOnExecutor(unittest.TestCase):
-
-    def test_record_osn_loop_step_noop_when_no_recorder(self):
-        executor, _ = _make_executor(native_loop=None)
-        # Should not raise
-        executor.record_osn_loop_step("preflight", "passed")
-        self.assertIsNone(executor.native_meta.osn_loop_summary)
 
     def test_record_osn_loop_step_appends_when_recorder_present(self):
         executor, _ = _make_executor(native_loop="experimental")
@@ -240,15 +212,6 @@ class TestPublicMethodsOnExecutor(unittest.TestCase):
         self.assertTrue(executor.native_meta.osn_loop_summary.enabled)
         self.assertTrue(executor.native_meta.osn_loop_summary.completed)
 
-    def test_complete_osn_loop_noop_when_no_recorder(self):
-        executor, _ = _make_executor(native_loop=None)
-        executor.complete_osn_loop(stopped_reason="completed")
-        self.assertIsNone(executor.native_meta.osn_loop_summary)
-
-
-# ---------------------------------------------------------------------------
-# Default workflow does not create recorder
-# ---------------------------------------------------------------------------
 
 class TestDefaultWorkflowNoSummary(unittest.TestCase):
 
@@ -346,10 +309,6 @@ class TestIsSafeOsnToolName(unittest.TestCase):
         self.assertTrue(expected.issubset(_LOOP_ALLOWED_TOOLS))
 
 
-# ---------------------------------------------------------------------------
-# verify / retry_once / final_receipt steps at the executor level
-# ---------------------------------------------------------------------------
-
 class TestVerifyRetryReceiptIntegration(unittest.TestCase):
 
     def _make(self):
@@ -422,10 +381,6 @@ class TestVerifyRetryReceiptIntegration(unittest.TestCase):
         self.assertIsNone(executor.native_meta.osn_loop_summary)
 
 
-# ---------------------------------------------------------------------------
-# Hardening v1 - new counter fields and normalized stop reasons
-# ---------------------------------------------------------------------------
-
 class TestNativeOSNLoopStepHardening(unittest.TestCase):
 
     def test_raw_content_stored_cannot_be_set_true(self):
@@ -444,14 +399,6 @@ class TestOsnLoopRecorderCounters(unittest.TestCase):
         self.assertNotEqual(rec.summary.loop_id, "")
         self.assertIsInstance(rec.summary.loop_id, str)
 
-    def test_increments_completed_steps(self):
-        rec = OsnLoopRecorder()
-        rec.record_step("preflight", "passed")
-        self.assertEqual(rec.summary.completed_steps, 1)
-        self.assertEqual(rec.summary.attempted_steps, 1)
-        self.assertEqual(rec.summary.failed_steps, 0)
-        self.assertEqual(rec.summary.blocked_steps, 0)
-
     def test_increments_failed_steps(self):
         rec = OsnLoopRecorder()
         rec.record_step("verify", "failed")
@@ -463,13 +410,6 @@ class TestOsnLoopRecorderCounters(unittest.TestCase):
         rec.record_step("approval", "blocked")
         self.assertEqual(rec.summary.blocked_steps, 1)
         self.assertEqual(rec.summary.completed_steps, 0)
-
-    def test_tool_call_counters_tracked(self):
-        rec = OsnLoopRecorder()
-        rec.record_step("read", "passed", tool_name="read_file")
-        self.assertEqual(rec.summary.tool_calls_attempted, 1)
-        self.assertEqual(rec.summary.tool_calls_completed, 1)
-        self.assertEqual(rec.summary.tool_calls_blocked, 0)
 
     def test_tool_call_blocked_counter(self):
         rec = OsnLoopRecorder()

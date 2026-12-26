@@ -11,9 +11,6 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 def _make_signals(rejected=0, partial=0, retry=0) -> list[dict]:
     signals = []
@@ -33,21 +30,6 @@ def _make_registry_entry(model_id: str, cost_class: str):
     return m
 
 
-def _make_inventory_entry(model_id: str):
-    e = MagicMock()
-    e.model.id = model_id
-    e.model.pricing = {}
-    e.model.supports_vision = False
-    e.model.supports_tools = True
-    e.model.context_window = 128_000
-    e.provider = "openrouter"
-    return e
-
-
-# ---------------------------------------------------------------------------
-# build_feedback_routing_advisory (unit)
-# ---------------------------------------------------------------------------
-
 class TestBuildFeedbackRoutingAdvisory:
     def test_rejected_signal_produces_consider_stronger_review(self):
         from openshard.models.feedback_advisory import build_feedback_routing_advisory
@@ -55,33 +37,20 @@ class TestBuildFeedbackRoutingAdvisory:
         assert result is not None
         assert result["recommendation"] == "consider_stronger_review"
         assert result["confidence"] == "medium"
-
     def test_partial_signal_produces_consider_stronger_review(self):
         from openshard.models.feedback_advisory import build_feedback_routing_advisory
         result = build_feedback_routing_advisory(_make_signals(partial=1))
         assert result is not None
         assert result["recommendation"] == "consider_stronger_review"
-
-    def test_retry_only_produces_low_confidence(self):
-        from openshard.models.feedback_advisory import build_feedback_routing_advisory
-        result = build_feedback_routing_advisory(_make_signals(retry=1))
-        assert result is not None
-        assert result["confidence"] == "low"
-
     def test_no_negative_signals_returns_none(self):
         from openshard.models.feedback_advisory import build_feedback_routing_advisory
         result = build_feedback_routing_advisory([])
         assert result is None
-
     def test_accepted_signal_alone_returns_none(self):
         from openshard.models.feedback_advisory import build_feedback_routing_advisory
         result = build_feedback_routing_advisory([{"signal_type": "accepted_explicit"}])
         assert result is None
 
-
-# ---------------------------------------------------------------------------
-# FRA penalty applied to cheap models in pipeline scoring block
-# ---------------------------------------------------------------------------
 
 class TestFRAScoringPenalty:
     """

@@ -54,7 +54,6 @@ from openshard.history.event import (
     STATUS_FAILED,
     STATUS_PASSED,
     STATUS_UNKNOWN,
-    events_from_entry,
 )
 from openshard.history.query import (
     get_receipt,
@@ -75,10 +74,6 @@ from openshard.history.views import receipt_to_dict
 SID ="0f1e2d3c-4b5a-4697-8877-665544332211"
 SID2 = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
 SECRET = "sk-ant-api03-SECRETSECRET12345678901234567890"
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _git(repo: Path, *args: str) -> None:
@@ -258,11 +253,6 @@ def _events(entry: dict, event_type: str) -> list[dict]:
     return [e for e in entry["events"] if e["event_type"] == event_type]
 
 
-# ---------------------------------------------------------------------------
-# Payload parsing
-# ---------------------------------------------------------------------------
-
-
 class TestParsing:
     def test_empty_and_malformed_payloads_return_none(self):
         assert parse_hook_payload(None) is None
@@ -316,11 +306,6 @@ class TestParsing:
         assert p is not None and p.prompt == "hello"
         p2 = extract_hook_payload(_payload("SessionEnd", repo, end_reason="other"))
         assert p2 is not None and p2.reason == "other"
-
-
-# ---------------------------------------------------------------------------
-# Repository resolution
-# ---------------------------------------------------------------------------
 
 
 class TestRepoResolution:
@@ -460,11 +445,6 @@ class TestRepoBoundarySafety:
         assert _is_forbidden_capture_root(grandparent) is True
         assert _is_forbidden_capture_root(fake_home) is True
         assert _is_forbidden_capture_root(fake_home / "project") is False
-
-
-# ---------------------------------------------------------------------------
-# Session lifecycle -> canonical Events -> runs.jsonl
-# ---------------------------------------------------------------------------
 
 
 class TestLifecycle:
@@ -663,11 +643,6 @@ class TestLifecycle:
         assert out.action == ("record_updated" if receipt_scope == "session" else "record_finalized")
 
 
-# ---------------------------------------------------------------------------
-# Evidence levels
-# ---------------------------------------------------------------------------
-
-
 class TestEvidence:
     def test_lifecycle_events_are_directly_observed(self, repo: Path):
         entry = _session(repo)
@@ -745,11 +720,6 @@ class TestEvidence:
         assert receipt.status == "Passed"
         assert receipt.verification["source"] == "agent_reported"
         assert receipt.verification["observation_mode"] == "hook_tool_event"
-
-
-# ---------------------------------------------------------------------------
-# Files and paths
-# ---------------------------------------------------------------------------
 
 
 class TestFiles:
@@ -935,11 +905,6 @@ class TestFiles:
         assert str(repo.resolve()) not in raw
         assert repo.resolve().as_posix() not in raw
         assert "transcript.jsonl" not in raw
-
-
-# ---------------------------------------------------------------------------
-# Privacy / secrets
-# ---------------------------------------------------------------------------
 
 
 class TestPrivacy:
@@ -1297,11 +1262,6 @@ class TestHistoryIntegration:
         by_run = get_receipt(run_id=entry["run_id"], repo_path=repo)
         assert by_run.shard_id == entry["shard_id"]
 
-    def test_events_from_entry_uses_embedded_events_verbatim(self, repo: Path):
-        entry = _session(repo)
-        derived = events_from_entry(entry)
-        assert {e.event_id for e in derived} == {e["event_id"] for e in entry["events"]}
-
     def test_search_history_finds_it(self, repo: Path):
         entry = _session(repo)
         hits = search_history("calculator", repo_path=repo)
@@ -1346,11 +1306,6 @@ class TestCwdIndependence:
         assert not (elsewhere / ".openshard").exists()
 
 
-# ---------------------------------------------------------------------------
-# PR6: task completion independent of SessionEnd
-# ---------------------------------------------------------------------------
-
-
 class TestTaskCompletion:
     def test_stop_makes_task_completed_without_session_end(self, repo: Path):
         entry = _session(repo, end=False)
@@ -1393,14 +1348,6 @@ class TestTaskCompletion:
         assert receipt.checks_display == "Not run"
         assert receipt.task_completion == "Turn completed (unverified)"  # completion != verification
 
-    def test_agent_reported_check_when_turn_completed(self, repo: Path):
-        # with_tools=True (default) drives a "python -m pytest -q" Bash call
-        # that Claude Code reports as succeeded (foreground PostToolUse).
-        entry = _session(repo, end=False)
-        receipt = build_shard_receipt(entry)
-        assert checks_label(receipt) == "1/1 passed (agent-reported)"
-        assert receipt.task_completion == "Turn completed (unverified)"  # completion != verification
-
 
 # ---------------------------------------------------------------------------
 # PR6: task-boundary duration (first prompt -> most recent Stop)
@@ -1421,11 +1368,6 @@ class TestDuration:
         assert receipt.duration_seconds is not None
         out = render_compact_shard_receipt(receipt)
         assert "Duration" in out
-
-
-# ---------------------------------------------------------------------------
-# PR6: status-line payload parsing
-# ---------------------------------------------------------------------------
 
 
 class TestStatusPayloadParsing:
@@ -1828,11 +1770,6 @@ class TestSessionGitOutcome:
         assert _projected(entry)["commit"] is None
 
 
-# ---------------------------------------------------------------------------
-# PR6: model / token / cost capture via the status line
-# ---------------------------------------------------------------------------
-
-
 class TestModelTokenCostCapture:
     def test_no_status_line_model_stays_unknown(self, repo: Path):
         entry = _session(repo)
@@ -2211,11 +2148,6 @@ class TestModelTokenCostCapture:
         receipt = build_shard_receipt(entry)
         assert receipt.cost_display == "$0.18 est."
 
-    def test_no_status_line_cost_stays_not_recorded(self, repo: Path):
-        entry = _session(repo)
-        receipt = build_shard_receipt(entry)
-        assert receipt.cost_display == "Not recorded"
-
     def test_status_ping_never_leaks_absolute_repo_path(self, repo: Path):
         _run(repo, "UserPromptSubmit", prompt="task")
         _status(repo)
@@ -2249,11 +2181,6 @@ class TestModelTokenCostCapture:
         assert not (tmp_path / ".openshard").exists()
 
 
-# ---------------------------------------------------------------------------
-# PR6: richer receipt presentation (files, tool activity, evidence)
-# ---------------------------------------------------------------------------
-
-
 class TestRicherReceiptPresentation:
     def test_files_block_shows_change_type_letters(self, repo: Path):
         entry = _session(repo)
@@ -2284,11 +2211,6 @@ class TestRicherReceiptPresentation:
         assert "Files" not in out
         assert "Activity" not in out
         assert "Evidence" not in out
-
-
-# ---------------------------------------------------------------------------
-# PR6: backward compatibility with pre-PR6 records
-# ---------------------------------------------------------------------------
 
 
 class TestBackwardCompatibility:
@@ -2324,11 +2246,6 @@ class TestBackwardCompatibility:
         assert "RECEIPT" in out
         full = render_full_shard_receipt(receipt)
         assert "SHARD" in full
-
-
-# ---------------------------------------------------------------------------
-# PR7: capture performance and latency hardening
-# ---------------------------------------------------------------------------
 
 
 class TestStatusLineFastPath:

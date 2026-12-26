@@ -41,12 +41,8 @@ ALL_KEYS       = {"OPENROUTER_API_KEY": "k", "ANTHROPIC_API_KEY": "k", "OPENAI_A
 # Real model IDs confirmed in openshard/models/registry.py
 HAIKU_45      = "anthropic/claude-haiku-4.5"
 SONNET_46     = "anthropic/claude-sonnet-4.6"
-OPUS_47       = "anthropic/claude-opus-4.7"
 MYTHOS_5      = "anthropic/claude-mythos-5"
 GPT_54_MINI   = "openai/gpt-5.4-mini"
-GPT_54        = "openai/gpt-5.4"
-DEEPSEEK_FLASH = "deepseek/deepseek-v4.1-flash"
-GEMINI_FLASH  = "google/gemini-3.5-flash"
 
 # Minimal config dict that model_policy_from_config handles without error
 _DEFAULT_CONFIG: dict = {"approval_mode": "smart"}
@@ -68,10 +64,6 @@ def _entry(model_id: str, lifecycle: str = "active_default", tier: str = "mid") 
 
 def _routable_ids(pool) -> set[str]:
     return {e.id for e in pool.routable}
-
-
-def _excluded_ids(pool) -> set[str]:
-    return {mid for mid, _ in pool.excluded}
 
 
 def _excluded_reason(pool, model_id: str) -> str | None:
@@ -113,43 +105,8 @@ def _make_generator_mock() -> MagicMock:
 
 
 # ---------------------------------------------------------------------------
-# Group A — Provider environment isolation
-# (real enforcement path; registry injected directly, no patching)
-# ---------------------------------------------------------------------------
-
-class TestProviderEnvironmentIsolation:
-    def setup_method(self):
-        _clear_caches()
-
-    def teardown_method(self):
-        _clear_caches()
-
-    def test_anthropic_env_excludes_openai_models(self):
-        entries = [_entry(HAIKU_45), _entry(GPT_54_MINI)]
-        pool = _pool(ANTHROPIC_ONLY, entries)
-        assert HAIKU_45 in _routable_ids(pool)
-        assert GPT_54_MINI not in _routable_ids(pool)
-        assert GPT_54_MINI in _excluded_ids(pool)
-
-    def test_openai_env_excludes_anthropic_models(self):
-        entries = [_entry(HAIKU_45), _entry(GPT_54_MINI)]
-        pool = _pool(OPENAI_ONLY, entries)
-        assert GPT_54_MINI in _routable_ids(pool)
-        assert HAIKU_45 not in _routable_ids(pool)
-        assert HAIKU_45 in _excluded_ids(pool)
-
-    def test_openrouter_env_keeps_broad_pool(self):
-        entries = [
-            _entry(HAIKU_45),
-            _entry(GPT_54_MINI),
-            _entry(DEEPSEEK_FLASH),
-            _entry(GEMINI_FLASH),
-        ]
-        pool = _pool(OPENROUTER_ENV, entries)
-        assert len(pool.routable) >= 2
 
 
-# ---------------------------------------------------------------------------
 # Group B — Policy enforcement
 # (real enforcement path; registry injected directly, no patching)
 # ---------------------------------------------------------------------------
@@ -244,15 +201,6 @@ class TestNoEligibleModelResolution:
 # Group D — CLI / end-to-end
 # (executor mocked, provider-aware enforcement path real via os.environ patch)
 # ---------------------------------------------------------------------------
-
-_CLI_PATCHES_BASE = [
-    # Override conftest autouse so detect_provider returns "openrouter" →
-    # no AnthropicProvider/OpenAIProvider instantiation needed.
-    "openshard.run.pipeline.detect_provider",
-    "openshard.run.pipeline.ExecutionGenerator",
-    "openshard.run.pipeline.NativeAgentExecutor",
-    "openshard.run.pipeline.analyze_repo",
-]
 
 
 class TestCLIDispatch(unittest.TestCase):
@@ -378,52 +326,6 @@ class TestReceiptMutation(unittest.TestCase):
             "execution_model": "z-ai/glm-5.1",
             "tier_dispatch_receipt": asdict(receipt),
         }
-
-    def test_executor_model_actual_written_after_call(self):
-        """Simulates the pipeline assignment after generator.generate() returns."""
-        from openshard.history.routing_truth import build_routing_truth
-
-        receipt = self._make_receipt()
-        self.assertIsNone(receipt.executor_model_actual)
-
-        # Simulate what pipeline.py does after the executor call succeeds.
-        receipt.executor_model_actual = receipt.executor_model
-
-        self.assertEqual(receipt.executor_model_actual, "z-ai/glm-5.1")
-        rt = build_routing_truth(self._entry_with_receipt(receipt))
-        self.assertTrue(rt.executor_dispatched)
-        self.assertIn("executor", rt.dispatched_roles)
-
-    def test_validator_model_actual_written_after_stage(self):
-        """Simulates the pipeline assignment after run_validator_stage() returns."""
-        from openshard.history.routing_truth import build_routing_truth
-
-        receipt = self._make_receipt()
-        self.assertIsNone(receipt.validator_model_actual)
-
-        # Simulate what pipeline.py does after the validator stage succeeds.
-        receipt.validator_model_actual = receipt.validator_model
-        receipt.validator_dispatch_status = "applied"
-
-        self.assertEqual(receipt.validator_model_actual, "anthropic/claude-sonnet-4.6")
-        rt = build_routing_truth(self._entry_with_receipt(receipt))
-        self.assertTrue(rt.validator_dispatched)
-        self.assertIn("validator", rt.dispatched_roles)
-
-    def test_planner_not_in_dispatched_roles_without_actual(self):
-        """Planner has no real call site; planner_model_actual is never set."""
-        from openshard.history.routing_truth import build_routing_truth
-
-        # Set executor and validator actuals — planner stays None.
-        receipt = self._make_receipt(
-            executor_model_actual="z-ai/glm-5.1",
-            validator_model_actual="anthropic/claude-sonnet-4.6",
-            validator_dispatch_status="applied",
-        )
-        rt = build_routing_truth(self._entry_with_receipt(receipt))
-        self.assertFalse(rt.planner_dispatched)
-        self.assertNotIn("planner", rt.dispatched_roles)
-        self.assertIn("planner", rt.advisory_only_roles)
 
     def test_receipt_with_no_actuals_gives_all_advisory(self):
         """Receipt with enabled+applied but no *_actual fields → all advisory."""

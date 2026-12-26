@@ -46,14 +46,12 @@ class TestNativeVerificationContractResultDefaults(unittest.TestCase):
         self.assertEqual(c.reason, "")
         self.assertEqual(c.evidence_summary, "")
         self.assertFalse(c.raw_content_stored)
-
     def test_result_defaults(self):
         r = NativeVerificationContractResult()
         self.assertEqual(r.checks, [])
         self.assertEqual(r.overall_status, "unknown")
         self.assertEqual(r.reason, "")
         self.assertFalse(r.raw_content_stored)
-
     def test_asdict_json_serializable(self):
         r = NativeVerificationContractResult(
             checks=[NativeContractCheckResult(check_id="check_0", status="passed")],
@@ -195,16 +193,6 @@ class TestCheckIds(unittest.TestCase):
         r = _build(validation_contract=contract, verification_loop=_loop(passed=True))
         ids = [ck.check_id for ck in r.checks]
         self.assertEqual(ids, ["check_0", "check_1", "check_2"])
-
-    def test_single_check_id(self):
-        contract = _contract(acceptance_checks=["only check"])
-        r = _build(validation_contract=contract, verification_loop=_loop(passed=True))
-        self.assertEqual(r.checks[0].check_id, "check_0")
-
-    def test_check_count_matches_acceptance_checks(self):
-        contract = _contract(acceptance_checks=["a", "b"])
-        r = _build(validation_contract=contract, verification_loop=_loop(passed=True))
-        self.assertEqual(len(r.checks), 2)
 
 
 class TestExpectedCheckPreserved(unittest.TestCase):

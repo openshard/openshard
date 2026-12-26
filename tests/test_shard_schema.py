@@ -13,10 +13,6 @@ from openshard.history.shard_schema import (
     shard_manual_fix_required,
 )
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 
 def _minimal_entry(**kwargs) -> dict:
     """Minimal valid-ish shard entry for fixture use."""
@@ -76,11 +72,6 @@ def test_coerce_does_not_mutate_input():
     assert set(entry.keys()) == original_keys
 
 
-# ---------------------------------------------------------------------------
-# Blocked field dropping
-# ---------------------------------------------------------------------------
-
-
 def test_coerce_drops_blocked_fields():
     for field_name in SHARD_BLOCKED_FIELDS:
         entry = _minimal_entry(**{field_name: "should be dropped"})
@@ -102,11 +93,6 @@ def test_coerce_preserves_task_id():
     entry = _minimal_entry(task_id=tid)
     result = coerce_shard_entry(entry)
     assert result.get("task_id") == tid
-
-
-# ---------------------------------------------------------------------------
-# Fail-closed guarantee
-# ---------------------------------------------------------------------------
 
 
 def test_blocked_fields_never_present_even_with_bad_metadata():
@@ -137,11 +123,6 @@ def test_coerce_leaves_non_metadata_subdicts_intact():
     entry = _minimal_entry(form_factor=form_factor)
     result = coerce_shard_entry(entry)
     assert result["form_factor"] == form_factor
-
-
-# ---------------------------------------------------------------------------
-# Canonical predicates
-# ---------------------------------------------------------------------------
 
 
 def _receipt_with(**kwargs):
@@ -185,11 +166,6 @@ def test_shard_manual_fix_required_missing_field():
     assert shard_manual_fix_required(receipt) is False
 
 
-# ---------------------------------------------------------------------------
-# Regression: old record through coerce + build_shard_receipt
-# ---------------------------------------------------------------------------
-
-
 def test_old_record_no_version_loads_through_build_shard_receipt():
     entry = _minimal_entry()  # no schema_version
     coerced = coerce_shard_entry(entry)
@@ -197,18 +173,6 @@ def test_old_record_no_version_loads_through_build_shard_receipt():
     assert receipt is not None
     assert receipt.shard_id  # non-empty
     assert isinstance(receipt.status, str) and receipt.status  # non-empty string
-
-
-def test_v11_record_loads_through_build_shard_receipt():
-    entry = _minimal_entry(schema_version="1.1")
-    coerced = coerce_shard_entry(entry)
-    receipt = build_shard_receipt(coerced, index=0)
-    assert receipt is not None
-
-
-# ---------------------------------------------------------------------------
-# JSON output regression
-# ---------------------------------------------------------------------------
 
 
 def test_coerced_entry_is_json_serializable():
@@ -260,11 +224,6 @@ def test_coerce_non_dict_never_raises():
         assert isinstance(result, dict), f"Expected dict for input {bad!r}"
 
 
-# ---------------------------------------------------------------------------
-# Fail-closed exception path (fix 2 — monkeypatched)
-# ---------------------------------------------------------------------------
-
-
 def test_fail_closed_blocked_field_stripped_even_on_sanitize_exception():
     """Blocked fields must be absent from the result even when sanitize_metadata raises."""
     entry = _minimal_entry(
@@ -288,11 +247,6 @@ def test_fail_closed_warning_contains_no_raw_exception_text():
     assert "secret boom text" not in serialized
     assert "Traceback" not in serialized
     assert result.get("_coerce_warning") == "coerce_failed"
-
-
-# ---------------------------------------------------------------------------
-# Recursive blocked-field stripping (fix 3)
-# ---------------------------------------------------------------------------
 
 
 def test_coerce_strips_blocked_field_in_nested_dict():

@@ -34,10 +34,6 @@ def _facts(languages=None, framework=None) -> RepoFacts:
     )
 
 
-# ---------------------------------------------------------------------------
-# Single-signal matches
-# ---------------------------------------------------------------------------
-
 def test_category_match_qualifies():
     skills = [_skill(category="security")]
     result = match_skills(skills, "add a login form", "security", _facts())
@@ -59,20 +55,12 @@ def test_framework_match_qualifies():
     assert result[0].reasons == ["framework: django"]
 
 
-# ---------------------------------------------------------------------------
-# Language-only does NOT qualify
-# ---------------------------------------------------------------------------
-
 def test_language_alone_does_not_qualify():
     skills = [_skill(category="boilerplate", languages=["python"])]
     # category mismatch, no keywords, no framework
     result = match_skills(skills, "add a form", "security", _facts(languages=["python"]))
     assert result == []
 
-
-# ---------------------------------------------------------------------------
-# Language + category qualifies
-# ---------------------------------------------------------------------------
 
 def test_language_plus_category_qualifies():
     skills = [_skill(category="security", languages=["python"])]
@@ -82,10 +70,6 @@ def test_language_plus_category_qualifies():
     assert "category: security" in reasons
     assert "language: python" in reasons
 
-
-# ---------------------------------------------------------------------------
-# Multiple reasons — skill appears once with all reasons
-# ---------------------------------------------------------------------------
 
 def test_multiple_reasons_combined():
     skill = _skill(category="security", keywords=["auth"], framework="django", languages=["python"])
@@ -98,19 +82,11 @@ def test_multiple_reasons_combined():
     assert "language: python" in reasons
 
 
-# ---------------------------------------------------------------------------
-# No match → excluded
-# ---------------------------------------------------------------------------
-
 def test_no_match_excluded():
     skills = [_skill(category="boilerplate", keywords=["validate"])]
     result = match_skills(skills, "implement auth flow", "security", _facts())
     assert result == []
 
-
-# ---------------------------------------------------------------------------
-# Results sorted by reason count descending
-# ---------------------------------------------------------------------------
 
 def test_sorted_by_reason_count():
     skill_many = _skill(slug="many", category="security", keywords=["auth"], framework="django")
@@ -120,19 +96,11 @@ def test_sorted_by_reason_count():
     assert result[1].skill.slug == "one"
 
 
-# ---------------------------------------------------------------------------
-# Max 5 results returned
-# ---------------------------------------------------------------------------
-
 def test_max_five_results():
     skills = [_skill(slug=f"s{i}", category="security") for i in range(10)]
     result = match_skills(skills, "fix auth", "security", _facts())
     assert len(result) == 5
 
-
-# ---------------------------------------------------------------------------
-# Case-insensitive keyword match
-# ---------------------------------------------------------------------------
 
 def test_keyword_case_insensitive():
     skills = [_skill(category="standard", keywords=["Auth"])]
@@ -140,10 +108,6 @@ def test_keyword_case_insensitive():
     assert len(result) == 1
     assert any("keyword" in r for r in result[0].reasons)
 
-
-# ---------------------------------------------------------------------------
-# Only first matching keyword contributes one reason
-# ---------------------------------------------------------------------------
 
 def test_only_first_keyword_reason():
     skills = [_skill(category="standard", keywords=["auth", "login", "session"])]

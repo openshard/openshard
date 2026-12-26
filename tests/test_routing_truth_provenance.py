@@ -15,9 +15,6 @@ from openshard.history.routing_truth import (
     routing_truth_to_dict,
 )
 
-# ---------------------------------------------------------------------------
-# Safe defaults on empty / legacy entries
-# ---------------------------------------------------------------------------
 
 class TestRoutingTruthDefaults:
     def test_empty_entry_all_new_fields_at_defaults(self):
@@ -43,10 +40,6 @@ class TestRoutingTruthDefaults:
         assert rt.feedback_routing_applied is False
         assert rt.executor_source == "unknown"
 
-
-# ---------------------------------------------------------------------------
-# Fields read from entry
-# ---------------------------------------------------------------------------
 
 class TestRoutingTruthFieldReading:
     def test_model_resolution_registry_read(self):
@@ -82,10 +75,6 @@ class TestRoutingTruthFieldReading:
         assert rt.executor_source == "heuristic"
 
 
-# ---------------------------------------------------------------------------
-# routing_truth_to_dict includes new fields
-# ---------------------------------------------------------------------------
-
 class TestRoutingTruthToDict:
     def test_all_new_fields_present_in_dict(self):
         rt = build_routing_truth({
@@ -118,10 +107,6 @@ class TestRoutingTruthToDict:
         assert d["feedback_routing_applied"] is False
         assert d["executor_source"] == "unknown"
 
-
-# ---------------------------------------------------------------------------
-# render_routing_truth_lines provenance output
-# ---------------------------------------------------------------------------
 
 class TestRenderRoutingTruthLines:
     def _make_rt(self, **kwargs) -> RoutingTruth:

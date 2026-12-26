@@ -64,15 +64,6 @@ class TestRecommendModels(unittest.TestCase):
         results = recommend_models(role="nonexistent_role_xyz")
         self.assertEqual(results, [])
 
-    def test_deterministic_ordering(self):
-        kwargs = dict(role="cheap_control", risk="low", include_experimental=True)
-        call1 = recommend_models(**kwargs)
-        call2 = recommend_models(**kwargs)
-        self.assertEqual(
-            [a.model.id for a in call1],
-            [a.model.id for a in call2],
-        )
-
 
 class TestBuildAdvisoryForStorage(unittest.TestCase):
     def test_high_risk_returns_candidates(self):

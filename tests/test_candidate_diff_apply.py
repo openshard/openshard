@@ -105,10 +105,6 @@ def _write_sandbox_files(sandbox: Path, rel_paths: list[str]) -> None:
         dest.write_text(f"content of {rel}", encoding="utf-8")
 
 
-# ---------------------------------------------------------------------------
-# TestGetCandidateRecords
-# ---------------------------------------------------------------------------
-
 class TestGetCandidateRecords(unittest.TestCase):
 
     def test_no_candidate_summary_returns_empty(self):
@@ -184,10 +180,6 @@ class TestGetCandidateRecords(unittest.TestCase):
         self.assertEqual(len(records), 2)
 
 
-# ---------------------------------------------------------------------------
-# TestExtractCandidateSandboxPath
-# ---------------------------------------------------------------------------
-
 class TestExtractCandidateSandboxPath(unittest.TestCase):
 
     def test_no_candidates_returns_empty(self):
@@ -250,10 +242,6 @@ class TestExtractCandidateSandboxPath(unittest.TestCase):
             # Index 2 has valid path
             self.assertEqual(extract_candidate_sandbox_path_from_entry(entry, 2), str(c2))
 
-
-# ---------------------------------------------------------------------------
-# TestCandidatesLastCLI
-# ---------------------------------------------------------------------------
 
 class TestCandidatesLastCLI(unittest.TestCase):
 
@@ -353,10 +341,6 @@ class TestCandidatesLastCLI(unittest.TestCase):
             self.assertEqual(result.exit_code, 0)
             self.assertIn("-", result.output)
 
-
-# ---------------------------------------------------------------------------
-# TestDiffLastCandidateCLI
-# ---------------------------------------------------------------------------
 
 class TestDiffLastCandidateCLI(unittest.TestCase):
 
@@ -463,10 +447,6 @@ class TestDiffLastCandidateCLI(unittest.TestCase):
             self.assertEqual(result.exit_code, 0)
             self.assertIn("no sandbox path", result.output)
 
-
-# ---------------------------------------------------------------------------
-# TestApplyLastCandidateCLI
-# ---------------------------------------------------------------------------
 
 class TestApplyLastCandidateCLI(unittest.TestCase):
 
@@ -641,14 +621,6 @@ class TestApplyLastCandidateCLI(unittest.TestCase):
             with patch("openshard.native.sandbox_apply.list_sandbox_changed_files", return_value=["secret.py"]):
                 result = runner.invoke(cli, ["apply-last", "--candidate", "1"])
             self.assertNotIn(secret, result.output)
-
-    def test_no_candidate_message_unchanged(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            _write_runs([_make_entry(sandbox=None)])
-            result = runner.invoke(cli, ["apply-last"])
-            self.assertEqual(result.exit_code, 0)
-            self.assertIn("no sandbox path", result.output)
 
 
 if __name__ == "__main__":

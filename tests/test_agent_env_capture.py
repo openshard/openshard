@@ -24,12 +24,7 @@ from openshard.adapters.agent_env import claude_agent_env, format_agent_env, par
 from openshard.adapters.claude_hooks import handle_claude_hook
 from openshard.history.shard_contract import build_shard_receipt
 from openshard.history.views import receipt_to_dict
-from tests.capture_fixtures import SID, _lines, _make_repo
-
-
-@pytest.fixture
-def repo(tmp_path: Path) -> Path:
-    return _make_repo(tmp_path / "my repo")
+from tests.capture_fixtures import SID, _lines
 
 
 def _docs(repo: Path, sid: str = SID) -> list[dict]:

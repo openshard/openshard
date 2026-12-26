@@ -16,7 +16,7 @@ from openshard.history import task_edges
 from openshard.history.correlation import correlation_block, launch_correlation
 from openshard.history.task_identity import PARENT_TASK_ID_ENV, launch_parent_task_id
 from openshard.sync.envelope import build_envelope
-from tests.capture_fixtures import _lines, _make_repo
+from tests.capture_fixtures import _lines
 
 PARENT = "task_018f4d2a-1c3e-7000-8b1a-0242ac120002"
 SID = "51515151-5151-4151-8151-515151515151"
@@ -24,11 +24,6 @@ SCHEMA = json.loads(
     (Path(__file__).parent / "fixtures" / "platform" / "receipt-sync-envelope.v1.json").read_text(encoding="utf-8")
 )
 MALFORMED = ["", "task_nope", PARENT.upper(), f" {PARENT}", f"{PARENT}\n", "task_018f4d2a-1c3e-4000-8b1a-0242ac120002"]
-
-
-@pytest.fixture
-def repo(tmp_path: Path) -> Path:
-    return _make_repo(tmp_path / "factory")
 
 
 def _session(repo: Path, env: dict, *, subagents: bool = True) -> dict:

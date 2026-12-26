@@ -12,9 +12,6 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-# ---------------------------------------------------------------------------
-# ModeModelPolicy advisory_only state
-# ---------------------------------------------------------------------------
 
 class TestModeModelPolicyAdvisoryOnly:
     def test_plan_policy_is_wired(self):
@@ -24,7 +21,6 @@ class TestModeModelPolicyAdvisoryOnly:
         assert policy.advisory_only is False, (
             "_PLAN_POLICY.advisory_only must be False since PlanGenerator is wired"
         )
-
     def test_ask_policy_is_still_advisory(self):
         from openshard.models.mode_policy import model_policy_for_mode
         policy = model_policy_for_mode("ask")
@@ -32,12 +28,10 @@ class TestModeModelPolicyAdvisoryOnly:
         assert policy.advisory_only is True, (
             "_ASK_POLICY.advisory_only must remain True until TUI ask makes provider calls"
         )
-
     def test_plan_policy_has_default_model_id(self):
         from openshard.models.mode_policy import model_policy_for_mode
         policy = model_policy_for_mode("plan")
         assert isinstance(policy.default_model_id, str) and policy.default_model_id
-
     def test_plan_policy_mode_is_plan(self):
         from openshard.models.mode_policy import model_policy_for_mode
         policy = model_policy_for_mode("plan")

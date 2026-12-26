@@ -15,17 +15,10 @@ from openshard.cli.main import cli
 # Cross-platform substitute for the Unix `echo hello` shell builtin.
 _ECHO_ARGV = [sys.executable, "-c", "print('hello')"]
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 def _load_jsonl(path: Path) -> list[dict]:
     return [json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
 
-
-# ---------------------------------------------------------------------------
-# Help
-# ---------------------------------------------------------------------------
 
 class TestHelp(unittest.TestCase):
 
@@ -126,10 +119,6 @@ class TestErrorHandling(unittest.TestCase):
                 self.assertEqual(metadata.get("wrap_status"), "subprocess_failed")
 
 
-# ---------------------------------------------------------------------------
-# Basic write path (with mocked subprocess)
-# ---------------------------------------------------------------------------
-
 class TestWrapWritePath(unittest.TestCase):
 
     def _invoke_with_echo(self, runner: CliRunner, task: str = "Fix the bug", **extra_args) -> object:
@@ -224,10 +213,6 @@ class TestWrapWritePath(unittest.TestCase):
             self.assertIn("Running:", result.output)
 
 
-# ---------------------------------------------------------------------------
-# --json flag
-# ---------------------------------------------------------------------------
-
 class TestJsonOutput(unittest.TestCase):
 
     def test_json_flag_emits_valid_json_only(self):
@@ -265,10 +250,6 @@ class TestJsonOutput(unittest.TestCase):
             )
             self.assertTrue(Path(".openshard/runs.jsonl").exists())
 
-
-# ---------------------------------------------------------------------------
-# Integration with openshard last
-# ---------------------------------------------------------------------------
 
 class TestWrappedShardWithLastCommand(unittest.TestCase):
 
@@ -310,10 +291,6 @@ class TestWrappedShardWithLastCommand(unittest.TestCase):
             result = runner.invoke(cli, ["trust", "last"])
             self.assertEqual(result.exit_code, 0, msg=result.output)
 
-
-# ---------------------------------------------------------------------------
-# --task-id
-# ---------------------------------------------------------------------------
 
 class TestTaskIdOption(unittest.TestCase):
 

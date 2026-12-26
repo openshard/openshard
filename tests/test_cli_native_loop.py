@@ -259,10 +259,6 @@ def _make_native_mock_with_summary(osn_loop_summary=None):
 class TestOsnLoopSummaryInRunHistory(unittest.TestCase):
     """osn_loop_summary serialized in logged run and rendered in --full."""
 
-    # ------------------------------------------------------------------
-    # helpers (mirror TestNativeLoopCLIFlag pattern)
-    # ------------------------------------------------------------------
-
     def _invoke_with_pipeline_mock(self, args, native_mock=None):
         if native_mock is None:
             native_mock = _make_native_mock()
@@ -320,10 +316,6 @@ class TestOsnLoopSummaryInRunHistory(unittest.TestCase):
             **kwargs,
         )
         return asdict(summary)
-
-    # ------------------------------------------------------------------
-    # run history serialization
-    # ------------------------------------------------------------------
 
     def test_log_contains_osn_loop_summary_key_when_none(self):
         result, _, logged = self._invoke_with_pipeline_mock(
@@ -408,10 +400,6 @@ class TestOsnLoopSummaryInRunHistory(unittest.TestCase):
         self.assertIsNotNone(logged["osn_loop_summary"])
         self.assertIsInstance(logged["osn_loop_summary"], dict)
         self.assertTrue(logged["osn_loop_summary"]["enabled"])
-
-    # ------------------------------------------------------------------
-    # --full rendering of osn_loop_summary
-    # ------------------------------------------------------------------
 
     def test_full_detail_renders_osn_pipeline_section(self):
         entry = self._entry_with_osn_loop_summary(self._summary_with_step())

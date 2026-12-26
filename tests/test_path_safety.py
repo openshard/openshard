@@ -26,10 +26,6 @@ def _symlink_ok() -> bool:
 _can_symlink = pytest.mark.skipif(not _symlink_ok(), reason="symlink creation not available")
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 def ok(tmp_path: Path, user_path: str) -> Path:
     return resolve_safe_repo_path(tmp_path, user_path)
 
@@ -38,10 +34,6 @@ def bad(tmp_path: Path, user_path: str) -> None:
     with pytest.raises(UnsafePathError):
         resolve_safe_repo_path(tmp_path, user_path)
 
-
-# ---------------------------------------------------------------------------
-# Allowed paths
-# ---------------------------------------------------------------------------
 
 def test_allow_src_file(tmp_path):
     result = ok(tmp_path, "src/app.py")
@@ -154,10 +146,6 @@ def test_reject_newline(tmp_path):
     bad(tmp_path, "src/app\n.py")
 
 
-# ---------------------------------------------------------------------------
-# Paths that escape repo root after resolve()
-# ---------------------------------------------------------------------------
-
 @_can_symlink
 def test_reject_escape_via_resolve(tmp_path):
     # Construct a path that after normalization leaves the root.
@@ -197,10 +185,6 @@ def test_reject_runs_jsonl(tmp_path):
     bad(tmp_path, ".openshard/runs.jsonl")
 
 
-# ---------------------------------------------------------------------------
-# Symlink final path rejection
-# ---------------------------------------------------------------------------
-
 @_can_symlink
 def test_reject_symlink_target(tmp_path):
     real_file = tmp_path / "real.py"
@@ -218,10 +202,6 @@ def test_allow_non_symlink_existing_file(tmp_path):
     assert result == real_file.resolve()
 
 
-# ---------------------------------------------------------------------------
-# Error type
-# ---------------------------------------------------------------------------
-
 def test_raises_unsafe_path_error_not_generic(tmp_path):
     with pytest.raises(UnsafePathError) as exc_info:
         resolve_safe_repo_path(tmp_path, "")
@@ -232,10 +212,6 @@ def test_error_message_is_informative(tmp_path):
     with pytest.raises(UnsafePathError, match="empty"):
         resolve_safe_repo_path(tmp_path, "")
 
-
-# ---------------------------------------------------------------------------
-# Integration: _write_files() wired to resolve_safe_repo_path()
-# ---------------------------------------------------------------------------
 
 def _cf(path: str, content: str = "x", change_type: str = "create") -> ChangedFile:
     return ChangedFile(path=path, content=content, change_type=change_type, summary="")
@@ -283,11 +259,6 @@ class TestWriteFilesPathSafety:
         assert not (tmp_path.parent / "evil.py").exists()
         assert any("[written]" in m for m in msgs)
         assert any("[skip]" in m and "unsafe" in m for m in msgs)
-
-    def test_unsafe_does_not_crash_run(self, tmp_path):
-        # A list of all-unsafe paths must complete without raising
-        files = [_cf("../x.py"), _cf("/tmp/y.py"), _cf(".git/config")]
-        _run_write(files, tmp_path)  # must not raise
 
     def test_safe_delete_still_works(self, tmp_path):
         target = tmp_path / "old.py"

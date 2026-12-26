@@ -33,10 +33,6 @@ FAKE_PROMPT_WITH_SECRET = f"deploy with AWS_ACCESS_KEY_ID={FAKE_AWS_KEY} now"
 CLEAN_PROMPT = "refactor the parser and add a unit test for empty input"
 
 
-# ---------------------------------------------------------------------------
-# guard_prompt_before_send — unit
-# ---------------------------------------------------------------------------
-
 class TestGuardPromptBeforeSend(unittest.TestCase):
 
     def test_clean_prompt_is_byte_identical_and_no_result(self):
@@ -150,10 +146,6 @@ class TestProviderBoundary(unittest.TestCase):
         self.assertTrue(resp.presend_secret_scan.findings[0].fingerprint)
 
 
-# ---------------------------------------------------------------------------
-# ExecutionResult propagation
-# ---------------------------------------------------------------------------
-
 class _FakeClient(BaseProvider):
     """Minimal provider that returns a canned, parseable response."""
 
@@ -191,10 +183,6 @@ class TestExecutionResultPropagation(unittest.TestCase):
         self.assertIsNone(result.presend_secret_scan)
 
 
-# ---------------------------------------------------------------------------
-# Receipt surfacing — the merged scan result serializes without raw secrets
-# ---------------------------------------------------------------------------
-
 class TestReceiptSurfacing(unittest.TestCase):
 
     def test_presend_findings_serialize_safely(self):
@@ -209,7 +197,6 @@ class TestReceiptSurfacing(unittest.TestCase):
         blob = repr(asdict(merged))
         self.assertNotIn(FAKE_AWS_KEY, blob)
         self.assertIn("aws_access_key_id", blob)
-
     def test_execution_result_presend_serializes_safely(self):
         _, result = guard_prompt_before_send(FAKE_PROMPT_WITH_SECRET)
         exec_result = ExecutionResult(

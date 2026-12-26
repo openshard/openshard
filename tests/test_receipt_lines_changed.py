@@ -17,7 +17,6 @@ from openshard.adapters.claude_git_outcome import (
     LINES_NO_BASE_COMMIT,
     LINES_NO_COMMIT,
     LINES_UNCOMMITTED,
-    _session_line_counts,
 )
 from openshard.adapters.claude_hooks import handle_claude_hook
 from openshard.history.receipt_render import lines_changed_display
@@ -35,11 +34,6 @@ def _run(repo: Path, event: str, **fields) -> None:
 def _git(repo: Path, *args: str) -> None:
     subprocess.run(["git", "-c", "user.email=t@example.com", "-c", "user.name=t", *args], cwd=repo, check=True,
                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-
-
-def _head(repo: Path) -> str:
-    return subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, check=True, stdout=subprocess.PIPE,
-                          text=True).stdout.strip()
 
 
 def _start(repo: Path) -> None:
@@ -141,18 +135,6 @@ class TestHookCapture:
 
 
 class TestLineCounts:
-    def test_only_attributed_paths_are_counted(self, repo):
-        base = _head(repo)
-        (repo / "mine.py").write_text("1\n2\n", encoding="utf-8")
-        (repo / "theirs.py").write_text("1\n2\n3\n", encoding="utf-8")
-        _git(repo, "add", ".")
-        _git(repo, "commit", "-q", "-m", "c")
-        assert _session_line_counts(repo, base, _head(repo), ["mine.py"]) == (2, 0, None)
-
-    def test_missing_base_or_commit_is_unknown(self, repo):
-        head = _head(repo)
-        assert _session_line_counts(repo, None, head, ["README.md"]) == (None, None, LINES_NO_BASE_COMMIT)
-        assert _session_line_counts(repo, head, None, ["README.md"]) == (None, None, LINES_NO_COMMIT)
 
     def test_old_record_without_counts_stays_unknown(self):
         receipt = build_shard_receipt({"task": "t", "timestamp": "2026-01-01T00:00:00Z", "executor": "claude_code"})

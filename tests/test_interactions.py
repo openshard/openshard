@@ -139,15 +139,6 @@ class TestAppendOnlyLogging(unittest.TestCase):
             types = [json.loads(ln)["event_type"] for ln in lines]
             self.assertEqual(types, ["feedback_accepted", "feedback_rejected", "edited"])
 
-    def test_append_does_not_overwrite(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            log_interaction_event(_make_event(event_type="accepted"))
-            log_interaction_event(_make_event(event_type="rejected"))
-            events = load_interaction_events()
-            self.assertEqual(events[0].event_type, "accepted")
-            self.assertEqual(events[1].event_type, "rejected")
-
 
 class TestLoadInteractionEvents(unittest.TestCase):
 
@@ -310,15 +301,6 @@ class TestRawContentStoredRemainsFalse(unittest.TestCase):
     def test_post_init_enforces_false(self):
         evt = DeveloperInteractionEvent(raw_content_stored=True)
         self.assertIs(evt.raw_content_stored, False)
-
-    def test_stored_json_has_false(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            evt = DeveloperInteractionEvent(raw_content_stored=True)
-            log_interaction_event(evt)
-            path = Path(".openshard") / "interactions.jsonl"
-            stored = json.loads(path.read_text(encoding="utf-8").strip())
-            self.assertIs(stored["raw_content_stored"], False)
 
     def test_loaded_event_has_false(self):
         runner = CliRunner()

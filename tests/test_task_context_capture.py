@@ -100,11 +100,6 @@ CLAUDE_EXECUTOR = "claude_code_hooks"
 CODEX_EXECUTOR = "codex_hooks"
 
 
-# ---------------------------------------------------------------------------
-# helpers
-# ---------------------------------------------------------------------------
-
-
 def _claude_docs(repo: Path, sid: str, prompt: str = "Fix the login button alignment") -> list[dict]:
     base = {"session_id": sid, "cwd": str(repo), "permission_mode": "default"}
     return [
@@ -220,11 +215,6 @@ def _client_env(tmp_path: Path, **extra: str) -> dict:
     return {"OPENSHARD_HOME": str(tmp_path / "home"), **extra}
 
 
-# ---------------------------------------------------------------------------
-# launch environment validation
-# ---------------------------------------------------------------------------
-
-
 class TestLaunchTaskId:
     def test_env_var_name_and_header_are_the_documented_ones(self):
         assert TASK_ID_ENV == "OPENSHARD_TASK_ID"
@@ -247,11 +237,6 @@ class TestLaunchTaskId:
         assert launch_task_id() == TASK_A
         monkeypatch.delenv(TASK_ID_ENV)
         assert launch_task_id() is None
-
-
-# ---------------------------------------------------------------------------
-# command-hook client forwarding
-# ---------------------------------------------------------------------------
 
 
 class TestCommandClientForwarding:
@@ -346,11 +331,6 @@ class TestCommandClientForwarding:
             assert entry["task_id"] == expected and "task_context" in entry["capture"]
 
 
-# ---------------------------------------------------------------------------
-# Claude HTTP hook installation
-# ---------------------------------------------------------------------------
-
-
 class TestClaudeHttpHookInstall:
     def test_every_http_hook_interpolates_the_task_id_header(self):
         config = build_hook_config(capability="r2." + "0" * 64)
@@ -393,11 +373,6 @@ class TestClaudeHttpHookInstall:
             assert client.TASK_ID_HEADER in merged["hooks"][event][0]["hooks"][0]["headers"]
         _, again = merge_openshard_hooks(merged)
         assert set(again.values()) == {"unchanged"}
-
-
-# ---------------------------------------------------------------------------
-# direct HTTP -> service -> worker flow
-# ---------------------------------------------------------------------------
 
 
 class TestServiceFlow:
@@ -542,11 +517,6 @@ class TestServiceFlow:
         assert {r.agent for r in receipts} == {"Claude Code (external)", "Codex (external)"}
 
 
-# ---------------------------------------------------------------------------
-# reduced payload / queue replay / idempotency
-# ---------------------------------------------------------------------------
-
-
 class TestReducedPayload:
     def test_round_trip_and_legacy_shape(self):
         declared = ReducedHookPayload(event="Stop", session_id=SID1, task_id=TASK_A)
@@ -636,11 +606,6 @@ class TestReducedPayload:
         )
         assert (action, detail) == ("rejected", "unauthenticated")
         assert not (ch.sessions_dir(root) / f"{svc.queue_key(SID2)}{svc.QUEUE_SUFFIX}").exists()
-
-
-# ---------------------------------------------------------------------------
-# buffer binding and fold persistence
-# ---------------------------------------------------------------------------
 
 
 class TestBufferAndFold:
@@ -754,11 +719,6 @@ class TestBufferAndFold:
         assert derive_shard_identity(declared) == derive_shard_identity(legacy)
 
 
-# ---------------------------------------------------------------------------
-# evidence semantics, cross-agent sessions, no enforcement
-# ---------------------------------------------------------------------------
-
-
 class TestEvidenceAndCorrelation:
     def test_declaration_is_declared_and_observed_facts_keep_their_evidence(self, repo, tmp_path):
         other = _make_repo(tmp_path / "control repo")
@@ -815,11 +775,6 @@ class TestEvidenceAndCorrelation:
         assert {r.run_id for r in list_receipts_by_task(TASK_B, repo_path=repo)} == {_entry(repo, SID2)["run_id"]}
 
 
-# ---------------------------------------------------------------------------
-# privacy
-# ---------------------------------------------------------------------------
-
-
 class TestPrivacy:
     def test_only_the_opaque_id_and_concise_provenance_are_added(self, service, repo, receipt_scope):
         secret = "sk-ant-api03-SECRETSECRET12345678901234567890"
@@ -843,11 +798,6 @@ class TestPrivacy:
         assert runs_text.count(TASK_A) == 1  # exactly one place: the top-level task_id
         assert entry["task_id"] == TASK_A
         assert set(entry["capture"]["task_context"]) == {"source", "variable", "evidence", "bound_at", "bound_by"}
-
-
-# ---------------------------------------------------------------------------
-# sync pass-through
-# ---------------------------------------------------------------------------
 
 
 class TestSyncCompatibility:

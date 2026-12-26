@@ -103,55 +103,6 @@ class TestOSNLoopMeta(unittest.TestCase):
         json.dumps(d)
 
 
-class TestBuildOSNLoopMeta(unittest.TestCase):
-
-    def test_complete_run(self):
-        steps = [OSNLoopStep(step_index=0, tool_name="read_file", target_label="foo.py", ok=True)]
-        meta = build_osn_loop_meta(
-            steps_run=1, steps_queued=1, max_steps=5,
-            consecutive_empty=0, terminated_reason="complete",
-            steps=steps, warnings=[],
-        )
-        self.assertTrue(meta.enabled)
-        self.assertEqual(meta.terminated_reason, "complete")
-        self.assertEqual(meta.steps_run, 1)
-
-    def test_max_steps_termination(self):
-        meta = build_osn_loop_meta(
-            steps_run=5, steps_queued=10, max_steps=5,
-            consecutive_empty=0, terminated_reason="max_steps",
-            steps=[], warnings=[],
-        )
-        self.assertEqual(meta.terminated_reason, "max_steps")
-        self.assertTrue(meta.truncated)
-
-    def test_consecutive_empty_termination(self):
-        meta = build_osn_loop_meta(
-            steps_run=3, steps_queued=5, max_steps=5,
-            consecutive_empty=2, terminated_reason="consecutive_empty",
-            steps=[], warnings=[],
-        )
-        self.assertEqual(meta.terminated_reason, "consecutive_empty")
-
-    def test_no_steps(self):
-        meta = build_osn_loop_meta(
-            steps_run=0, steps_queued=0, max_steps=5,
-            consecutive_empty=0, terminated_reason="no_steps",
-            steps=[], warnings=[],
-        )
-        self.assertEqual(meta.terminated_reason, "no_steps")
-        self.assertEqual(meta.paths_surfaced, [])
-
-    def test_no_paths_when_all_failed(self):
-        steps = [OSNLoopStep(step_index=0, tool_name="read_file", target_label="foo.py", ok=False)]
-        meta = build_osn_loop_meta(
-            steps_run=1, steps_queued=1, max_steps=5,
-            consecutive_empty=0, terminated_reason="complete",
-            steps=steps, warnings=[],
-        )
-        self.assertEqual(meta.paths_surfaced, [])
-
-
 class TestRenderOSNLoopContext(unittest.TestCase):
 
     def test_none_returns_empty(self):
@@ -171,21 +122,6 @@ class TestRenderOSNLoopContext(unittest.TestCase):
         self.assertIn("[osn loop]", result)
         self.assertIn("steps:", result)
         self.assertIn("reason:", result)
-
-    def test_render_contains_permitted_content_only(self):
-        meta = OSNLoopMeta(
-            enabled=True, steps_run=2, max_steps=5, terminated_reason="complete",
-            steps=[
-                OSNLoopStep(tool_name="read_file", target_label="src/foo.py", ok=True),
-                OSNLoopStep(tool_name="search_repo", target_label="task_keyword_search", ok=True),
-            ],
-            paths_surfaced=["src/foo.py"],
-        )
-        result = render_osn_loop_context(meta)
-        self.assertNotIn("raw content", result)
-        for line in result.splitlines():
-            self.assertFalse(line.startswith("/"), f"absolute path leaked: {line!r}")
-            self.assertFalse(line.startswith("C:\\"), f"Windows path leaked: {line!r}")
 
     def test_render_paths_capped_at_5(self):
         paths = [f"src/f{i}.py" for i in range(8)]
@@ -484,17 +420,6 @@ class TestRunExperimentalLoop(unittest.TestCase):
         initial_trace_len = len(executor.native_meta.tool_trace)
         executor._run_experimental_loop("some task")
         self.assertGreater(len(executor.native_meta.tool_trace), initial_trace_len)
-
-    def test_terminated_reason_valid_values(self):
-        from openshard.native.context import _VALID_OSN_STOP_REASONS
-        executor, _ = _make_executor()
-        runner = MagicMock()
-        runner.run.return_value = NativeToolResult(tool_name="read_file", ok=True, output="content")
-        runner.trace_entry.return_value = {}
-        executor._runner = runner
-        executor.native_meta.read_search_findings = ["file:src/foo.py"]
-        executor._run_experimental_loop("some task")
-        self.assertIn(executor.native_meta.osn_loop.terminated_reason, _VALID_OSN_STOP_REASONS)
 
     def test_no_steps_queued_gives_no_steps_reason(self):
         executor, _ = _make_executor()

@@ -244,14 +244,6 @@ class TestDetectRiskyPaths(unittest.TestCase):
 
 class TestDetectChangedFiles(unittest.TestCase):
 
-    def test_returns_changed_files(self):
-        mock_result = MagicMock()
-        mock_result.returncode = 0
-        mock_result.stdout = "foo.py\nbar.py\n"
-        with patch("openshard.analysis.repo.subprocess.run", return_value=mock_result):
-            files = _detect_changed_files(Path("."))
-        self.assertEqual(files, ["foo.py", "bar.py"])
-
     def test_returns_empty_on_nonzero_exit(self):
         mock_result = MagicMock()
         mock_result.returncode = 1

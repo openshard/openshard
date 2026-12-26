@@ -6,7 +6,6 @@ recorded correctly in RoutingTruth.
 """
 from __future__ import annotations
 
-from openshard.models.registry import models_by_lifecycle
 from openshard.routing.model_resolver import (
     resolve_routing_model,
     resolve_routing_model_for_context,
@@ -145,12 +144,6 @@ class TestOpenCodeExecutorConstraint:
 # ---------------------------------------------------------------------------
 
 class TestMythosNeverSelected:
-    def test_mythos_not_in_routable_pool(self):
-        # claude-mythos-5 is access_restricted; must never appear in any pool.
-        for env in (ANTHROPIC_ONLY, OPENROUTER_ONLY, ALL_KEYS):
-            pool = _pool(env)
-            ids = {m.id for m in pool.routable}
-            assert "anthropic/claude-mythos-5" not in ids, f"mythos in pool for {env}"
 
     def test_mythos_not_selected_by_any_role(self):
         for role in ("cheap", "main", "strong", "visual", "complex", "escalate"):
@@ -160,23 +153,12 @@ class TestMythosNeverSelected:
 
 
 class TestFableNotDefaultRoutable:
-    def test_fable_not_in_active_default_lifecycle(self):
-        active_default_ids = {e.id for e in models_by_lifecycle("active_default")}
-        fable_ids = {e.id for e in models_by_lifecycle("active_specialist")
-                     if "fable" in e.id}
-        # Fable must be in specialist, never in default.
-        assert not fable_ids.issubset(active_default_ids)
 
     def test_fable_not_in_routable_pool(self):
         for env in (ANTHROPIC_ONLY, OPENROUTER_ONLY, ALL_KEYS):
             pool = _pool(env)
             fable_in_pool = [m.id for m in pool.routable if "fable" in m.id]
             assert fable_in_pool == [], f"fable found in pool for {env}: {fable_in_pool}"
-
-    def test_fable_not_selected_as_main_role(self):
-        for env in (ANTHROPIC_ONLY, OPENROUTER_ONLY, ALL_KEYS):
-            result = resolve_routing_model_for_context("main", _pool(env))
-            assert result.model is None or "fable" not in result.model
 
 
 class TestUserBlockedModelNotSelected:

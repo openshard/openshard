@@ -15,17 +15,12 @@ from openshard.adapters.claude_hooks_install import HOOK_SPECS, TRANSPORT_HTTP
 from openshard.adapters.claude_session_fidelity import sweep_stale_buffers
 from openshard.cli.main import cli
 from openshard.sync.envelope import build_envelope
-from tests.capture_fixtures import _lines, _make_repo
+from tests.capture_fixtures import _lines
 
 SID = "61616161-6161-4161-8161-616161616161"
 SCHEMA = json.loads(
     (Path(__file__).parent / "fixtures" / "platform" / "receipt-sync-envelope.v1.json").read_text(encoding="utf-8")
 )
-
-
-@pytest.fixture
-def repo(tmp_path: Path) -> Path:
-    return _make_repo(tmp_path / "factory")
 
 
 def _hook(repo: Path, event: str, **fields) -> None:

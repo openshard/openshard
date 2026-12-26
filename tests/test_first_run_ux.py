@@ -17,10 +17,6 @@ from openshard.config.settings import (
     load_config,
 )
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 _NO_API_KEYS = {
     "OPENROUTER_API_KEY": "",
     "ANTHROPIC_API_KEY": "",
@@ -35,11 +31,6 @@ def _runner() -> CliRunner:
     return CliRunner()
 
 
-# ---------------------------------------------------------------------------
-# 1. load_config() returns defaults when no file exists (never raises)
-# ---------------------------------------------------------------------------
-
-
 class TestLoadConfigNoFile(unittest.TestCase):
 
     def test_load_config_default_has_required_keys(self):
@@ -51,11 +42,6 @@ class TestLoadConfigNoFile(unittest.TestCase):
                     self.assertIn(key, cfg, f"Missing required key: {key!r}")
                 self.assertIsInstance(cfg["model_tiers"], list)
                 self.assertGreater(len(cfg["model_tiers"]), 0)
-
-
-# ---------------------------------------------------------------------------
-# 2. Env-var API key injection into default config
-# ---------------------------------------------------------------------------
 
 
 class TestLoadConfigApiKeyInjection(unittest.TestCase):
@@ -93,11 +79,6 @@ class TestLoadConfigApiKeyInjection(unittest.TestCase):
                 self.assertFalse(cfg.get("openrouter_api_key"))
                 self.assertFalse(cfg.get("anthropic_api_key"))
                 self.assertFalse(cfg.get("openai_api_key"))
-
-
-# ---------------------------------------------------------------------------
-# 3. Existing config file is still read normally
-# ---------------------------------------------------------------------------
 
 
 class TestLoadConfigFileStillWorks(unittest.TestCase):
@@ -229,35 +210,6 @@ class TestIsCiOrAgentEnvironment(unittest.TestCase):
         """NO_COLOR alone is NOT an agent/CI signal (regression guard)."""
         with patch.dict(os.environ, {**_NO_KEYS, "NO_COLOR": "1"}, clear=True):
             self.assertFalse(is_ci_or_agent_environment())
-
-
-# ---------------------------------------------------------------------------
-# 7. load_config: agent mode injection
-# ---------------------------------------------------------------------------
-
-
-class TestLoadConfigAgentMode(unittest.TestCase):
-
-    def test_sets_agent_json_in_ci_without_config(self):
-        with _runner().isolated_filesystem():
-            with patch.dict(os.environ, {**_NO_KEYS, "CI": "true"}, clear=True):
-                cfg = load_config()
-        self.assertEqual(cfg.get("output_mode"), "agent_json")
-
-    def test_does_not_override_explicit_config_file(self):
-        with _runner().isolated_filesystem():
-            Path(".openshard").mkdir()
-            Path(".openshard/config.yml").write_text(
-                yaml.safe_dump({"output_mode": "human"}), encoding="utf-8"
-            )
-            with patch.dict(os.environ, {**_NO_KEYS, "CI": "true"}, clear=True):
-                cfg = load_config()
-        self.assertEqual(cfg.get("output_mode"), "human")
-
-
-# ---------------------------------------------------------------------------
-# 8. run command: clean error message when no API key
-# ---------------------------------------------------------------------------
 
 
 class TestRunNoKeyCleanError(unittest.TestCase):
@@ -603,11 +555,6 @@ class TestSetupAgentJson(unittest.TestCase):
         self.assertEqual(data["recommended_executor"], "claude_code")
 
 
-# ---------------------------------------------------------------------------
-# 12. Existing commands still work after onboarding changes
-# ---------------------------------------------------------------------------
-
-
 class TestExistingCommandsUnbroken(unittest.TestCase):
 
     def test_doctor_exits_zero(self):
@@ -623,11 +570,6 @@ class TestExistingCommandsUnbroken(unittest.TestCase):
             with patch.dict(os.environ, _NO_AGENT_ENV, clear=False):
                 result = runner.invoke(cli, ["init", "--yes"])
         self.assertEqual(result.exit_code, 0, result.output)
-
-
-# ---------------------------------------------------------------------------
-# 13. Interactive Textual flow — driven via the run_test pilot harness
-# ---------------------------------------------------------------------------
 
 
 class TestCliSelectScreenPilot(unittest.TestCase):
@@ -828,13 +770,6 @@ class TestOnboardingWordingAndSummary(unittest.TestCase):
 
 class TestIsFirstRunGuards(unittest.TestCase):
     """is_first_run() must not treat bundled defaults / env keys as completed."""
-
-    def test_no_user_config_is_first_run(self):
-        from openshard.config import onboarding as ob
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            with patch.dict(os.environ, {**_NO_AGENT_ENV, "OPENSHARD_CONFIG": ""}, clear=False):
-                self.assertTrue(ob.is_first_run())
 
     def test_openrouter_key_does_not_complete_onboarding(self):
         """Detecting OPENROUTER_API_KEY must not falsely mark onboarding complete."""

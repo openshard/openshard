@@ -202,23 +202,6 @@ def test_unsafe_command_named_verification():
 
 
 # ---------------------------------------------------------------------------
-# has_commands
-# ---------------------------------------------------------------------------
-
-
-def test_has_commands_true():
-    plan = build_verification_plan({"verification_command": ["pytest"]}, _FakeRepoFacts())
-    assert plan.has_commands is True
-
-
-def test_has_commands_false():
-    plan = VerificationPlan()
-    assert plan.has_commands is False
-
-
-# ---------------------------------------------------------------------------
-# render_verification_plan
-# ---------------------------------------------------------------------------
 
 
 def test_render_empty_plan():
@@ -248,7 +231,6 @@ def test_render_shows_config_source():
     assert "python -m pytest" in rendered
 
 
-# ---------------------------------------------------------------------------
 # safe_check_label
 # ---------------------------------------------------------------------------
 

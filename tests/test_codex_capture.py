@@ -108,11 +108,6 @@ def _lines(repo: Path) -> list[dict]:
     return [json.loads(ln) for ln in text.splitlines() if ln.strip()]
 
 
-# ---------------------------------------------------------------------------
-# Translator
-# ---------------------------------------------------------------------------
-
-
 class TestTranslator:
     def test_lifecycle_events_map_and_model_is_preserved(self, repo):
         p = cx.extract_codex_payload(_doc("SessionStart", repo, source="resume"))
@@ -635,11 +630,6 @@ class TestServicePath:
         label = client.run_hook_via_service(stream, env=capture_env, agent="codex", spawn=False)
         assert label == "record_created"
         assert _lines(repo)[0]["executor"] == "codex_hooks"
-
-
-# ---------------------------------------------------------------------------
-# Installer
-# ---------------------------------------------------------------------------
 
 
 class TestInstaller:

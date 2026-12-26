@@ -110,11 +110,6 @@ def _entries(repo: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-# ---------------------------------------------------------------------------
-# OTLP decoding
-# ---------------------------------------------------------------------------
-
-
 class TestOtlpDecoding:
     def test_protobuf_round_trip_preserves_types(self) -> None:
         rec = LogRecord(
@@ -155,11 +150,6 @@ class TestOtlpDecoding:
             decode_logs(data)
 
 
-# ---------------------------------------------------------------------------
-# Normalization
-# ---------------------------------------------------------------------------
-
-
 class TestNormalize:
     def test_only_grok_bot_surface_is_accepted(self) -> None:
         rec = _shell("e1", "ls")
@@ -186,11 +176,6 @@ class TestNormalize:
     def test_browser_keeps_host_only(self) -> None:
         obs = gb.normalize_record(_fixture_records()[3])
         assert obs.fields == {"host": "docs.example.com"}
-
-
-# ---------------------------------------------------------------------------
-# Enterprise ingest -> Shard -> Receipt
-# ---------------------------------------------------------------------------
 
 
 class TestOtelIngest:
@@ -319,11 +304,6 @@ class TestOtelIngest:
         assert summary["files_changed"] == 0
 
 
-# ---------------------------------------------------------------------------
-# Consumer path: self-report
-# ---------------------------------------------------------------------------
-
-
 def _report(**overrides) -> str:
     doc = {
         "schema": gb.REPORT_SCHEMA,
@@ -397,11 +377,6 @@ class TestSelfReport:
         assert secret not in (repo / ".openshard" / "runs.jsonl").read_text(encoding="utf-8")
 
 
-# ---------------------------------------------------------------------------
-# Receiver
-# ---------------------------------------------------------------------------
-
-
 TOKEN = "t" * 32
 
 
@@ -468,11 +443,6 @@ class TestReceiver:
     def test_short_token_is_refused(self, repo: Path) -> None:
         with pytest.raises(ValueError):
             serve(repo, "short", port=0)
-
-
-# ---------------------------------------------------------------------------
-# CLI
-# ---------------------------------------------------------------------------
 
 
 class TestCli:

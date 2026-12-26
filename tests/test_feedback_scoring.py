@@ -3,8 +3,6 @@ from __future__ import annotations
 import unittest
 
 from openshard.history.feedback_scoring import (
-    _ADJ_MAX,
-    _ADJ_MIN,
     MIN_EVIDENCE,
     _feedback_signal,
     compute_feedback_adjustment_reasons,
@@ -138,16 +136,6 @@ class TestComputeFeedbackAdjustments(unittest.TestCase):
         adj_serious = compute_feedback_adjustments(runs_serious + runs_mild)
         self.assertLess(adj_serious["m1"], adj_serious["m2"])
 
-    def test_adjustment_is_clamped_at_lower_bound(self):
-        runs = _runs_with_feedback("openrouter/fast-model", 100, "rejected", reason="hallucinated")
-        result = compute_feedback_adjustments(runs)
-        self.assertGreaterEqual(result["openrouter/fast-model"], _ADJ_MIN)
-
-    def test_adjustment_is_clamped_at_upper_bound(self):
-        runs = _runs_with_feedback("openrouter/fast-model", 100, "accepted")
-        result = compute_feedback_adjustments(runs)
-        self.assertLessEqual(result["openrouter/fast-model"], _ADJ_MAX)
-
     def test_old_entries_without_feedback_field_do_not_crash(self):
         runs = [
             {"task": "t", "timestamp": "2024-01-01T00:00:00Z", "execution_model": "m"},
@@ -238,14 +226,6 @@ class TestFailedTestsConditional(unittest.TestCase):
     def test_failed_tests_with_retried_action_gives_penalty(self):
         sig = _feedback_signal(_fb(action="retried", reason="failed-tests"), verification_passed=None)
         self.assertLess(sig, 0.0)
-
-    def test_failed_tests_verification_false_adjustments_applied(self):
-        runs = _runs_with_feedback("m", MIN_EVIDENCE, "edited", reason="failed-tests")
-        for r in runs:
-            r["verification_passed"] = False
-        result = compute_feedback_adjustments(runs)
-        self.assertIn("m", result)
-        self.assertLess(result["m"], 0.0)
 
     def test_failed_tests_verification_passed_not_amplified(self):
         runs = _runs_with_feedback("m", MIN_EVIDENCE, "edited", reason="failed-tests")

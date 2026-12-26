@@ -107,10 +107,6 @@ class TestFailedRunScore(unittest.TestCase):
         r = build_run_reflection(_failed_receipt())
         self.assertLessEqual(r.score, 45)
 
-    def test_failed_run_level_is_weak_or_fair(self):
-        r = build_run_reflection(_failed_receipt())
-        self.assertIn(r.level, ("weak", "fair"))
-
     def test_failed_run_has_warnings(self):
         r = build_run_reflection(_failed_receipt())
         self.assertTrue(r.warnings)

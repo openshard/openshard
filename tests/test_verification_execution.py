@@ -61,11 +61,6 @@ def _gate(approval_mode: str = "auto") -> GateEvaluator:
     return GateEvaluator(approval_mode=approval_mode, risky_paths=[], cost_threshold=0.10)
 
 
-# ---------------------------------------------------------------------------
-# No-command paths
-# ---------------------------------------------------------------------------
-
-
 class TestNoCommand(unittest.TestCase):
 
     def test_no_command_returns_zero(self):
@@ -84,11 +79,6 @@ class TestNoCommand(unittest.TestCase):
         with patch("click.echo") as mock_echo:
             _run_verification_plan(VerificationPlan(), Path("/tmp"), label="[retry/x]")
         mock_echo.assert_called_once_with("  [retry/x] no test command detected")
-
-
-# ---------------------------------------------------------------------------
-# Blocked paths
-# ---------------------------------------------------------------------------
 
 
 class TestBlockedCommand(unittest.TestCase):
@@ -169,11 +159,6 @@ class TestSafeCommand(unittest.TestCase):
         with patch("subprocess.run", return_value=_proc()) as mock_run, patch("click.echo"):
             _run_verification_plan(_safe_plan(), cwd)
         self.assertEqual(mock_run.call_args.kwargs["cwd"], cwd)
-
-
-# ---------------------------------------------------------------------------
-# needs_approval paths
-# ---------------------------------------------------------------------------
 
 
 class TestNeedsApprovalCommand(unittest.TestCase):

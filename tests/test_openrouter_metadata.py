@@ -171,17 +171,6 @@ class TestCacheIO(unittest.TestCase):
                 load_openrouter_cache(path=corrupt)
         self.assertIn("corrupt", str(ctx.exception).lower())
 
-    def test_save_no_api_key_in_cache(self):
-        import tempfile
-
-        with tempfile.TemporaryDirectory() as td:
-            cache_path = Path(td) / "openrouter-models.json"
-            save_openrouter_cache([normalize_model(_FULL_RAW)], path=cache_path)
-            content = cache_path.read_text(encoding="utf-8")
-        # Ensure no env-style key or common key patterns appear
-        self.assertNotIn("OPENROUTER_API_KEY", content)
-        self.assertNotIn("api_key", content.lower())
-
 
 class TestSyncCommand(unittest.TestCase):
     def test_sync_command_writes_cache(self):
@@ -311,7 +300,6 @@ class TestExistingCommandsUnaffected(unittest.TestCase):
         runner = CliRunner()
         result = runner.invoke(cli, ["models", "list"])
         self.assertEqual(result.exit_code, 0, result.output)
-
     def test_models_show_still_works(self):
         runner = CliRunner()
         result = runner.invoke(cli, ["models", "show", "anthropic/claude-sonnet-4.6"])

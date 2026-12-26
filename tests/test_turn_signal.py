@@ -17,7 +17,6 @@ from openshard.adapters import claude_turn_receipts as turns
 from openshard.history.store import load_history
 from openshard.remote import config as rconfig
 from openshard.remote import spool
-from tests.capture_fixtures import _make_repo
 from tests.test_remote_capture import CAPTURE_ID, ORG, RUNS, TOKEN, URL, _hook
 
 _REMOTE_METADATA_KEYS = 24  # Platform remote-capture contract: metadata keys per Event
@@ -30,11 +29,6 @@ def attached(tmp_path: Path, monkeypatch) -> rconfig.Attachment:
     for name in (rconfig.URL_ENV, rconfig.TOKEN_ENV, rconfig.DISABLE_ENV):
         monkeypatch.delenv(name, raising=False)
     return rconfig.save_attachment(capture_url=URL, token=TOKEN, organisation_id=ORG, agent="claude-code")
-
-
-@pytest.fixture
-def repo(tmp_path: Path) -> Path:
-    return _make_repo(tmp_path / "workspace")
 
 
 def _turn(repo: Path, prompt: str, name: str, *, stop: bool = True) -> None:

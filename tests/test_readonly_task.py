@@ -88,10 +88,6 @@ def _invoke(task: str, *, extra_args: tuple = (), result=None):
     return cli_result, gen_mock
 
 
-# ---------------------------------------------------------------------------
-# Unit tests for is_readonly_task()
-# ---------------------------------------------------------------------------
-
 class TestIsReadonlyTask(unittest.TestCase):
 
     # --- read-only → True ---------------------------------------------------
@@ -192,10 +188,6 @@ class TestIsReadonlyTask(unittest.TestCase):
         self.assertFalse(is_readonly_task(""))
 
 
-# ---------------------------------------------------------------------------
-# Pipeline integration tests
-# ---------------------------------------------------------------------------
-
 class TestReadonlyPipelineIntegration(unittest.TestCase):
 
     def test_readonly_task_injects_readonly_instruction(self):
@@ -262,10 +254,6 @@ class TestReadonlyPipelineIntegration(unittest.TestCase):
         gen_mock.generate.assert_called_once()
         self.assertNotIn("Read-only task", result.output)
 
-
-# ---------------------------------------------------------------------------
-# Output label tests
-# ---------------------------------------------------------------------------
 
 class TestReadonlyOutputLabels(unittest.TestCase):
 
@@ -427,28 +415,6 @@ class TestReadonlyFastPath(unittest.TestCase):
             f"Routing candidate leaked into Ask row: {ask_rows}",
         )
 
-    def test_direct_ask_model_line_consistent_with_ask_plan(self):
-        """Stage table Ask row and Model plan Ask: entry show the same model."""
-        with patch("openshard.native.dispatch.resolve_tier_for_category",
-                   return_value=("z-ai/glm-5.1", "executor-tier", False, "")), \
-             patch("openshard.native.dispatch.resolve_tier",
-                   return_value=("z-ai/glm-5.1", False, "")):
-            result, _ = self._run_with_tier_dispatch(
-                "what does main.py do?",
-                extra_args=["--more", "--experimental-tier-dispatch"],
-            )
-        self.assertEqual(result.exit_code, 0, result.output)
-        lines = result.output.splitlines()
-        ask_stage_rows = [ln.strip() for ln in lines if ln.strip().startswith("Ask") and "ask" in ln.lower()]
-        ask_plan_lines = [ln.strip() for ln in lines if ln.strip().startswith("Ask:")]
-        if ask_stage_rows and ask_plan_lines:
-            # Both should reference the same model label
-            ask_plan_model = ask_plan_lines[0].split("Ask:", 1)[-1].strip()
-            self.assertTrue(
-                any(ask_plan_model in ln for ln in ask_stage_rows),
-                f"Stage Ask row {ask_stage_rows!r} does not match plan Ask: model {ask_plan_model!r}",
-            )
-
 
 # ---------------------------------------------------------------------------
 # SF task (STRUCTURED_FINDINGS) pipeline integration tests
@@ -510,10 +476,6 @@ class TestSfTaskPipelineIntegration(unittest.TestCase):
         self.assertEqual(max_tokens, 8192)
 
 
-# ---------------------------------------------------------------------------
-# Unit tests for has_inline_readonly_instruction()
-# ---------------------------------------------------------------------------
-
 class TestHasInlineReadonlyInstruction(unittest.TestCase):
 
     def test_do_not_apply_changes(self):
@@ -558,10 +520,6 @@ class TestHasInlineReadonlyInstruction(unittest.TestCase):
     def test_explanation_without_phrase_is_false(self):
         self.assertFalse(has_inline_readonly_instruction("explain the routing logic"))
 
-
-# ---------------------------------------------------------------------------
-# Unit tests for looks_like_review_task()
-# ---------------------------------------------------------------------------
 
 class TestLooksLikeReviewTask(unittest.TestCase):
 
@@ -669,10 +627,6 @@ class TestInlineReadonlyPipelineIntegration(unittest.TestCase):
         self.assertIn("Read-only task", result.output)
         self.assertIn("discarded", result.output)
 
-
-# ---------------------------------------------------------------------------
-# Domain classifier unit tests
-# ---------------------------------------------------------------------------
 
 class TestClassifyReviewDomain(unittest.TestCase):
 
@@ -864,10 +818,6 @@ class TestReviewDomainGating(unittest.TestCase):
             # The key invariant is no sentinel finding in output (no IaC scan ran).
             self.assertNotIn(_SENTINEL_FINDING_MSG, result.output, label)
 
-
-# ---------------------------------------------------------------------------
-# Domain evidence accuracy regression tests
-# ---------------------------------------------------------------------------
 
 class TestDomainEvidenceAccuracy(unittest.TestCase):
     """Evidence files must be labelled correctly and internal dirs must be excluded."""

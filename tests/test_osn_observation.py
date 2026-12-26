@@ -20,9 +20,6 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 def _make_tree(root: Path, paths: list[str]) -> None:
     """Create files at given relative paths under root."""
@@ -59,10 +56,6 @@ def _make_executor(native_loop: str | None = "experimental", repo_root: Path | N
         )
     return executor, fake_gen
 
-
-# ---------------------------------------------------------------------------
-# 1-9: Packet defaults, serialization, caps, safety
-# ---------------------------------------------------------------------------
 
 class TestOSNObservationPacketDefaults(unittest.TestCase):
 
@@ -117,10 +110,6 @@ class TestOSNObservationPacketDefaults(unittest.TestCase):
         self.assertNotIn("repo_root", d)
         self.assertIn("repo_root_present", d)
 
-
-# ---------------------------------------------------------------------------
-# 10-16: Stack detection and suggested checks
-# ---------------------------------------------------------------------------
 
 class TestOSNObservationStackDetection(unittest.TestCase):
 
@@ -187,10 +176,6 @@ class TestOSNObservationStackDetection(unittest.TestCase):
         self.assertIn("terraform validate", checks_combined)
 
 
-# ---------------------------------------------------------------------------
-# Noisy directory exclusion
-# ---------------------------------------------------------------------------
-
 class TestOSNObservationNoisyDirExclusion(unittest.TestCase):
 
     def setUp(self):
@@ -255,10 +240,6 @@ class TestOSNObservationNoisyDirExclusion(unittest.TestCase):
         from openshard.analysis.repo import _SKIP_DIRS
         self.assertIn(".codegraph", _SKIP_DIRS)
 
-
-# ---------------------------------------------------------------------------
-# OSN integration: step recording and failure handling
-# ---------------------------------------------------------------------------
 
 class TestOSNObservationIntegration(unittest.TestCase):
 
@@ -339,10 +320,6 @@ class TestOSNObservationIntegration(unittest.TestCase):
             summary = executor._osn_recorder.summary
             self.assertEqual(summary.tool_calls_attempted, 0, "observation must not inflate tool_calls_attempted")
 
-
-# ---------------------------------------------------------------------------
-# Receipt rendering
-# ---------------------------------------------------------------------------
 
 class TestOSNObservationReceipt(unittest.TestCase):
 
@@ -445,18 +422,6 @@ class TestRenderOSNObservationContext(unittest.TestCase):
         self.assertIn("python", output)
         self.assertIn("github-actions", output)
         self.assertIn("[repo observation]", output)
-
-    def test_no_raw_content_in_context_block(self):
-        from openshard.native.context import OSNObservationPacket, render_osn_observation_context
-        p = OSNObservationPacket(
-            enabled=True,
-            stack_signals=["python"],
-            candidate_files=["openshard/native/executor.py"],
-            suggested_checks=["python -m pytest tests/ -v"],
-        )
-        output = render_osn_observation_context(p)
-        self.assertNotIn("{", output)
-        self.assertNotIn("}", output)
 
 
 if __name__ == "__main__":

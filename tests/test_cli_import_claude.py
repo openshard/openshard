@@ -10,17 +10,10 @@ from click.testing import CliRunner
 
 from openshard.cli.main import cli
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 def _load_jsonl(path: Path) -> list[dict]:
     return [json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
 
-
-# ---------------------------------------------------------------------------
-# Basic write path
-# ---------------------------------------------------------------------------
 
 class TestImportClaudeWritePath(unittest.TestCase):
 
@@ -87,10 +80,6 @@ class TestImportClaudeWritePath(unittest.TestCase):
             self.assertIn("OpenShard did not control", result.output)
 
 
-# ---------------------------------------------------------------------------
-# Integration with openshard last / proof / trust
-# ---------------------------------------------------------------------------
-
 class TestImportedShardWithExistingCommands(unittest.TestCase):
 
     def _write_imported_shard(self, runner: CliRunner) -> None:
@@ -145,10 +134,6 @@ class TestImportedShardWithExistingCommands(unittest.TestCase):
             self.assertIsInstance(data["score"], int)
 
 
-# ---------------------------------------------------------------------------
-# --dry-run
-# ---------------------------------------------------------------------------
-
 class TestDryRun(unittest.TestCase):
 
     def test_dry_run_prints_json(self):
@@ -182,10 +167,6 @@ class TestJsonOutput(unittest.TestCase):
             self.assertTrue(Path(".openshard/runs.jsonl").exists())
 
 
-# ---------------------------------------------------------------------------
-# Error handling
-# ---------------------------------------------------------------------------
-
 class TestErrorHandling(unittest.TestCase):
 
     def test_missing_task_exits_nonzero(self):
@@ -205,10 +186,6 @@ class TestErrorHandling(unittest.TestCase):
             )
             self.assertNotEqual(result.exit_code, 0)
 
-
-# ---------------------------------------------------------------------------
-# Help
-# ---------------------------------------------------------------------------
 
 class TestHelp(unittest.TestCase):
 
@@ -261,10 +238,6 @@ class TestNotesFile(unittest.TestCase):
             raw_summary = json.dumps(entry)
             self.assertNotIn("sk-ant-api03-abcdefghijklmnopqrstuvwxyz1234567890", raw_summary)
 
-
-# ---------------------------------------------------------------------------
-# --task-id
-# ---------------------------------------------------------------------------
 
 class TestTaskIdOption(unittest.TestCase):
 

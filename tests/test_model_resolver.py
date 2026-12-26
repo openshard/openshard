@@ -72,10 +72,6 @@ class TestModuleLevelConstants:
         assert ESCALATION_CHAIN[1] == MODEL_ESCALATE
 
 
-# ---------------------------------------------------------------------------
-# Registry lookup behaviour
-# ---------------------------------------------------------------------------
-
 class TestResolveRoutingModel:
     def setup_method(self):
         _clear_cache()
@@ -206,10 +202,6 @@ class TestResolveRoutingModel:
             result = _mr.resolve_routing_model("escalate")
         assert result == "anthropic/claude-opus-4.8"
 
-
-# ---------------------------------------------------------------------------
-# resolution_source
-# ---------------------------------------------------------------------------
 
 class TestResolutionSource:
     def setup_method(self):

@@ -49,15 +49,6 @@ PHRASES = {  # distinctive words that only ever appear in a message read from an
 }
 
 
-@pytest.fixture
-def repo(tmp_path: Path) -> Path:
-    root = _make_repo(tmp_path / "widget")
-    (root / "README.md").write_text("# widget\n", encoding="utf-8")
-    _git(root, "add", "README.md")
-    _git(root, "commit", "-q", "-m", "readme")
-    return root
-
-
 @pytest.fixture(autouse=True)
 def _claude_config_dir(tmp_path: Path, monkeypatch) -> Path:
     config_dir = tmp_path / "claude-config"

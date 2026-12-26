@@ -2,8 +2,6 @@ from __future__ import annotations
 
 from openshard.tui.commands import TuiCommand, parse_tui_input
 
-# ── Plain natural language ─────────────────────────────────────────────────
-
 
 def test_plain_text_parses_as_run_task():
     result = parse_tui_input("explain this repo")
@@ -15,9 +13,6 @@ def test_plain_text_with_leading_whitespace_parses_as_run_task():
     result = parse_tui_input("  fix the bug  ")
     assert result.cmd == TuiCommand.RUN_TASK
     assert result.task == "fix the bug"
-
-
-# ── openshard run variations ───────────────────────────────────────────────
 
 
 def test_openshard_run_quoted_parses_as_run_task():
@@ -43,9 +38,6 @@ def test_openshard_run_no_task_is_unknown():
     assert result.cmd == TuiCommand.UNKNOWN
 
 
-# ── Unsupported openshard subcommands ─────────────────────────────────────
-
-
 def test_openshard_diff_last_is_unknown():
     result = parse_tui_input("openshard diff-last")
     assert result.cmd == TuiCommand.UNKNOWN
@@ -64,9 +56,6 @@ def test_openshard_last_is_unknown():
 def test_openshard_arbitrary_command_is_unknown():
     result = parse_tui_input("openshard candidates-last")
     assert result.cmd == TuiCommand.UNKNOWN
-
-
-# ── Slash commands ─────────────────────────────────────────────────────────
 
 
 def test_slash_help_parses_as_help():
@@ -104,9 +93,6 @@ def test_unknown_slash_command_does_not_return_run_task():
     result = parse_tui_input("/shell rm -rf /")
     assert result.cmd == TuiCommand.UNKNOWN
     assert result.task is None
-
-
-# ── Workflow pack commands ─────────────────────────────────────────────────
 
 
 def test_slash_packs_parses_as_packs():
@@ -196,9 +182,6 @@ def test_slash_feedback_retried_parses():
     assert result.feedback_outcome == "retried"
 
 
-# ── Ask mode commands ──────────────────────────────────────────────────────────
-
-
 def test_slash_ask_with_question_parses_as_ask():
     result = parse_tui_input("/ask what models do you support?")
     assert result.cmd == TuiCommand.ASK
@@ -251,9 +234,6 @@ def test_regression_plain_task_still_run_task():
     result = parse_tui_input("fix the authentication bug")
     assert result.cmd == TuiCommand.RUN_TASK
     assert result.task == "fix the authentication bug"
-
-
-# ── Plan mode commands ────────────────────────────────────────────────────────
 
 
 def test_slash_plan_with_task_parses_as_plan():

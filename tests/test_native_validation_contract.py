@@ -70,7 +70,6 @@ class TestNativeValidationContractDataclass(unittest.TestCase):
         self.assertFalse(vc.approval_expected)
         self.assertEqual(vc.strength, "weak")
         self.assertEqual(vc.warnings, [])
-
     def test_json_serializable_via_asdict(self):
         vc = NativeValidationContract(
             intent="add feature",

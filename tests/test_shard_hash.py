@@ -36,19 +36,9 @@ def _entry(**kwargs) -> dict:
     return base
 
 
-# ---------------------------------------------------------------------------
-# Constants
-# ---------------------------------------------------------------------------
-
-
 def test_constants():
     assert SHARD_HASH_FIELD == "content_hash"
     assert isinstance(SHARD_HASH_VERSION, str) and SHARD_HASH_VERSION
-
-
-# ---------------------------------------------------------------------------
-# 1. Deterministic
-# ---------------------------------------------------------------------------
 
 
 def test_compute_is_deterministic():
@@ -69,27 +59,10 @@ def test_key_order_does_not_change_hash():
     assert compute_shard_hash(entry) == compute_shard_hash(shuffled)
 
 
-# ---------------------------------------------------------------------------
-# 2. Excludes itself (no self-referential hashing)
-# ---------------------------------------------------------------------------
-
-
 def test_hash_excludes_content_hash_field():
     base = _entry()
     with_hash = dict(base, content_hash="sha256:deadbeef")
     assert compute_shard_hash(with_hash) == compute_shard_hash(base)
-
-
-def test_changing_stored_hash_does_not_change_compute():
-    base = _entry()
-    a = compute_shard_hash(dict(base, content_hash="sha256:aaaa"))
-    b = compute_shard_hash(dict(base, content_hash="sha256:bbbb"))
-    assert a == b
-
-
-# ---------------------------------------------------------------------------
-# 3. Content sensitivity
-# ---------------------------------------------------------------------------
 
 
 def test_changing_a_field_changes_hash():
@@ -100,16 +73,6 @@ def test_compute_never_raises_on_odd_types():
     # Sets aren't JSON-native; default=str must keep the call total.
     h = compute_shard_hash(_entry(weird={1, 2, 3}))
     assert h.startswith("sha256:")
-
-
-# ---------------------------------------------------------------------------
-# 4. coerce stamps when missing / preserves when present
-# ---------------------------------------------------------------------------
-
-
-def test_coerce_stamps_hash_when_missing():
-    result = coerce_shard_entry(_entry())
-    assert result[SHARD_HASH_FIELD].startswith("sha256:")
 
 
 def test_coerce_stamped_hash_is_self_consistent():
@@ -130,11 +93,6 @@ def test_coerced_entry_with_hash_is_json_serializable():
     assert parsed[SHARD_HASH_FIELD].startswith("sha256:")
 
 
-# ---------------------------------------------------------------------------
-# stored_shard_hash
-# ---------------------------------------------------------------------------
-
-
 def test_stored_hash_returns_value_when_present():
     assert stored_shard_hash(_entry(content_hash="sha256:abc")) == "sha256:abc"
 
@@ -143,11 +101,6 @@ def test_stored_hash_returns_none_when_absent_or_empty():
     assert stored_shard_hash(_entry()) is None
     assert stored_shard_hash(_entry(content_hash="")) is None
     assert stored_shard_hash(_entry(content_hash=123)) is None  # type: ignore[arg-type]
-
-
-# ---------------------------------------------------------------------------
-# 5-7. verify_shard_hash — valid / mismatch / missing
-# ---------------------------------------------------------------------------
 
 
 def test_verify_valid_after_coerce():

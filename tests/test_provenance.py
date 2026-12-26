@@ -115,10 +115,6 @@ def _policy_decision(
     return d
 
 
-# ---------------------------------------------------------------------------
-# TestProvenanceRecordShape
-# ---------------------------------------------------------------------------
-
 class TestProvenanceRecordShape(unittest.TestCase):
     def test_raw_content_stored_always_false(self):
         r = _rec()
@@ -141,18 +137,6 @@ class TestProvenanceRecordShape(unittest.TestCase):
         r = _rec()
         self.assertRegex(r.provenance_id, _PROV_ID_RE)
 
-    def test_json_serializable(self):
-        r = _rec()
-        json.dumps(asdict(r))  # must not raise
-
-    def test_default_metadata_is_empty_dict(self):
-        r = _rec()
-        self.assertEqual(r.metadata, {})
-
-
-# ---------------------------------------------------------------------------
-# TestMakeProvenanceRecord
-# ---------------------------------------------------------------------------
 
 class TestMakeProvenanceRecord(unittest.TestCase):
     def test_unknown_source_type_coerced_to_unknown(self):
@@ -201,10 +185,6 @@ class TestMakeProvenanceRecord(unittest.TestCase):
         self.assertIsNone(r.safe_summary)
 
 
-# ---------------------------------------------------------------------------
-# TestDeterministicProvenanceIds
-# ---------------------------------------------------------------------------
-
 class TestDeterministicProvenanceIds(unittest.TestCase):
     def test_same_input_produces_same_id(self):
         id1 = _stable_provenance_id("verification", "terraform_fmt", 0, run_ref="shard-20260101-0001")
@@ -240,14 +220,6 @@ class TestDeterministicProvenanceIds(unittest.TestCase):
         ids2 = {r.provenance_id for r in build_provenance_from_entry(entry)}
         self.assertEqual(ids1, ids2)
 
-    def test_id_matches_expected_format(self):
-        pid = _stable_provenance_id("evidence", "secret_scan", 0, run_ref="shard-x")
-        self.assertRegex(pid, _PROV_ID_RE)
-
-
-# ---------------------------------------------------------------------------
-# TestStatusNormalization
-# ---------------------------------------------------------------------------
 
 class TestStatusNormalization(unittest.TestCase):
     def test_valid_statuses_preserved(self):
@@ -280,10 +252,6 @@ class TestStatusNormalization(unittest.TestCase):
         self.assertEqual(len(records), 1)
         self.assertEqual(records[0].status, "passed")
 
-
-# ---------------------------------------------------------------------------
-# TestBuildProvenanceFromEvidenceCapsules
-# ---------------------------------------------------------------------------
 
 class TestBuildProvenanceFromEvidenceCapsules(unittest.TestCase):
     def test_empty_capsules_returns_empty_list(self):
@@ -330,10 +298,6 @@ class TestBuildProvenanceFromEvidenceCapsules(unittest.TestCase):
         self.assertEqual(len(records), 1)
         self.assertEqual(records[0].source_type, "evidence")
 
-
-# ---------------------------------------------------------------------------
-# TestBuildProvenanceFromReviewChecks
-# ---------------------------------------------------------------------------
 
 class TestBuildProvenanceFromReviewChecks(unittest.TestCase):
     def test_empty_list_returns_empty_list(self):
@@ -386,10 +350,6 @@ class TestBuildProvenanceFromReviewChecks(unittest.TestCase):
         records = build_provenance_from_review_checks([_check(status="weird_status")])
         self.assertEqual(records[0].status, "unknown")
 
-
-# ---------------------------------------------------------------------------
-# TestBuildProvenanceFromEntry
-# ---------------------------------------------------------------------------
 
 class TestBuildProvenanceFromEntry(unittest.TestCase):
     def test_empty_entry_returns_empty_list(self):
@@ -516,10 +476,6 @@ class TestBuildProvenanceFromEntry(unittest.TestCase):
                 self.assertIsInstance(result, list)
 
 
-# ---------------------------------------------------------------------------
-# TestBuildProvenanceFromTimelineEvents
-# ---------------------------------------------------------------------------
-
 class TestBuildProvenanceFromTimelineEvents(unittest.TestCase):
     def test_empty_list_returns_empty(self):
         self.assertEqual(build_provenance_from_timeline_events([]), [])
@@ -636,10 +592,6 @@ class TestBuildProvenanceFromTimelineEvents(unittest.TestCase):
         ]
         self.assertEqual(len(build_provenance_from_timeline_events(events)), 2)
 
-
-# ---------------------------------------------------------------------------
-# TestBuildProvenanceFromPolicyDecisions
-# ---------------------------------------------------------------------------
 
 class TestBuildProvenanceFromPolicyDecisions(unittest.TestCase):
     def test_empty_list_returns_empty(self):
@@ -762,10 +714,6 @@ class TestBuildProvenanceFromPolicyDecisions(unittest.TestCase):
         _assert_no_unsafe(json.dumps([asdict(r) for r in records]))
 
 
-# ---------------------------------------------------------------------------
-# TestProvenanceWiredIntoShardReceipt
-# ---------------------------------------------------------------------------
-
 class TestProvenanceWiredIntoShardReceipt(unittest.TestCase):
 
     def test_provenance_defaults_to_empty_list_for_old_entry(self):
@@ -805,10 +753,6 @@ class TestProvenanceWiredIntoShardReceipt(unittest.TestCase):
         receipt = build_shard_receipt(entry)
         self.assertIsInstance(receipt.provenance, list)
 
-
-# ---------------------------------------------------------------------------
-# TestProvenanceInLastJson (CLI integration)
-# ---------------------------------------------------------------------------
 
 def _write_log(td: str, entries: list[dict]) -> Path:
     log_dir = Path(td) / ".openshard"

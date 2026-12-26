@@ -571,5 +571,3 @@ def test_legacy_receipt_dict_shape_is_unchanged_for_write_providers(repo):
     d = rec.to_dict()
     assert d["mode"] == "writes" and "actions" not in d["attempts"][0] and "turns" not in d["attempts"][0]
     assert isinstance(rec, LoopReceipt)
-
-

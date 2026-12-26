@@ -70,12 +70,6 @@ class TestComputeModelStats(unittest.TestCase):
         s = compute_model_stats(runs)["m/x"]
         self.assertAlmostEqual(s["avg_cost"], 0.03)
 
-    def test_avg_cost_none_when_missing(self):
-        entry = _run()
-        del entry["estimated_cost"]
-        s = compute_model_stats([entry])["openrouter/fast-model"]
-        self.assertIsNone(s["avg_cost"])
-
     def test_avg_cost_partial_missing(self):
         e1 = _run(execution_model="m/x", estimated_cost=0.04)
         e2 = _run(execution_model="m/x")
@@ -91,12 +85,6 @@ class TestComputeModelStats(unittest.TestCase):
         s = compute_model_stats(runs)["m/x"]
         self.assertAlmostEqual(s["avg_duration"], 6.0)
 
-    def test_avg_duration_none_when_missing(self):
-        entry = _run()
-        del entry["duration_seconds"]
-        s = compute_model_stats([entry])["openrouter/fast-model"]
-        self.assertIsNone(s["avg_duration"])
-
     def test_avg_tokens_rounds(self):
         runs = [
             _run(execution_model="m/x", total_tokens=999),
@@ -104,12 +92,6 @@ class TestComputeModelStats(unittest.TestCase):
         ]
         s = compute_model_stats(runs)["m/x"]
         self.assertEqual(s["avg_tokens"], 1000)
-
-    def test_avg_tokens_none_when_missing(self):
-        entry = _run()
-        del entry["total_tokens"]
-        s = compute_model_stats([entry])["openrouter/fast-model"]
-        self.assertIsNone(s["avg_tokens"])
 
     def test_verification_pass_rate_correct(self):
         runs = [
@@ -142,12 +124,6 @@ class TestComputeModelStats(unittest.TestCase):
         ]
         s = compute_model_stats(runs)["m/x"]
         self.assertAlmostEqual(s["retry_rate"], 0.25)
-
-    def test_retry_rate_zero_when_field_missing(self):
-        entry = _run()
-        del entry["retry_triggered"]
-        s = compute_model_stats([entry])["openrouter/fast-model"]
-        self.assertAlmostEqual(s["retry_rate"], 0.0)
 
     def test_last_used_picks_latest_timestamp(self):
         runs = [

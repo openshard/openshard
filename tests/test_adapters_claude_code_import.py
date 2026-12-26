@@ -461,11 +461,6 @@ class TestEmbeddedEvents(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def test_events_key_present_on_entry(self):
-        entry = _make_entry(self.repo)
-        self.assertIn("events", entry)
-        self.assertIsInstance(entry["events"], list)
-
     def test_run_level_event_present(self):
         entry = _make_entry(self.repo)
         run_events = [e for e in entry["events"] if e["event_type"] == EVENT_RUN_COMPLETED]
@@ -530,10 +525,6 @@ class TestEmbeddedEvents(unittest.TestCase):
             entry = _make_entry(self.repo)
         for e in entry["events"]:
             self.assertNotEqual((e.get("actor") or "").lower(), "openshard")
-
-    def test_events_all_json_serializable(self):
-        entry = _make_entry(self.repo)
-        json.dumps(entry["events"])  # must not raise
 
     def test_no_raw_content_stored_flag_set(self):
         entry = _make_entry(self.repo)

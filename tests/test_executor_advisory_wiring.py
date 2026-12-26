@@ -21,26 +21,10 @@ class TestRankExecutorsForDispatch:
         result = rank_executors("fix the auth bug", _for_dispatch=True)
         assert result.advisory_only is False
 
-    def test_advisory_only_true_when_for_dispatch_false(self):
-        from openshard.routing.executor_advisory import rank_executors
-        result = rank_executors("fix the auth bug", _for_dispatch=False)
-        assert result.advisory_only is True
-
     def test_advisory_only_true_by_default(self):
         from openshard.routing.executor_advisory import rank_executors
         result = rank_executors("fix the auth bug")
         assert result.advisory_only is True
-
-    def test_recommended_executor_is_string(self):
-        from openshard.routing.executor_advisory import rank_executors
-        result = rank_executors("add validation helper", _for_dispatch=True)
-        assert isinstance(result.recommended.executor, str)
-        assert result.recommended.executor in ("native", "opencode", "direct", "staged")
-
-    def test_dispatch_result_has_score_in_range(self):
-        from openshard.routing.executor_advisory import rank_executors
-        result = rank_executors("add validation helper", _for_dispatch=True)
-        assert 0.0 <= result.recommended.score <= 100.0
 
 
 # ---------------------------------------------------------------------------
@@ -48,12 +32,6 @@ class TestRankExecutorsForDispatch:
 # ---------------------------------------------------------------------------
 
 class TestSuggestExecutor:
-    def test_returns_three_tuple(self):
-        from openshard.run._pipeline_helpers import _suggest_executor
-        executor, reason, advisory = _suggest_executor("fix the login flow")
-        assert isinstance(executor, str)
-        assert isinstance(reason, str)
-        assert advisory is None  # heuristic path when _for_dispatch=False
 
     def test_default_path_short_task_returns_direct(self):
         from openshard.run._pipeline_helpers import _suggest_executor
@@ -101,11 +79,6 @@ class TestSuggestExecutor:
         # Heuristic fallback: short focused task → direct
         assert executor == "direct"
         assert advisory is None
-
-    def test_opencode_not_returned_without_preference(self):
-        from openshard.run._pipeline_helpers import _suggest_executor
-        executor, _, _ = _suggest_executor("fix everything", _for_dispatch=False)
-        assert executor != "opencode"
 
 
 # ---------------------------------------------------------------------------

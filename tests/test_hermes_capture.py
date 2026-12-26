@@ -28,7 +28,6 @@ from openshard.adapters import claude_capture_client as client
 from openshard.adapters import claude_capture_service as svc
 from openshard.adapters import hermes_hooks as hm
 from openshard.adapters.agent_setup import detect_hermes_integration
-from openshard.adapters.capture_agents import profile_for
 from openshard.adapters.claude_hooks import (
     HookPayload,
     StatusPayload,
@@ -63,7 +62,6 @@ from openshard.history.shard_contract import (
 from tests.capture_fixtures import untimed_steering
 
 SID = "20260923_101500_a1b2c3"
-SID2 = "20260923_111500_ffffff"
 CHILD_SID = "20260923_101530_c0ffee"
 SECRET = "sk-proj-SECRETSECRET12345678901234567890abcdef"
 FILE_BODY = "def add(a, b):\n    return a + b  # RAW FILE CONTENT"
@@ -354,12 +352,6 @@ class TestTranslator:
         odd = hm.extract_hermes_payload({"hook_event_name": "post_tool_call", "tool_name": 5, "tool_input": [],
                                          "extra": "x", "session_id": SID})
         assert isinstance(odd, HookPayload) and odd.tool_name is None and odd.event == "PostToolUse"
-
-    def test_profile(self):
-        profile = profile_for("hermes")
-        assert profile.key == "hermes" and profile.executor == "hermes_hooks" and profile.vendor == "Nous Research"
-        assert profile.opt_in_repo is True
-        assert profile_for("codex").opt_in_repo is False
 
 
 # ---------------------------------------------------------------------------

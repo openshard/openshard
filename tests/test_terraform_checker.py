@@ -979,8 +979,6 @@ class TestGoldenDemoOutput(unittest.TestCase):
         self.assertNotIn("Files: 9 created", out)
         self.assertNotIn("no structured findings captured", out)
 
-    # ── Immutability ─────────────────────────────────────────────────────────
-
     def test_changed_stays_zero(self):
         import tempfile
         with tempfile.TemporaryDirectory() as d:

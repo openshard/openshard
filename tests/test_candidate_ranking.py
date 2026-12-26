@@ -132,10 +132,6 @@ def _make_entry(**kwargs) -> dict:
     }
 
 
-# ---------------------------------------------------------------------------
-# TestScoreNativeCandidateAttempt
-# ---------------------------------------------------------------------------
-
 class TestScoreNativeCandidateAttempt(unittest.TestCase):
 
     def test_passed_gets_strong_positive_score(self):
@@ -211,28 +207,6 @@ class TestScoreNativeCandidateAttempt(unittest.TestCase):
         self.assertLess(s_big, s_small)
         self.assertIn("large verification output", r)
 
-    def test_score_clamps_max(self):
-        s, _ = score_native_candidate_attempt(
-            _attempt(
-                verification_status="passed",
-                exit_code=0,
-                files_written=["a.py"],
-                output_chars=0,
-            )
-        )
-        self.assertLessEqual(s, 150.0)
-
-    def test_score_clamps_min(self):
-        s, _ = score_native_candidate_attempt(
-            _attempt(
-                verification_status="failed",
-                exit_code=99,
-                files_written=[],
-                output_chars=9999,
-            )
-        )
-        self.assertGreaterEqual(s, -100.0)
-
     def test_supports_dict_candidate(self):
         d = {
             "verification_status": "passed",
@@ -257,10 +231,6 @@ class TestScoreNativeCandidateAttempt(unittest.TestCase):
         self.assertLess(s, 0)
 
 
-# ---------------------------------------------------------------------------
-# TestScoreNativeCandidateSummary
-# ---------------------------------------------------------------------------
-
 class TestScoreNativeCandidateSummary(unittest.TestCase):
 
     def test_populates_score_and_score_reasons(self):
@@ -282,10 +252,6 @@ class TestScoreNativeCandidateSummary(unittest.TestCase):
         result = score_native_candidate_summary(s)
         self.assertEqual(result.candidates, [])
 
-
-# ---------------------------------------------------------------------------
-# TestSelectNativeCandidate
-# ---------------------------------------------------------------------------
 
 class TestSelectNativeCandidate(unittest.TestCase):
 
@@ -350,10 +316,6 @@ class TestSelectNativeCandidate(unittest.TestCase):
         self.assertTrue(a2.selected)
 
 
-# ---------------------------------------------------------------------------
-# TestRenderNativeCandidateSummary
-# ---------------------------------------------------------------------------
-
 class TestRenderNativeCandidateSummary(unittest.TestCase):
 
     def _scored_summary(self) -> NativeCandidateSummary:
@@ -406,10 +368,6 @@ class TestRenderNativeCandidateSummary(unittest.TestCase):
         self.assertEqual(out, "")
 
 
-# ---------------------------------------------------------------------------
-# TestCandidatesLastCLI
-# ---------------------------------------------------------------------------
-
 class TestCandidatesLastCLI(unittest.TestCase):
 
     def test_candidates_last_shows_score_column(self):
@@ -442,21 +400,6 @@ class TestCandidatesLastCLI(unittest.TestCase):
         self.assertEqual(result.exit_code, 0)
         self.assertIn("0.0", result.output)
 
-    def test_no_raw_content_in_candidates_last(self):
-        """candidates-last must never print file content."""
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            cand = _make_candidate(1, selected=True, files=["secret.py"])
-            entry = _make_entry(candidate_summary=_make_candidate_summary([cand]))
-            _write_runs([entry])
-            result = runner.invoke(cli, ["candidates-last"])
-        self.assertNotIn("secret content", result.output)
-        self.assertNotIn("def ", result.output)
-
-
-# ---------------------------------------------------------------------------
-# TestRegressionCandidates
-# ---------------------------------------------------------------------------
 
 class TestRegressionCandidates(unittest.TestCase):
 

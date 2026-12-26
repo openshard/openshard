@@ -130,11 +130,6 @@ def nested(repo: Path) -> Path:
     return deep
 
 
-# ---------------------------------------------------------------------------
-# openshard last
-# ---------------------------------------------------------------------------
-
-
 class TestLast:
     def test_from_repo_root(self, repo: Path):
         out = _ok(_invoke(["last"], repo))
@@ -196,11 +191,6 @@ class TestLast:
         assert "SHARD" in more and "shard-native-1" in more
 
 
-# ---------------------------------------------------------------------------
-# openshard history
-# ---------------------------------------------------------------------------
-
-
 class TestHistory:
     def test_from_nested_subdirectory(self, repo: Path, nested: Path):
         out = _ok(_invoke(["history"], nested))
@@ -260,11 +250,6 @@ class TestHistory:
         assert "Showing 4 of 4" in out
         out = _ok(_invoke(["history", "--repo", "gadget"], repo))
         assert "No Shards recorded for repository filter 'gadget'" in out
-
-
-# ---------------------------------------------------------------------------
-# openshard context
-# ---------------------------------------------------------------------------
 
 
 class TestContext:
@@ -370,11 +355,6 @@ class TestContext:
         assert "Recovery" not in out
 
 
-# ---------------------------------------------------------------------------
-# openshard stats
-# ---------------------------------------------------------------------------
-
-
 class TestStats:
     def test_from_nested_subdirectory(self, repo: Path, nested: Path):
         out = _ok(_invoke(["stats"], nested))
@@ -432,11 +412,6 @@ class TestStats:
         assert "runs checked:         4" in out
         out = _ok(_invoke(["stats", "failures", "--json"], nested))
         assert json.loads(out)["runs_checked"] == 4
-
-
-# ---------------------------------------------------------------------------
-# privacy and repo isolation
-# ---------------------------------------------------------------------------
 
 
 class TestPrivacy:

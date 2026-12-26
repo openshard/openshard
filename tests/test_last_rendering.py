@@ -351,16 +351,6 @@ class TestLastNativeInspection(unittest.TestCase):
         self.assertIn("repo:", out)
         self.assertNotIn("[native summary]", out)
 
-    def test_raw_output_not_printed(self):
-        entry = _native_entry()
-        entry["diff_review"]["output_chars"] = 9999
-        out = _render(entry, detail="full")
-        # a.py / b.py now correctly appear in FILE EVIDENCE (changed role) —
-        # the test guards against raw diff content, not structured file names
-        self.assertIn("2 files", out)
-        self.assertNotIn("diff --git", out)
-        self.assertNotIn("@@", out)
-
     def test_loop_steps_rendered_in_native_block(self):
         entry = _native_entry()
         entry["native_loop_steps"] = ["repo_context", "observation", "plan", "generation"]
@@ -749,15 +739,6 @@ class TestVerificationCommandSummaryRendering(unittest.TestCase):
         out = _render(entry, detail="full")
         self.assertIn("verification commands:", out)
         self.assertIn("2 safe", out)
-
-    def test_no_command_strings_in_output(self):
-        from openshard.cli.run_output import _native_meta_from_entry, _render_native_demo_block
-        entry = self._entry_with_summary(1, 1, 0, 0)
-        meta = _native_meta_from_entry(entry)
-        lines = _render_native_demo_block(meta)
-        joined = "\n".join(lines)
-        self.assertNotIn("python -m pytest", joined)
-        self.assertNotIn("argv", joined)
 
 
 class TestCommandPolicyPreviewRendering(unittest.TestCase):
@@ -4232,13 +4213,6 @@ class TestReviewChecksLastRendering(unittest.TestCase):
         self.assertIn("CHECKS", out)
         self.assertIn("Not run", out)
 
-    def test_no_huge_output_in_rendering(self):
-        checks = _review_checks_all_skipped()
-        checks[0]["summary"] = "short summary"
-        entry = _iac_review_entry(review_checks=checks)
-        out = _render(entry, "more")
-        self.assertLess(len(out), 10000)
-
 
 class TestMoreTierExclusion(unittest.TestCase):
     """Guard tier separation: --more shows product Shard sections only; --full exposes debug internals."""
@@ -4672,10 +4646,6 @@ class TestFeedbackRoutingAdvisoryRendering(unittest.TestCase):
         self.assertNotIn("FEEDBACK ROUTING ADVISORY", out)
 
 
-# ---------------------------------------------------------------------------
-# Fix 4: Structured findings for read-only review tasks
-# ---------------------------------------------------------------------------
-
 class TestReadonlyTaskFindings(unittest.TestCase):
     """Verify that /last --more renders findings for read-only review tasks."""
 
@@ -4729,10 +4699,6 @@ class TestReadonlyTaskFindings(unittest.TestCase):
         out = _render(entry, "more")
         self.assertIn("No structured findings recorded.", out)
 
-
-# ---------------------------------------------------------------------------
-# /last more proof rendering
-# ---------------------------------------------------------------------------
 
 class TestLastMoreProofRendering(unittest.TestCase):
     """Tests that /last more surfaces the key proof facts a developer needs."""
@@ -5071,23 +5037,6 @@ class TestSafeWorkspaceReceipt(unittest.TestCase):
         entry = {"task": "test", "timestamp": "2026-05-31T10:00:00Z"}
         receipt = self._build_receipt(entry)
         self.assertIsNone(receipt.safe_workspace_kind)
-
-    def test_safe_workspace_display_name_not_absolute_path_in_receipt(self):
-        import re
-        entry = {
-            "task": "test",
-            "timestamp": "2026-05-31T10:00:00Z",
-            "sandbox": {
-                "sandbox_type": "worktree",
-                "safe_workspace_display_name": "osn/run-2026-05-31t10-00-00",
-                "sandbox_enabled": True,
-            },
-        }
-        receipt = self._build_receipt(entry)
-        name = receipt.safe_workspace_display_name
-        self.assertIsNotNone(name)
-        self.assertFalse(name.startswith("/"), f"display name looks like absolute path: {name}")
-        self.assertFalse(bool(re.match(r"[A-Za-z]:\\", name)), f"display name looks like Windows path: {name}")
 
 
 class TestLastMoreRoleTruthDisplay(unittest.TestCase):

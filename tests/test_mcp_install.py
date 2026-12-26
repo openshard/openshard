@@ -124,10 +124,6 @@ def _subprocess_run_router(existing_repo_path: str | None, add_result=None, remo
     return _run
 
 
-# ---------------------------------------------------------------------------
-# Pure helpers
-# ---------------------------------------------------------------------------
-
 class TestHelpers(unittest.TestCase):
     def test_build_server_argv(self):
         argv = build_server_argv(Path("/repo"))
@@ -180,10 +176,6 @@ class TestHelpers(unittest.TestCase):
         self.assertEqual(entry.args_raw, "mcp serve --repo-path /some/repo")
 
 
-# ---------------------------------------------------------------------------
-# Detection
-# ---------------------------------------------------------------------------
-
 class TestDetection(unittest.TestCase):
     def test_detect_claude_cli_found(self):
         with patch(f"{_MODULE}.shutil.which", return_value="/usr/local/bin/claude"):
@@ -207,10 +199,6 @@ class TestDetection(unittest.TestCase):
             avail = detect_openshard_cli()
             self.assertFalse(avail.available)
 
-
-# ---------------------------------------------------------------------------
-# install_claude_mcp -- the core adapter function
-# ---------------------------------------------------------------------------
 
 class TestInstallClaudeMcp(unittest.TestCase):
     def _which(self, name):
@@ -381,10 +369,6 @@ class TestInstallClaudeMcp(unittest.TestCase):
             for needle in ("API_KEY", "api_key", "token", "password", "secret"):
                 self.assertNotIn(needle, blob)
 
-
-# ---------------------------------------------------------------------------
-# CLI wiring
-# ---------------------------------------------------------------------------
 
 class TestCliHelp(unittest.TestCase):
     def test_mcp_group_help_shows_install(self):
@@ -736,16 +720,6 @@ class TestMergeOpenshardHooks(unittest.TestCase):
         self.assertEqual(len(merged["hooks"]["Stop"]), 2)
         self.assertEqual(len(merged["hooks"]["PostToolUse"]), 2)
         self.assertTrue(all(v == "added" for v in changes.values()))
-
-    def test_existing_openshard_hook_not_duplicated(self):
-        once, _ = merge_openshard_hooks({})
-        for _ in range(3):
-            once, _ = merge_openshard_hooks(once)
-        for event in HOOK_EVENTS:
-            ours = [
-                h for g in once["hooks"][event] for h in g["hooks"] if is_openshard_hook(h)
-            ]
-            self.assertEqual(len(ours), 2 if event in HTTP_EVENTS else 1, event)
 
     def test_stale_openshard_hook_updated_in_place(self):
         stale = {"hooks": {"PostToolUse": [{"matcher": "Edit", "hooks": [

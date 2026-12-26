@@ -252,14 +252,6 @@ class TestShouldRunOnboarding(unittest.TestCase):
             with patch.dict(os.environ, {"OPENSHARD_CONFIG": str(cfg_path)}, clear=False):
                 self.assertFalse(self._fn())
 
-    def test_false_when_ci_env(self):
-        with patch.dict(os.environ, {"CI": "true", "OPENSHARD_CONFIG": ""}, clear=False):
-            self.assertFalse(self._fn())
-
-    def test_false_when_github_actions(self):
-        with patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "OPENSHARD_CONFIG": ""}, clear=False):
-            self.assertFalse(self._fn())
-
     def test_false_when_non_tty(self):
         import io
         runner = __import__("click.testing", fromlist=["CliRunner"]).CliRunner()

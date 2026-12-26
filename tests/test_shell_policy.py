@@ -21,10 +21,6 @@ from openshard.verification.plan import (
     classify_command_safety,
 )
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 
 def _make_cmd(
     argv: list[str],
@@ -104,11 +100,6 @@ def _native_entry_with_policy(
     return entry
 
 
-# ---------------------------------------------------------------------------
-# Safe commands allowed
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     "argv",
     [
@@ -128,11 +119,6 @@ def test_safe_commands_allowed(argv: list[str]) -> None:
     assert safety == CommandSafety.safe, (
         f"Expected safe for {argv!r}, got {safety!r}: {reason}"
     )
-
-
-# ---------------------------------------------------------------------------
-# Dangerous commands blocked
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -168,11 +154,6 @@ def test_dangerous_commands_blocked(argv: list[str]) -> None:
     )
 
 
-# ---------------------------------------------------------------------------
-# Medium-risk commands require approval
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     "argv",
     [
@@ -203,11 +184,6 @@ def test_medium_risk_requires_approval(argv: list[str]) -> None:
     )
 
 
-# ---------------------------------------------------------------------------
-# git reset flag edge cases
-# ---------------------------------------------------------------------------
-
-
 def test_git_reset_soft_not_blocked() -> None:
     """git reset without a destructive flag is approval-required, not blocked."""
     safety, _ = classify_command_safety(
@@ -224,11 +200,6 @@ def test_git_reset_keep_is_blocked() -> None:
     assert "--keep" in reason
 
 
-# ---------------------------------------------------------------------------
-# grep/rg with shell metacharacters is blocked
-# ---------------------------------------------------------------------------
-
-
 def test_grep_with_pipe_is_blocked() -> None:
     """grep safe prefix only applies when no shell metacharacters are present."""
     safety, reason = classify_command_safety(
@@ -236,11 +207,6 @@ def test_grep_with_pipe_is_blocked() -> None:
     )
     assert safety == CommandSafety.blocked
     assert "metacharacter" in reason.lower() or "shell" in reason.lower()
-
-
-# ---------------------------------------------------------------------------
-# Timeout enforcement
-# ---------------------------------------------------------------------------
 
 
 def test_timeout_enforced_non_capture() -> None:
@@ -266,11 +232,6 @@ def test_timeout_enforced_capture() -> None:
             )
     assert exit_code == 1
     assert "timed out" in output
-
-
-# ---------------------------------------------------------------------------
-# Raw stdout not stored
-# ---------------------------------------------------------------------------
 
 
 def test_native_step_event_raw_content_always_false() -> None:
@@ -302,11 +263,6 @@ def test_exec_run_verification_metadata_no_raw_output() -> None:
     assert "5 passed" not in str(meta)
 
 
-# ---------------------------------------------------------------------------
-# Verification still runs
-# ---------------------------------------------------------------------------
-
-
 def test_verification_still_runs() -> None:
     with tempfile.TemporaryDirectory() as td:
         plan = _safe_plan()
@@ -316,11 +272,6 @@ def test_verification_still_runs() -> None:
             )
     assert exit_code == 0
     mock_run.assert_called_once()
-
-
-# ---------------------------------------------------------------------------
-# Blocked commands recorded in metadata
-# ---------------------------------------------------------------------------
 
 
 def test_blocked_commands_metadata() -> None:
@@ -341,20 +292,10 @@ def test_blocked_commands_metadata() -> None:
     assert meta.get("exit_code") == 1
 
 
-# ---------------------------------------------------------------------------
-# Rendering: old run records
-# ---------------------------------------------------------------------------
-
-
 def test_old_run_records_render_safely() -> None:
     """An entry with no native fields renders without crashing and no command policy block."""
     out = _render({"task": "old task"}, detail="full")
     assert "command policy" not in out
-
-
-# ---------------------------------------------------------------------------
-# Rendering: default output clean
-# ---------------------------------------------------------------------------
 
 
 def test_default_output_clean() -> None:
@@ -364,21 +305,11 @@ def test_default_output_clean() -> None:
     assert "command policy" not in out
 
 
-# ---------------------------------------------------------------------------
-# Rendering: last --more compact policy
-# ---------------------------------------------------------------------------
-
-
 def test_last_more_compact_policy() -> None:
     """--full renders compact command policy summary line."""
     entry = _native_entry_with_policy(safe=2, approval=1, blocked=0)
     out = _render(entry, detail="full")
     assert "command policy: 2 safe, 1 approval, 0 blocked" in out
-
-
-# ---------------------------------------------------------------------------
-# Rendering: last --full detailed policy
-# ---------------------------------------------------------------------------
 
 
 def test_last_full_detailed_policy() -> None:
@@ -416,11 +347,6 @@ def test_last_full_blocked_detail() -> None:
     out = _render(entry, detail="full")
     assert "[blocked]" in out
     assert "blocked command" in out
-
-
-# ---------------------------------------------------------------------------
-# NativeCommandPolicyPreview command_records
-# ---------------------------------------------------------------------------
 
 
 def test_command_policy_preview_records_populated() -> None:

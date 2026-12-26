@@ -202,9 +202,6 @@ class TestApply:
 
 
 class TestEndOfRunPrompt:
-    def _tty(self, monkeypatch):
-        monkeypatch.setattr("sys.stdin.isatty", lambda: True, raising=False)
-        monkeypatch.setattr("sys.stdout.isatty", lambda: True, raising=False)
 
     def test_an_interactive_yes_applies_through_the_policy_gate(self, tmp_path, monkeypatch):
         repo = _repo(tmp_path)

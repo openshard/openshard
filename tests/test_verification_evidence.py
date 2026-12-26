@@ -44,11 +44,6 @@ def repo(tmp_path: Path) -> Path:
     return _make_repo(tmp_path / "widget")
 
 
-# ---------------------------------------------------------------------------
-# Evidence states
-# ---------------------------------------------------------------------------
-
-
 class TestEvidenceStates:
     def test_passing_directly_observed_check(self):
         entry = {
@@ -160,11 +155,6 @@ class TestEvidenceStates:
         assert v.aggregate_status([v.VerificationCheck("a", "unknown")]) == "unknown"
 
 
-# ---------------------------------------------------------------------------
-# Malformed / incomplete evidence
-# ---------------------------------------------------------------------------
-
-
 class TestMalformedEvidence:
     @pytest.mark.parametrize("raw", ["passed", 42, ["passed"], True])
     def test_non_dict_block_becomes_unknown_and_incomplete(self, raw):
@@ -243,11 +233,6 @@ class TestMalformedEvidence:
         r = build_shard_receipt(entry)
         assert r.verification["status"] == "unknown"
         assert "capture_events_lost" in r.verification["incomplete_reasons"]
-
-
-# ---------------------------------------------------------------------------
-# Capture paths
-# ---------------------------------------------------------------------------
 
 
 class TestCapturePaths:
@@ -378,11 +363,6 @@ class TestCapturePaths:
         assert r.status == "Not recorded" and r.checks_display == "Not recorded"
 
 
-# ---------------------------------------------------------------------------
-# Old receipts (no verification block)
-# ---------------------------------------------------------------------------
-
-
 class TestOldReceipts:
     OLD_HOOK = {
         "schema_version": "1.2", "timestamp": "2026-08-01T09:00:00Z", "task": "t",
@@ -460,11 +440,6 @@ class TestOldReceipts:
         assert json.dumps(entry, sort_keys=True) == before
         assert "verification" not in entry
         assert r.integrity == "Checksum matches"
-
-
-# ---------------------------------------------------------------------------
-# Serialization
-# ---------------------------------------------------------------------------
 
 
 class TestSerialization:

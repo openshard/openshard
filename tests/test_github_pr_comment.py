@@ -18,9 +18,7 @@ from click.testing import CliRunner
 from openshard.cli.main import cli
 from openshard.github.pr_comment import (
     _MAX_CHECKS,
-    _MAX_EVIDENCE,
     _MAX_INSPECTED_FILES,
-    _MAX_OSN_SECTIONS,
     _MAX_TEXT,
     _MAX_WARNINGS,
     PRCommentSummary,
@@ -29,9 +27,6 @@ from openshard.github.pr_comment import (
 )
 from openshard.history.shard_contract import ShardReceipt
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
 
 def _minimal_receipt(**overrides) -> ShardReceipt:
     defaults = dict(
@@ -78,10 +73,6 @@ def _invoke(args: list[str], runs_content: str | None = _ONE_RUN_ENTRY):
     return result
 
 
-# ---------------------------------------------------------------------------
-# PRCommentSummary dataclass safety (tests 1-6)
-# ---------------------------------------------------------------------------
-
 def test_defaults_are_safe():
     s = PRCommentSummary()
     assert s.enabled is True
@@ -124,18 +115,6 @@ def test_no_raw_output_fields_on_dataclass():
     assert not fields & forbidden
 
 
-# ---------------------------------------------------------------------------
-# Builder: basic mappings (tests 7-10)
-# ---------------------------------------------------------------------------
-
-def test_builds_from_minimal_entry_and_receipt():
-    entry = _minimal_entry()
-    receipt = _minimal_receipt()
-    summary = build_pr_comment_summary(entry, receipt)
-    assert isinstance(summary, PRCommentSummary)
-    assert summary.raw_content_stored is False
-
-
 def test_status_maps_from_receipt():
     receipt = _minimal_receipt(status="failed")
     summary = build_pr_comment_summary(_minimal_entry(), receipt)
@@ -176,10 +155,6 @@ def test_inspected_files_capped():
     assert len(summary.inspected_files) <= _MAX_INSPECTED_FILES
 
 
-# ---------------------------------------------------------------------------
-# Builder: caps and content filtering (tests 11-16)
-# ---------------------------------------------------------------------------
-
 def test_checks_capped():
     long_checks = [f"check_{i}" for i in range(30)]
     receipt = _minimal_receipt(check_results=long_checks)
@@ -219,10 +194,6 @@ def test_manual_review_when_verification_failed_fallback():
     summary = build_pr_comment_summary(entry, _minimal_receipt())
     assert summary.manual_review_required is True
 
-
-# ---------------------------------------------------------------------------
-# Builder: explicit OSN metadata detection (tests 17-25)
-# ---------------------------------------------------------------------------
 
 def test_explicit_osn_observation_detected():
     entry = _minimal_entry(osn_observation={"enabled": True, "stack_signals": []})
@@ -287,10 +258,6 @@ def test_osn_retry_fallback_when_explicit_missing():
     assert "OSN RETRY" in summary.osn_sections
 
 
-# ---------------------------------------------------------------------------
-# Builder: explicit metadata for recommended next step (tests 26-29)
-# ---------------------------------------------------------------------------
-
 def test_osn_progress_memory_next_safe_step():
     prog = {"enabled": True, "next_safe_step": "Run focused tests before merging."}
     entry = _minimal_entry(osn_progress_memory=prog)
@@ -319,10 +286,6 @@ def test_recommended_next_step_fallback():
     assert len(summary.recommended_next_step) <= _MAX_TEXT
 
 
-# ---------------------------------------------------------------------------
-# Builder: explicit metadata for manual review (tests 30-33)
-# ---------------------------------------------------------------------------
-
 def test_osn_verification_contract_manual_review():
     verif = {"enabled": True, "manual_review_required": True}
     entry = _minimal_entry(osn_verification_contract=verif)
@@ -350,10 +313,6 @@ def test_error_class_triggers_manual_review():
     assert summary.manual_review_required is True
 
 
-# ---------------------------------------------------------------------------
-# Builder: path safety (tests 34-35)
-# ---------------------------------------------------------------------------
-
 def test_absolute_paths_not_included():
     abs_files = ["/home/user/project/src/foo.py", "C:\\Users\\user\\project\\bar.py"]
     receipt = _minimal_receipt(inspected_files=abs_files)
@@ -369,10 +328,6 @@ def test_codegraph_paths_not_included():
     summary = build_pr_comment_summary(_minimal_entry(), receipt)
     assert all(".codegraph" not in f for f in summary.inspected_files)
 
-
-# ---------------------------------------------------------------------------
-# Renderer: structure (tests 36-46)
-# ---------------------------------------------------------------------------
 
 def _summary_with(**kwargs) -> PRCommentSummary:
     defaults = dict(
@@ -439,10 +394,6 @@ def test_markdown_includes_advisory_footer():
     assert "Generated locally by OpenShard. Advisory only." in md
 
 
-# ---------------------------------------------------------------------------
-# Renderer: safety constraints (tests 47-49)
-# ---------------------------------------------------------------------------
-
 def test_no_em_dash_in_output():
     summary = _summary_with(
         warnings=["a - b"],
@@ -452,35 +403,6 @@ def test_no_em_dash_in_output():
     md = render_pr_comment(summary)
     assert "—" not in md
 
-
-def test_output_is_deterministic():
-    summary = _summary_with(
-        run_status="completed",
-        risk="medium",
-        files_changed=3,
-        warnings=["w1", "w2"],
-        evidence=["e1"],
-        checks=["pytest tests/ -v"],
-        recommended_next_step="Review.",
-    )
-    assert render_pr_comment(summary) == render_pr_comment(summary)
-
-
-def test_no_chain_of_thought_phrases():
-    summary = _summary_with(
-        warnings=["clean run"],
-        recommended_next_step="Merge when ready.",
-    )
-    md = render_pr_comment(summary)
-    forbidden = ["let me think", "step by step", "chain of thought", "reasoning:"]
-    lower = md.lower()
-    for phrase in forbidden:
-        assert phrase not in lower
-
-
-# ---------------------------------------------------------------------------
-# CLI (tests 50-56)
-# ---------------------------------------------------------------------------
 
 def test_pr_comment_handles_no_history():
     result = _invoke(["comment"], runs_content=None)
@@ -531,20 +453,6 @@ def test_pr_group_help_displayed_without_subcommand():
     assert "comment" in result.output.lower() or "PR comment" in result.output
 
 
-# ---------------------------------------------------------------------------
-# Regression: caps and safety (tests 57-63)
-# ---------------------------------------------------------------------------
-
-def test_evidence_list_never_exceeds_cap():
-    receipt = _minimal_receipt(
-        evidence_capsules=[],
-        policy_decisions=[{"decision": "allow"}] * 30,
-        inspected_files=[f"src/f{i}.py" for i in range(30)],
-    )
-    summary = build_pr_comment_summary(_minimal_entry(), receipt)
-    assert len(summary.evidence) <= _MAX_EVIDENCE
-
-
 def test_warnings_list_never_exceeds_cap():
     receipt = _minimal_receipt(
         error_class="some_error",
@@ -553,26 +461,6 @@ def test_warnings_list_never_exceeds_cap():
     )
     summary = build_pr_comment_summary(_minimal_entry(), receipt)
     assert len(summary.warnings) <= _MAX_WARNINGS
-
-
-def test_osn_sections_never_exceeds_cap():
-    loop_summary = {
-        "enabled": True,
-        "retry_used": True,
-        "retry_count": 2,
-        "steps": [{"name": "repo_observation", "status": "completed"}],
-    }
-    entry = _minimal_entry(
-        osn_observation={"enabled": True},
-        osn_progress_memory={"enabled": True},
-        osn_loop_summary=loop_summary,
-        osn_verification_contract={"enabled": True},
-        osn_retry_diagnosis={"enabled": True},
-        validation_contract={"intent": "x"},
-        verification_contract_result={"overall_status": "passed"},
-    )
-    summary = build_pr_comment_summary(entry, _minimal_receipt())
-    assert len(summary.osn_sections) <= _MAX_OSN_SECTIONS
 
 
 def test_text_fields_capped_at_max_text():

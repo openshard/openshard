@@ -151,12 +151,6 @@ class TestComputeMetrics(unittest.TestCase):
         m = _compute_metrics([e])
         self.assertEqual(m["verification"]["unknown"], 1)
 
-    def test_verification_counts_sum_to_total(self):
-        entries = [_entry(verification_passed=True), _entry(verification_passed=False), _entry()]
-        m = _compute_metrics(entries)
-        v = m["verification"]
-        self.assertEqual(v["passed"] + v["failed"] + v["unknown"], m["total_runs"])
-
 
 class TestMetricsCLI(unittest.TestCase):
 
@@ -364,11 +358,6 @@ class TestReportCLI(unittest.TestCase):
         out = self._run(entries)
         shown = [ln for ln in out.splitlines() if "skill-" in ln]
         self.assertLessEqual(len(shown), 5, out)
-
-    def test_recent_runs_still_shown_after_skills(self):
-        e = _entry(matched_skills=["s"])
-        out = self._run([e])
-        self.assertIn("recent runs:", out)
 
 
 if __name__ == "__main__":
