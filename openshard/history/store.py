@@ -61,7 +61,7 @@ import json
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 from openshard.history.jsonl_store import (
     KeySearchUnsureError,
@@ -100,8 +100,11 @@ def _parse_record(line: str) -> dict | None:
 _READ_LOCK_TIMEOUT_SECONDS = 1.0
 
 
-def _read_settled(runs_path: Path) -> str:
-    """The file's text, read under the history lock so no in-place line update is half-seen.
+_Read = TypeVar("_Read")
+
+
+def settled_read(runs_path: Path, read: Callable[[Path], _Read]) -> _Read:
+    """What *read* makes of the file, run under the history lock so no in-place line update is half-seen.
 
     An upsert can overwrite a record's line where it is (``jsonl_store``); a
     reader without the lock could catch that line mid-write. The wait is
@@ -110,9 +113,14 @@ def _read_settled(runs_path: Path) -> str:
     """
     try:
         with history_file_lock(runs_path, timeout=_READ_LOCK_TIMEOUT_SECONDS):
-            return runs_path.read_text(encoding="utf-8")
+            return read(runs_path)
     except OSError:  # LockTimeoutError is an OSError too
-        return runs_path.read_text(encoding="utf-8")
+        return read(runs_path)
+
+
+def _read_settled(runs_path: Path) -> str:
+    """The file's text (see :func:`settled_read`)."""
+    return settled_read(runs_path, lambda path: path.read_text(encoding="utf-8"))
 
 
 # Two writes this close can carry the same mtime, so a file this fresh is always read again.
