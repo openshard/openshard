@@ -258,8 +258,8 @@ def _close_idle_sessions(root: Path, now: datetime | None) -> None:
         from openshard.adapters.claude_hooks import sweep_stale_buffers
 
         sweep_stale_buffers(root, max_age_seconds=QUIESCENT_SECONDS, now=now)
-    except Exception:
-        pass
+    except Exception as exc:
+        note_trouble("capture", exc)
 
 
 _MAX_REPORTED_UNBUILDABLE = 20
@@ -315,8 +315,8 @@ def _persist_stale(root: Path, found: Discovery, records: dict[str, dict], link:
                 rid, _outbox.STATE_STALE,
                 endpoint=link.endpoint, organisation_id=link.organisation_id, previous=records.get(rid),
             ))
-        except Exception:
-            continue
+        except Exception as exc:
+            note_trouble("upload", exc)
 
 
 def flush(
@@ -442,7 +442,8 @@ def flush(
         _flush_usage(root, link, sender, report, env=env, version=version, stamp=stamp, limit=limit,
                      receipt_ids=receipt_ids, reuse=reuse)
         return report
-    except Exception:
+    except Exception as exc:
+        note_trouble("upload", exc, env)
         report.stopped = report.stopped or "error"
         return report
 
