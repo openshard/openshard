@@ -38,9 +38,12 @@ Both use the same classification except for 404, which there never means
 
 from __future__ import annotations
 
+import errno
 import json
 import os
+import socket
 import time
+import urllib.parse
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -53,7 +56,12 @@ _BACKOFF_MIN_SECONDS = 60.0
 _BACKOFF_MAX_SECONDS = 3600.0
 _LINK_PAUSE_SECONDS = 3600.0
 TOTAL_TIMEOUT_SECONDS = 10.0
+_REACH_TIMEOUT_SECONDS = 2.0
 _MAX_ERROR_BODY_BYTES = 64 * 1024
+
+# ``SendResult.code`` of an ``unavailable`` that never got as far as the Platform's host.
+CODE_OFFLINE = "offline"
+_OFFLINE_ERRNOS = frozenset({errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ENETDOWN})
 
 KIND_CREATED = "created"
 KIND_DUPLICATE = "duplicate"
@@ -202,14 +210,10 @@ class HttpsPlatformTransport:
         return self._post(self.url, envelope, classify_status)
 
     def send_evidence(self, receipt_id: str, envelope: dict) -> SendResult:
-        import urllib.parse
-
         url = f"{self.url}/{urllib.parse.quote(receipt_id, safe='')}/verification-evidence"
         return self._post(url, envelope, classify_evidence_status)
 
     def send_usage(self, receipt_id: str, envelope: dict) -> SendResult:
-        import urllib.parse
-
         url = f"{self.url}/{urllib.parse.quote(receipt_id, safe='')}/usage-evidence"
         return self._post(url, envelope, classify_evidence_status)
 
@@ -250,8 +254,15 @@ class HttpsPlatformTransport:
             except Exception:
                 raw = b""
             return classify(int(exc.code), raw)
-        except Exception:
-            return SendResult(KIND_UNAVAILABLE, None)
+        except Exception as exc:
+            return SendResult(KIND_UNAVAILABLE, None, CODE_OFFLINE if _is_offline(exc) else None)
+
+
+def _is_offline(exc: Exception) -> bool:
+    """No connection was made: the name was not found, or there was no way to the host or nothing listening."""
+    cause = getattr(exc, "reason", exc)
+    return isinstance(cause, (socket.gaierror, ConnectionRefusedError)) or (
+        isinstance(cause, OSError) and cause.errno in _OFFLINE_ERRNOS)
 
 
 def replicas_identity_token(env: dict | os._Environ | None = None, *, timeout: float = 10.0) -> str | None:
@@ -308,6 +319,31 @@ def in_backoff(env: dict | os._Environ | None = None, *, now: float | None = Non
     return None
 
 
+def paused(
+    env: dict | os._Environ | None, link: PlatformLink, *, now: float | None = None,
+) -> str | None:
+    """``in_backoff``, except that a wait begun with no connection ends once there is one.
+
+    Hours without a network grow the wait to an hour, and it would then outlast
+    the outage. Any other failure waits its time: the Platform was reached.
+    """
+    reason = in_backoff(env, now=now)
+    if reason is None or read_backoff(env).get(CODE_OFFLINE) is not True or not _reachable(link.endpoint):
+        return reason
+    return None
+
+
+def _reachable(endpoint: str) -> bool:
+    """Whether a connection to *endpoint* opens. Sends nothing. False behind a proxy that blocks direct ones."""
+    try:
+        url = urllib.parse.urlsplit(endpoint)
+        port = url.port or (80 if url.scheme == "http" else 443)
+        with socket.create_connection((url.hostname or "", port), timeout=_REACH_TIMEOUT_SECONDS):
+            return True
+    except (OSError, ValueError):
+        return False
+
+
 def _write_backoff(env: dict | os._Environ | None, payload: dict) -> None:
     path = _backoff_path(env)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -317,14 +353,22 @@ def _write_backoff(env: dict | os._Environ | None, payload: dict) -> None:
     os.replace(tmp, path)
 
 
-def record_failure(env: dict | os._Environ | None = None, *, now: float | None = None) -> None:
-    """Endpoint unreachable or 5xx: double the wait after each consecutive failure, bounded. Never raises."""
+def record_failure(
+    env: dict | os._Environ | None = None, *, now: float | None = None, offline: bool = False,
+) -> None:
+    """Endpoint unreachable or 5xx: double the wait after each consecutive failure, bounded. Never raises.
+
+    *offline*: no connection was made (``CODE_OFFLINE``), so ``paused`` may end the wait early.
+    The first failure after that kind starts the count again.
+    """
     try:
         data = read_backoff(env)
-        failures = int(data.get("failures") or 0) + 1
+        ended = data.get(CODE_OFFLINE) is True and not offline  # reached now: the outage's count is not its own
+        failures = 1 if ended else int(data.get("failures") or 0) + 1
         wait = min(_BACKOFF_MIN_SECONDS * (2 ** (failures - 1)), _BACKOFF_MAX_SECONDS)
         current = now if now is not None else time.time()
-        _write_backoff(env, {"failures": failures, "until": current + wait, "reason": KIND_UNAVAILABLE})
+        _write_backoff(env, {"failures": failures, "until": current + wait, "reason": KIND_UNAVAILABLE,
+                             **({CODE_OFFLINE: True} if offline else {})})
     except Exception:
         pass
 

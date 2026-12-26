@@ -7,12 +7,15 @@ test reads the developer's real link file or reaches the network.
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import socket
+import ssl
 import stat
 import sys
 import threading
+import urllib.error
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -413,6 +416,10 @@ def server():
         httpd.server_close()
 
 
+def _no_network(*_args, **_kwargs):
+    raise OSError(errno.ENETUNREACH, "Network is unreachable")
+
+
 def _closed_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -460,7 +467,52 @@ class TestTransport:
         link = config.PlatformLink(endpoint=f"http://127.0.0.1:{_closed_port()}", organisation_id=ORG, api_key=KEY,
                                    linked_at=None, source="file")
         result = transport.HttpsPlatformTransport(link, user_agent="openshard/test", timeout=1.0).send({})
-        assert result == SendResult("unavailable", None)
+        assert result == SendResult("unavailable", None, "offline")
+
+    def test_a_wait_begun_offline_ends_when_the_connection_is_back(self, env):
+        port = _closed_port()
+        link = config.save_link(endpoint=f"http://127.0.0.1:{port}", organisation_id=ORG, api_key=KEY, env=env)
+        result = transport.HttpsPlatformTransport(link, user_agent="t").send({})
+        assert (result.kind, result.code) == ("unavailable", "offline")
+        for _ in range(8):
+            transport.record_failure(env, now=1000.0, offline=True)
+        assert transport.paused(env, link, now=4000.0) == "unavailable"  # still offline
+        with socket.socket() as back:
+            back.bind(("127.0.0.1", port))
+            back.listen()
+            assert transport.paused(env, link, now=4000.0) is None
+            assert transport.in_backoff(env, now=4000.0) == "unavailable"  # only an accepted Receipt clears it
+            transport.record_failure(env, now=4000.0)  # reached this time, and it failed: wait
+            assert transport.paused(env, link, now=4059.0) == "unavailable"
+            assert transport.paused(env, link, now=4061.0) is None  # counted from one, not from the outage
+            transport.record_link_failure("unauthorized", env, now=5000.0)
+            assert transport.paused(env, link, now=5001.0) == "unauthorized"
+
+    @pytest.mark.parametrize("error, offline", [
+        (urllib.error.URLError(socket.gaierror(-2, "x")), True), (urllib.error.URLError(OSError(errno.ENETUNREACH, "x")), True),
+        (urllib.error.URLError(TimeoutError()), False), (urllib.error.URLError(ssl.SSLError("x")), False),
+        (TimeoutError(), False), (ConnectionResetError(), False), (urllib.error.URLError(OSError("Tunnel connection failed: 403")), False),
+    ])
+    def test_only_a_failure_to_connect_counts_as_offline(self, link, monkeypatch, error, offline):
+        def refuse(*_args, **_kwargs):
+            raise error
+
+        monkeypatch.setattr("urllib.request.urlopen", refuse)
+        result = transport.HttpsPlatformTransport(link, user_agent="t").send({})
+        assert (result.kind, result.code) == ("unavailable", "offline" if offline else None)
+
+    def test_a_flush_right_after_an_outage_sends(self, repo, env, server, monkeypatch):
+        endpoint = f"http://127.0.0.1:{server.server_address[1]}"
+        config.save_link(endpoint=endpoint, organisation_id=ORG, api_key=KEY, env=env)
+        client.configure(repo_config={})
+        _session(repo, _sid(1))
+        with monkeypatch.context() as offline:
+            offline.setattr(socket, "create_connection", _no_network)
+            assert client.flush(repo, env=env).stopped == "paused: unavailable"
+            assert client.flush(repo, env=env).stopped == "paused: unavailable"
+        assert _Handler.seen == []
+        client.flush(repo, env=env)
+        assert _Handler.seen
 
     def test_backoff_grows_pauses_and_clears(self, env):
         assert transport.in_backoff(env, now=1000.0) is None
