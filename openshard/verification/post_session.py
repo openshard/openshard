@@ -987,15 +987,31 @@ def record_attestation(repo_root: Path, attestation: dict) -> Path:
     return path
 
 
-def load_attestations(history_dir: Path) -> list[dict]:
-    """Every well-formed attestation next to ``runs.jsonl`` (*history_dir* is ``.openshard``). Never raises."""
+_PLAIN_REF = re.compile(r"[A-Za-z0-9_:.+-]+")
+
+
+def _plain_ref(entry: dict | None) -> str | None:
+    """The one id an attestation can name *entry* by, when JSON spells it only as itself or with ``\\u``."""
+    ref = (entry.get("receipt_id") or entry.get("run_id")) if entry is not None else None
+    return ref if isinstance(ref, str) and _PLAIN_REF.fullmatch(ref) else None
+
+
+def load_attestations(history_dir: Path, entry: dict | None = None) -> list[dict]:
+    """Every well-formed attestation next to ``runs.jsonl`` (*history_dir* is ``.openshard``). Never raises.
+
+    With *entry*, those that cannot name it may be left out, unparsed: what
+    ``evidence_for_entry`` and the other per-entry readers pick is the same.
+    """
     path = history_dir / ATTESTATIONS_FILENAME
+    ref = _plain_ref(entry)
     out: list[dict] = []
     try:
         if not path.is_file():
             return out
         with path.open("r", encoding="utf-8") as fh:
             for raw in fh:
+                if ref is not None and ref not in raw and "\\u" not in raw:
+                    continue
                 try:
                     item = json.loads(raw)
                 except (json.JSONDecodeError, ValueError):
