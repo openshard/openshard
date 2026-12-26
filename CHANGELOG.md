@@ -2,6 +2,139 @@
 
 All notable changes to OpenShard are documented here.
 
+## 0.6.3 - 2026-12-26
+
+<!-- release-title: Openshard v0.6.3 - Truer Receipts, much faster -->
+
+Receipts say what the evidence shows in many more cases, and Openshard no
+longer slows down as your history grows. Upgrade from 0.6.2.
+
+Receipts already recorded do not change.
+
+### Security
+
+- `openshard init --yes` and other commands that save the config no longer write
+  an API key from your environment to `.openshard/config.yml`.
+- A native run no longer shows the model a protected file such as `.env`, through
+  `get_diff` or a plan that names it.
+- Openshard no longer follows a redirect when it sends a Receipt or live capture,
+  so your Openshard key never goes to another host and a Receipt that did not
+  arrive is not marked as sent.
+- Openshard keys, and more kinds of GitHub and Slack token, are hidden when they
+  appear in a task.
+
+Upgrading does not clean up what an older version already saved. If
+`.openshard/config.yml` has a line ending in `_api_key` that you did not add,
+delete the line and replace that key with your provider. If you ever pasted an
+Openshard, GitHub or Slack key into a task, replace that key too, because it
+may still be in your saved history and can be sent to your dashboard with it.
+Do the same for keys in a `.env` file if you used native runs in that
+repository.
+
+### Added
+
+- Your organisation's file and command rules can now stop Claude Code and Codex
+  before they act. It is off until you run `openshard control install claude`
+  or `openshard control install codex` in a repository. A file that needs
+  approval makes Claude Code ask you; Codex is refused. It is a guard rail, not
+  a sandbox: `docs/agent-control.md` lists what it can't see. The Receipt says
+  how many steps were refused.
+
+### Fixed
+
+- Receipts read checks for what they are: checks after the twentieth, failed
+  builds and type checks, skipped checks, later re-runs, broken signatures,
+  refused permissions and known capture gaps. Files with accents, new files
+  and committed files are listed by their real names, and files a run only
+  proposed are no longer recorded as changed.
+- CI evidence reads every page of check runs, and two workflows with a
+  same-named job both count.
+- `openshard run` applies the `[models]` policy to model scoring, planning and
+  escalation, and a policy that can't be read stops the run. `--write --verify`
+  checks a copy of the repository with the change in it. Native retries and
+  losing candidates count towards the cost. A second model's review is shown
+  as an opinion, not a check.
+- `openshard osn apply` keeps the verified result when every file is refused,
+  `--commit` takes only the applied files, and a stopped run can be resumed.
+- Crashes and lost data: relative imports, a provider key without its package,
+  `last --full` after a note, edits to files that aren't UTF-8, native runs
+  from a subfolder, and OpenAI models that refuse `max_tokens`. A feedback note
+  no longer erases an earlier rejection.
+- A merged pull request's Receipt names the agent when every commit in it
+  names the same one. If they all name one Claude cloud session, Openshard is
+  asked to confirm it. Anything mixed or unmarked stays unknown.
+- A Receipt from a Claude project thread is titled with what the person asked
+  for, and says why tokens and cost are missing when Claude Code names no
+  transcript.
+- A Claude Code turn whose cost did not move is blank, with a reason, instead of
+  a false $0.00. A Receipt also says when capture began partway through a turn,
+  so its cost is only part of the total, and when Claude never replied.
+- A Claude cloud thread that opens with several messages is named after the
+  person's own ask, or the thread's title, not left without a task name.
+- `pytest -q; echo "exit $?"` records the tests' result from the number the
+  command prints. It used to say the result was not captured.
+- Tests are never recorded as passed when none ran. `pytest --version`,
+  `--help` and `--collect-only` are no longer checks, and a run where every test
+  was skipped, or none was found, says so.
+- Re-checking a commit runs only the project's own tests. A sample test kept
+  outside pytest's `testpaths` could mark a good commit as failed.
+- Receipts from Claude's cloud sessions can find their pull request, and
+  Claude Code's `auto` permission mode is recorded.
+- A long Claude session with missed hooks could be stored as "complete",
+  because only part of a big transcript was read. All of it is read now.
+- On Windows, a busy session could lose up to 64 recorded actions at once,
+  because two waiting batches were given the same file name.
+- A commit or check at the end of a very long command, such as one that writes a
+  file first, is no longer missed, and the command gets the right safety label.
+  A command too long to read in full is noted on the Receipt. OpenCode's commands
+  are read to the end too, once you run `openshard setup` again.
+- A message from another agent no longer counts as you stepping in. The Receipt
+  marks it as coming from an agent.
+- When Claude Code skips a repository's hooks because it does not trust the
+  folder, as in its cloud containers, the commit's Receipt names Claude Code,
+  rebuilt from its transcript, and Openshard re-runs the commit's checks.
+  `openshard setup` and `openshard doctor` warn about it.
+- A cloud session sends every Receipt it makes, up to 500. It stopped after the
+  tenth without saying so. A session stuck at ten catches up if its Receipts are
+  still on that machine, and `openshard doctor` shows any past the limit.
+- One ask to `claude -p` is no longer also counted as you stepping in.
+- "You stepped in" now counts only what you send while the agent is working: your next ask, or another agent's message, no longer counts, and a message sent mid-task counts once, not twice. When it can't be told, it says so.
+- A turn that finished while the previous Receipt was being sent now has its
+  own Receipt sent too.
+- One test signal with more than 16 terms no longer makes the learning
+  snapshot count as corrupt.
+- The terminal app shows square brackets as typed. Text such as
+  `[/etc/hosts]` could crash it. A damaged history file no longer stops it
+  opening.
+- `openshard guard suggest` no longer misses files with a space in the name.
+- `openshard setup` and `openshard doctor` say that Codex makes no Receipts until
+  you approve Openshard's hooks under `/hooks` in Codex.
+
+### Changed
+
+- A synced Receipt lists up to 200 tool calls, each with its name, kind, a short
+  target, end time and result. Arguments, file contents, search text, web
+  addresses and output are not sent. A check that a team guard called for is
+  labelled as one.
+- The terminal app, `last`, `trust last`, `proof last`, `verify` and
+  `openshard run` start without reading the whole history. With 5,000
+  Receipts the terminal app opens in 0.13 s instead of 2.5 s.
+- Finding one Receipt by its id (`verify --receipt`, `usage show`) takes about
+  0.4 s instead of 3 s with 5,000 Receipts. `ci check`, `diff-last` and six more
+  commands about the newest Receipt are 5 to 7 times faster.
+- An agent's first request for past work takes 1.1 s instead of 4.1 s with
+  5,000 Receipts, and the search server uses about a third of the memory.
+  Asking what Openshard has learned takes 0.1 s instead of 3.3 s.
+- `history`, `insights`, `stats`, `learn shadow`, `ci findings`,
+  `guard suggest`, `ingest scan` and agents' history searches are faster, most
+  of all with a long history or many changed files.
+- Scanning a repository no longer opens ignored folders such as
+  `node_modules`, and native runs list and search files faster.
+- The background service uses much less CPU: it reads each history once per
+  pass, reads only new lines of growing sessions, and looks at idle sessions
+  once a minute. Sending a backlog no longer re-reads the whole history for
+  each Receipt. The regular sync skips a repository where nothing changed.
+
 ## 0.6.2 - 2026-12-25
 
 <!-- release-title: Openshard v0.6.2 - One cost per Claude chat -->

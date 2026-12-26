@@ -17,6 +17,7 @@ import urllib.parse
 from typing import Any
 
 from openshard.sync.config import PlatformLink
+from openshard.util.http import open_without_redirects
 
 TOTAL_TIMEOUT_SECONDS = 15.0
 _MAX_BODY_BYTES = 2 * 1024 * 1024
@@ -33,7 +34,7 @@ def _call(link: PlatformLink, method: str, path: str, body: dict | None = None) 
     url = f"{link.endpoint}/v1/orgs/{link.organisation_id}/remote-captures{path}"
     request = urllib.request.Request(url, data=data, method=method, headers=headers)
     try:
-        with urllib.request.urlopen(request, timeout=TOTAL_TIMEOUT_SECONDS) as response:  # noqa: S310 - https/loopback only
+        with open_without_redirects(request, timeout=TOTAL_TIMEOUT_SECONDS) as response:
             return True, json.loads(response.read(_MAX_BODY_BYTES).decode("utf-8", "replace"))
     except urllib.error.HTTPError as exc:
         code = None
