@@ -20,8 +20,7 @@ on:
 
 permissions:
   contents: read
-  issues: write
-  pull-requests: read
+  pull-requests: write  # assign the maintainer; issues: write is refused on a pull request
 
 jobs:
   check:

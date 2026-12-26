@@ -92,3 +92,8 @@ const core = {setFailed: message => {console.error(message); process.exitCode = 
                             input=json.dumps({"title": title, "body": body}), timeout=10)
     assert result.returncode == (0 if valid else 1), result.stderr
     assert "Error:" not in result.stderr
+
+
+def test_hygiene_may_assign_a_pull_request_and_no_more():
+    """Assigning a pull request with only issues: write is refused with a 403."""
+    assert HYGIENE["permissions"] == {"contents": "read", "pull-requests": "write"}
