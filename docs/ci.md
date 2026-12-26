@@ -10,6 +10,11 @@ proves enough to merge safely; `main` and releases get everything.
 | 3 | **Full Main Validation** (`main.yml`) | push to `main` | the complete suite on Ubuntu, Windows and macOS x Python 3.11 and 3.12, split over 16 parallel jobs (`full-suite.yml`) |
 | 4 | **Release** (`release.yml`) | `v*` tag | the same `full-suite.yml` again from the tagged commit, with lint, types and the build alongside; publish waits for all of them |
 
+None of these runs a real agent. **Live agent check** (`live-agents.yml`) does: it
+gives the newest Claude Code small jobs and checks its Receipts. It spends real
+tokens, so it only runs when somebody starts it, and it needs the
+`CLAUDE_CODE_OAUTH_TOKEN` secret. See `evals/live_capture/README.md`.
+
 The one check to require in branch protection is the job named
 **Fast PR Gate**. Its summary tab shows which jobs ran, which were
 skipped by the plan, and why.
