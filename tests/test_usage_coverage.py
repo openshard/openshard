@@ -43,7 +43,7 @@ def test_local_usage_coverage_per_agent(tmp_path, monkeypatch, agent):
     for name in ("CODEX_HOME", "CLAUDE_CONFIG_DIR", "OPENSHARD_REPO_ROOT"):
         monkeypatch.delenv(name, raising=False)
     row = capture(root, agent)
-    monkeypatch.setattr(usage_cmd, "_history", lambda: (root, [row]))
+    monkeypatch.setattr(usage_cmd, "_history", lambda limit=None: (root, [row]))
     result = CliRunner().invoke(usage_cmd.usage_group, ["coverage", "--json", "--require", "tokens"])
     expected = agent in ("codex", "claude_code", "opencode", "hermes")
     assert result.exit_code == (0 if expected else 1), result.output
