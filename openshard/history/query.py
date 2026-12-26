@@ -114,6 +114,7 @@ from openshard.history.metrics import load_runs
 from openshard.history.receipt_identity import is_receipt_id, stored_receipt_id
 from openshard.history.repo_identity import entry_matches_repo
 from openshard.history.run_attempt import UnknownShardError
+from openshard.history.search_fields import search_fields
 from openshard.history.shard import Shard, derive_shard_identity
 from openshard.history.shard_contract import (
     ShardFinding,
@@ -296,8 +297,8 @@ class HistoryCache:
         self._history_dir: Path | None = None
         self._records = BriefRecords()
         self._attestations: list[dict] = []
-        # file index -> (entry, the attestations naming it, searchable text of the Receipt built from them)
-        self._searchable: dict[int, tuple[dict, list[dict], dict[str, str]]] = {}
+        # file index -> (entry, the searchable text of its Receipt)
+        self._searchable: dict[int, tuple[dict, dict[str, str]]] = {}
 
     def groups(self, repo_path: Path | None) -> list[_ShardGroup]:
         history_dir = (repo_path or Path.cwd()).absolute() / ".openshard"
@@ -325,16 +326,15 @@ class HistoryCache:
             return list(groups)
 
     def searchable(self, group: _ShardGroup) -> dict[str, str]:
-        """``_searchable_fields`` of *group*'s latest Receipt, built once per stored record."""
+        """``search_fields`` of *group*'s latest record, read once per stored record."""
         idx, entry = group.latest
-        named = _attestations_naming(group, entry)
         with self._lock:
             held = self._searchable.get(idx)
-        if held is not None and held[0] is entry and held[1] == named:
-            return held[2]
-        fields = _searchable_fields(_receipt_for(group))
+        if held is not None and held[0] is entry:
+            return held[1]
+        fields = search_fields(entry, group.shard_id)
         with self._lock:
-            self._searchable[idx] = (entry, named, fields)
+            self._searchable[idx] = (entry, fields)
         return fields
 
 
@@ -572,19 +572,6 @@ def _entry_run_id(entry: dict) -> str:
     return str(entry.get("run_id") or entry.get("timestamp") or "")
 
 
-def _searchable_fields(receipt: ShardReceipt) -> dict[str, str]:
-    """The lower-cased text search is allowed to look at, keyed by field name."""
-    return {
-        "task_short": (receipt.task_short or "").lower(),
-        "task_full": (receipt.task_full or "").lower(),
-        "shard_id": (receipt.shard_id or "").lower(),
-        "receipt_id": (receipt.receipt_id or "").lower(),
-        "task_id": (receipt.task_id or "").lower(),
-        "agent": (receipt.agent or "").lower(),
-        "status": (receipt.status or "").lower(),
-    }
-
-
 def search_history(
     query: str,
     *,
@@ -609,15 +596,10 @@ def search_history(
     if not terms or limit <= 0:
         return []
 
-    hits: list[tuple[int, int, _ShardGroup, list[str], ShardReceipt | None]] = []
+    hits: list[tuple[int, int, _ShardGroup, list[str]]] = []
     groups = _load_groups(repo_path, repo, cache)  # newest first
     for position, group in enumerate(groups):
-        receipt: ShardReceipt | None = None
-        if cache is not None:
-            fields = cache.searchable(group)
-        else:
-            receipt = _receipt_for(group)
-            fields = _searchable_fields(receipt)
+        fields = cache.searchable(group) if cache is not None else search_fields(group.latest[1], group.shard_id)
         score = 0
         matched: list[str] = []
         for term in terms:
@@ -632,14 +614,13 @@ def search_history(
                 score = 0
                 break
         if score:
-            hits.append((score, position, group, matched, receipt))
+            hits.append((score, position, group, matched))
 
     # Higher score first; among equal scores keep newest-first (lower position).
     hits.sort(key=lambda h: (-h[0], h[1]))
     results: list[SearchHit] = []
-    for score, _, group, matched, receipt in hits[:limit]:  # only what is returned needs its Receipt
-        if receipt is None:
-            receipt = _receipt_for(group)
+    for score, _, group, matched in hits[:limit]:  # only what is returned needs its Receipt
+        receipt = _receipt_for(group)
         results.append(SearchHit(
             shard=receipt.shard or _shard_for(group),
             score=score,
