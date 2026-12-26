@@ -309,7 +309,7 @@ def test_claude_session_start_bootstraps_in_the_background_only_in_cloud(repo: P
     assert cloud.returncode == 0 and cloud.stdout == ""
     assert "installing in the background" in cloud.stderr and "not linked" in cloud.stderr
     for _ in range(50):
-        if log.exists():
+        if log.exists() and log.read_text():  # the shell creates the file before it writes the line
             break
         time.sleep(0.1)
     assert log.read_text().startswith("pipx install openshard")

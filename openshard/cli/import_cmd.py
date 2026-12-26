@@ -79,8 +79,8 @@ def import_claude(
         build_claude_code_import_entry,
         write_import_entry,
     )
-    from openshard.history.metrics import load_runs
     from openshard.history.run_attempt import UnknownShardError, resolve_shard_for_attempt
+    from openshard.history.store import history_holding
     from openshard.history.task_identity import is_task_id
 
     cwd = Path(repo_path) if repo_path else Path.cwd()
@@ -104,7 +104,7 @@ def import_claude(
     if shard_id:
         try:
             shard_id, attempt_number = resolve_shard_for_attempt(
-                shard_id, load_runs(cwd), "", None,
+                shard_id, history_holding(cwd / ".openshard" / "runs.jsonl", shard_id), "", None,
             )
         except UnknownShardError as exc:
             raise click.UsageError(str(exc))

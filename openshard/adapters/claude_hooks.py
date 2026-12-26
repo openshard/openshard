@@ -273,6 +273,7 @@ from openshard.history.task_identity import (
 )
 from openshard.history.task_title import derive_task_title, strip_transport_blocks
 from openshard.util.git import checkout_facts, run_git
+from openshard.util.text import storable_text
 from openshard.util.trouble import note_trouble
 from openshard.verification.check_command import CHECK_KINDS as CHECK_COMMAND_KINDS
 from openshard.verification.check_command import (
@@ -4201,6 +4202,7 @@ def extract_agent_payload(
     ``StatusPayload`` result is a usage/model observation (no lifecycle
     fact); a ``HookPayload`` is a lifecycle/tool fact; ``None`` is ignored.
     """
+    data = storable_text(data)
     if agent == AGENT_CLAUDE_CODE:
         return stop_failure.extract(data, extract_hook_payload, event_override=event_override)
     if agent == "codex":

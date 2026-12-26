@@ -169,7 +169,7 @@ def verify_snapshot(
             # Nothing uncommitted: whatever the session changed is already in a commit,
             # which commit verification covers.
             return CommitRun(STATUS_NO_CHANGE)
-        if skip_attested and snapshot_attested(load_attestations(history_dir), entry, snap.tree):
+        if skip_attested and snapshot_attested(load_attestations(history_dir, entry), entry, snap.tree):
             return CommitRun(STATUS_ALREADY_VERIFIED)
         planned, truncated = plan_commit(repo_root, config, entry, snap.commit, snap.base)
         if on_plan is not None:

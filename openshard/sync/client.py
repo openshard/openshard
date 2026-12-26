@@ -8,6 +8,7 @@
   replay, so sending the same receipt twice is harmless.
 * A conflict or rejection is recorded once and never retried; an
   unreachable Platform stops the flush and starts an exponential backoff;
+  one item the Platform fails on (500) waits by itself (``sync/held.py``);
   an invalid key pauses the link until ``openshard sync connect`` runs again.
 * An open agent session is left alone until it ends or goes quiet
   (``envelope.eligibility``).
@@ -34,6 +35,7 @@ from typing import Any
 
 from openshard.history.locate import HISTORY_RELPATH
 from openshard.history.receipt_identity import stored_receipt_id
+from openshard.history.seal_batch import batch_for
 from openshard.history.shard_hash import stored_shard_hash
 from openshard.history.store import load_history
 from openshard.history.worktree_keep import deleted_worktrees, keep_worktrees
@@ -56,6 +58,7 @@ from openshard.sync.envelope import (
     rejected_optional_key,
     without_rejected,
 )
+from openshard.sync.held import ServerErrors
 from openshard.sync.known_records import KnownRecords
 from openshard.sync.quiet import QuietRepos, quiet_mark
 from openshard.util.trouble import note_trouble
@@ -320,6 +323,35 @@ def _persist_stale(root: Path, found: Discovery, records: dict[str, dict], link:
             note_trouble("upload", exc)
 
 
+def _not_waiting(candidates: list[Candidate], errors: ServerErrors) -> list[Candidate]:
+    return [c for c in candidates if not errors.waiting(c.receipt_id)]
+
+
+def _record_refusal(
+    root: Path, link: PlatformLink, receipt_id: str, result: _transport.SendResult, report: FlushReport,
+    previous: dict | None,
+) -> None:
+    """The Platform's final no: its content conflicts, or it is not acceptable. Recorded once."""
+    conflict = result.kind == _transport.KIND_CONFLICT
+    if conflict:
+        report.conflict += 1
+    else:
+        report.rejected += 1
+    report.pending -= 1
+    _outbox.put(root, _outbox.make_record(
+        receipt_id, _outbox.STATE_CONFLICT if conflict else _outbox.STATE_REJECTED,
+        endpoint=link.endpoint, organisation_id=link.organisation_id,
+        status=result.status, code=result.code, details=result.details, previous=previous,
+    ))
+
+
+def _stop_unavailable(
+    report: FlushReport, env: dict | os._Environ, stamp: float | None, *, offline: bool = False,
+) -> None:
+    _transport.record_failure(env, now=stamp, offline=offline)
+    report.stopped = "paused: unavailable"
+
+
 def flush(
     root: Path,
     *,
@@ -348,7 +380,7 @@ def flush(
         if disabled is not None:
             report.stopped = disabled
             return report
-        paused = _transport.in_backoff(env, now=now.timestamp() if now is not None else None)
+        paused = _transport.paused(env, link, now=now.timestamp() if now is not None else None)
         if paused is not None:
             report.stopped = f"paused: {paused}"
             return report
@@ -362,6 +394,10 @@ def flush(
         if receipt_ids is not None:
             found.candidates = [c for c in found.candidates if c.receipt_id in receipt_ids]
             found.newly_stale = [rid for rid in found.newly_stale if rid in receipt_ids]
+        else:
+            # Newest first, so a Receipt made while a backlog goes out does not wait behind it.
+            # A caller that names Receipts gets them in the order they were made.
+            found.candidates.reverse()
         _persist_stale(root, found, records, link)
         report.scanned = found.scanned
         report.pending = found.pending
@@ -375,14 +411,18 @@ def flush(
         version = _version()
         stamp = now.timestamp() if now is not None else None
         advanced_osn = _advanced_osn_enabled()
-        for candidate in found.candidates[: max(0, int(limit))]:
+        errors = ServerErrors(link, "receipt", stamp)
+        sending = _not_waiting(found.candidates, errors)[: max(0, int(limit))]
+        batch = batch_for(root / HISTORY_RELPATH.parent, len(sending))
+        for candidate in sending:
             try:
                 envelope = build_envelope(candidate.entry, candidate.index, core_version=version,
                                           multi_agent=advanced_osn)
             except Exception as exc:  # one malformed record must not block every later Receipt
                 report.note_unbuildable(candidate.receipt_id, exc)
                 continue
-            decision = _seal.seal_for(root, candidate.receipt_id, stored_shard_hash(candidate.entry), envelope["receipt"])
+            decision = _seal.seal_for(root, candidate.receipt_id, stored_shard_hash(candidate.entry), envelope["receipt"],
+                                      batch=batch)
             if decision.status == _seal.DEFERRED:
                 continue  # it changed since discovery (or the sidecar was busy): the next flush sends it
             if decision.seal is not None:
@@ -401,6 +441,7 @@ def flush(
             report.sent += 1
             previous = records.get(candidate.receipt_id)
             if result.accepted:
+                errors.answered(candidate.receipt_id)
                 _transport.clear_backoff(env)
                 if result.kind == _transport.KIND_CREATED:
                     report.created += 1
@@ -414,30 +455,19 @@ def flush(
                     previous=previous,
                 ))
                 report.pending -= 1
-            elif result.kind == _transport.KIND_CONFLICT:
-                report.conflict += 1
-                report.pending -= 1
-                _outbox.put(root, _outbox.make_record(
-                    candidate.receipt_id, _outbox.STATE_CONFLICT,
-                    endpoint=link.endpoint, organisation_id=link.organisation_id,
-                    status=result.status, code=result.code, details=result.details, previous=previous,
-                ))
-            elif result.kind == _transport.KIND_REJECTED:
-                report.rejected += 1
-                report.pending -= 1
-                _outbox.put(root, _outbox.make_record(
-                    candidate.receipt_id, _outbox.STATE_REJECTED,
-                    endpoint=link.endpoint, organisation_id=link.organisation_id,
-                    status=result.status, code=result.code, details=result.details, previous=previous,
-                ))
+            elif result.kind in (_transport.KIND_CONFLICT, _transport.KIND_REJECTED):
+                errors.answered(candidate.receipt_id)
+                _record_refusal(root, link, candidate.receipt_id, result, report, previous)
             elif result.kind in _transport.LINK_KINDS:
                 _transport.record_link_failure(result.kind, env, now=now.timestamp() if now is not None else None)
                 report.stopped = f"paused: {result.kind}"
                 return report
-            else:
-                _transport.record_failure(env, now=now.timestamp() if now is not None else None)
-                report.stopped = "paused: unavailable"
+            elif not errors.carry_on(candidate.receipt_id, result):
+                _stop_unavailable(report, env, stamp, offline=result.code == _transport.CODE_OFFLINE)
                 return report
+        if not errors.finish():
+            _stop_unavailable(report, env, stamp)
+            return report
         _flush_evidence(root, link, sender, report, env=env, version=version, stamp=stamp, limit=limit,
                         receipt_ids=receipt_ids, reuse=reuse)
         _flush_usage(root, link, sender, report, env=env, version=version, stamp=stamp, limit=limit,
@@ -507,6 +537,7 @@ def _flush_evidence(
     records = _outbox.load_outbox(root)
     entries = _load(root, reuse)
     budget = max(0, int(limit))
+    errors = ServerErrors(link, "evidence", stamp)
     for index, entry in enumerate(entries):
         if budget <= 0:
             return
@@ -537,11 +568,15 @@ def _flush_evidence(
         if record.get("evidence_hash") == digest:
             _remember_decided(inputs, digest)
             continue  # already decided for exactly this evidence
+        if errors.waiting(rid):
+            continue
         result = send_evidence(rid, envelope)
         if result.kind == _transport.KIND_REJECTED and drop_check_origins(envelope):
             result = send_evidence(rid, envelope)  # a Platform that predates the guard label
         budget -= 1
         report.evidence_sent += 1
+        if result.accepted or result.kind in (_transport.KIND_CONFLICT, _transport.KIND_REJECTED):
+            errors.answered(rid)
         if result.accepted:
             _transport.clear_backoff(env)
             report.evidence_recorded += 1
@@ -562,10 +597,11 @@ def _flush_evidence(
             _transport.record_link_failure(result.kind, env, now=stamp)
             report.stopped = f"paused: {result.kind}"
             return
-        else:
-            _transport.record_failure(env, now=stamp)
-            report.stopped = "paused: unavailable"
+        elif not errors.carry_on(rid, result):
+            _stop_unavailable(report, env, stamp, offline=result.code == _transport.CODE_OFFLINE)
             return
+    if not errors.finish():
+        _stop_unavailable(report, env, stamp)
 
 
 def _poll_usage(
@@ -644,6 +680,7 @@ def _flush_usage(
         return
     named = AttestationIndex(attestations)
     budget = max(0, int(limit))
+    errors = ServerErrors(link, "usage", stamp)
     for entry in entries:
         if budget <= 0:
             return
@@ -665,9 +702,13 @@ def _flush_usage(
         digest = usage_hash(envelope)
         if record.get("usage_hash") == digest:
             continue
+        if errors.waiting(rid):
+            continue
         result = send_usage(rid, envelope)
         budget -= 1
         report.usage_sent += 1
+        if result.accepted or result.kind in (_transport.KIND_CONFLICT, _transport.KIND_REJECTED):
+            errors.answered(rid)
         if result.accepted:
             _transport.clear_backoff(env)
             report.usage_recorded += 1
@@ -689,10 +730,11 @@ def _flush_usage(
             _transport.record_link_failure(result.kind, env, now=stamp)
             report.stopped = f"paused: {result.kind}"
             return
-        else:
-            _transport.record_failure(env, now=stamp)
-            report.stopped = "paused: unavailable"
+        elif not errors.carry_on(rid, result):
+            _stop_unavailable(report, env, stamp, offline=result.code == _transport.CODE_OFFLINE)
             return
+    if not errors.finish():
+        _stop_unavailable(report, env, stamp)
 
 
 def status(root: Path, *, env: dict | os._Environ | None = None, now: datetime | None = None) -> dict[str, Any]:
@@ -749,7 +791,7 @@ def flush_if_changed(
     env = os.environ if env is None else env
     link = resolve_link(env)
     stamp = now.timestamp() if now is not None else None
-    if link is None or sync_disabled(env, _repo_config(root)) or _transport.in_backoff(env, now=stamp):
+    if link is None or sync_disabled(env, _repo_config(root)) or _transport.paused(env, link, now=stamp):
         return flush(root, env=env, transport=transport, now=now)  # it says why it stopped
     _close_idle_sessions(root, now)
     before = quiet_mark(root, link, env, now)
@@ -807,6 +849,19 @@ def _next_tick(stop: threading.Event, interval: float) -> bool:
     return False
 
 
+# Between two passes while a backlog is going through: a pass sends at most
+# ``DEFAULT_FLUSH_LIMIT`` Receipts.
+BACKLOG_PAUSE_SECONDS = 10.0
+
+
+def _more_to_send(reports: Iterable[FlushReport]) -> bool:
+    """Whether the Platform took Receipts in this pass and more are waiting.
+
+    A pass that stopped (backoff, sync off) or got nothing through waits for the next tick.
+    """
+    return any(r.stopped is None and r.pending > 0 and r.created + r.duplicate > 0 for r in reports)
+
+
 def _with_deleted_worktrees(roots: Iterable[Path], env: dict | os._Environ | None) -> list[Path]:
     """*roots*, plus the kept history of each deleted worktree whose main checkout still allows sync."""
     kept = [k.root for k in deleted_worktrees(env) if sync_disabled(env, _repo_config(k.main)) is None]
@@ -825,16 +880,20 @@ def sync_periodically(
 
     Without a link nothing is sent: ``resolve_link`` reads one small file and
     the loop goes back to waiting. A worktree's history is copied either way,
-    so deleting the worktree does not lose it (history/worktree_keep.py).
+    so deleting the worktree does not lose it (history/worktree_keep.py). A
+    backlog goes out a pass at a time, ``BACKLOG_PAUSE_SECONDS`` apart.
     """
     env = os.environ if env is None else env
-    while _next_tick(stop, interval):
+    wait = interval
+    while _next_tick(stop, wait):
+        wait = interval
         keep_worktrees(repos, env)
         run_due_all(repos)  # the same timer starts settled Tasks' re-runs (verification/settle.py), linked or not
         if resolve_link(env) is None:
             continue
         try:
-            flush_repos(_with_deleted_worktrees(repos(), env), env=env, transport=transport)
+            if _more_to_send(flush_repos(_with_deleted_worktrees(repos(), env), env=env, transport=transport)):
+                wait = min(interval, BACKLOG_PAUSE_SECONDS)
         except Exception as exc:
             note_trouble("upload", exc, env)
     keep_worktrees(repos, env)

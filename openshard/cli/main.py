@@ -16,6 +16,9 @@ from openshard.cli.run_entries import (
 from openshard.cli.run_entries import (
     load_run_entries as _load_run_entries,
 )
+from openshard.cli.run_entries import (
+    newest_numbered_records as _newest_runs,
+)
 from openshard.cli.run_output import (
     _PUBLIC_MODE_LABEL,
     _RATIONALE_SHORT,
@@ -2166,7 +2169,7 @@ def _post_session_verification_for(entry: dict, log_path: Path) -> dict | None:
     try:
         from openshard.verification.post_session import latest_for_entry, load_attestations
 
-        return latest_for_entry(entry, load_attestations(log_path.parent))
+        return latest_for_entry(entry, load_attestations(log_path.parent, entry))
     except Exception:
         return None
 
@@ -2497,6 +2500,7 @@ def context_cmd(task: tuple[str, ...], limit: int | None, repo_filter: str | Non
     from openshard.cli.visibility import context_json_body, render_context
     from openshard.history.query import (
         DEFAULT_CONTEXT_LIMIT,
+        HistoryCache,
         ranking_explanation,
         recent_shards,
         relevant_context,
@@ -2504,13 +2508,12 @@ def context_cmd(task: tuple[str, ...], limit: int | None, repo_filter: str | Non
 
     task_text = " ".join(task).strip()
     loc = _locate_history()
-    effective_limit = limit if limit is not None else DEFAULT_CONTEXT_LIMIT
     _t0 = time.perf_counter()
-    ctx = relevant_context(task_text, limit=effective_limit, repo=repo_filter, repo_path=loc.root)
+    ctx = relevant_context(task_text, limit=limit if limit is not None else DEFAULT_CONTEXT_LIMIT, repo=repo_filter,
+                           repo_path=loc.root, cache=HistoryCache())  # opens only the records shown
     _telemetry_emit("history.queried", command="context", results=len(ctx.matches),
                     duration_ms=int((time.perf_counter() - _t0) * 1000))
-    # relevant_context already counted every Shard it considered; only a blank
-    # task (which loads nothing) needs a separate count for an honest total.
+    # Only a blank task, which relevant_context loads nothing for, needs a separate count.
     total = ctx.total_shards if task_text else recent_shards(limit=0, repo=repo_filter, repo_path=loc.root).total_shards
     ranking = ranking_explanation()
 
@@ -2815,11 +2818,12 @@ def shard_verify_last(as_json: bool) -> None:
               help="Machine-readable output (valid JSON only).")
 def shard_attempts(shard_id: str, as_json: bool) -> None:
     """List all Run/Attempts recorded under a Shard, in attempt order."""
-    from openshard.history.metrics import load_runs
     from openshard.history.run_attempt import build_run_attempt
     from openshard.history.shard_contract import build_shard
+    from openshard.history.store import history_holding
 
-    entries = [e for e in load_runs() if e.get("shard_id") == shard_id]
+    runs_path = Path.cwd() / ".openshard" / "runs.jsonl"
+    entries = [e for e in history_holding(runs_path, shard_id) if e.get("shard_id") == shard_id]
     if not entries:
         if as_json:
             click.echo(json.dumps(_machine_envelope(
@@ -2874,7 +2878,7 @@ def task_attempts(task_id: str, as_json: bool) -> None:
     Purely a read over stored task_id values -- never inferred from prompt
     text, timing or shard_id.
     """
-    from openshard.history.query import list_receipts_by_task
+    from openshard.history.query import HistoryCache, list_receipts_by_task
     from openshard.history.task_identity import is_task_id
 
     if not is_task_id(task_id):
@@ -2883,7 +2887,7 @@ def task_attempts(task_id: str, as_json: bool) -> None:
             "(expected 'task_' + UUIDv7 from 'openshard task new')."
         )
 
-    receipts = list_receipts_by_task(task_id)
+    receipts = list_receipts_by_task(task_id, cache=HistoryCache())  # opens only the task's records
     if as_json:
         click.echo(json.dumps(_machine_envelope(
             "task attempts", "ok", task_id=task_id,
@@ -4372,10 +4376,9 @@ def stats_completeness(as_json: bool, limit: int) -> None:
     from openshard.history.completeness import evaluate_completeness
     from openshard.history.shard_contract import build_shard_receipt
 
-    log_path = _locate_history().runs_path
-    entries = _load_run_entries(log_path)
+    recent = _newest_runs(_locate_history().runs_path, limit)
 
-    if not entries:
+    if not recent:
         if as_json:
             payload = _machine_envelope(
                 "stats completeness", "not_found",
@@ -4392,11 +4395,7 @@ def stats_completeness(as_json: bool, limit: int) -> None:
             click.echo("No run history found. Run 'openshard run' to get started.")
         return
 
-    recent = entries[-limit:]
-    receipts = [
-        build_shard_receipt(entry, index=len(entries) - len(recent) + offset)
-        for offset, entry in enumerate(recent)
-    ]
+    receipts = [build_shard_receipt(entry, index=index) for index, entry in recent]
     report = evaluate_completeness(receipts)
 
     if as_json:
@@ -4454,9 +4453,7 @@ def stats_routing(as_json: bool, limit: int | None) -> None:
     """
     from openshard.routing.adaptive.report import build_routing_report
 
-    entries = _load_run_entries(_locate_history().runs_path)
-    if limit is not None:
-        entries = entries[-limit:]
+    entries = _load_run_entries(_locate_history().runs_path, limit)
     if not entries:
         if as_json:
             click.echo(json.dumps(_machine_envelope("stats routing", "not_found", runs=0, groups=[]), indent=2))
@@ -4498,10 +4495,9 @@ def stats_failures(as_json: bool, limit: int) -> None:
     from openshard.history.failures import evaluate_failures
     from openshard.history.shard_contract import build_shard_receipt
 
-    log_path = _locate_history().runs_path
-    entries = _load_run_entries(log_path)
+    recent = _newest_runs(_locate_history().runs_path, limit)
 
-    if not entries:
+    if not recent:
         if as_json:
             payload = _machine_envelope(
                 "stats failures", "not_found",
@@ -4516,11 +4512,7 @@ def stats_failures(as_json: bool, limit: int) -> None:
             click.echo("No run history found. Run 'openshard run' to get started.")
         return
 
-    recent = entries[-limit:]
-    pairs = [
-        (entry, build_shard_receipt(entry, index=len(entries) - len(recent) + offset))
-        for offset, entry in enumerate(recent)
-    ]
+    pairs = [(entry, build_shard_receipt(entry, index=index)) for index, entry in recent]
     report = evaluate_failures(pairs)
 
     if as_json:
@@ -5556,12 +5548,10 @@ def export_runs(output: str | None, limit: int | None, with_notes: bool, preview
     if not log_path.exists():
         click.echo("No run history found. Run a task first with 'openshard run'.")
         return
-    entries = _load_run_entries(log_path)
+    entries = _load_run_entries(log_path, limit)
     if not entries:
         click.echo("No runs recorded yet.")
         return
-    if limit is not None:
-        entries = entries[-limit:]
     rows = [_export_run_entry(e, include_notes=with_notes) for e in entries]
     if preview:
         _render_export_preview(rows)
@@ -6778,8 +6768,8 @@ def wrap_claude(
         run_wrapped_command,
         write_wrap_entry,
     )
-    from openshard.history.metrics import load_runs
     from openshard.history.run_attempt import UnknownShardError, resolve_shard_for_attempt
+    from openshard.history.store import history_holding
     from openshard.history.task_identity import is_task_id
 
     cwd = Path(repo_path) if repo_path else Path.cwd()
@@ -6795,7 +6785,7 @@ def wrap_claude(
     if shard_id:
         try:
             shard_id, attempt_number = resolve_shard_for_attempt(
-                shard_id, load_runs(cwd), "", None,
+                shard_id, history_holding(cwd / ".openshard" / "runs.jsonl", shard_id), "", None,
             )
         except UnknownShardError as exc:
             raise click.UsageError(str(exc))

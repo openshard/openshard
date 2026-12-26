@@ -24,12 +24,14 @@ CODESMITH = (
     "<!-- codesmith:autofix:disabled -->\n<!-- /codesmith:footer -->"
 )
 HARNESS = """
-const {body, sender, minutes} = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+const {body, sender, minutes, queued} = JSON.parse(require('fs').readFileSync(0, 'utf8'));
 const updates = [];
 global.setTimeout = (done) => done();
-const created_at = new Date(Date.now() - minutes * 60000).toISOString();
+const edited = Date.now() - queued * 60000;
+const updated_at = new Date(edited).toISOString();
+const created_at = new Date(edited - minutes * 60000).toISOString();
 const context = {repo: {owner: 'o', repo: 'r'},
-  payload: {pull_request: {number: 1, body: 'stale', created_at}, sender: {type: sender}}};
+  payload: {pull_request: {number: 1, body: 'stale', created_at, updated_at}, sender: {type: sender}}};
 const core = {info: () => {}};
 const github = {rest: {pulls: {
   get: async () => ({data: {body}}),
@@ -71,17 +73,24 @@ def test_only_the_added_text_is_removed(body, updates):
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js")
-@pytest.mark.parametrize("sender,minutes,cleaned", [
-    ("Bot", 1, True),
-    ("Bot", 16, False),
-    ("User", 16, True),
+@pytest.mark.parametrize("sender,minutes,queued,cleaned", [
+    ("Bot", 1, 0, True),
+    ("Bot", 61, 0, False),
+    ("User", 61, 0, True),
+    # Waiting for a machine does not use up the hour.
+    ("Bot", 10, 90, True),
 ])
-def test_a_bot_cannot_keep_the_job_running_forever(sender, minutes, cleaned):
-    assert run(BODY + CODESMITH, sender, minutes) == ([BODY] if cleaned else [])
+def test_a_bot_cannot_keep_the_job_running_forever(sender, minutes, queued, cleaned):
+    assert run(BODY + CODESMITH, sender, minutes, queued) == ([BODY] if cleaned else [])
 
 
-def run(body, sender="User", minutes=0):
-    event = json.dumps({"body": body, "sender": sender, "minutes": minutes})
+def test_a_push_starts_the_job():
+    """A pull request opened with a merge conflict starts no workflow until a push."""
+    assert "synchronize" in WORKFLOW[True]["pull_request"]["types"]
+
+
+def run(body, sender="User", minutes=0, queued=0):
+    event = json.dumps({"body": body, "sender": sender, "minutes": minutes, "queued": queued})
     result = subprocess.run(["node", "-e", HARNESS % SCRIPT], input=event, text=True,
                             capture_output=True, encoding="utf-8", timeout=10)
     assert result.returncode == 0, result.stderr

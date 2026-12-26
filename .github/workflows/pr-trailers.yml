@@ -12,12 +12,16 @@ name: PR Trailers
 #
 # Blacksmith edits a new description several times and can put its block back
 # after it is removed. So the job waits for a quiet minute, and stops answering
-# Blacksmith 15 minutes after the pull request was opened. The two can then
-# never undo each other's edits forever.
+# edits Blacksmith makes more than an hour after the pull request was opened.
+# The two can then never undo each other's edits forever. The time of the edit
+# counts, not the time the job got a machine.
+#
+# Runs on a push too: GitHub starts nothing for a pull request opened with a
+# merge conflict, so the push that fixes the conflict is the first chance.
 
 on:
   pull_request:
-    types: [opened, edited, reopened]
+    types: [opened, edited, reopened, synchronize]
 
 permissions: {}
 
@@ -45,8 +49,8 @@ jobs:
         with:
           script: |
             const { pull_request: opened, sender } = context.payload;
-            const age = Date.now() - Date.parse(opened.created_at);
-            if (sender.type === "Bot" && age > 15 * 60 * 1000) {
+            const age = Date.parse(opened.updated_at) - Date.parse(opened.created_at);
+            if (sender.type === "Bot" && age > 60 * 60 * 1000) {
               core.info("A bot edited an older pull request; leaving it alone.");
               return;
             }

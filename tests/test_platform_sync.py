@@ -7,13 +7,16 @@ test reads the developer's real link file or reaches the network.
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import shutil
 import socket
+import ssl
 import stat
 import sys
 import threading
+import urllib.error
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -414,6 +417,10 @@ def server():
         httpd.server_close()
 
 
+def _no_network(*_args, **_kwargs):
+    raise OSError(errno.ENETUNREACH, "Network is unreachable")
+
+
 def _closed_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -461,7 +468,52 @@ class TestTransport:
         link = config.PlatformLink(endpoint=f"http://127.0.0.1:{_closed_port()}", organisation_id=ORG, api_key=KEY,
                                    linked_at=None, source="file")
         result = transport.HttpsPlatformTransport(link, user_agent="openshard/test", timeout=1.0).send({})
-        assert result == SendResult("unavailable", None)
+        assert result == SendResult("unavailable", None, "offline")
+
+    def test_a_wait_begun_offline_ends_when_the_connection_is_back(self, env):
+        port = _closed_port()
+        link = config.save_link(endpoint=f"http://127.0.0.1:{port}", organisation_id=ORG, api_key=KEY, env=env)
+        result = transport.HttpsPlatformTransport(link, user_agent="t").send({})
+        assert (result.kind, result.code) == ("unavailable", "offline")
+        for _ in range(8):
+            transport.record_failure(env, now=1000.0, offline=True)
+        assert transport.paused(env, link, now=4000.0) == "unavailable"  # still offline
+        with socket.socket() as back:
+            back.bind(("127.0.0.1", port))
+            back.listen()
+            assert transport.paused(env, link, now=4000.0) is None
+            assert transport.in_backoff(env, now=4000.0) == "unavailable"  # only an accepted Receipt clears it
+            transport.record_failure(env, now=4000.0)  # reached this time, and it failed: wait
+            assert transport.paused(env, link, now=4059.0) == "unavailable"
+            assert transport.paused(env, link, now=4061.0) is None  # counted from one, not from the outage
+            transport.record_link_failure("unauthorized", env, now=5000.0)
+            assert transport.paused(env, link, now=5001.0) == "unauthorized"
+
+    @pytest.mark.parametrize("error, offline", [
+        (urllib.error.URLError(socket.gaierror(-2, "x")), True), (urllib.error.URLError(OSError(errno.ENETUNREACH, "x")), True),
+        (urllib.error.URLError(TimeoutError()), False), (urllib.error.URLError(ssl.SSLError("x")), False),
+        (TimeoutError(), False), (ConnectionResetError(), False), (urllib.error.URLError(OSError("Tunnel connection failed: 403")), False),
+    ])
+    def test_only_a_failure_to_connect_counts_as_offline(self, link, monkeypatch, error, offline):
+        def refuse(*_args, **_kwargs):
+            raise error
+
+        monkeypatch.setattr(transport, "open_without_redirects", refuse)
+        result = transport.HttpsPlatformTransport(link, user_agent="t").send({})
+        assert (result.kind, result.code) == ("unavailable", "offline" if offline else None)
+
+    def test_a_flush_right_after_an_outage_sends(self, repo, env, server, monkeypatch):
+        endpoint = f"http://127.0.0.1:{server.server_address[1]}"
+        config.save_link(endpoint=endpoint, organisation_id=ORG, api_key=KEY, env=env)
+        client.configure(repo_config={})
+        _session(repo, _sid(1))
+        with monkeypatch.context() as offline:
+            offline.setattr(socket, "create_connection", _no_network)
+            assert client.flush(repo, env=env).stopped == "paused: unavailable"
+            assert client.flush(repo, env=env).stopped == "paused: unavailable"
+        assert _Handler.seen == []
+        client.flush(repo, env=env)
+        assert _Handler.seen
 
     def test_backoff_grows_pauses_and_clears(self, env):
         assert transport.in_backoff(env, now=1000.0) is None
@@ -637,6 +689,46 @@ class TestFlush:
         ok = client.flush(repo, env=env, transport=transport.RecordingPlatformTransport())
         assert ok.created == 2 and transport.in_backoff(env) is None
 
+    def test_one_receipt_the_platform_fails_on_does_not_hold_back_the_rest(self, repo, env, link):
+        for n in (1, 2, 3):
+            _session(repo, _sid(n))
+        bad = load_history(repo / RUNS)[1]["receipt_id"]
+
+        class FailsOnOne(transport.RecordingPlatformTransport):
+            def send(self, envelope):
+                super().send(envelope)
+                if envelope["receipt"]["receipt_id"] == bad:
+                    return SendResult("unavailable", 500, "internal_error")
+                return SendResult("created", 201)
+
+        rt = FailsOnOne()
+        now = datetime.now(UTC)
+        report = client.flush(repo, env=env, transport=rt, now=now)
+        assert (report.created, report.pending, report.stopped) == (2, 1, None)
+        assert bad not in outbox.load_outbox(repo)  # still waiting, never written off
+        assert transport.in_backoff(env) is None
+
+        # It waits by itself, so a new Receipt still goes straight out.
+        _session(repo, _sid(4))
+        assert client.flush(repo, env=env, transport=rt, now=now + timedelta(seconds=60)).created == 1
+        assert [e["receipt"]["receipt_id"] for e in rt.envelopes].count(bad) == 1
+
+        # Later it is tried again, alone, without pausing the link.
+        again = client.flush(repo, env=env, transport=rt, now=now + timedelta(seconds=400))
+        assert (again.sent, again.pending, again.stopped) == (1, 1, None)
+        fixed = client.flush(repo, env=env, transport=transport.RecordingPlatformTransport(), now=now + timedelta(hours=2))
+        assert (fixed.created, fixed.pending) == (1, 0)
+
+    def test_a_platform_that_fails_everything_is_an_outage(self, repo, env, link):
+        for n in range(1, 6):
+            _session(repo, _sid(n))
+        rt = transport.RecordingPlatformTransport([SendResult("unavailable", 500, "internal_error")])
+        report = client.flush(repo, env=env, transport=rt)
+        assert (report.sent, report.pending, report.stopped) == (3, 5, "paused: unavailable")
+        assert transport.in_backoff(env) == "unavailable" and outbox.load_outbox(repo) == {}
+        transport.clear_backoff(env)
+        assert client.flush(repo, env=env, transport=transport.RecordingPlatformTransport()).created == 5
+
     def test_bad_key_pauses_the_link_until_reconnect(self, repo, env, link):
         _session(repo, _sid(1))
         rt = transport.RecordingPlatformTransport([SendResult("unauthorized", 401, "unauthenticated")])
@@ -803,6 +895,59 @@ class TestFlush:
         client.sync_periodically(stop, repos=lambda: [a, b, empty, tmp_path / "missing"], env=env, interval=0.01)
         assert len(recording.envelopes) == 2
         assert outbox.load_outbox(a) and outbox.load_outbox(b) and not outbox.outbox_path(empty).exists()
+
+    def _waits(self, repo, env, monkeypatch, passes: int) -> list[float]:
+        """How long the timer waits before each of its first *passes* passes and the one after."""
+        waits: list[float] = []
+
+        def tick(stop: threading.Event, interval: float) -> bool:
+            waits.append(interval)
+            if len(waits) > passes:
+                stop.set()
+            return not stop.is_set()
+
+        monkeypatch.setattr(client, "_next_tick", tick)
+        client.sync_periodically(threading.Event(), repos=lambda: [repo], env=env, interval=300.0)
+        return waits
+
+    def test_a_backlog_goes_out_without_waiting_for_the_next_tick(self, repo, env, link, recording, monkeypatch):
+        monkeypatch.setattr(client.flush, "__kwdefaults__", {**client.flush.__kwdefaults__, "limit": 2})
+        for n in range(5):
+            _session(repo, _sid(n + 1))
+        pause = client.BACKLOG_PAUSE_SECONDS
+        assert self._waits(repo, env, monkeypatch, 3) == [300.0, pause, pause, 300.0]
+        assert len(recording.envelopes) == 5
+
+    def test_a_receipt_made_during_a_backlog_goes_out_in_the_next_pass(self, repo, env, link, recording):
+        for n in range(5):
+            _session(repo, _sid(n + 1))
+        ids = [e["receipt_id"] for e in load_history(repo / RUNS)]
+        client.flush(repo, env=env, limit=2)
+        _session(repo, _sid(6))
+        new = load_history(repo / RUNS)[-1]["receipt_id"]
+        client.flush(repo, env=env, limit=2)
+        client.flush(repo, env=env, limit=2)
+        sent = [e["receipt"]["receipt_id"] for e in recording.envelopes]
+        assert sent == [ids[4], ids[3], new, ids[2], ids[1], ids[0]]
+
+    @pytest.mark.parametrize("kind", [transport.KIND_UNAVAILABLE, transport.KIND_UNAUTHORIZED])
+    def test_a_backlog_the_platform_does_not_take_waits_for_the_next_tick(self, repo, env, link, recording, monkeypatch, kind):
+        monkeypatch.setattr(client.flush, "__kwdefaults__", {**client.flush.__kwdefaults__, "limit": 2})
+        for n in range(5):
+            _session(repo, _sid(n + 1))
+        recording.results = [transport.SendResult(transport.KIND_CREATED, 201), transport.SendResult(kind, 503)]
+        assert self._waits(repo, env, monkeypatch, 2) == [300.0, 300.0, 300.0]
+        assert len(recording.envelopes) == 2  # the second pass found the backoff
+
+    def test_receipts_that_cannot_be_built_do_not_keep_the_timer_busy(self, repo, env, link, recording, monkeypatch):
+        for n in range(3):
+            _session(repo, _sid(n + 1))
+
+        def broken(*_args, **_kwargs):
+            raise KeyError("x")
+
+        monkeypatch.setattr(client, "build_envelope", broken)
+        assert self._waits(repo, env, monkeypatch, 2) == [300.0, 300.0, 300.0]
 
     def test_the_kept_history_of_a_deleted_worktree_can_be_sent(self, tmp_path, env, link, recording):
         """The copy is not a git checkout: sending needs only its files (history/worktree_keep.py)."""

@@ -232,7 +232,7 @@ def schedule_commit_verify(
             return False
         from openshard.verification.post_session import commit_attested, load_attestations
 
-        if commit_attested(load_attestations(repo_root / ".openshard"), entry, commit):
+        if commit_attested(load_attestations(repo_root / ".openshard", entry), entry, commit):
             _requested.add(key)
             return False
         started = bool((spawner or _spawn_detached)(commit_verify_argv(ref, commit), repo_root))

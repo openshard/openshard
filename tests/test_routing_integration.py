@@ -1,6 +1,7 @@
 ﻿from __future__ import annotations
 
 import unittest
+from pathlib import Path
 from unittest.mock import ANY, MagicMock, patch
 
 from click.testing import CliRunner
@@ -319,14 +320,16 @@ class TestHistoryIsReadOnlyForARequestedShard(unittest.TestCase):
              patch("openshard.cli.main.load_config", return_value=_DEFAULT_CONFIG), \
              patch("openshard.run.pipeline.analyze_repo", return_value=_PYTHON_REPO), \
              patch("openshard.run.pipeline._log_run") as log, \
-             patch("openshard.run.pipeline.load_runs", return_value=runs) as load:
+             patch("openshard.run.pipeline.load_runs", return_value=runs) as load, \
+             patch("openshard.run.pipeline.history_holding", return_value=runs) as find:
             result = CliRunner().invoke(cli, ["run", "add a helper", *args])
-        return result, load, log, generator
+        load.assert_not_called()  # the whole history is never needed for this
+        return result, find, log, generator
 
     def test_a_new_shard_reads_no_history(self):
-        result, load, log, _ = self._run([])
+        result, find, log, _ = self._run([])
         assert result.exit_code == 0, result.output
-        load.assert_not_called()
+        find.assert_not_called()
         assert log.call_args.kwargs["attempt_number"] == 1
         assert log.call_args.kwargs["shard_id"].startswith("shard-")
 
@@ -349,16 +352,16 @@ class TestHistoryIsReadOnlyForARequestedShard(unittest.TestCase):
         log.assert_not_called()
 
     def test_a_requested_shard_is_still_looked_up(self):
-        result, load, log, _ = self._run(["--shard", "shard-20260801-0001"])
+        result, find, log, _ = self._run(["--shard", "shard-20260801-0001"])
         assert result.exit_code == 0, result.output
-        load.assert_called_once_with()
+        find.assert_called_once_with(Path(".openshard") / "runs.jsonl", "shard-20260801-0001")
         assert log.call_args.kwargs["shard_id"] == "shard-20260801-0001"
         assert log.call_args.kwargs["attempt_number"] == 3
 
     def test_an_unknown_shard_still_stops_the_run_before_generation(self):
-        result, load, _, generator = self._run(["--shard", "shard-20260801-0009"])
+        result, find, _, generator = self._run(["--shard", "shard-20260801-0009"])
         assert result.exit_code != 0
-        load.assert_called_once_with()
+        find.assert_called_once_with(Path(".openshard") / "runs.jsonl", "shard-20260801-0009")
         generator.generate.assert_not_called()
 
 
