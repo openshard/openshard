@@ -218,7 +218,6 @@ def discover(
                 found.in_progress += 1
             continue
         found.candidates.append(Candidate(rid, index, entry, verdict.reason))
-    found.candidates.reverse()  # newest first: a Receipt made while a backlog goes out does not wait behind it
     return found
 
 
@@ -362,6 +361,10 @@ def flush(
         if receipt_ids is not None:
             found.candidates = [c for c in found.candidates if c.receipt_id in receipt_ids]
             found.newly_stale = [rid for rid in found.newly_stale if rid in receipt_ids]
+        else:
+            # Newest first, so a Receipt made while a backlog goes out does not wait behind it.
+            # A caller that names Receipts gets them in the order they were made.
+            found.candidates.reverse()
         _persist_stale(root, found, records, link)
         report.scanned = found.scanned
         report.pending = found.pending
