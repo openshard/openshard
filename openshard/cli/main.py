@@ -2567,8 +2567,7 @@ def context_cmd(task: tuple[str, ...], limit: int | None, repo_filter: str | Non
                            repo_path=loc.root, cache=HistoryCache())  # opens only the records shown
     _telemetry_emit("history.queried", command="context", results=len(ctx.matches),
                     duration_ms=int((time.perf_counter() - _t0) * 1000))
-    # relevant_context already counted every Shard it considered; only a blank
-    # task (which loads nothing) needs a separate count for an honest total.
+    # Only a blank task, which relevant_context loads nothing for, needs a separate count.
     total = ctx.total_shards if task_text else recent_shards(limit=0, repo=repo_filter, repo_path=loc.root).total_shards
     ranking = ranking_explanation()
 
