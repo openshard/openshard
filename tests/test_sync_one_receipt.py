@@ -43,15 +43,14 @@ def test_one_receipt_is_sent_as_with_the_whole_history(repo, env, tmp_path, extr
     records = _history(repo)
     with (repo / RUNS).open("a", encoding="utf-8") as handle:
         handle.write(extra)
-    whole = tmp_path / "whole" / repo.name
-    for step in ("send", "again", "later evidence", "amended"):
+    for number, step in enumerate(("send", "again", "later evidence", "amended")):
         if step == "later evidence":
             _rerun(repo, records[0])
             _rerun(repo, records[3])
             _record_usage(repo, records[0])
         if step == "amended":
             store.amend_latest_record(repo / RUNS, "note", lambda record: record.__setitem__("note", "reviewed"))
-        shutil.rmtree(whole, ignore_errors=True)
+        whole = tmp_path / f"whole{number}" / repo.name
         shutil.copytree(repo, whole)
         for record in records:
             rid = record["receipt_id"]
