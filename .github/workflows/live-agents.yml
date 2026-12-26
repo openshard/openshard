@@ -1,0 +1,52 @@
+name: Live agent check
+
+# Gives the newest Claude Code small jobs and checks that its Receipts are
+# right: see evals/live_capture/README.md. It spends real tokens (about one
+# cent a run), so it only runs when somebody starts it. To run it every night,
+# add this under "on":
+#
+#   schedule:
+#     - cron: "17 3 * * *"
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-agents
+  cancel-in-progress: false
+
+jobs:
+  claude-code:
+    name: Claude Code
+    if: github.repository == 'openshard/openshard'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install Openshard
+        run: python -m pip install -e . pytest
+
+      # Not pinned, on purpose: a change in the newest version is what this looks for.
+      - name: Install the newest Claude Code
+        run: npm install --global @anthropic-ai/claude-code@latest
+
+      - name: Check its Receipts
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          if [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            echo "::error::Add the CLAUDE_CODE_OAUTH_TOKEN secret first. 'claude setup-token' makes one."
+            exit 1
+          fi
+          set -o pipefail
+          python evals/live_capture/live_capture.py | tee -a "$GITHUB_STEP_SUMMARY"
