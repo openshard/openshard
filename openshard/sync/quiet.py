@@ -26,8 +26,12 @@ from openshard.verification.post_session import ATTESTATIONS_FILENAME
 if TYPE_CHECKING:
     from openshard.sync.client import FlushReport
 
-# With any of these set, a pass may ask a provider for later usage: never skip it.
 _PROVIDER_ENV = ("OPENSHARD_CODEX_USAGE", ENV_API_KEY, ENV_ADMIN_API_KEY)
+
+
+def may_ask_provider(env: dict | os._Environ) -> bool:
+    """Whether a pass may ask a provider for later usage: then never skip it, and give it the whole history."""
+    return any(env.get(name) for name in _PROVIDER_ENV)
 
 
 def quiet_mark(
@@ -37,7 +41,7 @@ def quiet_mark(
 
     Includes the date, so every repository still gets one full pass a day.
     """
-    if any(env.get(name) for name in _PROVIDER_ENV):
+    if may_ask_provider(env):
         return None
     history = root / HISTORY_RELPATH
     stamps = []
