@@ -51,7 +51,6 @@ from openshard.history.shard_contract import (
 from tests.capture_fixtures import _make_repo, untimed_steering
 
 SID = "0b6c1f7e-2a4d-4c8e-9f10-a1b2c3d4e5f6"
-SID2 = "0b6c1f7e-2a4d-4c8e-9f10-ffffffffffff"
 SECRET = "sk-proj-SECRETSECRET12345678901234567890abcdef"
 TRANSCRIPT = "/home/user/.gemini/antigravity/brain/conv/transcript.jsonl"
 ARTIFACTS = "/home/user/.gemini/antigravity/brain/conv/artifacts"
@@ -116,11 +115,6 @@ def _lines(repo: Path) -> list[dict]:
     except PermissionError:
         return []
     return [json.loads(ln) for ln in text.splitlines() if ln.strip()]
-
-
-# ---------------------------------------------------------------------------
-# Translator
-# ---------------------------------------------------------------------------
 
 
 class TestTranslator:
@@ -499,11 +493,6 @@ class TestDownstream:
             schema.EVENT_TYPES["receipt.created"][key](value)  # raises on a value outside the contract
 
 
-# ---------------------------------------------------------------------------
-# The stdout reply
-# ---------------------------------------------------------------------------
-
-
 class TestReply:
     def test_reply_depends_only_on_the_event_name(self):
         assert client.antigravity_hook_response(b"{}", "Stop") == '{"decision": "stop"}'
@@ -741,11 +730,6 @@ class TestServicePath:
         assert _post(service.port, "Stop", _doc(repo, fullyIdle=True, error=""))
         assert _wait_for(lambda: bool(_lines(repo)) and _lines(repo)[0]["capture"]["turn_count"] == 1)
         assert _lines(repo)[0]["capture"]["invocation_count"] >= 21
-
-
-# ---------------------------------------------------------------------------
-# Installer
-# ---------------------------------------------------------------------------
 
 
 class TestInstaller:

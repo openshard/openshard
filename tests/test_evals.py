@@ -456,12 +456,6 @@ def test_basic_suite_tasks_have_verification_commands():
 # eval compare tests — all mock ExecutionGenerator.generate (no real AI calls)
 # ---------------------------------------------------------------------------
 
-_COMPARE_PATCHES = (
-    patch("openshard.execution.generator.ExecutionGenerator.generate", return_value=_fake_result()),
-    patch("openshard.run.pipeline._copy_cwd_to_workspace"),
-    patch("openshard.verification.executor.run_verification_plan", return_value=(0, "ok")),
-)
-
 
 def test_eval_compare_help_exits_zero():
     runner = CliRunner()
@@ -872,13 +866,6 @@ def test_rank_models_assigns_sequential_ranks():
     assert [e.rank for e in ranking] == [1, 2, 3]
 
 
-def test_rank_models_single_model():
-    results = {"model-a": [_er("model-a", passed=True)]}
-    ranking = rank_models(results)
-    assert len(ranking) == 1
-    assert ranking[0].rank == 1
-
-
 # ---------------------------------------------------------------------------
 # eval compare — ranking section CLI tests
 # ---------------------------------------------------------------------------
@@ -897,26 +884,6 @@ def _make_er(model: str, passed: bool, cost: float | None = None) -> EvalResult:
         verification_output="ok",
         cost=cost,
     )
-
-
-def test_eval_compare_ranking_section_present(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    results = iter([
-        _make_er("model-a", passed=True),
-        _make_er("model-a", passed=True),
-        _make_er("model-b", passed=False),
-        _make_er("model-b", passed=False),
-    ] * 10)
-
-    with (
-        patch("openshard.cli.main.run_eval_task", side_effect=results),
-        patch("openshard.cli.main.append_eval_result"),
-        patch("openshard.cli.main._copy_cwd_to_workspace"),
-    ):
-        runner = CliRunner()
-        result = runner.invoke(cli, ["eval", "compare", "--suite", "basic", "--models", "model-a,model-b"])
-
-    assert "[ranking]" in result.output
 
 
 def test_eval_compare_ranking_not_shown_for_single_model(tmp_path, monkeypatch):

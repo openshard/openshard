@@ -142,11 +142,6 @@ class TestKnownFailedOutcome:
         assert block["status"] == "failed" and block["checks_passed"] == 1 and block["checks_failed"] == 1
 
 
-# ---------------------------------------------------------------------------
-# Invocation seen, outcome unavailable
-# ---------------------------------------------------------------------------
-
-
 class TestInvocationWithoutOutcome:
     @pytest.mark.parametrize("fields", [
         _bash("pytest", tool_input={"run_in_background": True}),
@@ -217,11 +212,6 @@ class TestNoChecks:
         block = _claude_block(repo, ("PostToolUse", _bash("ls -la")))
         assert block["status"] == "not_run" and block["checks_attempted"] == 0
         assert block["source"] == "directly_observed"
-
-
-# ---------------------------------------------------------------------------
-# Evidence-source correctness
-# ---------------------------------------------------------------------------
 
 
 class TestEvidenceSource:

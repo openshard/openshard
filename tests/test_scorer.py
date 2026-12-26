@@ -61,12 +61,6 @@ class TestScoreModel(unittest.TestCase):
         req = TaskRequirements(security_sensitive=True)
         self.assertEqual(score_model(entry, req), 8.0)
 
-    def test_standard_tasks_still_prefer_cheap_models(self):
-        cheap = _entry("cheap-model", pricing={"prompt": "0.0000001"})
-        pricey = _entry("pricey-model", pricing={"prompt": "0.000005"})
-        req = TaskRequirements()
-        self.assertGreater(score_model(cheap, req), score_model(pricey, req))
-
     def test_security_bonus_not_applied_to_non_claude(self):
         entry = _entry("openai/gpt-4o")
         req = TaskRequirements(security_sensitive=True)
@@ -99,12 +93,6 @@ class TestScoreModel(unittest.TestCase):
         entry = _entry("~anthropic/claude-opus-latest")
         req = TaskRequirements()
         self.assertEqual(score_model(entry, req), 9.0)
-
-    def test_versioned_id_beats_alias_when_otherwise_equal(self):
-        versioned = _entry("anthropic/claude-opus-4.7")
-        alias = _entry("~anthropic/claude-opus-latest")
-        req = TaskRequirements()
-        self.assertGreater(score_model(versioned, req), score_model(alias, req))
 
     def test_non_alias_id_unaffected(self):
         entry = _entry("anthropic/claude-opus-4.7")

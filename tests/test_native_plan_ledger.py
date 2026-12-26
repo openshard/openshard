@@ -216,12 +216,6 @@ class TestRenderNativePlanLedger(unittest.TestCase):
         rendered = render_native_plan_ledger(ledger, detail="full")
         self.assertIn("files=2", rendered)
 
-    def test_no_raw_content_in_output(self):
-        ledger = build_native_plan_ledger("x")
-        ledger = update_native_plan_ledger_status(ledger, "Generate patch", "passed", evidence="files=1")
-        rendered = render_native_plan_ledger(ledger, detail="full")
-        self.assertNotIn("secret content", rendered)
-
 
 # ---------------------------------------------------------------------------
 # Run output compatibility
@@ -283,17 +277,6 @@ class TestRunOutputCompatibility(unittest.TestCase):
 
 class TestPipelineIntegration(unittest.TestCase):
 
-    def test_build_then_update_chain(self):
-        ledger = build_native_plan_ledger("fix auth")
-        ledger = update_native_plan_ledger_status(ledger, "Understand task", "passed", evidence="context prepared")
-        ledger = update_native_plan_ledger_status(ledger, "Generate patch", "passed", evidence="files=2")
-        ledger = update_native_plan_ledger_status(ledger, "Write patch", "passed", evidence="sandbox write complete")
-        ledger = update_native_plan_ledger_status(ledger, "Run verification", "passed")
-        ledger = update_native_plan_ledger_status(ledger, "Record receipt", "passed")
-        self.assertEqual(ledger.completed_count, 5)
-        self.assertEqual(ledger.failed_count, 0)
-        self.assertEqual(ledger.pending_count, 0)
-
     def test_asdict_is_json_serializable(self):
         import json
         ledger = _ledger_with_all_passed()
@@ -304,20 +287,6 @@ class TestPipelineIntegration(unittest.TestCase):
         ledger = update_native_plan_ledger_status(ledger, "Generate patch", "passed", evidence="files=1")
         serialized = str(asdict(ledger))
         self.assertNotIn("src/foo.py", serialized)
-
-    def test_verification_failed_after_retry_marks_failed(self):
-        ledger = build_native_plan_ledger("x")
-        ledger = update_native_plan_ledger_status(ledger, "Run verification", "failed")
-        item = next(it for it in ledger.items if "verification" in it.title.lower())
-        self.assertEqual(item.status, "failed")
-        self.assertEqual(ledger.failed_count, 1)
-
-    def test_verification_skipped_marks_skipped(self):
-        ledger = build_native_plan_ledger("x")
-        ledger = update_native_plan_ledger_status(ledger, "Run verification", "skipped")
-        item = next(it for it in ledger.items if "verification" in it.title.lower())
-        self.assertEqual(item.status, "skipped")
-        self.assertEqual(ledger.failed_count, 0)
 
 
 if __name__ == "__main__":

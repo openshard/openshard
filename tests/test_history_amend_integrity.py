@@ -76,11 +76,6 @@ def _last_human(runner: CliRunner) -> str:
     return result.output
 
 
-# ---------------------------------------------------------------------------
-# The bug: fresh -> Matches, note -> still Matches, feedback -> still Matches
-# ---------------------------------------------------------------------------
-
-
 class TestAmendmentKeepsIntegrity:
     def test_fresh_receipt_matches(self, repo: Path):
         _write(repo, _fresh_entry())
@@ -173,11 +168,6 @@ class TestAmendmentKeepsIntegrity:
         assert verify_shard_hash(json.loads(lines[0]))["status"] == "valid"
 
 
-# ---------------------------------------------------------------------------
-# Old history stays readable; historical mismatches are not rewritten
-# ---------------------------------------------------------------------------
-
-
 class TestOldHistoryCompatibility:
     def test_legacy_record_is_readable_and_not_recorded(self, repo: Path):
         _write(repo, _legacy_entry())
@@ -237,11 +227,6 @@ class TestOldHistoryCompatibility:
         assert build_shard_receipt(records[1], index=1).integrity == "Checksum matches"
 
 
-# ---------------------------------------------------------------------------
-# Subdirectories resolve the same history
-# ---------------------------------------------------------------------------
-
-
 class TestSubdirectoryResolution:
     def test_note_from_subdirectory_amends_root_history(
         self, repo: Path, monkeypatch: pytest.MonkeyPatch
@@ -290,11 +275,6 @@ class TestSubdirectoryResolution:
         fb = runner.invoke(cli, ["feedback", "accept"])
         assert fb.exit_code != 0 and "No run history found" in fb.output
         assert not (repo / RUNS_REL).exists()
-
-
-# ---------------------------------------------------------------------------
-# Malformed records fail safely
-# ---------------------------------------------------------------------------
 
 
 class TestMalformedRecords:

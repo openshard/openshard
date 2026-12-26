@@ -98,11 +98,6 @@ def _witness(seq_to: int, **extra) -> dict:
                         "received_at": "2026-10-18T09:00:00.000Z", **extra}}
 
 
-# ---------------------------------------------------------------------------
-# session nonce
-# ---------------------------------------------------------------------------
-
-
 class TestSessionNonce:
     def test_minted_once_and_sent_in_the_first_event_and_the_receipt(self, attached, repo):
         _work(repo, tool_calls=3)
@@ -195,11 +190,6 @@ class TestSessionNonce:
         assert sent == payload(without)
         assert receipt_payload(entry, 0)["integrity"] == "Checksum matches"
         assert json.dumps(receipt_payload(entry, 0)).count(nonce) == 1
-
-
-# ---------------------------------------------------------------------------
-# witness acknowledgement
-# ---------------------------------------------------------------------------
 
 
 class TestWitnessAck:

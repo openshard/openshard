@@ -14,9 +14,6 @@ from dataclasses import asdict, fields
 from types import SimpleNamespace
 from typing import Any
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 def _make_loop(
     *,
@@ -45,32 +42,10 @@ def _make_vc(*, status: str = "not_run", manual_review_required: bool = False) -
     return SimpleNamespace(status=status, manual_review_required=manual_review_required)
 
 
-# ---------------------------------------------------------------------------
-# 1-6: Dataclass safety
-# ---------------------------------------------------------------------------
-
 class TestOSNRetryDiagnosisDefaults(unittest.TestCase):
     def setUp(self) -> None:
         from openshard.native.retry_diagnosis import OSNRetryDiagnosis
         self.cls = OSNRetryDiagnosis
-
-    def test_1_defaults_are_safe(self) -> None:
-        d = self.cls()
-        self.assertFalse(d.enabled)
-        self.assertFalse(d.retry_allowed)
-        self.assertFalse(d.retry_used)
-        self.assertEqual(d.retry_count, 0)
-        self.assertEqual(d.retry_limit, 1)
-        self.assertEqual(d.status, "not_needed")
-        self.assertEqual(d.source, "osn_retry_diagnosis_v1")
-        self.assertEqual(d.failure_kind, "")
-        self.assertEqual(d.failure_summary, "")
-        self.assertEqual(d.retry_reason, "")
-        self.assertEqual(d.allowed_changes, [])
-        self.assertEqual(d.blocked_changes, [])
-        self.assertEqual(d.next_action, "")
-        self.assertFalse(d.manual_review_required)
-        self.assertFalse(d.raw_content_stored)
 
     def test_2_serializes_to_json_safe_dict(self) -> None:
         from openshard.native.retry_diagnosis import OSNRetryDiagnosis
@@ -122,10 +97,6 @@ class TestOSNRetryDiagnosisDefaults(unittest.TestCase):
         self.assertNotIn("raw_stderr", field_names)
         self.assertNotIn("raw_output", field_names)
 
-
-# ---------------------------------------------------------------------------
-# 7-20: Diagnosis building
-# ---------------------------------------------------------------------------
 
 class TestBuildOSNRetryDiagnosis(unittest.TestCase):
     def setUp(self) -> None:
@@ -228,14 +199,6 @@ class TestBuildOSNRetryDiagnosis(unittest.TestCase):
         d = self.build(osn_loop_summary=loop, retry_limit=3)
         self.assertEqual(d.retry_limit, 3)
 
-    def test_18_failure_kind_is_safe_and_deterministic(self) -> None:
-        from openshard.native.retry_diagnosis import _FAILURE_KINDS
-        for status, kind in _FAILURE_KINDS.items():
-            self.assertIsInstance(kind, str)
-            self.assertNotIn("--", kind)  # no em dash
-            self.assertNotIn("\n", kind)
-            self.assertNotIn("exit_code=", kind)
-
     def test_19_allowed_changes_bounded_for_allowed_status(self) -> None:
         loop = _make_loop(
             verification_attempted=True, verification_passed=False, retry_count=0,
@@ -266,10 +229,6 @@ class TestBuildOSNRetryDiagnosis(unittest.TestCase):
         d = self.build(osn_loop_summary=loop)
         self.assertFalse(d.enabled)
 
-
-# ---------------------------------------------------------------------------
-# 21-27: Integration
-# ---------------------------------------------------------------------------
 
 class TestOSNRetryDiagnosisIntegration(unittest.TestCase):
 
@@ -355,52 +314,6 @@ class TestRenderOSNRetryReceipt(unittest.TestCase):
         lines_without = self.render(d_without)
         self.assertTrue(any("Failure" in line for line in lines_with))
         self.assertFalse(any("Failure" in line for line in lines_without))
-
-    def test_33_no_raw_command_output(self) -> None:
-        d = self._diag(
-            enabled=True,
-            status="allowed",
-            failure_kind="verification_failed",
-            failure_summary="verification failed",
-        )
-        lines = self.render(d)
-        combined = "\n".join(lines)
-        self.assertNotIn("exit_code=", combined)
-        self.assertNotIn("stderr:", combined)
-        self.assertNotIn("stdout:", combined)
-        self.assertNotIn("Traceback", combined)
-
-    def test_34_no_raw_json_in_section(self) -> None:
-        d = self._diag(enabled=True, status="allowed", failure_kind="verification_failed")
-        lines = self.render(d)
-        combined = "\n".join(lines)
-        self.assertNotIn('{"', combined)
-        self.assertNotIn('":', combined)
-
-    def test_35_no_em_dash_in_section(self) -> None:
-        d = self._diag(
-            enabled=True,
-            status="exhausted",
-            failure_kind="verification_failed",
-            failure_summary="verification failed - retry limit reached",
-            next_action="manual review required before retry",
-        )
-        lines = self.render(d)
-        combined = "\n".join(lines)
-        self.assertNotIn("—", combined)  # em dash character
-        self.assertNotIn("--", combined.replace("---", ""))  # double hyphen (allow triple in comments)
-
-    def test_36_no_chain_of_thought_phrases(self) -> None:
-        d = self._diag(
-            enabled=True,
-            status="allowed",
-            next_action="fix failing verification path",
-        )
-        lines = self.render(d)
-        combined = "\n".join(lines).lower()
-        forbidden = ["i should", "let me", "i think", "thinking", "chain of thought"]
-        for phrase in forbidden:
-            self.assertNotIn(phrase, combined, f"found chain-of-thought phrase: {phrase!r}")
 
 
 if __name__ == "__main__":

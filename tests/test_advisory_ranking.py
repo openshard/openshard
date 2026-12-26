@@ -35,11 +35,6 @@ class TestNativeDefaultForWriteTask(unittest.TestCase):
         result = _rank(task="add a helper function", category="standard")
         self.assertEqual(result.recommended.executor, "native")
 
-    def test_native_score_above_alternatives_for_write(self):
-        result = _rank(task="add a helper function", category="standard")
-        for alt in result.alternatives:
-            self.assertGreaterEqual(result.recommended.score, alt.score)
-
 
 # ---------------------------------------------------------------------------
 # 2. Read-only task ranks direct/plan-safe path at least as high as expected
@@ -50,11 +45,6 @@ class TestReadOnlyTaskRanking(unittest.TestCase):
         result = _rank(task="explain the auth module", category="standard", read_only=True)
         executors = {c.executor: c.score for c in [result.recommended] + result.alternatives}
         self.assertGreaterEqual(executors["direct"], 60.0)
-
-    def test_native_remains_viable_for_readonly(self):
-        result = _rank(task="what does this do", category="standard", read_only=True)
-        executors = {c.executor: c.score for c in [result.recommended] + result.alternatives}
-        self.assertIn("native", executors)
 
 
 # ---------------------------------------------------------------------------

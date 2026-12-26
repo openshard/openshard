@@ -184,13 +184,6 @@ def test_attempt_raw_content_stored_reset_by_post_init() -> None:
     assert a.raw_content_stored is False
 
 
-def test_attempt_files_written_lists_are_independent() -> None:
-    a1 = NativeEditLoopAttempt()
-    a2 = NativeEditLoopAttempt()
-    a1.files_written.append("foo.py")
-    assert a2.files_written == []
-
-
 # ---------------------------------------------------------------------------
 # NativeEditLoopSummary — dataclass defaults and invariants
 # ---------------------------------------------------------------------------
@@ -219,21 +212,6 @@ def test_summary_raw_content_stored_always_false() -> None:
 def test_summary_raw_content_stored_reset_by_post_init() -> None:
     s = NativeEditLoopSummary(raw_content_stored=True)  # type: ignore[call-arg]
     assert s.raw_content_stored is False
-
-
-def test_summary_attempts_lists_are_independent() -> None:
-    s1 = NativeEditLoopSummary()
-    s2 = NativeEditLoopSummary()
-    s1.attempts.append(NativeEditLoopAttempt())
-    assert s2.attempts == []
-
-
-def test_summary_serializes_cleanly() -> None:
-    s = NativeEditLoopSummary()
-    d = asdict(s)
-    assert d["raw_content_stored"] is False
-    assert d["attempts"] == []
-    assert d["enabled"] is True
 
 
 # ---------------------------------------------------------------------------

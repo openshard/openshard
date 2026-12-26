@@ -17,25 +17,18 @@ from openshard.native.context import (
 class TestNativeModelPolicyReceiptDefaults(unittest.TestCase):
     def setUp(self):
         self.receipt = NativeModelPolicyReceipt()
-
     def test_default_active(self):
         self.assertFalse(self.receipt.active)
-
     def test_default_mode(self):
         self.assertEqual(self.receipt.mode, "auto")
-
     def test_default_affected_selection(self):
         self.assertFalse(self.receipt.affected_selection)
-
     def test_default_blocked_count(self):
         self.assertEqual(self.receipt.blocked_count, 0)
-
     def test_default_changed_roles(self):
         self.assertEqual(self.receipt.changed_roles, [])
-
     def test_default_warnings_count(self):
         self.assertEqual(self.receipt.warnings_count, 0)
-
     def test_default_summary(self):
         self.assertEqual(self.receipt.summary, "")
 

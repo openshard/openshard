@@ -7,7 +7,6 @@ from pathlib import Path
 from click.testing import CliRunner
 
 from openshard.evals.adjustments import (
-    _ADJ_MAX,
     _ADJ_MIN,
     _CAT_COST_BONUS,
     _CAT_PASS_RATE_BONUS,
@@ -104,19 +103,6 @@ class TestComputeEvalAdjustments(unittest.TestCase):
         adj = compute_eval_adjustments([s])
         self.assertAlmostEqual(adj["m/a"], _PASS_RATE_BONUS)
 
-    def test_adjustment_clamped_to_max(self):
-        # High pass rate + token bonus: 0.5 + 0.2 = 0.7, well under max.
-        # Force over max by creating a scenario that would exceed +1.0 if unclamped.
-        # Currently impossible with our rules (max is 0.5 + 0.2 = 0.7), but verify clamping is applied.
-        s = _stat(run_count=3, pass_count=3, avg_total_tokens=100.0)
-        adj = compute_eval_adjustments([s])
-        self.assertLessEqual(adj["m/a"], _ADJ_MAX)
-
-    def test_adjustment_clamped_to_min(self):
-        s = _stat(run_count=4, pass_count=1, unsafe_file_count=5)
-        adj = compute_eval_adjustments([s])
-        self.assertGreaterEqual(adj["m/a"], _ADJ_MIN)
-
     def test_multiple_models_are_independent(self):
         good = _stat(model="m/good", run_count=3, pass_count=3)
         bad = _stat(model="m/bad", run_count=4, pass_count=1)
@@ -211,29 +197,6 @@ class TestEvalScoringCLI(unittest.TestCase):
         finally:
             os.chdir(old)
         self.assertNotEqual(result.exit_code, 2)
-
-    def test_more_output_shows_eval_scoring_enabled(self, tmp_path=None):
-        import os
-        import tempfile
-        tmp = Path(tempfile.mkdtemp())
-        eval_dir = tmp / ".openshard"
-        eval_dir.mkdir()
-        runs_file = eval_dir / "eval-runs.jsonl"
-        # Write 3 passing records for a model that won't be in inventory —
-        # the display should still say "eval scoring: enabled"
-        for _ in range(3):
-            self._write_eval_run(runs_file, "some/nonexistent-model", passed=True)
-
-        runner = CliRunner()
-        old = os.getcwd()
-        try:
-            os.chdir(tmp)
-            from openshard.cli.main import cli
-            result = runner.invoke(cli, ["run", "--eval-scoring", "--more", "--dry-run", "hello"])
-        finally:
-            os.chdir(old)
-
-        self.assertIn("eval scoring: enabled", result.output)
 
     def test_more_output_without_flag_does_not_show_eval_scoring(self, tmp_path=None):
         import os

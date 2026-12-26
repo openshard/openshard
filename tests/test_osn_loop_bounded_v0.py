@@ -19,9 +19,6 @@ from unittest.mock import MagicMock, patch
 from openshard.native.executor import NativeAgentExecutor
 from openshard.native.tools import NativeToolResult
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 def _make_executor(native_loop: str | None = "experimental"):
     fake_gen = MagicMock()
@@ -42,10 +39,6 @@ def _make_runner(output: str = "content"):
     }
     return runner
 
-
-# ---------------------------------------------------------------------------
-# Approval step — recorded via build_approval_receipt (osn_loop)
-# ---------------------------------------------------------------------------
 
 class TestOsnLoopApprovalRecording(unittest.TestCase):
     """Approval step is emitted into the OSN loop recorder when approval is granted."""
@@ -91,10 +84,6 @@ class TestOsnLoopApprovalRecording(unittest.TestCase):
         self.assertIsNone(executor.native_meta.osn_loop_summary)
 
 
-# ---------------------------------------------------------------------------
-# retry_once status — must be "passed" or "failed", never "running" (osn_loop)
-# ---------------------------------------------------------------------------
-
 class TestOsnLoopRetryOnceStatus(unittest.TestCase):
     """retry_once step carries the final verification status from the second run."""
 
@@ -113,13 +102,6 @@ class TestOsnLoopRetryOnceStatus(unittest.TestCase):
         step = next(s for s in executor._osn_recorder.summary.steps if s.step_name == "retry_once")
         self.assertEqual(step.verification_status, "passed")
         self.assertEqual(step.status, "passed")
-
-    def test_retry_once_not_present_when_not_recorded(self):
-        executor = _make_executor()
-        executor.record_osn_loop_step("verify", "passed", verification_status="passed")
-        executor.record_osn_loop_step("final_receipt", "passed")
-        names = [s.step_name for s in executor._osn_recorder.summary.steps]
-        self.assertNotIn("retry_once", names)
 
     def test_retry_once_appears_after_verify_in_sequence(self):
         executor = _make_executor()
@@ -141,10 +123,6 @@ class TestOsnLoopRetryOnceStatus(unittest.TestCase):
         self.assertTrue(summary.retry_used)
         self.assertEqual(summary.verification_status, "passed")
 
-
-# ---------------------------------------------------------------------------
-# Native step events written for loop stages (native_step + osn_loop)
-# ---------------------------------------------------------------------------
 
 class TestNativeStepEventsOsnLoop(unittest.TestCase):
     """record_osn_loop_step writes NativeStepEvent to native_steps.jsonl."""
@@ -202,10 +180,6 @@ class TestNativeStepEventsOsnLoop(unittest.TestCase):
         log_path = Path(".openshard") / "native_steps.jsonl"
         self.assertFalse(log_path.exists(), "No file should be created without a run_id")
 
-
-# ---------------------------------------------------------------------------
-# Tool/search provenance in experimental loop (tool_search + osn_loop)
-# ---------------------------------------------------------------------------
 
 class TestToolSearchProvenanceOsnLoop(unittest.TestCase):
     """_record_tool_search_event is called for each tool step in the experimental loop."""
@@ -289,18 +263,13 @@ class TestToolSearchProvenanceOsnLoop(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# Write safety — unsafe paths rejected (security + native_loop)
-# ---------------------------------------------------------------------------
 
 class TestNativeLoopWriteSecurity(unittest.TestCase):
     """_write_files rejects unsafe paths without writing any file."""
-
     def setUp(self):
         self._tmpdir = tempfile.TemporaryDirectory()
-
     def tearDown(self):
         self._tmpdir.cleanup()
-
     def _write_files(self, files):
         from unittest.mock import patch
 
@@ -308,18 +277,15 @@ class TestNativeLoopWriteSecurity(unittest.TestCase):
         # Suppress click.echo output during tests
         with patch("openshard.run.pipeline.click"):
             _wf(files, Path(self._tmpdir.name))
-
     def _changed_file(self, path: str, content: str = "data", change_type: str = "create"):
         from openshard.execution.generator import ChangedFile
         return ChangedFile(path=path, content=content, change_type=change_type, summary="")
-
     def test_safe_relative_path_written(self):
         f = self._changed_file("src/module.py", "print('hello')")
         self._write_files([f])
         target = Path(self._tmpdir.name) / "src" / "module.py"
         self.assertTrue(target.exists())
         self.assertEqual(target.read_text(), "print('hello')")
-
     def test_traversal_path_rejected(self):
         marker = "openshard_ci_escape_marker.txt"
         escaped = Path(self._tmpdir.name).parent / marker
@@ -330,12 +296,10 @@ class TestNativeLoopWriteSecurity(unittest.TestCase):
             self.assertFalse(escaped.exists(), "Traversal path must not be written outside workspace")
         finally:
             escaped.unlink(missing_ok=True)
-
     def test_absolute_path_rejected(self):
         f = self._changed_file("/tmp/injected.py", "evil")
         self._write_files([f])
         self.assertFalse(Path("/tmp/injected.py").exists())
-
     def test_safe_path_not_rejected_when_mixed_with_unsafe(self):
         safe = self._changed_file("src/ok.py", "safe")
         unsafe = self._changed_file("../../escape.py", "bad")
@@ -343,7 +307,6 @@ class TestNativeLoopWriteSecurity(unittest.TestCase):
         self.assertTrue((Path(self._tmpdir.name) / "src" / "ok.py").exists())
 
 
-# ---------------------------------------------------------------------------
 # Approval gate triggers for risky write (native_loop + security)
 # ---------------------------------------------------------------------------
 

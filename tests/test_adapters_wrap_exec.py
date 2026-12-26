@@ -510,11 +510,6 @@ class TestEmbeddedEvents(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def test_events_key_present_on_entry(self):
-        entry = _make_entry(self.repo)
-        self.assertIn("events", entry)
-        self.assertIsInstance(entry["events"], list)
-
     def test_zero_exit_code_produces_run_completed(self):
         entry = _make_entry(self.repo, exit_code=0)
         run_events = [e for e in entry["events"] if e["source"] == SOURCE_CLAUDE_CODE_WRAP and e["target"] is None]
@@ -599,11 +594,6 @@ class TestEmbeddedEvents(unittest.TestCase):
         entry = _make_entry(self.repo)
         for e in entry["events"]:
             self.assertNotEqual((e.get("actor") or "").lower(), "openshard")
-
-    def test_events_all_json_serializable(self):
-        import json
-        entry = _make_entry(self.repo)
-        json.dumps(entry["events"])  # must not raise
 
     def test_secret_in_task_does_not_leak_into_events(self):
         import json

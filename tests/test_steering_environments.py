@@ -154,11 +154,6 @@ def _all_text(root: Path) -> str:
     return "\n".join(p.read_bytes().decode("utf-8", errors="replace") for p in root.rglob("*") if p.is_file())
 
 
-# ---------------------------------------------------------------------------
-# Cloud / remote runtimes
-# ---------------------------------------------------------------------------
-
-
 class TestCloudRuntime:
     def test_cloud_session_streams_every_steering_fact_through_the_journal(self, repo, vm_home):
         _cloud_session(repo)
@@ -265,10 +260,6 @@ class TestCloudRuntime:
         assert set(steering_view.stored_block({"steering": old})) == {
             "version", "intent_method", "events", "events_dropped", "turn_ends", "not_available"}
 
-
-# ---------------------------------------------------------------------------
-# Pull requests: steering from GitHub
-# ---------------------------------------------------------------------------
 
 T0 = datetime(2026, 10, 20, 9, 0, tzinfo=UTC)
 
@@ -511,11 +502,6 @@ printf '%s' "$result"
             assert result.stdout.endswith("1") and len(payloads) == 1  # any other rejection still fails
 
 
-# ---------------------------------------------------------------------------
-# Privacy: no text on the remote or GitHub paths
-# ---------------------------------------------------------------------------
-
-
 class TestPrivacy:
     def test_cloud_session_text_never_reaches_journal_receipt_sync_or_telemetry(self, repo, vm_home, monkeypatch):
         from openshard.telemetry import queue as telemetry_queue
@@ -567,11 +553,6 @@ class TestPrivacy:
             assert SECRET not in text and SECRET[:24] not in text, name
             assert COMMENT_PHRASE not in text, name
             assert REVIEWER not in text and "coderabbit" not in text, name
-
-
-# ---------------------------------------------------------------------------
-# Docs: the environment matrix is the code's
-# ---------------------------------------------------------------------------
 
 
 def test_environment_matrix_in_docs_matches_the_code():

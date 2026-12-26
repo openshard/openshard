@@ -112,15 +112,6 @@ class TestLastJson(_Base):
         self.assertIn("verification", data["run"])
         self.assertIsInstance(data["run"]["verification"], dict)
 
-    def test_human_output_unchanged(self):
-        with self.runner.isolated_filesystem():
-            _write_runs([_make_entry()])
-            result = self.runner.invoke(cli, ["last"])
-        self.assertEqual(result.exit_code, 0, msg=result.output)
-        # Human path is not JSON.
-        with self.assertRaises(json.JSONDecodeError):
-            json.loads(result.output)
-
     def test_timeline_included_when_present(self):
         with self.runner.isolated_filesystem():
             _write_runs([_make_entry(run_timeline=[

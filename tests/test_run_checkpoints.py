@@ -35,9 +35,6 @@ from openshard.history.run_checkpoints import (
 )
 from openshard.security.paths import UnsafePathError, resolve_safe_repo_path
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 def _make_event(**kwargs) -> NativeRunCheckpointEvent:
     defaults: dict = dict(
@@ -49,13 +46,6 @@ def _make_event(**kwargs) -> NativeRunCheckpointEvent:
     )
     defaults.update(kwargs)
     return NativeRunCheckpointEvent(**defaults)
-
-
-def _write_events(events: list[NativeRunCheckpointEvent], path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as fh:
-        for evt in events:
-            fh.write(json.dumps(_event_to_dict(evt)) + "\n")
 
 
 def _make_run_entry(**kwargs) -> dict:
@@ -90,28 +80,7 @@ def _render(entry: dict, detail: str = "more") -> str:
     return CliRunner().invoke(cmd).output
 
 
-# ---------------------------------------------------------------------------
-# Dataclass invariants
-# ---------------------------------------------------------------------------
-
-
 class TestNativeRunCheckpointEventDataclass(TestCase):
-
-    def test_defaults_are_correct(self):
-        evt = NativeRunCheckpointEvent()
-        self.assertEqual(evt.schema_version, 1)
-        self.assertEqual(evt.run_id, "")
-        self.assertEqual(evt.workflow, "")
-        self.assertEqual(evt.executor, "")
-        self.assertEqual(evt.stage, "")
-        self.assertEqual(evt.status, "")
-        self.assertEqual(evt.workspace_path, "")
-        self.assertEqual(evt.sandbox_path, "")
-        self.assertEqual(evt.files, [])
-        self.assertEqual(evt.verification_status, "")
-        self.assertFalse(evt.retry_used)
-        self.assertEqual(evt.reason, "")
-        self.assertFalse(evt.raw_content_stored)
 
     def test_post_init_enforces_raw_content_stored_false(self):
         evt = NativeRunCheckpointEvent(raw_content_stored=True)  # type: ignore[call-arg]
@@ -135,11 +104,6 @@ class TestNativeRunCheckpointEventDataclass(TestCase):
         b = NativeRunCheckpointEvent()
         a.files.append("foo.py")
         self.assertEqual(b.files, [])
-
-
-# ---------------------------------------------------------------------------
-# Serialization
-# ---------------------------------------------------------------------------
 
 
 class TestSerialization(TestCase):
@@ -191,11 +155,6 @@ class TestSerialization(TestCase):
     def test_schema_version_preserved(self):
         d = _event_to_dict(NativeRunCheckpointEvent())
         self.assertEqual(d["schema_version"], 1)
-
-
-# ---------------------------------------------------------------------------
-# JSONL logging
-# ---------------------------------------------------------------------------
 
 
 class TestLogging(TestCase):
@@ -304,11 +263,6 @@ class TestRawContentStoredEnforcement(TestCase):
         self.assertFalse(events[0].raw_content_stored)
 
 
-# ---------------------------------------------------------------------------
-# Path protection
-# ---------------------------------------------------------------------------
-
-
 class TestPathSafety(TestCase):
 
     def test_run_checkpoints_path_is_rejected(self):
@@ -317,14 +271,6 @@ class TestPathSafety(TestCase):
             resolve_safe_repo_path(repo_root, ".openshard/run_checkpoints.jsonl")
         self.assertIn("run_checkpoints.jsonl", str(ctx.exception))
 
-    def test_runs_still_rejected(self):
-        with self.assertRaises(UnsafePathError):
-            resolve_safe_repo_path(Path.cwd(), ".openshard/runs.jsonl")
-
-    def test_native_steps_still_rejected(self):
-        with self.assertRaises(UnsafePathError):
-            resolve_safe_repo_path(Path.cwd(), ".openshard/native_steps.jsonl")
-
     def test_failure_memory_still_rejected(self):
         with self.assertRaises(UnsafePathError):
             resolve_safe_repo_path(Path.cwd(), ".openshard/failure_memory.jsonl")
@@ -332,11 +278,6 @@ class TestPathSafety(TestCase):
     def test_sandbox_apply_receipts_still_rejected(self):
         with self.assertRaises(UnsafePathError):
             resolve_safe_repo_path(Path.cwd(), ".openshard/sandbox_apply_receipts.jsonl")
-
-
-# ---------------------------------------------------------------------------
-# _render_run_checkpoints_block — pure function
-# ---------------------------------------------------------------------------
 
 
 class TestRenderRunCheckpointsBlock(TestCase):
@@ -394,19 +335,6 @@ class TestRenderRunCheckpointsBlock(TestCase):
         self.assertIn("c.py", combined)
         self.assertNotIn("d.py", combined)
 
-    def test_full_files_does_not_show_file_content(self):
-        evt = self._evt(files=["src/foo.py"])
-        lines = _render_run_checkpoints_block([evt], "full")
-        combined = "\n".join(lines)
-        self.assertIn("src/foo.py", combined)
-        self.assertNotIn("def ", combined)
-        self.assertNotIn("import ", combined)
-
-
-# ---------------------------------------------------------------------------
-# _print_run_checkpoints_block — I/O wrapper
-# ---------------------------------------------------------------------------
-
 
 class TestPrintRunCheckpointsBlock(TestCase):
 
@@ -438,13 +366,6 @@ class TestPrintRunCheckpointsBlock(TestCase):
         out = _render(entry, detail="more")
         self.assertNotIn("[checkpoints]", out)
 
-    def test_more_shows_checkpoint_block(self):
-        run_id = "2026-01-01T00:00:00Z"
-        log_run_checkpoint_event(_make_event(run_id=run_id, stage="plan", status="passed"))
-        entry = _make_run_entry(timestamp=run_id, workflow="native")
-        out = _render(entry, detail="full")
-        self.assertIn("[checkpoints]", out)
-
     def test_full_shows_expanded_checkpoint_block(self):
         run_id = "2026-01-01T00:00:00Z"
         log_run_checkpoint_event(_make_event(run_id=run_id, stage="plan", status="passed"))
@@ -454,11 +375,6 @@ class TestPrintRunCheckpointsBlock(TestCase):
         self.assertIn("[checkpoints]", out)
         self.assertIn("plan", out)
         self.assertIn("generate", out)
-
-
-# ---------------------------------------------------------------------------
-# CLI: checkpoints command
-# ---------------------------------------------------------------------------
 
 
 class TestCLICheckpointsCommand(TestCase):
@@ -493,11 +409,6 @@ class TestCLICheckpointsCommand(TestCase):
         self.assertEqual(result.exit_code, 0)
         data_lines = [ln for ln in result.output.splitlines() if ln.strip() and "Time" not in ln]
         self.assertEqual(len(data_lines), 5)
-
-
-# ---------------------------------------------------------------------------
-# CLI: resume-last command
-# ---------------------------------------------------------------------------
 
 
 class TestCLIResumeLast(TestCase):

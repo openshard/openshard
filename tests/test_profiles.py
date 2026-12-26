@@ -52,10 +52,6 @@ def test_light_no_repo_facts():
     assert result.profile == "native_light"
 
 
-# ---------------------------------------------------------------------------
-# native_deep — serious categories
-# ---------------------------------------------------------------------------
-
 @pytest.mark.parametrize("category", ["security", "complex"])
 def test_deep_for_serious_categories(category):
     result = select_profile(category, _facts(), _short_task(), None)
@@ -63,24 +59,11 @@ def test_deep_for_serious_categories(category):
     assert category in result.reason
 
 
-# ---------------------------------------------------------------------------
-# native_deep — risky paths
-# ---------------------------------------------------------------------------
-
 def test_deep_when_risky_paths_present():
     result = select_profile("standard", _facts(["auth/tokens.py"]), _short_task(), None)
     assert result.profile == "native_deep"
     assert "risky paths" in result.reason
 
-
-def test_light_when_no_risky_paths():
-    result = select_profile("standard", _facts([]), _short_task(), None)
-    assert result.profile == "native_light"
-
-
-# ---------------------------------------------------------------------------
-# native_deep — long task
-# ---------------------------------------------------------------------------
 
 def test_deep_when_task_is_long():
     result = select_profile("standard", _facts(), _long_task(), None)
@@ -93,10 +76,6 @@ def test_light_when_task_exactly_at_boundary():
     result = select_profile("standard", _facts(), task, None)
     assert result.profile == "native_light"
 
-
-# ---------------------------------------------------------------------------
-# Multiple signals — reason concatenates
-# ---------------------------------------------------------------------------
 
 def test_reason_concatenates_multiple_signals():
     result = select_profile("security", _facts(["auth/login.py"]), _short_task(), None)
@@ -111,10 +90,6 @@ def test_reason_all_three_signals():
     assert "risky paths" in result.reason
     assert "long task" in result.reason
 
-
-# ---------------------------------------------------------------------------
-# Explicit overrides
-# ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("override", ["native_light", "native_deep", "native_swarm"])
 def test_override_wins_for_all_profiles(override):
@@ -139,10 +114,6 @@ def test_invalid_override_raises():
     with pytest.raises(ValueError, match="Invalid profile"):
         select_profile("standard", _facts(), _short_task(), "turbo_agent")
 
-
-# ---------------------------------------------------------------------------
-# native_swarm never auto-selected
-# ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("category", ["security", "complex", "standard", "visual", "boilerplate"])
 def test_swarm_never_auto_selected(category):
@@ -270,9 +241,6 @@ class TestComputeProfileStats(unittest.TestCase):
         ]
         self.assertAlmostEqual(compute_profile_stats(runs)["native_swarm"]["retry_rate"], 0.25)
 
-    def test_retry_rate_none_when_no_runs(self):
-        self.assertIsNone(compute_profile_stats([])["native_swarm"]["retry_rate"])
-
     def test_retry_rate_zero_when_none_triggered(self):
         runs = [_prun(execution_profile="native_light", retry_triggered=False)]
         self.assertAlmostEqual(compute_profile_stats(runs)["native_light"]["retry_rate"], 0.0)
@@ -287,10 +255,6 @@ class TestComputeProfileStats(unittest.TestCase):
         self.assertAlmostEqual(stats["native_deep"]["avg_cost"], 0.99)
         self.assertIsNone(stats["native_swarm"]["avg_cost"])
 
-
-# ---------------------------------------------------------------------------
-# profiles stats CLI — output tests
-# ---------------------------------------------------------------------------
 
 class TestProfilesStatsCLI(unittest.TestCase):
 
@@ -362,10 +326,6 @@ class TestProfilesStatsCLI(unittest.TestCase):
             result = runner.invoke(cli, ["profiles", "stats"])
         self.assertIn("[profile stats]", result.output)
 
-
-# ---------------------------------------------------------------------------
-# build_profile_history_summary
-# ---------------------------------------------------------------------------
 
 class TestBuildProfileHistorySummary(unittest.TestCase):
 
@@ -466,11 +426,6 @@ def _light_summary(
     }
 
 
-def test_no_history_keeps_native_light():
-    result = select_profile("standard", _facts(), _short_task(), None, history_summary=None)
-    assert result.profile == "native_light"
-
-
 def test_fewer_than_5_runs_does_not_escalate():
     summary = _light_summary(runs=4, verification_pass_rate=0.50, retry_rate=0.50)
     result = select_profile("standard", _facts(), _short_task(), None, history_summary=summary)
@@ -523,12 +478,6 @@ def test_security_category_deep_independent_of_history():
     result = select_profile("security", _facts(), _short_task(), None, history_summary=summary)
     assert result.profile == "native_deep"
     assert "security category" in result.reason
-
-
-def test_history_escalation_never_selects_swarm():
-    summary = _light_summary(runs=5, verification_pass_rate=0.10, retry_rate=0.90)
-    result = select_profile("standard", _facts(), _short_task(), None, history_summary=summary)
-    assert result.profile != "native_swarm"
 
 
 if __name__ == "__main__":

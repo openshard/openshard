@@ -228,8 +228,6 @@ def test_deepagents_takes_priority_over_staged():
 
 
 # ---------------------------------------------------------------------------
-# No side effects — policy is metadata only
-# ---------------------------------------------------------------------------
 
 def test_no_autonomous_execution_from_policy():
     # Calling select_form_factor with any combination of flags returns a pure
@@ -251,7 +249,6 @@ def test_no_autonomous_execution_from_policy():
             assert result.public_mode in {"ask", "run", "deep-run", "osn-run"}
 
 
-# ---------------------------------------------------------------------------
 # Output fields are complete
 # ---------------------------------------------------------------------------
 

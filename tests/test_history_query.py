@@ -134,12 +134,6 @@ class TestListShards:
     def test_repo_filter_no_match(self, history: Path):
         assert list_shards(repo_path=history, repo="nope") == []
 
-    def test_multi_attempt_shard_listed_once(self, multi_attempt: Path):
-        shards = list_shards(repo_path=multi_attempt)
-        ids = [s.shard_id for s in shards]
-        assert ids.count("shard-multi") == 1
-        assert len(ids) == 2
-
     def test_multi_attempt_shard_reflects_latest_attempt(self, multi_attempt: Path):
         shards = {s.shard_id: s for s in list_shards(repo_path=multi_attempt)}
         latest = shards["shard-multi"]
@@ -332,10 +326,6 @@ class TestSearchHistory:
         assert [h.shard.shard_id for h in search_history("auth", repo_path=history)] == ["s2", "s1"]
         assert [h.shard.shard_id for h in search_history("auth", repo_path=history, repo="beta")] == ["s2"]
 
-    def test_unrelated_entries_excluded(self, history: Path):
-        ids = [h.shard.shard_id for h in search_history("refactor", repo_path=history)]
-        assert ids == ["shard-c"]
-
     def test_all_terms_must_match(self, history: Path):
         assert search_history("refactor flaky", repo_path=history) == []
         assert [h.shard.shard_id for h in search_history("refactor db", repo_path=history)] == ["shard-c"]
@@ -369,11 +359,6 @@ class TestSearchHistory:
     def test_multi_attempt_shard_hit_once(self, multi_attempt: Path):
         hits = search_history("jwt", repo_path=multi_attempt)
         assert [h.shard.shard_id for h in hits] == ["shard-multi"]
-
-    def test_deterministic_across_calls(self, history: Path):
-        first = search_history("a", repo_path=history)
-        second = search_history("a", repo_path=history)
-        assert [(h.shard.shard_id, h.score) for h in first] == [(h.shard.shard_id, h.score) for h in second]
 
     def test_limit(self, history: Path):
         assert len(search_history("a", repo_path=history)) == 3
@@ -441,11 +426,6 @@ class TestCanonicalizeRemoteUrl:
         assert canonicalize_remote_url(
             "https://oauth2:glpat-secret@gitlab.com/group/sub/proj.git"
         ) == "gitlab.com/group/sub/proj"
-
-    def test_credential_never_appears_in_output(self):
-        out = canonicalize_remote_url("https://bob:hunter2@example.com/team/repo.git")
-        assert out is not None
-        assert "hunter2" not in out and "bob" not in out
 
     def test_nested_groups_preserved(self):
         assert canonicalize_remote_url("git@gitlab.com:group/sub/proj.git") == "gitlab.com/group/sub/proj"

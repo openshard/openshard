@@ -54,16 +54,9 @@ def _available(env: dict):
 # Stable model IDs from the registry used across tests.
 SONNET_46 = "anthropic/claude-sonnet-4.6"
 HAIKU_45 = "anthropic/claude-haiku-4.5"
-OPUS_47 = "anthropic/claude-opus-4.7"         # active_specialist
-FALLBACK_ID = "~anthropic/claude-haiku-latest"  # fallback lifecycle
 MYTHOS_ID = "anthropic/claude-mythos-5"         # watchlist + RESTRICTED
 OPEN_WEIGHT_ID = "google/gemma-4-26b-a4b-it"    # open_weight lifecycle
 DEEPSEEK_ID = "deepseek/deepseek-v4.1-flash"     # active_default, cheap
-
-
-# ---------------------------------------------------------------------------
-# _model_vendor
-# ---------------------------------------------------------------------------
 
 
 class TestModelVendor:
@@ -78,11 +71,6 @@ class TestModelVendor:
 
     def test_deepseek_vendor(self):
         assert _model_vendor("deepseek/deepseek-v4-flash") == "deepseek"
-
-
-# ---------------------------------------------------------------------------
-# eligible_lifecycles
-# ---------------------------------------------------------------------------
 
 
 class TestEligibleLifecycles:
@@ -141,11 +129,6 @@ class TestDefaultPolicyPreservesPool:
         )
 
 
-# ---------------------------------------------------------------------------
-# blocked_models
-# ---------------------------------------------------------------------------
-
-
 class TestBlockedModels:
     def test_blocked_model_absent_from_routable(self):
         p = ModelPolicyConfig(blocked_models=frozenset({HAIKU_45}))
@@ -186,11 +169,6 @@ class TestBlockedModels:
         assert haiku_entry.reason != REASON_POLICY_BLOCKED_MODEL
 
 
-# ---------------------------------------------------------------------------
-# allowed_models
-# ---------------------------------------------------------------------------
-
-
 class TestAllowedModels:
     def test_allowed_restricts_to_list(self):
         p = ModelPolicyConfig(allowed_models=frozenset({SONNET_46}))
@@ -224,11 +202,6 @@ class TestAllowedModels:
         assert set(m.id for m in pool_with_policy.routable) == set(
             m.id for m in pool_no_policy.routable
         )
-
-
-# ---------------------------------------------------------------------------
-# blocked_providers / allowed_providers
-# ---------------------------------------------------------------------------
 
 
 class TestProviderFilters:
@@ -273,11 +246,6 @@ class TestProviderFilters:
         assert _model_vendor(DEEPSEEK_ID) == "deepseek"
 
 
-# ---------------------------------------------------------------------------
-# max_cost_class
-# ---------------------------------------------------------------------------
-
-
 class TestMaxCostClass:
     def test_null_no_filtering(self):
         p = ModelPolicyConfig(max_cost_class=None)
@@ -302,11 +270,6 @@ class TestMaxCostClass:
         filtered = apply_model_policy(avail, p)
         cost_excluded = [ma for ma in filtered if ma.reason == REASON_POLICY_COST_CLASS]
         assert len(cost_excluded) > 0
-
-
-# ---------------------------------------------------------------------------
-# Lifecycle flags via build_routable_pool
-# ---------------------------------------------------------------------------
 
 
 class TestLifecycleFlags:
@@ -398,11 +361,6 @@ class TestMythosAccessRestriction:
         )
 
 
-# ---------------------------------------------------------------------------
-# Custom roster mode
-# ---------------------------------------------------------------------------
-
-
 class TestCustomRosterMode:
     def test_custom_roster_restricts_to_roster(self):
         p = ModelPolicyConfig(
@@ -431,11 +389,6 @@ class TestCustomRosterMode:
         assert len(pool.routable) == 0
 
 
-# ---------------------------------------------------------------------------
-# allow_openrouter_wide
-# ---------------------------------------------------------------------------
-
-
 class TestAllowOpenrouterWide:
     def test_false_excludes_openrouter_only_models(self):
         # With Anthropic-only keys, models reachable via openrouter but not
@@ -456,11 +409,6 @@ class TestAllowOpenrouterWide:
         filtered = apply_model_policy(avail, p)
         excluded = [ma for ma in filtered if ma.reason == REASON_POLICY_OPENROUTER_WIDE]
         assert len(excluded) == 0
-
-
-# ---------------------------------------------------------------------------
-# model_policy_from_config — valid configs
-# ---------------------------------------------------------------------------
 
 
 class TestModelPolicyFromConfig:
@@ -523,11 +471,6 @@ class TestModelPolicyFromConfig:
         assert any("provider_family" in str(warning.message) for warning in w)
 
 
-# ---------------------------------------------------------------------------
-# model_policy_from_config — invalid configs raise clearly
-# ---------------------------------------------------------------------------
-
-
 class TestModelPolicyFromConfigErrors:
     def test_invalid_allowed_model_id_raises(self):
         with pytest.raises(ValueError, match="not/real-model"):
@@ -557,11 +500,6 @@ class TestModelPolicyFromConfigErrors:
         with pytest.raises(ValueError) as exc_info:
             model_policy_from_config({"models": {"allowed_models": [bad_id]}})
         assert bad_id in str(exc_info.value)
-
-
-# ---------------------------------------------------------------------------
-# policy_summary
-# ---------------------------------------------------------------------------
 
 
 class TestPolicySummary:
@@ -609,11 +547,6 @@ class TestPolicySummary:
         )
         # Should not raise.
         json.dumps(policy_summary(p))
-
-
-# ---------------------------------------------------------------------------
-# RoutingTruth.policy_summary integration
-# ---------------------------------------------------------------------------
 
 
 class TestRoutingTruthPolicySummary:

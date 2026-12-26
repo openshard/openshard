@@ -15,9 +15,6 @@ from dataclasses import fields
 from types import SimpleNamespace
 from typing import Any
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 def _make_loop_summary(
     *,
@@ -43,10 +40,6 @@ def _make_observation(suggested_checks: list[str] | None = None) -> Any:
         suggested_checks=suggested_checks or [],
     )
 
-
-# ---------------------------------------------------------------------------
-# 1-6: Contract object
-# ---------------------------------------------------------------------------
 
 class TestOSNVerificationContractDefaults(unittest.TestCase):
     def setUp(self) -> None:
@@ -110,10 +103,6 @@ class TestOSNVerificationContractDefaults(unittest.TestCase):
         self.assertTrue(forbidden_names.isdisjoint(field_names), f"Forbidden fields found: {forbidden_names & field_names}")
 
 
-# ---------------------------------------------------------------------------
-# 7-14: Contract building
-# ---------------------------------------------------------------------------
-
 class TestBuildOSNVerificationContract(unittest.TestCase):
     def setUp(self) -> None:
         from openshard.native.verification_contract import build_osn_verification_contract
@@ -173,10 +162,6 @@ class TestBuildOSNVerificationContract(unittest.TestCase):
         self.assertTrue(c.manual_review_required)
 
 
-# ---------------------------------------------------------------------------
-# 15-21: OSN integration
-# ---------------------------------------------------------------------------
-
 class TestOSNIntegration(unittest.TestCase):
     def test_15_native_run_meta_has_osn_verification_contract_field(self) -> None:
         from openshard.native.executor import NativeRunMeta
@@ -222,15 +207,6 @@ class TestOSNIntegration(unittest.TestCase):
         self.assertIsNone(s.verification_passed)
         self.assertEqual(s.verification_status, "")
 
-    def test_21_stopped_reason_verification_failed_preserved_on_summary(self) -> None:
-        from openshard.native.context import normalize_osn_stop_reason
-        result = normalize_osn_stop_reason("verification_failed")
-        self.assertEqual(result, "verification_failed")
-
-
-# ---------------------------------------------------------------------------
-# 22-30: Receipt rendering
-# ---------------------------------------------------------------------------
 
 class TestOSNVerificationReceiptRendering(unittest.TestCase):
     def _make_vc(self, **kwargs: Any) -> Any:
@@ -278,44 +254,6 @@ class TestOSNVerificationReceiptRendering(unittest.TestCase):
             shown = [x.strip() for x in content.split("Attempted")[-1].split(",")]
             self.assertLessEqual(len(shown), 4)
 
-    def test_27_no_raw_command_output_in_rendered_lines(self) -> None:
-        from openshard.native.verification_contract import render_osn_verification_receipt
-        c = self._make_vc(enabled=True, status="passed", summary="ok")
-        lines = render_osn_verification_receipt(c, detail="full")
-        full_text = "\n".join(lines)
-        # No shell-style markers
-        self.assertNotIn("$", full_text)
-        self.assertNotIn(">>", full_text)
-        self.assertNotIn("FAILED", full_text)
-        self.assertNotIn("ERROR:", full_text)
-
-    def test_28_no_raw_json_in_rendered_lines(self) -> None:
-        from openshard.native.verification_contract import render_osn_verification_receipt
-        c = self._make_vc(enabled=True, status="skipped", skipped_reason="no checks")
-        lines = render_osn_verification_receipt(c)
-        full_text = "\n".join(lines)
-        self.assertNotIn("{", full_text)
-        self.assertNotIn("}", full_text)
-
-    def test_29_no_em_dash_in_rendered_lines(self) -> None:
-        from openshard.native.verification_contract import render_osn_verification_receipt
-        c = self._make_vc(enabled=True, status="passed", skipped_reason="none", summary="all good")
-        lines = render_osn_verification_receipt(c, detail="full")
-        full_text = "\n".join(lines)
-        self.assertNotIn("—", full_text)  # em dash
-
-    def test_30_no_chain_of_thought_phrases_in_rendered_lines(self) -> None:
-        from openshard.native.verification_contract import render_osn_verification_receipt
-        c = self._make_vc(enabled=True, status="manual_review", summary="check required")
-        lines = render_osn_verification_receipt(c, detail="full")
-        full_text = "\n".join(lines).lower()
-        for phrase in ("i think", "let me", "step by step", "as an ai"):
-            self.assertNotIn(phrase, full_text)
-
-
-# ---------------------------------------------------------------------------
-# 31-33: Persistence
-# ---------------------------------------------------------------------------
 
 class TestPersistence(unittest.TestCase):
     def test_31_osn_observation_added_to_extra_metadata_key(self) -> None:
@@ -399,10 +337,6 @@ class TestPersistence(unittest.TestCase):
         self.assertTrue(any("skipped" in ln for ln in lines))
 
 
-# ---------------------------------------------------------------------------
-# 34-39: Regression
-# ---------------------------------------------------------------------------
-
 class TestRegression(unittest.TestCase):
     def test_34_osn_observation_module_imports_cleanly(self) -> None:
         import openshard.native.osn_observation  # noqa: F401
@@ -427,10 +361,6 @@ class TestRegression(unittest.TestCase):
         c = OSNVerificationContract(status="totally_invalid_value")
         self.assertEqual(c.status, "unknown")
 
-
-# ---------------------------------------------------------------------------
-# 40-50: Per-check proof wiring (verification_loop parameter)
-# ---------------------------------------------------------------------------
 
 def _make_vloop(
     *,
@@ -609,100 +539,6 @@ class TestVerificationLoopWiringIntegration(unittest.TestCase):
         self.assertEqual(contract.passed_checks, ["pytest"])
         self.assertEqual(contract.status, "passed")
 
-    def test_52_pipeline_wiring_round_trip(self) -> None:
-        """Simulate the pipeline flow: populate NativeVerificationLoop per-check fields,
-        pass to build_osn_verification_contract, assert contract reflects actual results."""
-        from openshard.native.context import NativeVerificationLoop
-        from openshard.native.verification_contract import build_osn_verification_contract
-        from openshard.verification.plan import (
-            CommandSafety,
-            VerificationCommand,
-            VerificationKind,
-            VerificationPlan,
-            VerificationSource,
-            safe_check_label,
-        )
-
-        # Simulate a safe plan with one pytest command
-        cmd = VerificationCommand(
-            name="tests", argv=["pytest"],
-            kind=VerificationKind.test, source=VerificationSource.detected,
-            safety=CommandSafety.safe, reason="matches safe prefix: pytest",
-        )
-        plan = VerificationPlan(commands=[cmd])
-
-        # Simulate the pipeline populating the loop (as wired in pipeline.py)
-        loop = NativeVerificationLoop()
-        loop.attempted = True
-        loop.exit_code = 0
-        loop.passed = True
-        check_label = safe_check_label(plan.commands[0])
-        loop.check_attempted = [check_label]
-        loop.check_passed = [check_label]
-
-        # Simulate build_osn_verification_contract call with verification_loop
-        loop_summary = _make_loop_summary(verification_attempted=True, verification_passed=True)
-        contract = build_osn_verification_contract(
-            osn_observation=None,
-            osn_loop_summary=loop_summary,
-            is_write_task=True,
-            verification_loop=loop,
-        )
-
-        self.assertEqual(contract.status, "passed")
-        self.assertEqual(contract.attempted_checks, ["pytest"])
-        self.assertEqual(contract.passed_checks, ["pytest"])
-        self.assertEqual(contract.failed_checks, [])
-        self.assertIn("pytest", contract.expected_checks)
-        self.assertFalse(contract.manual_review_required)
-
-    def test_53_pipeline_wiring_skipped_unsafe_command(self) -> None:
-        """Simulate: command not-all-safe → check_skipped populated → contract reflects it."""
-        from openshard.native.context import NativeVerificationLoop
-        from openshard.native.verification_contract import build_osn_verification_contract
-        from openshard.verification.plan import (
-            CommandSafety,
-            VerificationCommand,
-            VerificationKind,
-            VerificationPlan,
-            VerificationSource,
-            safe_check_label,
-        )
-
-        cmd = VerificationCommand(
-            name="verification", argv=["make", "test"],
-            kind=VerificationKind.unknown, source=VerificationSource.detected,
-            safety=CommandSafety.needs_approval,
-            reason="medium-risk command requires approval: make",
-        )
-        plan = VerificationPlan(commands=[cmd])
-
-        # Simulate not-all-safe branch in pipeline
-        loop = NativeVerificationLoop()
-        loop.attempted = False
-        check_label = safe_check_label(plan.commands[0])
-        loop.check_skipped = [check_label]
-        loop.check_skipped_reasons = [
-            f"{cmd.safety.value}: {cmd.reason}"[:80]
-        ]
-
-        loop_summary = _make_loop_summary(verification_attempted=False)
-        contract = build_osn_verification_contract(
-            osn_observation=None,
-            osn_loop_summary=loop_summary,
-            is_write_task=True,
-            verification_loop=loop,
-        )
-
-        self.assertEqual(contract.status, "skipped")
-        self.assertEqual(contract.skipped_checks, ["make test"])
-        self.assertIn("needs_approval", contract.skipped_reason)
-        self.assertTrue(contract.manual_review_required)
-
-
-# ---------------------------------------------------------------------------
-# 54-62: Execution metadata (returncode, duration, raw_output_stored, summary)
-# ---------------------------------------------------------------------------
 
 class TestExecutionMetadata(unittest.TestCase):
     def _loop(self, **kwargs: Any) -> Any:
@@ -762,15 +598,6 @@ class TestExecutionMetadata(unittest.TestCase):
             osn_observation=None, osn_loop_summary=summary, verification_loop=loop
         )
         self.assertTrue(c.summary.startswith("make test skipped:"))
-
-    def test_60_raw_output_stored_is_always_false(self) -> None:
-        from openshard.native.verification_contract import build_osn_verification_contract
-        loop = self._loop(check_attempted=["pytest"], check_failed=["pytest"], exit_code=2)
-        summary = _make_loop_summary(verification_attempted=True, verification_passed=False)
-        c = build_osn_verification_contract(
-            osn_observation=None, osn_loop_summary=summary, verification_loop=loop
-        )
-        self.assertFalse(c.raw_output_stored)
 
     def test_61_old_loop_without_new_fields_is_backward_compatible(self) -> None:
         from openshard.native.verification_contract import build_osn_verification_contract

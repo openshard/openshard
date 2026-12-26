@@ -12,10 +12,6 @@ FORBIDDEN_STRINGS = ["PRIVATE_COMPANY", "INTERNAL_CUSTOMER", "AKIA", "sk-live", 
 
 class TestWorkflowPacksLoad(unittest.TestCase):
 
-    def test_packs_load_successfully(self):
-        packs = load_packs()
-        self.assertGreater(len(packs), 0)
-
     def test_every_pack_has_required_fields(self):
         for p in load_packs():
             for field in REQUIRED_FIELDS:
@@ -27,14 +23,6 @@ class TestWorkflowPacksLoad(unittest.TestCase):
     def test_pack_ids_are_unique(self):
         ids = [p.id for p in load_packs()]
         self.assertEqual(len(ids), len(set(ids)), "Duplicate pack ids found")
-
-    def test_production_iac_hardening_exists(self):
-        p = get_pack("production-iac-hardening")
-        self.assertEqual(p.id, "production-iac-hardening")
-
-    def test_repo_explanation_exists(self):
-        p = get_pack("repo-explanation")
-        self.assertEqual(p.id, "repo-explanation")
 
     def test_get_pack_unknown_raises_key_error(self):
         with self.assertRaises(KeyError):

@@ -24,10 +24,6 @@ from openshard.history.proof_contract import (
     validate_shard_proof_contract,
 )
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
 
 def _strong_entry(**kwargs) -> dict:
     """An entry that should populate every required and recommended section."""
@@ -84,11 +80,6 @@ def _no_unsafe_substrings(text: str) -> None:
         assert needle.lower() not in text.lower(), f"unsafe substring {needle!r} leaked"
 
 
-# ---------------------------------------------------------------------------
-# Structural / shape tests
-# ---------------------------------------------------------------------------
-
-
 class TestContractShape(unittest.TestCase):
     def test_version_constant(self) -> None:
         self.assertEqual(SHARD_PROOF_CONTRACT_VERSION, "1.0")
@@ -126,11 +117,6 @@ class TestContractShape(unittest.TestCase):
         for entry in (_strong_entry(), {"task": "x"}, {}, None):
             contract = build_shard_proof_contract(entry)
             self.assertEqual(validate_shard_proof_contract(contract), [])
-
-
-# ---------------------------------------------------------------------------
-# Strong / current record
-# ---------------------------------------------------------------------------
 
 
 class TestStrongRecord(unittest.TestCase):
@@ -171,11 +157,6 @@ class TestStrongRecord(unittest.TestCase):
         self.assertEqual(contract["missing_required_sections"], [])
 
 
-# ---------------------------------------------------------------------------
-# Old / minimal record compatibility
-# ---------------------------------------------------------------------------
-
-
 class TestOldRecordCompatibility(unittest.TestCase):
     def test_minimal_entry_no_crash(self) -> None:
         contract = build_shard_proof_contract({"task": "do a thing"})
@@ -197,11 +178,6 @@ class TestOldRecordCompatibility(unittest.TestCase):
         self.assertNotEqual(contract["overall_status"], OVERALL_UNKNOWN)
 
 
-# ---------------------------------------------------------------------------
-# Malformed input
-# ---------------------------------------------------------------------------
-
-
 class TestMalformedInput(unittest.TestCase):
     def test_non_dict_inputs_return_unknown(self) -> None:
         for bad in (None, [], "a string", 42, 3.14, ("a", "b")):
@@ -219,11 +195,6 @@ class TestMalformedInput(unittest.TestCase):
         }
         contract = build_shard_proof_contract(entry)
         self.assertEqual(validate_shard_proof_contract(contract), [])
-
-
-# ---------------------------------------------------------------------------
-# Conditional / partial sections
-# ---------------------------------------------------------------------------
 
 
 class TestSectionStatuses(unittest.TestCase):
@@ -345,11 +316,6 @@ class TestSectionStatuses(unittest.TestCase):
             self.assertIn(section["level"], {"required", "recommended", "optional", "conditional"})
 
 
-# ---------------------------------------------------------------------------
-# Unsafe field stripping / findings
-# ---------------------------------------------------------------------------
-
-
 class TestUnsafe(unittest.TestCase):
     def test_blocked_field_flags_unsafe_and_is_stripped(self) -> None:
         entry = _strong_entry(raw_diff="raw diff body that must never appear")
@@ -394,11 +360,6 @@ class TestUnsafe(unittest.TestCase):
         _no_unsafe_substrings(json.dumps(contract))
 
 
-# ---------------------------------------------------------------------------
-# JSON serializability
-# ---------------------------------------------------------------------------
-
-
 class TestJsonSerializable(unittest.TestCase):
     def test_all_fixtures_serialize(self) -> None:
         for entry in (
@@ -413,11 +374,6 @@ class TestJsonSerializable(unittest.TestCase):
             # Round-trips cleanly.
             reparsed = json.loads(json.dumps(contract))
             self.assertEqual(reparsed["contract_version"], "1.0")
-
-
-# ---------------------------------------------------------------------------
-# validate_shard_proof_contract negative cases
-# ---------------------------------------------------------------------------
 
 
 class TestValidate(unittest.TestCase):

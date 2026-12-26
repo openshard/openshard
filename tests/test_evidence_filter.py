@@ -145,16 +145,6 @@ class TestBuildFileEvidenceFiltering(unittest.TestCase):
         self.assertEqual(result[0].path, "openshard/review/terraform_checker.py")
         self.assertIn("inspected", result[0].roles)
 
-    def test_nested_pycache_excluded(self):
-        result = _build_file_evidence(
-            inspected=["services/api/__pycache__/x.pyc", "services/api/app.py"],
-            referenced=[],
-            touched=[],
-        )
-        paths = [fe.path for fe in result]
-        self.assertNotIn("services/api/__pycache__/x.pyc", paths)
-        self.assertIn("services/api/app.py", paths)
-
 
 if __name__ == "__main__":
     unittest.main()

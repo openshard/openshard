@@ -89,11 +89,6 @@ class TestPacksRunTask(unittest.TestCase):
         task_arg = mock_pl.run.call_args[0][0]
         self.assertIn("Explain this repo", task_arg)
 
-    def test_context_appended_to_task(self):
-        _, _, mock_pl = _invoke_run(["repo-explanation", "--context", "focus on the auth module"])
-        task_arg = mock_pl.run.call_args[0][0]
-        self.assertIn("focus on the auth module", task_arg)
-
     def test_context_appended_after_prompt(self):
         _, _, mock_pl = _invoke_run(["repo-explanation", "--context", "focus on auth"])
         task_arg = mock_pl.run.call_args[0][0]

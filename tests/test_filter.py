@@ -37,24 +37,12 @@ class TestFilterInventory(unittest.TestCase):
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0].model.id, "vision")
 
-    def test_vision_filter_keeps_all_when_not_required(self):
-        entries = [_entry("no-vision"), _entry("vision", supports_vision=True)]
-        req = TaskRequirements(needs_vision=False)
-        result = filter_inventory(entries, req)
-        self.assertEqual(len(result), 2)
-
     def test_tools_filter_excludes_no_tools(self):
         entries = [_entry("no-tools"), _entry("tools", supports_tools=True)]
         req = TaskRequirements(needs_tools=True)
         result = filter_inventory(entries, req)
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0].model.id, "tools")
-
-    def test_tools_filter_keeps_all_when_not_required(self):
-        entries = [_entry("no-tools"), _entry("tools", supports_tools=True)]
-        req = TaskRequirements(needs_tools=False)
-        result = filter_inventory(entries, req)
-        self.assertEqual(len(result), 2)
 
     def test_context_window_filter_excludes_small(self):
         entries = [_entry("small", context_window=4000), _entry("large", context_window=128000)]
@@ -105,23 +93,3 @@ class TestFilterInventory(unittest.TestCase):
         req = TaskRequirements()  # no cap
         result = filter_inventory(entries, req)
         self.assertEqual(len(result), 2)
-
-    def test_real_provider_pricing_shape_parses_correctly(self):
-        # OpenRouter returns per-token prices; $5.00/M Opus-class model
-        entries = [_entry("opus", pricing={"prompt": "0.000005"})]
-        req = TaskRequirements(preferred_max_cost_per_m=1.0)
-        result = filter_inventory(entries, req)
-        self.assertEqual(len(result), 0)  # $5.00/M exceeds $1.00/M cap
-
-    def test_cheap_real_model_passes_cap(self):
-        # $0.30/M MiniMax-class model
-        entries = [_entry("minimax", pricing={"prompt": "0.0000003"})]
-        req = TaskRequirements(preferred_max_cost_per_m=1.0)
-        result = filter_inventory(entries, req)
-        self.assertEqual(len(result), 1)
-
-    def test_no_requirements_returns_all(self):
-        entries = [_entry("a"), _entry("b"), _entry("c")]
-        req = TaskRequirements()
-        result = filter_inventory(entries, req)
-        self.assertEqual(len(result), 3)

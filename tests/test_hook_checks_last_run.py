@@ -20,7 +20,6 @@ from openshard.history.receipt_render import render_compact_shard_receipt, rende
 from openshard.history.shard_contract import build_shard_receipt, checks_label, verified_label
 from openshard.history.verification_truth import replaced_failures_phrase
 from openshard.verification.check_command import classify_check_commands, suite_supersedes
-from tests.capture_fixtures import _make_repo
 
 SID = "11111111-2222-4333-8444-666666666666"
 NARROW = "npx vitest run tests/deduplicator-edge-cases.test.ts"
@@ -46,11 +45,6 @@ def _session(repo: Path, *runs: tuple[str, bool]) -> dict:
     _hook(repo, "Stop")
     path = repo / ".openshard" / "runs.jsonl"
     return [json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()][-1]
-
-
-@pytest.fixture
-def repo(tmp_path: Path) -> Path:
-    return _make_repo(tmp_path / "widget")
 
 
 class TestLastRunDecides:

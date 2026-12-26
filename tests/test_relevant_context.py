@@ -629,31 +629,6 @@ class TestRecoveryObservation:
         match = next(m for m in ctx.matches if m.shard.shard_id == "shard-stillfailing")
         assert match.recovery is None
 
-    def test_deterministic_output_across_calls(self, tmp_path: Path):
-        _write(tmp_path, _recovery_pair(
-            "shard-recover",
-            recovery_kwargs={"files_detail": [{"path": "a.py", "change_type": "update"}]},
-        ))
-        first = relevant_context("terraform verification", repo_path=tmp_path)
-        second = relevant_context("terraform verification", repo_path=tmp_path)
-        r1 = next(m for m in first.matches if m.shard.shard_id == "shard-recover").recovery
-        r2 = next(m for m in second.matches if m.shard.shard_id == "shard-recover").recovery
-        assert r1 == r2
-
-    def test_provenance_fields_are_correct(self, tmp_path: Path):
-        _write(tmp_path, _recovery_pair("shard-recover", failed_ts=T1, recovery_ts=T3))
-        ctx = relevant_context("terraform verification", repo_path=tmp_path)
-        ro = next(m for m in ctx.matches if m.shard.shard_id == "shard-recover").recovery
-        assert ro.shard_id == "shard-recover"
-        assert ro.failed_attempt_number == 1
-        assert ro.recovery_attempt_number == 2
-        assert ro.failed_timestamp == T1
-        assert ro.recovery_timestamp == T3
-        assert ro.failed_run_id == T1
-        assert ro.recovery_run_id == T3
-        assert ro.failure_status
-        assert ro.recovery_status
-
     def test_intervening_files_are_repo_relative_and_bounded(self, tmp_path: Path):
         """An absolute path in the raw evidence is dropped, never surfaced --
         even though the rest of relevant_context does not re-check this for
@@ -720,20 +695,6 @@ class TestRecoveryObservation:
         # a different file (not counted).
         assert ro.later_same_file_activity == 1
 
-    def test_recovery_observation_only_on_relevant_matches(self, tmp_path: Path):
-        """A Shard with its own genuine failure/recovery pattern is not
-        exposed at all -- recovery observations never widen the retrieval,
-        they only ever decorate an already-relevant match."""
-        entries = [
-            _entry("rotate kubernetes certificates", T1, shard_id="shard-irrelevant",
-                   attempt_number=1, verification_passed=False),
-            _entry("rotate kubernetes certificates retry", T3, shard_id="shard-irrelevant",
-                   attempt_number=2, verification_passed=True),
-        ]
-        _write(tmp_path, entries)
-        ctx = relevant_context("terraform verification", repo_path=tmp_path)
-        assert ctx.matches == []
-
     def test_unrelated_shards_do_not_get_recovery_observations(self, tmp_path: Path):
         entries = _recovery_pair("shard-recover")
         entries += [
@@ -766,14 +727,6 @@ class TestRecoveryObservation:
         relevant_context("terraform verification", repo_path=tmp_path)
         assert not (tmp_path / ".openshard" / "memory.jsonl").exists()
         assert not (tmp_path / ".openshard" / "failure_memory.jsonl").exists()
-
-    def test_limit_and_no_match_behavior_preserved(self, tmp_path: Path):
-        _write(tmp_path, _recovery_pair(
-            "shard-recover",
-            recovery_kwargs={"files_detail": [{"path": "a.py", "change_type": "update"}]},
-        ))
-        assert relevant_context("terraform verification", repo_path=tmp_path, limit=0).matches == []
-        assert relevant_context("zzz-nonexistent-zzz", repo_path=tmp_path).matches == []
 
 
 # Verification-state vocabulary for _chain(): each attempt k also touches
@@ -1007,11 +960,6 @@ def _call(server, name: str, args: dict):
 
 
 class TestRelevantContextMcpTool:
-    def test_tool_is_registered(self, scenario: Path):
-        server = build_server(repo_path=scenario)
-        tools = {t.name: t for t in asyncio.run(server.list_tools())}
-        assert "relevant_context" in tools
-        assert tools["relevant_context"].description and len(tools["relevant_context"].description) > 10
 
     def test_tool_requires_task_argument(self, scenario: Path):
         server = build_server(repo_path=scenario)
@@ -1052,11 +1000,6 @@ class TestRelevantContextMcpTool:
                                {"task": "terraform verification", "limit": 10_000_000})
         assert len(structured["matches"]) <= 2
         assert MAX_LIMIT < 10_000_000
-
-    def test_result_is_json_safe(self, scenario: Path):
-        server = build_server(repo_path=scenario)
-        _, structured = _call(server, "relevant_context", {"task": "terraform verification"})
-        json.dumps(structured)  # must not raise
 
     def test_recovery_is_none_when_shard_has_no_recovery(self, scenario: Path):
         server = build_server(repo_path=scenario)

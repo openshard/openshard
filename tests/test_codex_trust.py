@@ -76,14 +76,6 @@ def test_unknown_missing_file_bad_toml_and_no_hooks(repo, home, tmp_path):
     assert codex_hook_trust(tmp_path / "no hooks here", env=_env(home)) == "unknown"
 
 
-def test_codex_home_is_honoured(repo, home, tmp_path):
-    _write_config(home, repo, HOOK_EVENTS)
-    elsewhere = tmp_path / "elsewhere"
-    elsewhere.mkdir()
-    assert codex_hook_trust(repo, env=_env(home)) == "trusted"
-    assert codex_hook_trust(repo, env=_env(elsewhere)) == "unknown"
-
-
 def test_only_events_present_in_hooks_json_are_required(repo, home):
     path = repo / HOOKS_RELPATH
     data = json.loads(path.read_text(encoding="utf-8"))

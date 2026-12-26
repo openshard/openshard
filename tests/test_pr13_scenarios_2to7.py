@@ -176,11 +176,6 @@ class TestWrapChainConfigValidation:
         assert exc.value.code == "scenario_invalid"
 
 
-# ---------------------------------------------------------------------------
-# Scenario 2: claude_wrap_chain, end to end
-# ---------------------------------------------------------------------------
-
-
 class TestScenario2WrapChain:
     def test_full_run_two_real_wrap_linked_attempts_then_correction(self, tmp_path):
         env = _fake_env(PR13_FAKE_MODE_CONTROL="reset_retries", PR13_FAKE_MODE_TREATMENT="reset_retries")
@@ -253,11 +248,6 @@ class TestScenario2WrapChain:
         assert outcome.status == "aborted"
         assert outcome.error["code"] == "burn_in_did_not_fail"
         assert outcome.arms == []
-
-
-# ---------------------------------------------------------------------------
-# Scenario 7: opencode_hooks, end to end
-# ---------------------------------------------------------------------------
 
 
 def _install_fake_opencode_on_path(monkeypatch, tmp_path) -> None:

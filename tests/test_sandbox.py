@@ -390,10 +390,8 @@ class TestSandboxRunHistory(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self._tmpdir = Path(self._tmp.name)
-
     def tearDown(self):
         self._tmp.cleanup()
-
     def test_sandbox_meta_serializes_via_asdict(self):
         from dataclasses import asdict
         meta = NativeSandboxMeta(
@@ -406,7 +404,6 @@ class TestSandboxRunHistory(unittest.TestCase):
         self.assertEqual(d["sandbox_type"], "worktree")
         self.assertEqual(d["worktree_branch"], "osn/run-abc")
         self.assertIsNone(d["fallback_reason"])
-
     def test_sandbox_meta_temp_fallback_serializes(self):
         from dataclasses import asdict
         meta = NativeSandboxMeta(
@@ -419,7 +416,6 @@ class TestSandboxRunHistory(unittest.TestCase):
         self.assertIsNone(d["worktree_path"])
         self.assertIsNone(d["worktree_branch"])
         self.assertEqual(d["fallback_reason"], "not a git repo")
-
     def test_sandbox_meta_new_fields_serialize_via_asdict(self):
         from dataclasses import asdict
         meta = NativeSandboxMeta(
@@ -434,7 +430,6 @@ class TestSandboxRunHistory(unittest.TestCase):
         self.assertEqual(d["git_base_branch"], "main")
         self.assertEqual(d["git_base_commit_hash"], "a" * 40)
         self.assertEqual(d["safe_workspace_display_name"], "osn/run-abc")
-
     def test_sandbox_meta_new_fields_default_none(self):
         meta = NativeSandboxMeta()
         self.assertIsNone(meta.git_base_branch)

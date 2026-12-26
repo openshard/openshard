@@ -126,11 +126,6 @@ def _entries(repo: Path) -> list[dict]:
     return load_history(repo / RUNS, coerce=False)
 
 
-# ---------------------------------------------------------------------------
-# config
-# ---------------------------------------------------------------------------
-
-
 class TestConfig:
     def test_save_load_round_trip_is_private_and_normalised(self, env):
         link = config.save_link(endpoint="https://platform.example.test/", organisation_id=ORG.upper(),
@@ -296,11 +291,6 @@ class TestEnvelope:
         assert doc["source"]["receipt_schema_version"] == "unknown"
 
 
-# ---------------------------------------------------------------------------
-# outbox
-# ---------------------------------------------------------------------------
-
-
 class TestOutbox:
     def test_put_load_replace_and_summarize(self, tmp_path):
         root = tmp_path / "r"
@@ -378,11 +368,6 @@ class TestOutbox:
         assert supported["last_error"]["details"] == [{"path": "", "message": "supported: 2"}]
         with pytest.raises(ValueError):
             outbox.make_record("rcpt_x", "pending", endpoint=ENDPOINT, organisation_id=ORG)
-
-
-# ---------------------------------------------------------------------------
-# transport
-# ---------------------------------------------------------------------------
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -965,11 +950,6 @@ class TestFlush:
         stop.set()
         client.sync_periodically(stop, repos=lambda: [a], env=env, interval=0.01)
         assert recording.envelopes == []
-
-
-# ---------------------------------------------------------------------------
-# CLI
-# ---------------------------------------------------------------------------
 
 
 class TestCli:

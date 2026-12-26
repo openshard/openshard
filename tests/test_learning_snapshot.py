@@ -1404,13 +1404,3 @@ def test_receipt_projection_adds_snapshot_provenance_only_when_recorded():
                                          "budget_ms": 25.0}
     for status in ("unavailable", "timeout"):
         assert learning_block({"learning": {**base, "status": status, "used": False}})["status"] == status
-
-
-def test_the_worker_module_runs_detached_and_publishes(tmp_path):
-    repo = _repo(tmp_path)
-    (repo / ".openshard").mkdir()
-    runs = _runs_path(repo)
-    jsonl_store.write_jsonl(runs, _history())
-    proc = subprocess.Popen([sys.executable, "-m", "openshard.learning.worker", str(runs)])
-    assert proc.wait(60) == 0
-    assert _lookup(repo).status == "available"

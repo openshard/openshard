@@ -88,11 +88,6 @@ def server(tmp_path: Path):
     return build_server(repo_path=tmp_path)
 
 
-# ---------------------------------------------------------------------------
-# Server / tool registration
-# ---------------------------------------------------------------------------
-
-
 class TestToolRegistration:
     def test_exposes_exactly_the_expected_tools(self, server):
         tools = asyncio.run(server.list_tools())
@@ -118,11 +113,6 @@ class TestToolRegistration:
         tools = {t.name: t for t in asyncio.run(server.list_tools())}
         schema = tools["get_receipt"].input_schema
         assert not schema.get("required")
-
-
-# ---------------------------------------------------------------------------
-# recent_shards
-# ---------------------------------------------------------------------------
 
 
 class TestRecentShards:
@@ -184,11 +174,6 @@ class TestRecentShards:
         assert by_id["shard-multi"]["created_at"] == T3
 
 
-# ---------------------------------------------------------------------------
-# get_shard
-# ---------------------------------------------------------------------------
-
-
 class TestGetShard:
     def test_found(self, history: Path):
         server = build_server(repo_path=history)
@@ -231,11 +216,6 @@ class TestGetShard:
         server = build_server(repo_path=history)
         with pytest.raises(Exception):
             _call(server, "get_shard", {})
-
-
-# ---------------------------------------------------------------------------
-# get_receipt
-# ---------------------------------------------------------------------------
 
 
 class TestGetReceipt:
@@ -306,11 +286,6 @@ class TestGetReceipt:
         assert set(structured) == expected_keys
 
 
-# ---------------------------------------------------------------------------
-# search_history
-# ---------------------------------------------------------------------------
-
-
 class TestSearchHistory:
     def test_task_match(self, history: Path):
         server = build_server(repo_path=history)
@@ -358,11 +333,6 @@ class TestSearchHistory:
         hit = structured["result"][0]
         assert hit["status"] == "Passed"
         assert hit["score"] >= 1
-
-
-# ---------------------------------------------------------------------------
-# JSON serialization
-# ---------------------------------------------------------------------------
 
 
 class TestJsonSerialization:

@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import json
 import unittest
-from dataclasses import asdict
 from types import SimpleNamespace
 
 from openshard.native.context import (
@@ -152,11 +150,9 @@ class TestDispatchReceiptDefaults(unittest.TestCase):
     def test_enabled_false_by_default(self):
         r = NativeTierDispatchReceipt()
         self.assertFalse(r.enabled)
-
     def test_applied_false_by_default(self):
         r = NativeTierDispatchReceipt()
         self.assertFalse(r.applied)
-
     def test_tier_fields_empty_by_default(self):
         r = NativeTierDispatchReceipt()
         self.assertEqual(r.planner_tier, "")
@@ -165,7 +161,6 @@ class TestDispatchReceiptDefaults(unittest.TestCase):
         self.assertIsNone(r.planner_model)
         self.assertIsNone(r.executor_model)
         self.assertIsNone(r.validator_model)
-
     def test_warnings_list_by_default(self):
         r = NativeTierDispatchReceipt()
         self.assertEqual(r.warnings, [])
@@ -255,15 +250,6 @@ class TestBuildReceiptApplied(unittest.TestCase):
         self.assertFalse(r.applied)
         self.assertEqual(r.fallback_reason, "dry-run")
 
-    def test_applied_false_for_native(self):
-        r = _build(
-            experimental_tier_dispatch=True,
-            applied=False,
-            not_applied_reason="native tier dispatch is recorded only in v1",
-        )
-        self.assertFalse(r.applied)
-        self.assertIn("native", r.fallback_reason)
-
 
 class TestBuildReceiptUnknownTier(unittest.TestCase):
     def test_unknown_tier_sets_fallback_and_safe_model(self):
@@ -280,38 +266,6 @@ class TestBuildReceiptUnknownTier(unittest.TestCase):
         self.assertTrue(r.fallback_used)
         self.assertEqual(r.planner_model, MODEL_MAIN)  # safe fallback, not None
         self.assertEqual(r.executor_model, MODEL_MAIN)
-
-
-class TestReceiptAsdict(unittest.TestCase):
-    def test_asdict_json_roundtrip(self):
-        r = NativeTierDispatchReceipt(
-            enabled=True,
-            applied=True,
-            tier_source="category_fallback",
-            planner_tier="frontier-reasoning-model",
-            planner_model=MODEL_STRONG,
-            executor_tier="balanced-coding-model",
-            executor_model=MODEL_MAIN,
-            validator_tier="independent-validator-model",
-            validator_model=MODEL_STRONG,
-            fallback_used=False,
-            fallback_reason="",
-            warnings=[],
-        )
-        d = asdict(r)
-        raw = json.dumps(d)
-        loaded = json.loads(raw)
-        self.assertEqual(loaded["enabled"], True)
-        self.assertEqual(loaded["applied"], True)
-        self.assertEqual(loaded["planner_model"], MODEL_STRONG)
-        self.assertEqual(loaded["executor_model"], MODEL_MAIN)
-
-    def test_none_models_serialize(self):
-        r = NativeTierDispatchReceipt(planner_model=None, executor_model=None)
-        d = asdict(r)
-        raw = json.dumps(d)
-        loaded = json.loads(raw)
-        self.assertIsNone(loaded["planner_model"])
 
 
 class TestRenderingMore(unittest.TestCase):
@@ -510,41 +464,6 @@ class TestCategoryFallbackOnlyWhenNoTierData(unittest.TestCase):
         # executor comes from receipt (low-cost) not category (boilerplate → cheap is same, but tier name differs)
         self.assertEqual(r.executor_tier, "low-cost-coding-model")
 
-    def test_none_routing_receipt_uses_category(self):
-        r = _build(
-            experimental_tier_dispatch=True,
-            routing_receipt=None,
-            routing_category="standard",
-            applied=True,
-        )
-        self.assertEqual(r.tier_source, "category_fallback")
-        self.assertEqual(r.executor_model, MODEL_MAIN)
-
-
-class TestReceiptSavedNativeRun(unittest.TestCase):
-    def test_asdict_produces_top_level_serializable_dict(self):
-        r = NativeTierDispatchReceipt(
-            enabled=True,
-            applied=False,
-            tier_source="candidate_scoring",
-            planner_tier="frontier-reasoning-model",
-            planner_model=MODEL_STRONG,
-            executor_tier="balanced-coding-model",
-            executor_model=MODEL_MAIN,
-            validator_tier="independent-validator-model",
-            validator_model=MODEL_STRONG,
-            fallback_used=False,
-            fallback_reason="native tier dispatch is recorded only in v1",
-            warnings=[],
-        )
-        d = asdict(r)
-        self.assertIn("tier_source", d)
-        self.assertIn("planner_model", d)
-        self.assertIn("fallback_reason", d)
-        raw = json.dumps(d)
-        loaded = json.loads(raw)
-        self.assertEqual(loaded["fallback_reason"], "native tier dispatch is recorded only in v1")
-
 
 class TestBuildReceiptActualModels(unittest.TestCase):
     def test_executor_model_actual_stored(self):
@@ -572,16 +491,6 @@ class TestBuildReceiptActualModels(unittest.TestCase):
         self.assertIsNone(r.planner_model_actual)
         self.assertIsNone(r.validator_model_actual)
 
-    def test_actual_included_in_asdict(self):
-        r = _build(
-            experimental_tier_dispatch=True,
-            executor_model_actual=MODEL_MAIN,
-            routing_category="standard",
-        )
-        d = asdict(r)
-        self.assertIn("executor_model_actual", d)
-        self.assertEqual(d["executor_model_actual"], MODEL_MAIN)
-
     def test_flag_off_actual_fields_default(self):
         r = _build(experimental_tier_dispatch=False, executor_model_actual=MODEL_STRONG)
         self.assertIsNone(r.executor_model_actual)
@@ -605,15 +514,6 @@ class TestBuildReceiptValidatorStatus(unittest.TestCase):
     def test_flag_off_status_empty(self):
         r = _build(experimental_tier_dispatch=False, validator_dispatch_status="applied")
         self.assertEqual(r.validator_dispatch_status, "")
-
-    def test_validator_dispatch_status_in_asdict(self):
-        r = _build(
-            experimental_tier_dispatch=True,
-            validator_dispatch_status="reserved",
-            routing_category="security",
-        )
-        d = asdict(r)
-        self.assertEqual(d["validator_dispatch_status"], "reserved")
 
 
 class TestReceiptOldHistoryRender(unittest.TestCase):

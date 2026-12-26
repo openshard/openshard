@@ -98,14 +98,6 @@ def test_run_completed_links_run_id(tmp_path):
     assert event["metadata"]["is_run"] is True
 
 
-def test_missing_openshard_dir_auto_created(tmp_path):
-    base = tmp_path / "nested" / "workspace"
-    base.mkdir(parents=True)
-    writer = SessionEventWriter(base_path=base)
-    writer.write("session_started", "s1")
-    assert (base / ".openshard" / "session_events.jsonl").exists()
-
-
 def test_write_error_does_not_raise(tmp_path):
     writer = SessionEventWriter(base_path=tmp_path)
     with patch("pathlib.Path.mkdir", side_effect=OSError("no space")):

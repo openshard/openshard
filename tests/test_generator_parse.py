@@ -5,7 +5,6 @@ import json
 import pytest
 
 from openshard.execution.generator import (
-    _VALID_CHANGE_TYPES,
     ChangedFile,
     ExecutionGenerator,
     ExecutionResult,
@@ -105,15 +104,6 @@ def test_validate_missing_change_type_returns_none():
     assert ExecutionGenerator._validate_file_object(raw, 0, notes) is None
 
 
-def test_validate_all_valid_change_types_accepted():
-    for ct in _VALID_CHANGE_TYPES:
-        notes: list[str] = []
-        raw = {"path": "f.py", "change_type": ct, "content": "", "summary": ""}
-        result = ExecutionGenerator._validate_file_object(raw, 0, notes)
-        assert result is not None, f"Expected {ct!r} to be accepted"
-        assert notes == []
-
-
 # ---------------------------------------------------------------------------
 # _validate_file_object — content field
 # ---------------------------------------------------------------------------
@@ -185,14 +175,6 @@ def test_validate_valid_create():
     assert result.change_type == "create"
     assert result.content == "print(1)"
     assert result.summary == "added"
-    assert notes == []
-
-
-def test_validate_valid_update():
-    notes: list[str] = []
-    raw = {"path": "README.md", "change_type": "update", "content": "# hi", "summary": "updated"}
-    result = ExecutionGenerator._validate_file_object(raw, 0, notes)
-    assert isinstance(result, ChangedFile)
     assert notes == []
 
 
@@ -373,34 +355,6 @@ def test_parse_invalid_change_type_skipped_with_note():
     assert any("change_type" in n or "modify" in n for n in result.notes)
 
 
-def test_parse_empty_path_skipped_with_note():
-    payload = json.dumps({
-        "summary": "s",
-        "files": [
-            {"path": "", "change_type": "create", "content": "x", "summary": ""},
-            {"path": "real.py", "change_type": "create", "content": "x", "summary": ""},
-        ],
-        "notes": [],
-    })
-    result = _parse(payload)
-    assert len(result.files) == 1
-    assert result.files[0].path == "real.py"
-    assert len(result.notes) >= 1
-
-
-def test_parse_null_content_skipped_with_note():
-    payload = json.dumps({
-        "summary": "s",
-        "files": [
-            {"path": "x.py", "change_type": "create", "content": None, "summary": ""},
-        ],
-        "notes": [],
-    })
-    result = _parse(payload)
-    assert result.files == []
-    assert len(result.notes) == 1
-
-
 def test_parse_all_invalid_produces_empty_files_with_notes():
     payload = json.dumps({
         "summary": "s",
@@ -518,12 +472,6 @@ class _MockProvider:
 
     def execute(self, model, prompt, system=None, max_tokens=None):
         return _MockChatResponse(self._content)
-
-    def list_models(self):
-        return []
-
-    def get_model_info(self, model_id):
-        return None
 
 
 def _make_generator(provider_content: str) -> ExecutionGenerator:

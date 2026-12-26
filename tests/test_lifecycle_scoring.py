@@ -12,9 +12,6 @@ from unittest.mock import MagicMock
 
 import pytest
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 def _make_inventory_entry(model_id: str, pricing: dict | None = None):
     """Minimal InventoryEntry with a ModelInfo."""
@@ -34,10 +31,6 @@ def _lc_fn_for(mapping: dict):
         return mapping.get(model_id)
     return _fn
 
-
-# ---------------------------------------------------------------------------
-# lifecycle_adjustments_for_entries
-# ---------------------------------------------------------------------------
 
 class TestLifecycleAdjustmentsForEntries:
     def test_active_default_zero_penalty(self):
@@ -128,10 +121,6 @@ class TestLifecycleAdjustmentsForEntries:
         assert result.get("model/x", 0.0) == 0.0
 
 
-# ---------------------------------------------------------------------------
-# filter_deprecated
-# ---------------------------------------------------------------------------
-
 class TestFilterDeprecated:
     def test_removes_deprecated_model(self):
         from openshard.scoring.filter import filter_deprecated
@@ -186,10 +175,6 @@ class TestFilterDeprecated:
             result = filter_deprecated([entry])
         assert len(result) == 1  # pass-through on failure
 
-
-# ---------------------------------------------------------------------------
-# select_with_info integration: lifecycle penalties affect winner
-# ---------------------------------------------------------------------------
 
 class TestSelectWithInfoLifecycleIntegration:
     """

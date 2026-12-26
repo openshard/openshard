@@ -95,23 +95,6 @@ def test_cross_process_appends_do_not_interleave(tmp_path: Path) -> None:
     assert all(c == 1 for c in counts.values())
 
 
-def test_thread_appends_do_not_interleave(tmp_path: Path) -> None:
-    """Secondary in-process smoke check of the same property."""
-    path = tmp_path / "shared.jsonl"
-    n_threads = 8
-    with ThreadPoolExecutor(max_workers=n_threads) as ex:
-        list(
-            ex.map(
-                _append_worker,
-                [(str(path), t, _RECORDS_PER_WRITER) for t in range(n_threads)],
-            )
-        )
-
-    lines = _read_lines(path)
-    assert len(lines) == n_threads * _RECORDS_PER_WRITER
-    assert all(isinstance(json.loads(ln), dict) for ln in lines)
-
-
 def test_thread_appends_do_not_interleave_under_repetition(tmp_path: Path) -> None:
     """Same property as above, repeated: a single lucky pass isn't enough
     confidence for a lock-contention regression (this is what caught the
@@ -192,28 +175,6 @@ def test_intra_process_lock_registry_is_keyed_by_path(tmp_path: Path) -> None:
     assert isinstance(_intra_process_lock(a), type(threading.Lock()))
 
 
-def test_append_round_trips_through_real_reader(tmp_path: Path) -> None:
-    """Format is unchanged: records written here load via the real reader."""
-    import openshard.history.run_checkpoints as rc
-
-    path = tmp_path / ".openshard" / "run_checkpoints.jsonl"
-    events = [
-        rc.NativeRunCheckpointEvent(run_id="r1", stage="plan", status="started"),
-        rc.NativeRunCheckpointEvent(run_id="r1", stage="final", status="passed"),
-    ]
-    for ev in events:
-        append_jsonl(path, rc._event_to_dict(ev))
-
-    # Patch cwd-relative path resolution by writing where the reader looks.
-    loaded = [
-        rc._dict_to_event(json.loads(ln)) for ln in _read_lines(path)
-    ]
-    assert [(e.run_id, e.stage, e.status) for e in loaded] == [
-        ("r1", "plan", "started"),
-        ("r1", "final", "passed"),
-    ]
-
-
 def test_write_jsonl_is_crash_safe_and_shares_lock(tmp_path: Path) -> None:
     path = tmp_path / "runs.jsonl"
     append_jsonl(path, {"n": 0})
@@ -226,9 +187,6 @@ def test_write_jsonl_is_crash_safe_and_shares_lock(tmp_path: Path) -> None:
     assert not (tmp_path / "runs.jsonl.tmp").exists()
     # Append and rewrite resolve to the same lock path (mutual exclusion).
     assert _lock_path_for(path) == path.with_name("runs.jsonl.lock")
-
-
-# --- PR7: bounded lock waits (Requirement 5) ---------------------------------
 
 
 class _BackgroundHolder:

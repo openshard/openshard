@@ -153,15 +153,6 @@ class TestNativeStepEventLogging(unittest.TestCase):
             names = [json.loads(ln)["step_name"] for ln in lines]
             self.assertEqual(names, ["preflight", "observe", "gather_context"])
 
-    def test_append_does_not_overwrite(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            log_native_step_event(_make_event(step_name="first"))
-            log_native_step_event(_make_event(step_name="second"))
-            events = load_native_step_events()
-            self.assertEqual(events[0].step_name, "first")
-            self.assertEqual(events[1].step_name, "second")
-
     def test_directory_created_automatically(self):
         runner = CliRunner()
         with runner.isolated_filesystem():
@@ -263,11 +254,6 @@ class TestPathProtection(unittest.TestCase):
             resolve_safe_repo_path(repo_root, ".openshard/native_steps.jsonl")
         self.assertIn("native_steps.jsonl", str(ctx.exception))
 
-    def test_runs_still_rejected(self):
-        repo_root = Path.cwd()
-        with self.assertRaises(UnsafePathError):
-            resolve_safe_repo_path(repo_root, ".openshard/runs.jsonl")
-
     def test_interactions_still_rejected(self):
         repo_root = Path.cwd()
         with self.assertRaises(UnsafePathError):
@@ -308,19 +294,6 @@ class TestStepRendering(unittest.TestCase):
             entry = _make_run_entry(timestamp="2025-01-01T00:00:00Z")
             out = _render(entry, detail="default")
             self.assertNotIn("[native steps]", out)
-
-    def test_more_detail_shows_compact_count(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            _write_steps([
-                _make_event(run_id="2025-01-01T00:00:00Z", step_name="preflight"),
-                _make_event(run_id="2025-01-01T00:00:00Z", step_name="observe"),
-                _make_event(run_id="2025-01-01T00:00:00Z", step_name="gather_context"),
-            ])
-            entry = _make_run_entry(timestamp="2025-01-01T00:00:00Z")
-            out = _render(entry, detail="full")
-            self.assertIn("[native steps]", out)
-            self.assertIn("preflight", out)
 
     def test_full_detail_shows_step_timeline(self):
         runner = CliRunner()

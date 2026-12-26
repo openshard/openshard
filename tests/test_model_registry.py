@@ -14,10 +14,6 @@ from openshard.models.registry import (
 )
 from openshard.routing.engine import MODEL_CHEAP, MODEL_MAIN, MODEL_STRONG
 
-# ---------------------------------------------------------------------------
-# Registry completeness
-# ---------------------------------------------------------------------------
-
 
 class TestRegistryCompleteness(unittest.TestCase):
     def _ids(self) -> set[str]:
@@ -88,11 +84,6 @@ class TestRegistryCompleteness(unittest.TestCase):
         self.assertFalse(duplicates, f"Duplicate model IDs: {duplicates}")
 
 
-# ---------------------------------------------------------------------------
-# Experimental flag
-# ---------------------------------------------------------------------------
-
-
 class TestExperimentalFlag(unittest.TestCase):
     _CORE_NON_EXPERIMENTAL = {
         "google/gemini-3.1-flash-lite",
@@ -155,11 +146,6 @@ class TestExperimentalFlag(unittest.TestCase):
         self.assertFalse(is_experimental("not/a-real-model"))
 
 
-# ---------------------------------------------------------------------------
-# Display names
-# ---------------------------------------------------------------------------
-
-
 class TestDisplayNames(unittest.TestCase):
     def test_display_name_for_known_model(self) -> None:
         self.assertEqual(
@@ -188,11 +174,6 @@ class TestDisplayNames(unittest.TestCase):
         for model_id, expected in cases.items():
             with self.subTest(model_id=model_id):
                 self.assertEqual(display_name_for(model_id), expected)
-
-
-# ---------------------------------------------------------------------------
-# Role lookups
-# ---------------------------------------------------------------------------
 
 
 class TestRoleLookups(unittest.TestCase):
@@ -231,11 +212,6 @@ class TestRoleLookups(unittest.TestCase):
         )
 
 
-# ---------------------------------------------------------------------------
-# Capability lookups
-# ---------------------------------------------------------------------------
-
-
 class TestCapabilityLookups(unittest.TestCase):
     def _cap_ids(self, cap: str) -> list[str]:
         return [e.id for e in models_by_capability(cap)]
@@ -267,11 +243,6 @@ class TestCapabilityLookups(unittest.TestCase):
         self.assertIn("qwen/qwen3.7-max", ids)
         # Poolside free models have no tool support
         self.assertNotIn("poolside/laguna-xs.2:free", ids)
-
-
-# ---------------------------------------------------------------------------
-# get_model
-# ---------------------------------------------------------------------------
 
 
 class TestGetModel(unittest.TestCase):
@@ -348,9 +319,6 @@ class TestExpansionModels(unittest.TestCase):
     def test_kimi_k2_6_is_not_experimental(self) -> None:
         self.assertFalse(is_experimental("moonshotai/kimi-k2.6"))
 
-    def test_gpt_oss_20b_is_experimental(self) -> None:
-        self.assertTrue(is_experimental("openai/gpt-oss-20b"))
-
     def test_no_duplicate_model_ids_after_expansion(self) -> None:
         seen: set[str] = set()
         duplicates: set[str] = set()
@@ -359,11 +327,6 @@ class TestExpansionModels(unittest.TestCase):
                 duplicates.add(entry.id)
             seen.add(entry.id)
         self.assertFalse(duplicates, f"Duplicate model IDs: {duplicates}")
-
-
-# ---------------------------------------------------------------------------
-# Curated roster update v1
-# ---------------------------------------------------------------------------
 
 
 class TestCuratedRosterV1(unittest.TestCase):

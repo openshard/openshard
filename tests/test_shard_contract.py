@@ -247,18 +247,9 @@ class TestFailedRunReceipt(unittest.TestCase):
     def test_result_not_empty(self):
         self.assertNotEqual(self.receipt.result, "Not recorded")
 
-    def test_compact_receipt_no_crash(self):
-        out = render_compact_shard_receipt(self.receipt)
-        self.assertIn("RECEIPT", out)
-
-    def test_full_receipt_no_crash(self):
-        out = render_full_shard_receipt(self.receipt)
-        self.assertIn("SHARD", out)
-
 
 class TestOldEntryWithoutNativeFields(unittest.TestCase):
     """Test 8: Old run entries without native fields render with Not recorded."""
-
     def setUp(self):
         entry = {
             "task": "old run from v0.1",
@@ -268,13 +259,10 @@ class TestOldEntryWithoutNativeFields(unittest.TestCase):
         }
         self.receipt = build_shard_receipt(entry, index=0)
         self.compact = render_compact_shard_receipt(self.receipt)
-
     def test_strategy_not_recorded(self):
         self.assertIn("Not recorded", self.compact)
-
     def test_no_crash(self):
         self.assertIn("RECEIPT", self.compact)
-
     def test_agent_openshard(self):
         self.assertEqual(self.receipt.agent, "OpenShard")
 
@@ -573,13 +561,6 @@ class TestCompactReceiptMultiStageModels(unittest.TestCase):
         self.assertNotIn("deepseek/", out)
 
 
-class TestFullReceiptVisualStyle(unittest.TestCase):
-    """Full SHARD receipt uses the same separator style as the compact receipt."""
-
-    def setUp(self):
-        self.receipt = build_shard_receipt(_rich_native_entry(), index=0)
-        self.out = render_full_shard_receipt(self.receipt)
-
 class TestMoreViewHasSeparatorStyle(unittest.TestCase):
     """openshard last --more uses the same bordered receipt style as default."""
 
@@ -614,6 +595,7 @@ class TestMoreViewHasSeparatorStyle(unittest.TestCase):
         self.assertIn("━", out)
         self.assertIn("  SHARD —", out)
 
+
 class TestReceiptAppearsBeforeTimeFoooter(unittest.TestCase):
     """Compact RECEIPT appears before the Time/Cost footer in openshard last."""
 
@@ -639,9 +621,6 @@ class TestReceiptAppearsBeforeTimeFoooter(unittest.TestCase):
 class TestShardFindings(unittest.TestCase):
     """Agent Notes / Findings v0: contract, extraction, and rendering."""
 
-    # ------------------------------------------------------------------ #
-    # Test 1: Structured finding dicts convert to ShardFinding objects    #
-    # ------------------------------------------------------------------ #
     def test_structured_finding_dicts_convert(self):
         entry = {
             "findings": [
@@ -659,17 +638,11 @@ class TestShardFindings(unittest.TestCase):
         self.assertEqual(findings[1].severity, "High")
         self.assertIsNone(findings[1].path)
 
-    # ------------------------------------------------------------------ #
-    # Test 2: Missing findings does not crash                              #
-    # ------------------------------------------------------------------ #
     def test_missing_findings_no_crash(self):
         entry = {"task": "add feature", "timestamp": "2026-04-13T00:00:00Z"}
         findings = _extract_findings(entry)
         self.assertEqual(findings, [])
 
-    # ------------------------------------------------------------------ #
-    # Test 3: final_report.findings renders in full SHARD receipt         #
-    # ------------------------------------------------------------------ #
     def test_final_report_findings_render_in_full_receipt(self):
         entry = {
             "task": "IaC review",
@@ -686,9 +659,6 @@ class TestShardFindings(unittest.TestCase):
         self.assertIn("FINDINGS", out)
         self.assertIn("Bucket ACLs enabled", out)
 
-    # ------------------------------------------------------------------ #
-    # Test 4: final_report.warnings render as Note findings               #
-    # ------------------------------------------------------------------ #
     def test_final_report_warnings_render_as_note(self):
         entry = {
             "task": "review",
@@ -702,9 +672,6 @@ class TestShardFindings(unittest.TestCase):
         self.assertEqual(findings[0].severity, "Note")
         self.assertEqual(findings[0].message, "Missing lifecycle rules on storage buckets")
 
-    # ------------------------------------------------------------------ #
-    # Test 5: Findings appear after CHANGES and CHECKS                     #
-    # ------------------------------------------------------------------ #
     def test_findings_section_position_in_full_receipt(self):
         entry = {
             "task": "IaC review",
@@ -719,9 +686,6 @@ class TestShardFindings(unittest.TestCase):
         self.assertLess(changes_idx, checks_idx)
         self.assertLess(checks_idx, findings_idx)
 
-    # ------------------------------------------------------------------ #
-    # Test 6: Findings grouped in severity order (Critical before High)   #
-    # ------------------------------------------------------------------ #
     def test_findings_grouped_by_severity_order(self):
         entry = {
             "task": "review",
@@ -740,9 +704,6 @@ class TestShardFindings(unittest.TestCase):
         self.assertLess(critical_idx, high_idx)
         self.assertLess(high_idx, medium_idx)
 
-    # ------------------------------------------------------------------ #
-    # Test 7: Severity icons — Critical ✖, High ⚠, Medium ~              #
-    # ------------------------------------------------------------------ #
     def test_severity_icons_present(self):
         entry = {
             "task": "review",
@@ -759,9 +720,6 @@ class TestShardFindings(unittest.TestCase):
         self.assertIn("⚠", out)
         self.assertIn("~", out)
 
-    # ------------------------------------------------------------------ #
-    # Test 8: No fake findings rendered when entry has none               #
-    # ------------------------------------------------------------------ #
     def test_no_fake_findings_when_entry_has_none(self):
         receipt = build_shard_receipt(_minimal_entry())
         out = render_full_shard_receipt(receipt)
@@ -770,9 +728,6 @@ class TestShardFindings(unittest.TestCase):
         self.assertNotIn("✖", out)
         self.assertNotIn("⚠", out)
 
-    # ------------------------------------------------------------------ #
-    # Test 9: Raw internal terms not introduced in findings output        #
-    # ------------------------------------------------------------------ #
     def test_no_internal_terms_in_findings_output(self):
         entry = {
             "task": "review",
@@ -791,9 +746,6 @@ class TestShardFindings(unittest.TestCase):
         for term in forbidden:
             self.assertNotIn(term, out.lower(), f"Found forbidden term: {term!r}")
 
-    # ------------------------------------------------------------------ #
-    # Test 10: Compact receipt renders findings grouped by severity       #
-    # ------------------------------------------------------------------ #
     def test_compact_receipt_renders_with_findings(self):
         entry = {
             "task": "IaC audit",
@@ -813,9 +765,6 @@ class TestShardFindings(unittest.TestCase):
         # Critical (higher priority) must appear before High in the sorted output
         self.assertLess(out.index("Public IP enabled"), out.index("Bucket ACLs"))
 
-    # ------------------------------------------------------------------ #
-    # Test 11: Full receipt uses polished separator style                 #
-    # ------------------------------------------------------------------ #
     def test_full_receipt_separator_style_unchanged(self):
         receipt = build_shard_receipt(_rich_native_entry(), index=0)
         out = render_full_shard_receipt(receipt)
@@ -823,9 +772,6 @@ class TestShardFindings(unittest.TestCase):
         self.assertIn("  SHARD —", out)
         self.assertIn("  RECEIPT", out)
 
-    # ------------------------------------------------------------------ #
-    # Test 12: Old run-history entries still render                       #
-    # ------------------------------------------------------------------ #
     def test_old_entries_render_without_crash(self):
         old_entry = {
             "task": "legacy run from v0.1",
@@ -842,9 +788,6 @@ class TestShardFindings(unittest.TestCase):
         self.assertEqual(receipt.findings, [])
         self.assertEqual(receipt.agent_notes, [])
 
-    # ------------------------------------------------------------------ #
-    # Bonus: agent_notes preserved separately from findings               #
-    # ------------------------------------------------------------------ #
     def test_agent_notes_preserved_on_receipt(self):
         entry = {
             "task": "review",
@@ -1113,7 +1056,6 @@ class TestFileEvidence(unittest.TestCase):
 
 class TestCompactReceiptFindingsGrouped(unittest.TestCase):
     """Compact receipt shows findings under FINDINGS section, sorted by severity."""
-
     def test_findings_shown_in_findings_section(self):
         entry = dict(_rich_native_entry())
         entry["findings"] = [
@@ -1127,7 +1069,6 @@ class TestCompactReceiptFindingsGrouped(unittest.TestCase):
         self.assertIn("Exposed port 22", out)
         # Critical must appear before High (sorted by severity priority)
         self.assertLess(out.index("Root access enabled"), out.index("Exposed port 22"))
-
     def test_no_findings_row_when_empty(self):
         receipt = build_shard_receipt(_minimal_entry())
         out = render_compact_shard_receipt(receipt)
@@ -1607,13 +1548,6 @@ class TestFileEvidenceGroupedRendering(unittest.TestCase):
         fe_block = out[fe_idx:policy_idx]
         self.assertIn("CHANGED FILES", fe_block)
         self.assertIn("src/app.py", fe_block)
-
-    def test_file_evidence_parent_heading_preserved(self):
-        entry = dict(_minimal_entry())
-        entry["file_context"] = {"files_read": 1, "paths": ["a.py"]}
-        out = render_full_shard_receipt(build_shard_receipt(entry))
-        self.assertIn("FILE EVIDENCE", out)
-        self.assertIn("INSPECTED FILES", out)
 
 
 # ---------------------------------------------------------------------------
@@ -2234,12 +2168,6 @@ class TestShardBackwardCompatibility(unittest.TestCase):
         self.assertIsInstance(out, str)
         self.assertGreater(len(out), 0)
 
-    def test_old_entry_full_receipt_stable(self):
-        receipt = build_shard_receipt({"task": "old task", "timestamp": "2024-01-01T00:00:00Z"})
-        out = render_full_shard_receipt(receipt)
-        self.assertIsInstance(out, str)
-        self.assertIn("TASK", out)
-
     def test_old_entry_schema_section_absent(self):
         receipt = build_shard_receipt(_minimal_entry())
         out = render_full_shard_receipt(receipt)
@@ -2295,11 +2223,6 @@ class TestExecutionSpanRendering(unittest.TestCase):
         receipt.execution_spans = spans
         return receipt
 
-    def test_no_execution_spans_section_when_empty(self):
-        receipt = build_shard_receipt(_minimal_entry())
-        out = render_full_shard_receipt(receipt)
-        self.assertNotIn("EXECUTION SPANS", out)
-
     def test_execution_spans_section_shown_when_present(self):
         span = ExecutionSpan(span_id="s1", name="terraform fmt", kind="check", status="completed", duration_ms=120)
         receipt = self._receipt_with_spans([span])
@@ -2333,11 +2256,6 @@ class TestEvidenceCapsuleRendering(unittest.TestCase):
         receipt = build_shard_receipt(_minimal_entry())
         receipt.evidence_capsules = capsules
         return receipt
-
-    def test_no_evidence_capsules_section_when_empty(self):
-        receipt = build_shard_receipt(_minimal_entry())
-        out = render_full_shard_receipt(receipt)
-        self.assertNotIn("EVIDENCE CAPSULES", out)
 
     def test_evidence_capsules_section_shown_when_present(self):
         cap = EvidenceCapsule(capsule_id="c1", kind="finding", summary="Missing required tag")

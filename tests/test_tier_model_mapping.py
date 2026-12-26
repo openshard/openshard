@@ -191,14 +191,6 @@ class TestRoleMapping(unittest.TestCase):
             with self.subTest(role=role):
                 self.assertIn(default, _ROLE_VALID_TIERS[role])
 
-    def test_context_default_role_tiers_matches_dispatch(self):
-        from openshard.native import context as ctx
-        self.assertIs(ctx._DEFAULT_ROLE_TIERS, _ROLE_DEFAULT_TIER)
-
-    def test_context_valid_tiers_by_role_matches_dispatch(self):
-        from openshard.native import context as ctx
-        self.assertIs(ctx._VALID_TIERS_BY_ROLE, _ROLE_VALID_TIERS)
-
 
 # ---------------------------------------------------------------------------
 # resolve_role

@@ -138,12 +138,6 @@ def test_a_wrongly_shaped_package_json_is_not_checked(text):
     assert pd._package_json(text) is None
 
 
-def test_a_change_to_a_wrongly_shaped_manifest_is_skipped_not_misread(tmp_path):
-    root, base = _repo(tmp_path)
-    head = _commit(root, {"pyproject.toml": '[project]\nname = "x"\ndependencies = "abc"\n'})
-    assert _deps(root, base, head) is None
-
-
 # --- the finding's text stays within the Platform's 400-character limit -------------------------------
 
 

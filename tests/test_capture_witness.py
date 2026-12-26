@@ -14,7 +14,6 @@ from openshard.remote import collector, spool, witness
 from openshard.remote import config as rconfig
 from openshard.sync.envelope import build_envelope
 from openshard.sync.transport import KIND_DUPLICATE, KIND_UNAVAILABLE, SendResult
-from tests.capture_fixtures import _make_repo
 from tests.test_remote_capture import CAPTURE_ID, ORG, RUNS, TOKEN, URL, FakeClient, _hook, _work
 
 
@@ -36,11 +35,6 @@ def home(tmp_path: Path, monkeypatch) -> Path:
 @pytest.fixture
 def attached(home: Path) -> rconfig.Attachment:
     return rconfig.save_attachment(capture_url=URL, token=TOKEN, organisation_id=ORG, agent="claude-code")
-
-
-@pytest.fixture
-def repo(tmp_path: Path) -> Path:
-    return _make_repo(tmp_path / "workspace")
 
 
 def _session(repo: Path) -> dict:

@@ -7,9 +7,6 @@ from openshard.skills.discovery import (
     discover_skills,
 )
 
-# ---------------------------------------------------------------------------
-# _parse_list
-# ---------------------------------------------------------------------------
 
 def test_parse_list_bracket_syntax():
     assert _parse_list("[python, javascript]") == ["python", "javascript"]
@@ -26,10 +23,6 @@ def test_parse_list_empty():
 def test_parse_list_whitespace_only():
     assert _parse_list("  ") == []
 
-
-# ---------------------------------------------------------------------------
-# _parse_frontmatter
-# ---------------------------------------------------------------------------
 
 def test_parse_frontmatter_basic():
     text = "---\nname: My Skill\ncategory: security\n---\nBody text ignored."
@@ -50,10 +43,6 @@ def test_parse_frontmatter_missing_closing_fence():
     assert fm["name"] == "Partial"
     assert fm["category"] == "boilerplate"
 
-
-# ---------------------------------------------------------------------------
-# discover_skills
-# ---------------------------------------------------------------------------
 
 _FULL_SKILL_MD = """\
 ---
@@ -133,10 +122,6 @@ def test_discover_skills_multiple_skills(tmp_path):
     slugs = {s.slug for s in skills}
     assert slugs == {"skill-a", "skill-b"}
 
-
-# ---------------------------------------------------------------------------
-# _parse_body_preview
-# ---------------------------------------------------------------------------
 
 def test_parse_body_preview_basic():
     text = "---\nname: X\n---\nFirst line.\nSecond line.\nThird line.\nFourth line."

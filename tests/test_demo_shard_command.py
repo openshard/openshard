@@ -138,36 +138,29 @@ class TestDemoShardSafety(unittest.TestCase):
 
 class TestDemoGroupRegression(unittest.TestCase):
     """Converting `demo` from a command to a group must preserve old behavior."""
-
     def test_bare_demo_exits_zero_with_header(self):
         result = CliRunner().invoke(cli, ["demo"])
         self.assertEqual(result.exit_code, 0, msg=result.output)
         self.assertIn("OpenShard demo", result.output)
-
     def test_bare_demo_has_six_steps(self):
         out = CliRunner().invoke(cli, ["demo"]).output
         self.assertIn("1. Understand the task", out)
         self.assertIn("6. Capture feedback", out)
-
     def test_scenario_readonly(self):
         result = CliRunner().invoke(cli, ["demo", "--scenario", "readonly"])
         self.assertEqual(result.exit_code, 0)
         self.assertIn("Read-only tasks", result.output)
-
     def test_scenario_tier_dispatch(self):
         result = CliRunner().invoke(cli, ["demo", "--scenario", "tier-dispatch"])
         self.assertEqual(result.exit_code, 0)
         self.assertIn("Model plan / dispatch", result.output)
-
     def test_scenario_feedback(self):
         result = CliRunner().invoke(cli, ["demo", "--scenario", "feedback"])
         self.assertEqual(result.exit_code, 0)
         self.assertIn("Developer feedback capture", result.output)
-
     def test_invalid_scenario_rejected(self):
         result = CliRunner().invoke(cli, ["demo", "--scenario", "bad"])
         self.assertNotEqual(result.exit_code, 0)
-
     def test_demo_run_unchanged(self):
         result = CliRunner().invoke(cli, ["demo-run"])
         self.assertEqual(result.exit_code, 0)

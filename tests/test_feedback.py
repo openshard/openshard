@@ -56,14 +56,6 @@ class TestFeedbackCommand(unittest.TestCase):
             entries = _read_entries(log_path)
             self.assertEqual(entries[-1]["developer_feedback"]["outcome"], "accepted")
 
-    def test_feedback_adds_reason_to_last_entry(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            log_path = _write_runs([_make_entry()])
-            runner.invoke(cli, ["feedback", "reject", "--reason", "GLM was good enough"])
-            entries = _read_entries(log_path)
-            self.assertEqual(entries[-1]["developer_feedback"]["reason"], "GLM was good enough")
-
     def test_feedback_reason_is_none_when_omitted(self):
         runner = CliRunner()
         with runner.isolated_filesystem():

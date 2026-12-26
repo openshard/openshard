@@ -87,11 +87,6 @@ def _options(tmp_path: Path, env: dict[str, str], **overrides) -> BenchmarkOptio
     return BenchmarkOptions(**kwargs)
 
 
-# ---------------------------------------------------------------------------
-# Scenario configuration
-# ---------------------------------------------------------------------------
-
-
 class TestScenarioConfig:
     def test_scenario_1_loads_with_full_commit_id(self, scenario):
         assert scenario.id == "1_previously_failed_approach"
@@ -412,11 +407,6 @@ class TestVerification:
         assert result.passed is False
         assert result.step("slow").timed_out is True and result.step("slow").passed is False
         assert result.step("missing").error is not None and result.step("missing").returncode is None
-
-
-# ---------------------------------------------------------------------------
-# Results
-# ---------------------------------------------------------------------------
 
 
 class TestResults:

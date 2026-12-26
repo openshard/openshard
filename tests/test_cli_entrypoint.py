@@ -18,32 +18,12 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 
-import pytest
-
 SID = "0f1e2d3c-4b5a-4697-8877-665544332211"
 
 
 def _openshard_argv() -> list[str]:
     exe = shutil.which("openshard")
     return [exe] if exe else [sys.executable, "-m", "openshard.cli.entrypoint"]
-
-
-def _git(repo: Path, *args: str) -> None:
-    subprocess.run(
-        ["git", "-c", "user.email=t@example.com", "-c", "user.name=t", *args],
-        cwd=repo, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-    )
-
-
-@pytest.fixture
-def repo(tmp_path: Path) -> Path:
-    root = tmp_path / "repo"
-    root.mkdir()
-    _git(root, "init", "-q")
-    (root / "README.md").write_text("hello\n", encoding="utf-8")
-    _git(root, "add", ".")
-    _git(root, "commit", "-q", "-m", "init")
-    return root
 
 
 def _payload(event: str, repo: Path, **fields: object) -> str:

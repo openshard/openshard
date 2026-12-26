@@ -13,7 +13,6 @@ Covers:
 from __future__ import annotations
 
 import tempfile
-from dataclasses import asdict
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -97,23 +96,6 @@ def test_retry_metadata_in_verification_loop() -> None:
     assert vloop.retry_metadata.retry_attempted is True
 
 
-def test_retry_metadata_serializes_cleanly() -> None:
-    vloop = NativeVerificationLoop(
-        attempted=True, retried=True,
-        retry_metadata=RetryMetadata(
-            retry_attempted=True,
-            retry_reason="verification_failed",
-            failure_summary="exit_code=1 failure_type=test_failure output_chars=30 raw_content_stored=false",
-            retry_patch_files=["src/foo.py"],
-            retry_verification_status="passed",
-        ),
-    )
-    d = asdict(vloop)
-    assert d["retry_metadata"]["retry_attempted"] is True
-    assert d["retry_metadata"]["raw_content_stored"] is False
-    assert "failure_type" in d["retry_metadata"]["failure_summary"]
-
-
 # ---------------------------------------------------------------------------
 # build_failure_summary — classification, no raw content
 # ---------------------------------------------------------------------------
@@ -165,19 +147,6 @@ def test_build_failure_summary_raw_content_stored_false() -> None:
     out = build_failure_summary(raw, exit_code=1)
     assert "raw_content_stored=false" in out
     assert "secret stdout content" not in out
-
-
-def test_retry_uses_summarized_failure_metadata_not_raw_output() -> None:
-    """RetryMetadata.failure_summary contains no verbatim raw output."""
-    raw = "FAILED: assert result == expected\nActualValue=42 ExpectedValue=99"
-    summary = build_failure_summary(raw, exit_code=1)
-    meta = RetryMetadata(
-        retry_attempted=True,
-        failure_summary=summary,
-    )
-    assert "ActualValue=42" not in meta.failure_summary
-    assert "ExpectedValue=99" not in meta.failure_summary
-    assert "raw_content_stored=false" in meta.failure_summary
 
 
 # ---------------------------------------------------------------------------

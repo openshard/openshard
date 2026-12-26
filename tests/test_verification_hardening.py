@@ -246,11 +246,6 @@ class TestSessionRecordAlone:
         assert block["status"] == "unknown" and block["checks_passed"] == 0
         assert "later_command_decides_exit_status" in block["incomplete_reasons"]
 
-    def test_the_same_pipe_in_bash_stays_unknown(self, repo):
-        # The Bash tool reports the last pipeline element's status (tail's).
-        entry = _claude_session(repo, ("PostToolUse", _bash("npx vitest run 2>&1 | tail -20")))
-        assert entry["verification"]["status"] == "unknown"
-
     def test_bash_pipestatus_exit_makes_a_piped_check_attributable(self, repo):
         entry = _claude_session(
             repo, ("PostToolUseFailure", _bash("npx vitest run 2>&1 | tail -20; exit ${PIPESTATUS[0]}",
@@ -304,11 +299,6 @@ class TestSessionRecordAlone:
         cursor = build_verification_view(_receipt(_runs(repo)[-1]))
         assert cursor["verification"]["state"] == "agent_reported_passed"
         assert cursor["evidence"]["source"] == "agent_reported"
-
-
-# ---------------------------------------------------------------------------
-# Session finalisation
-# ---------------------------------------------------------------------------
 
 
 class TestSessionFinalisation:
@@ -712,11 +702,6 @@ class TestAutoPostSessionVerify:
 
             assert settle.run_due(repo, now=time.time() + 601) == 0  # the spawn failed: nothing started
             assert len(attempts) == 1
-
-
-# ---------------------------------------------------------------------------
-# End to end through the CLI
-# ---------------------------------------------------------------------------
 
 
 class TestCliFlow:

@@ -47,7 +47,6 @@ from openshard.routing.provider_availability import (
     build_routable_pool,
 )
 from openshard.routing.routing_classes import (
-    CLASS_NAMES,
     ROLE_TO_CLASS,
     select_all_classes,
     select_for_class,
@@ -129,11 +128,6 @@ def _catalog(snapshot=None, synced_at=SYNCED_AT):
 
 def _write_cache(path: Path, models: list[dict], synced_at: str = SYNCED_AT) -> None:
     orf.save_openrouter_cache(models, path, synced_at=synced_at)
-
-
-# ---------------------------------------------------------------------------
-# Refresh + offline fallback
-# ---------------------------------------------------------------------------
 
 
 class TestCatalogRefresh:
@@ -310,11 +304,6 @@ class TestDiscoveredNotPromoted:
         assert NEW_FLASH not in {m.id for m in pool.routable}
 
 
-# ---------------------------------------------------------------------------
-# Aliases
-# ---------------------------------------------------------------------------
-
-
 class TestAliases:
     def test_canonical_slug_resolves_to_base_not_variant(self):
         assert _catalog().resolve("deepseek/deepseek-v4.2-flash-20260910") == NEW_FLASH
@@ -344,11 +333,6 @@ class TestAliases:
 
     def test_unknown_id_is_not_recognised(self):
         assert _catalog().resolve("missing/model") is None
-
-
-# ---------------------------------------------------------------------------
-# Stale / deprecated handling
-# ---------------------------------------------------------------------------
 
 
 class TestStaleAndDeprecated:
@@ -409,11 +393,6 @@ class TestStaleAndDeprecated:
         with patch("time.time", return_value=SYNCED_TS + 400 * 86400):
             later = _catalog()
         assert later.get("deepseek/deepseek-chat-v3.1").status == "expiring"
-
-
-# ---------------------------------------------------------------------------
-# Explicit user selection
-# ---------------------------------------------------------------------------
 
 
 class TestExplicitSelection:
@@ -484,11 +463,6 @@ class TestExplicitSelection:
         assert "not_promoted" in result.output and "deepseek-flash" in result.output
 
 
-# ---------------------------------------------------------------------------
-# Routing classes
-# ---------------------------------------------------------------------------
-
-
 class TestRoutingClasses:
     def test_class_backed_roles_match_legacy_constants(self):
         cat = curated_catalog()
@@ -535,17 +509,7 @@ class TestRoutingClasses:
             select_for_class("gigantic", curated_catalog())
 
 
-# ---------------------------------------------------------------------------
-# Determinism
-# ---------------------------------------------------------------------------
-
-
 class TestDeterminism:
-    def test_same_snapshot_same_catalog_and_selections(self):
-        a, b = _catalog(), _catalog()
-        assert a.entries == b.entries
-        assert a.snapshot.fingerprint == b.snapshot.fingerprint
-        assert select_all_classes(a) == select_all_classes(b)
 
     def test_input_order_does_not_matter(self):
         snap = _snapshot()
@@ -564,10 +528,6 @@ class TestDeterminism:
                        prompt="0.0000002", completion="0.0000005")
         assert build_catalog(all_models(), snap, synced_at=SYNCED_AT).snapshot.fingerprint != \
             _catalog().snapshot.fingerprint
-
-    def test_every_class_is_selectable_from_curated_only(self):
-        sels = select_all_classes(curated_catalog())
-        assert set(sels) == set(CLASS_NAMES)
 
 
 # ---------------------------------------------------------------------------

@@ -614,11 +614,6 @@ class TestOtherAgents:
         assert by_kind["permission_decision"] is None
 
 
-# ---------------------------------------------------------------------------
-# Manual edits: real git
-# ---------------------------------------------------------------------------
-
-
 def _codex_turns(repo: Path, between) -> dict:
     doc = {"session_id": SID, "turn_id": "t", "cwd": str(repo), "model": "gpt-5.5"}
     handle_hook({**doc, "hook_event_name": "UserPromptSubmit", "prompt": "work"}, env={}, agent="codex")
@@ -673,11 +668,6 @@ class TestManualEdits:
         steering.note_turn_end(buf, plain, "2026-01-01T00:00:00Z", how="stop")
         steering.note_work_resumed(buf, plain, "2026-01-01T00:01:00Z")
         assert buf["steering"]["events"] == []
-
-
-# ---------------------------------------------------------------------------
-# Receipt + sync
-# ---------------------------------------------------------------------------
 
 
 class TestReceiptAndSync:
@@ -749,11 +739,6 @@ class TestReceiptAndSync:
         (entry,) = _entries(repo)
         assert _kinds(entry) == ["initial_prompt", "follow_up"]
         assert _one(entry, "follow_up")["intent"] == "correction"
-
-
-# ---------------------------------------------------------------------------
-# Privacy: prompt text never stored, synced or sent
-# ---------------------------------------------------------------------------
 
 
 def _all_text(root: Path) -> str:

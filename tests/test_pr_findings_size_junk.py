@@ -128,4 +128,3 @@ def test_findings_keep_no_source_text(tmp_path):
     findings = pf.pr_findings(root, base, head) or []
     assert len(findings) == 2
     assert "SECRET_MARKER" not in repr([f.to_dict() for f in findings])
-

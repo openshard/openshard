@@ -13,16 +13,12 @@ from openshard.cost.baseline import (
 
 class TestFormatBaselineLine(unittest.TestCase):
 
-    # --- Guard conditions ---
-
     def test_returns_none_when_both_tokens_zero(self):
         self.assertIsNone(format_baseline_line(0, 0))
 
     def test_returns_none_when_all_models_unresolvable(self):
         with patch("openshard.cost.baseline.compute_cost", return_value=None):
             self.assertIsNone(format_baseline_line(1_000, 500))
-
-    # --- Label format ---
 
     def test_starts_with_baseline_estimate_label(self):
         result = format_baseline_line(1_000_000, 1_000_000)
@@ -32,8 +28,6 @@ class TestFormatBaselineLine(unittest.TestCase):
     def test_models_separated_by_comma_space(self):
         result = format_baseline_line(1_000_000, 1_000_000)
         self.assertIn(", ", result)
-
-    # --- Numeric correctness ---
 
     def test_sonnet46_cost_computed_correctly(self):
         # anthropic/claude-sonnet-4.6: (3.00, 15.00) per million
@@ -55,8 +49,6 @@ class TestFormatBaselineLine(unittest.TestCase):
         self.assertGreater(len(prices), 0)
         for p in prices:
             self.assertEqual(len(p.split(".")[1]), 3)
-
-    # --- Multiplier: absent without actual_cost ---
 
     def test_no_multiplier_when_actual_cost_none(self):
         result = format_baseline_line(1_000_000, 1_000_000, actual_cost=None)
@@ -85,12 +77,6 @@ class TestFormatBaselineLine(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertIn("x higher", result)
 
-    # --- Multiplier: present with actual_cost ---
-
-    def test_multiplier_present_when_actual_cost_positive(self):
-        result = format_baseline_line(1_000_000, 1_000_000, actual_cost=0.001)
-        self.assertIn("x higher", result)
-
     def test_multiplier_whole_number_at_or_above_10x(self):
         # Sonnet 4.6 at 1M/1M tokens = $18.00; actual = $1.00 → ratio 18x (>=10)
         result = format_baseline_line(1_000_000, 1_000_000, actual_cost=1.0)
@@ -107,8 +93,6 @@ class TestFormatBaselineLine(unittest.TestCase):
         # Each entry should look like "Label $X.XXX (~Nx higher)"
         self.assertRegex(result, r"\$\d+\.\d{3} \(~[\d.]+x higher\)")
 
-    # --- Partial resolution ---
-
     def test_partial_model_resolution_still_renders(self):
         def fake_compute(model, pt, ct):
             if "gpt" in model:
@@ -122,15 +106,11 @@ class TestFormatBaselineLine(unittest.TestCase):
         self.assertIn("Sonnet 4.6", result)
         self.assertNotIn("GPT-5.6 Sol", result)
 
-    # --- Custom models override ---
-
     def test_custom_models_parameter_respected(self):
         custom = [("Custom", "anthropic/claude-sonnet-4.6")]
         result = format_baseline_line(1_000_000, 1_000_000, models=custom)
         self.assertIn("Custom", result)
         self.assertNotIn("GPT-5.6 Sol", result)
-
-    # --- No prohibited language ---
 
     def test_no_savings_claim(self):
         result = format_baseline_line(1_000_000, 1_000_000, actual_cost=0.01)

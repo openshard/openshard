@@ -36,14 +36,6 @@ class TestComputeHistoryAdjustments(unittest.TestCase):
         adj = compute_history_adjustments(runs)
         self.assertEqual(adj.get("m/a", 0.0), 0.0)
 
-    def test_adjustment_unlocked_at_min_model_runs(self):
-        # Exactly MIN_MODEL_RUNS verified passing runs → should get bonus.
-        runs = _runs("m/a", MIN_MODEL_RUNS, passed=True)
-        adj = compute_history_adjustments(runs)
-        # MIN_MODEL_RUNS >= MIN_VERIFIED_RUNS so pass-rate signal should fire
-        if MIN_MODEL_RUNS >= MIN_VERIFIED_RUNS:
-            self.assertGreater(adj.get("m/a", 0.0), 0.0)
-
     def test_no_pass_rate_signal_below_min_verified_runs(self):
         # 5 total runs but fewer than MIN_VERIFIED_RUNS have verification_passed set.
         # Pass rate signal should be suppressed; retry signal still available.

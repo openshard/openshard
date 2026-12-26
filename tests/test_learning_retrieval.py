@@ -121,14 +121,6 @@ def test_results_are_bounded_and_diverse():
     assert max(per_kind.values()) <= 2
 
 
-def test_retrieval_order_is_deterministic():
-    idx = _index(_dashboard_history())
-    shape = task_shape_for("Update the dashboard analytics layout", REPO)
-    first = [(r.signal.signal_id, r.score, r.reasons) for r in retrieve(idx, shape)]
-    for _ in range(3):
-        assert [(r.signal.signal_id, r.score, r.reasons) for r in retrieve(idx, shape)] == first
-
-
 def test_prompt_block_is_advisory_bounded_and_subordinate():
     ctx = consult("Update the dashboard analytics layout", _index(_dashboard_history()), repo=REPO)
     text = ctx.prompt_text

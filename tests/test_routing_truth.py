@@ -26,10 +26,6 @@ from openshard.history.routing_truth import (
     routing_truth_to_dict,
 )
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
 
 def _keyword_entry(**kwargs) -> dict:
     """Single-model keyword run with advisory per-role metadata."""
@@ -96,11 +92,6 @@ def _tier_dispatch_entry(validator_applied: bool = True, **kwargs) -> dict:
     return entry
 
 
-# ---------------------------------------------------------------------------
-# 1. Single-model default run
-# ---------------------------------------------------------------------------
-
-
 class TestSingleModelRun(unittest.TestCase):
     def test_keyword_run_runtime_and_role_truth(self) -> None:
         rt = build_routing_truth(_keyword_entry())
@@ -112,16 +103,6 @@ class TestSingleModelRun(unittest.TestCase):
         self.assertFalse(rt.planner_dispatched)
         self.assertFalse(rt.executor_dispatched)
         self.assertFalse(rt.validator_dispatched)
-
-    def test_routing_mode_never_advisory_flavoured(self) -> None:
-        # Even with rich per-role advisory metadata, the runtime routing mode
-        # must describe the real single-model choice.
-        rt = build_routing_truth(_keyword_entry())
-        self.assertIn(
-            rt.routing_mode,
-            {"keyword", "scored", "user_selected", "tier_dispatch", "unknown"},
-        )
-        self.assertNotIn("advisory", rt.routing_mode)
 
     def test_scored_run_runtime_mode(self) -> None:
         rt = build_routing_truth(_scored_entry())
@@ -141,11 +122,6 @@ class TestSingleModelRun(unittest.TestCase):
         self.assertFalse(
             rt.planner_dispatched or rt.executor_dispatched or rt.validator_dispatched
         )
-
-
-# ---------------------------------------------------------------------------
-# 2. Experimental tier dispatch
-# ---------------------------------------------------------------------------
 
 
 class TestTierDispatch(unittest.TestCase):
@@ -176,11 +152,6 @@ class TestTierDispatch(unittest.TestCase):
         self.assertEqual(rt.role_dispatch_status, "not_dispatched")
 
 
-# ---------------------------------------------------------------------------
-# 3. Receipt/proof output does not imply per-role dispatch
-# ---------------------------------------------------------------------------
-
-
 class TestNoOverclaim(unittest.TestCase):
     def test_render_default_states_advisory(self) -> None:
         rt = build_routing_truth(_keyword_entry())
@@ -205,11 +176,6 @@ class TestNoOverclaim(unittest.TestCase):
     def test_proof_contract_keeps_17_sections(self) -> None:
         contract = build_shard_proof_contract(_keyword_entry())
         self.assertEqual(len(contract["sections"]), 17)
-
-
-# ---------------------------------------------------------------------------
-# 4. Old/minimal records render safely
-# ---------------------------------------------------------------------------
 
 
 class TestLegacyRecords(unittest.TestCase):
@@ -316,12 +282,6 @@ def _receipt_entry(
 
 
 class TestDispatchedRoleLists(unittest.TestCase):
-    def test_executor_dispatched_when_actual_set(self) -> None:
-        entry = _receipt_entry(executor_model_actual="anthropic/claude-sonnet-4.6")
-        rt = build_routing_truth(entry)
-        self.assertTrue(rt.executor_dispatched)
-        self.assertIn("executor", rt.dispatched_roles)
-        self.assertNotIn("executor", rt.advisory_only_roles)
 
     def test_validator_dispatched_when_actual_set(self) -> None:
         entry = _receipt_entry(

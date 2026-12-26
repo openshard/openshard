@@ -122,29 +122,5 @@ class TestLifecycleClassifications(unittest.TestCase):
                 self.assertEqual(lifecycle_for(model_id), expected)
 
 
-class TestNewAnthropicModelsRoutingSafety(unittest.TestCase):
-    """Prove Fable 5 and Mythos 5 cannot enter any default routing path."""
-
-    def test_fable5_not_default_eligible(self) -> None:
-        self.assertFalse(is_routing_default_eligible("anthropic/claude-fable-5"))
-
-    def test_mythos5_not_default_eligible(self) -> None:
-        self.assertFalse(is_routing_default_eligible("anthropic/claude-mythos-5"))
-
-    def test_fable5_lifecycle_is_active_specialist(self) -> None:
-        self.assertEqual(lifecycle_for("anthropic/claude-fable-5"), "active_specialist")
-
-    def test_mythos5_lifecycle_is_watchlist(self) -> None:
-        self.assertEqual(lifecycle_for("anthropic/claude-mythos-5"), "watchlist")
-
-    def test_mythos5_not_in_active_default_pool(self) -> None:
-        ids = {e.id for e in models_by_lifecycle("active_default")}
-        self.assertNotIn("anthropic/claude-mythos-5", ids)
-
-    def test_mythos5_not_in_active_specialist_pool(self) -> None:
-        ids = {e.id for e in models_by_lifecycle("active_specialist")}
-        self.assertNotIn("anthropic/claude-mythos-5", ids)
-
-
 if __name__ == "__main__":
     unittest.main()

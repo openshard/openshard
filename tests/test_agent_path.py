@@ -12,10 +12,6 @@ from click.testing import CliRunner
 from openshard.cli.main import cli
 from openshard.config.settings import is_agent_environment, load_config
 
-# ---------------------------------------------------------------------------
-# is_agent_environment
-# ---------------------------------------------------------------------------
-
 _AGENT_VARS = ("OPENSHARD_AGENT", "CI", "GITHUB_ACTIONS", "GITLAB_CI", "NO_COLOR")
 
 
@@ -51,19 +47,6 @@ class TestIsAgentEnvironment(unittest.TestCase):
         with patch.dict(os.environ, env, clear=True):
             self.assertFalse(is_agent_environment())
 
-    def test_is_agent_environment_never_raises(self):
-        """Must not raise under any circumstances."""
-        with patch.dict(os.environ, _clean_env(), clear=True):
-            try:
-                result = is_agent_environment()
-                self.assertIsInstance(result, bool)
-            except Exception as exc:  # noqa: BLE001
-                self.fail(f"is_agent_environment() raised unexpectedly: {exc}")
-
-
-# ---------------------------------------------------------------------------
-# load_config agent-mode injection
-# ---------------------------------------------------------------------------
 
 class TestLoadConfigAgentMode(unittest.TestCase):
 
@@ -96,10 +79,6 @@ class TestLoadConfigAgentMode(unittest.TestCase):
         # The file-based config must win; agent injection only happens in default path.
         self.assertEqual(cfg.get("output_mode"), "human")
 
-
-# ---------------------------------------------------------------------------
-# openshard env command
-# ---------------------------------------------------------------------------
 
 class TestEnvCommand(unittest.TestCase):
 

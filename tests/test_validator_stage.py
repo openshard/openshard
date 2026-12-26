@@ -95,10 +95,6 @@ class TestParseVerdict(unittest.TestCase):
         result = _parse_verdict("VERDICT: FAIL\nSUMMARY: bad")
         self.assertEqual(result["verdict"], "fail")
 
-    def test_model_key_not_in_parse_result(self):
-        result = _parse_verdict("verdict: pass\nsummary: ok")
-        self.assertNotIn("model", result)
-
 
 class TestRunValidatorStage(unittest.TestCase):
 

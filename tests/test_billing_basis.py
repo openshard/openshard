@@ -36,7 +36,7 @@ from openshard.history.shard_contract import build_shard_receipt
 from openshard.history.shard_hash import verify_shard_hash
 from openshard.history.views import receipt_to_dict
 from openshard.sync.envelope import build_envelope
-from tests.capture_fixtures import SID, _lines, _make_repo
+from tests.capture_fixtures import SID, _lines
 
 FIXTURES = Path(__file__).parent / "fixtures"
 RECEIPT_SCHEMA = json.loads((FIXTURES / "platform" / "receipt-sync-envelope.v1.json").read_text(encoding="utf-8"))
@@ -71,11 +71,6 @@ def _claude_login(config_dir: Path, subscription_type: str | None = "max") -> No
     if subscription_type is not None:
         oauth["subscriptionType"] = subscription_type
     _write(config_dir / ".credentials.json", {"claudeAiOauth": oauth})
-
-
-# ---------------------------------------------------------------------------
-# Claude Code
-# ---------------------------------------------------------------------------
 
 
 class TestClaudeCode:
@@ -389,11 +384,6 @@ class TestMacosKeychain:
         assert fake.calls == []
 
 
-# ---------------------------------------------------------------------------
-# Codex
-# ---------------------------------------------------------------------------
-
-
 def _codex_auth(codex_home: Path, mode: object) -> None:
     _write(codex_home / "auth.json", {"auth_mode": mode, "OPENAI_API_KEY": SECRET,
                                       "tokens": {"access_token": OAUTH_SECRET}})
@@ -495,11 +485,6 @@ class TestTransport:
 # ---------------------------------------------------------------------------
 # End to end: capture -> runs.jsonl -> history --json -> sync envelope
 # ---------------------------------------------------------------------------
-
-
-@pytest.fixture
-def repo(tmp_path: Path) -> Path:
-    return _make_repo(tmp_path / "my repo")
 
 
 def _claude_session(repo: Path, env: dict[str, str]) -> dict:

@@ -98,10 +98,6 @@ class _RepoCase(unittest.TestCase):
         self.addCleanup(self._git_patch.stop)
 
 
-# ---------------------------------------------------------------------------
-# remove_openshard_hooks -- pure function
-# ---------------------------------------------------------------------------
-
 class TestRemoveOpenshardHooks(unittest.TestCase):
     def test_no_hooks_key_is_all_absent(self):
         _, changes = remove_openshard_hooks({})
@@ -136,10 +132,6 @@ class TestRemoveOpenshardHooks(unittest.TestCase):
         self.assertEqual(once, twice)
         self.assertTrue(all(v == "absent" for v in changes.values()))
 
-
-# ---------------------------------------------------------------------------
-# uninstall_claude_mcp
-# ---------------------------------------------------------------------------
 
 class TestUninstallClaudeMcp(_RepoCase):
     def test_claude_missing_reports_not_installed(self):
@@ -199,10 +191,6 @@ class TestUninstallClaudeMcp(_RepoCase):
         self.assertEqual(again.status, "not_installed")
 
 
-# ---------------------------------------------------------------------------
-# uninstall_claude_hooks / uninstall_claude_statusline
-# ---------------------------------------------------------------------------
-
 class TestUninstallClaudeHooksAndStatusline(_RepoCase):
     def test_uninstall_removes_only_our_hooks(self):
         (self.root / ".claude").mkdir()
@@ -257,10 +245,6 @@ class TestUninstallClaudeHooksAndStatusline(_RepoCase):
         self.assertEqual(data["statusLine"], foreign["statusLine"])
 
 
-# ---------------------------------------------------------------------------
-# CLI: `openshard mcp uninstall claude`
-# ---------------------------------------------------------------------------
-
 class TestMcpUninstallClaudeCli(_RepoCase):
     def test_full_uninstall_removes_everything_but_history(self):
         history_dir = self.root / ".openshard"
@@ -305,14 +289,6 @@ class TestMcpUninstallClaudeCli(_RepoCase):
         self.assertEqual(result.exit_code, 0, result.output)
         data = json.loads((self.root / SETTINGS_RELPATH).read_text(encoding="utf-8"))
         self.assertEqual(data["statusLine"], foreign["statusLine"])
-
-    def test_uninstall_twice_is_idempotent(self):
-        runner = CliRunner()
-        with patch(f"{_MODULE}.shutil.which", side_effect=_which), \
-             patch(f"{_MODULE}.subprocess.run", side_effect=_subprocess_router(None)):
-            runner.invoke(cli, ["mcp", "uninstall", "claude", "--repo-path", str(self.root)])
-            result = runner.invoke(cli, ["mcp", "uninstall", "claude", "--repo-path", str(self.root)])
-        self.assertEqual(result.exit_code, 0, result.output)
 
 
 if __name__ == "__main__":

@@ -23,7 +23,6 @@ import pytest
 from click.testing import CliRunner
 
 from openshard.sync import config, device_auth
-from tests.capture_fixtures import _make_repo
 from tests.test_connect_cmd import NOT_READY, READY, _closed_port
 
 ORG = "0f1e2d3c-4b5a-4697-8877-665544332211"
@@ -112,11 +111,6 @@ def home(tmp_path: Path, monkeypatch) -> Path:
     for var in (config.ENDPOINT_ENV, config.ORG_ENV, config.API_KEY_ENV):
         monkeypatch.delenv(var, raising=False)
     return home
-
-
-@pytest.fixture
-def repo(tmp_path: Path) -> Path:
-    return _make_repo(tmp_path / "widget")
 
 
 def _approved() -> tuple[int, dict]:

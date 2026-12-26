@@ -138,11 +138,6 @@ def _decide(ctx, cands=None, *, policy=None, pins=None) -> RoutingDecision:
     return decide_route(ctx, cands or _cands(), policy=policy or TRAJECTORY_POLICY, class_pins=pins)
 
 
-# ---------------------------------------------------------------------------
-# Step vocabulary
-# ---------------------------------------------------------------------------
-
-
 class TestStepTypes:
     def test_only_boundaries_osn_has(self):
         assert STEP_TYPES == {"execute", "repair"}
@@ -152,11 +147,6 @@ class TestStepTypes:
         c = routing_context_for_run(task_category="standard", step_type="plan", previous_failure_class="lint")
         assert c.step_type is None and c.previous_failure_class is None
         assert c.to_dict()["version"] == 2
-
-
-# ---------------------------------------------------------------------------
-# Policy V2
-# ---------------------------------------------------------------------------
 
 
 class TestTrajectoryPolicy:

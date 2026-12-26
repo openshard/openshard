@@ -301,11 +301,6 @@ class TestInTheLoop:
         assert d.acted_on is False and d.not_acted_reason == "attempt_usage_unknown"
 
 
-# ---------------------------------------------------------------------------
-# `openshard osn run` gating
-# ---------------------------------------------------------------------------
-
-
 class _Handler(BaseHTTPRequestHandler):
     routes: dict[str, tuple[int, bytes]] = {}
     seen: list[str] = []

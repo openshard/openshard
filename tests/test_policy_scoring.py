@@ -8,9 +8,6 @@ from openshard.scoring.policy import EXACT_BONUS, FAMILY_BONUS, policy_bonus
 from openshard.scoring.requirements import TaskRequirements
 from openshard.scoring.scorer import score_model, select_candidate
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 def _entry(
     model_id: str,
@@ -34,10 +31,6 @@ def _entry(
         ),
     )
 
-
-# ---------------------------------------------------------------------------
-# Unit tests: policy_bonus()
-# ---------------------------------------------------------------------------
 
 class TestPolicyBonus(unittest.TestCase):
 
@@ -97,10 +90,6 @@ class TestPolicyBonus(unittest.TestCase):
         self.assertGreater(EXACT_BONUS, FAMILY_BONUS)
 
 
-# ---------------------------------------------------------------------------
-# Integration tests: score_model() with category
-# ---------------------------------------------------------------------------
-
 class TestScoreModelWithPolicy(unittest.TestCase):
 
     def test_exact_preferred_id_scores_higher_than_family_match(self):
@@ -141,10 +130,6 @@ class TestScoreModelWithPolicy(unittest.TestCase):
         # Both identical pricing and metadata → scores must be equal
         self.assertEqual(score_model(preferred, req), score_model(unrelated, req))
 
-
-# ---------------------------------------------------------------------------
-# Integration tests: select_candidate() with category
-# ---------------------------------------------------------------------------
 
 class TestSelectCandidatePolicy(unittest.TestCase):
 

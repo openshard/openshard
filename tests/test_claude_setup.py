@@ -120,10 +120,6 @@ class _RepoCase(unittest.TestCase):
         self.addCleanup(self._git_patch.stop)
 
 
-# ---------------------------------------------------------------------------
-# detect_claude_integration -- read-only
-# ---------------------------------------------------------------------------
-
 class TestDetectClaudeIntegration(_RepoCase):
     def test_no_repo_root_is_all_unconfigured(self):
         status = detect_claude_integration(None)
@@ -175,10 +171,6 @@ class TestDetectClaudeIntegration(_RepoCase):
         status = detect_claude_integration(self.root)
         self.assertIsNotNone(status.hooks_settings_error)
 
-
-# ---------------------------------------------------------------------------
-# run_setup -- orchestration / writes
-# ---------------------------------------------------------------------------
 
 class TestRunSetup(_RepoCase):
     def test_not_a_git_repo(self):
@@ -288,10 +280,6 @@ class TestHistoryWritable(unittest.TestCase):
             history_writable(Path(tmp))
             self.assertFalse((Path(tmp) / ".openshard").exists())
 
-
-# ---------------------------------------------------------------------------
-# CLI: `openshard setup`
-# ---------------------------------------------------------------------------
 
 class TestSetupCli(_RepoCase):
     def test_include_local_agents_without_shell_commands(self):
@@ -447,10 +435,6 @@ class TestSetupCli(_RepoCase):
             result = runner.invoke(cli, ["setup", "--yes", "--repo-path", str(spacey)])
         self.assertEqual(result.exit_code, 0, result.output)
 
-
-# ---------------------------------------------------------------------------
-# CLI: `openshard doctor` Claude Code section
-# ---------------------------------------------------------------------------
 
 class TestDoctorClaudeSection(_RepoCase):
     def test_doctor_reports_fully_ready(self):

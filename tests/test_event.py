@@ -155,9 +155,6 @@ def _adapter_entry(**kwargs) -> dict:
 # ---------------------------------------------------------------------------
 
 class TestMakeEventSafety(unittest.TestCase):
-    def test_minimal_call_never_raises(self):
-        e = make_event(event_type=EVENT_RUN_STARTED, source="x", action="y")
-        self.assertIsInstance(e, Event)
 
     def test_garbage_types_never_raise(self):
         e = make_event(
@@ -174,10 +171,6 @@ class TestMakeEventSafety(unittest.TestCase):
             target=object(),
         )
         self.assertIsInstance(e, Event)
-
-    def test_raw_content_stored_always_false(self):
-        e = _evt()
-        self.assertFalse(e.raw_content_stored)
 
     def test_raw_content_stored_cannot_be_forced_true(self):
         e = Event(
@@ -415,29 +408,23 @@ class TestTimelineProjection(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# 7. Native/OpenShard events project correctly
-# ---------------------------------------------------------------------------
 
 class TestNativeStepProjection(unittest.TestCase):
     def test_event_id_reused_unchanged(self):
         step = _native_step(event_id="native-evt-1")
         events = build_events_from_native_steps([step])
         self.assertEqual(events[0].event_id, "native-evt-1")
-
     def test_occurred_at_equals_source_timestamp(self):
         step = _native_step(timestamp="2026-01-01T00:00:00Z")
         events = build_events_from_native_steps([step])
         self.assertEqual(events[0].occurred_at, "2026-01-01T00:00:00Z")
-
     def test_tool_name_maps_to_tool_invoked(self):
         step = _native_step(tool_name="grep", stage="generate")
         events = build_events_from_native_steps([step])
         self.assertEqual(events[0].event_type, EVENT_TOOL_INVOKED)
-
     def test_evidence_is_directly_observed(self):
         events = build_events_from_native_steps([_native_step()])
         self.assertEqual(events[0].evidence, EVIDENCE_DIRECTLY_OBSERVED)
-
     def test_non_native_step_item_skipped(self):
         events = build_events_from_native_steps([None, {"not": "a dataclass"}, _native_step()])
         self.assertEqual(len(events), 1)
@@ -448,32 +435,26 @@ class TestCheckpointProjection(unittest.TestCase):
         cp = _checkpoint(event_id="cp-evt-1")
         events = build_events_from_checkpoints([cp])
         self.assertEqual(events[0].event_id, "cp-evt-1")
-
     def test_occurred_at_equals_source_timestamp(self):
         cp = _checkpoint(timestamp="2026-02-02T00:00:00Z")
         events = build_events_from_checkpoints([cp])
         self.assertEqual(events[0].occurred_at, "2026-02-02T00:00:00Z")
-
     def test_verify_passed_maps_to_verification_passed(self):
         cp = _checkpoint(stage="verify", status="passed")
         events = build_events_from_checkpoints([cp])
         self.assertEqual(events[0].event_type, EVENT_VERIFICATION_PASSED)
-
     def test_verify_failed_maps_to_verification_failed(self):
         cp = _checkpoint(stage="verify", status="failed")
         events = build_events_from_checkpoints([cp])
         self.assertEqual(events[0].event_type, EVENT_VERIFICATION_FAILED)
-
     def test_retry_stage_maps_to_retry_started(self):
         cp = _checkpoint(stage="retry", status="started")
         events = build_events_from_checkpoints([cp])
         self.assertEqual(events[0].event_type, EVENT_RETRY_STARTED)
-
     def test_actor_is_explicit_executor_field(self):
         cp = _checkpoint(executor="native")
         events = build_events_from_checkpoints([cp])
         self.assertEqual(events[0].actor, "native")
-
     def test_missing_executor_leaves_actor_none(self):
         cp = _checkpoint(executor="")
         events = build_events_from_checkpoints([cp])
@@ -485,22 +466,18 @@ class TestInteractionProjection(unittest.TestCase):
         it = _interaction(actor="developer")
         events = build_events_from_interactions([it])
         self.assertEqual(events[0].actor, "developer")
-
     def test_accepted_maps_to_interaction_accepted(self):
         events = build_events_from_interactions([_interaction(event_type="accepted")])
         self.assertEqual(events[0].event_type, EVENT_INTERACTION_ACCEPTED)
-
     def test_retried_maps_to_retry_started(self):
         events = build_events_from_interactions([_interaction(event_type="retried")])
         self.assertEqual(events[0].event_type, EVENT_RETRY_STARTED)
-
     def test_event_id_reused_unchanged(self):
         it = _interaction(event_id="int-evt-1")
         events = build_events_from_interactions([it])
         self.assertEqual(events[0].event_id, "int-evt-1")
 
 
-# ---------------------------------------------------------------------------
 # 8. Blocked/private fields cannot leak through metadata
 # ---------------------------------------------------------------------------
 

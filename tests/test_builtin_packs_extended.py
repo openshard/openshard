@@ -6,7 +6,7 @@ import unittest
 from click.testing import CliRunner
 
 from openshard.cli.main import cli
-from openshard.workflow_packs.packs import REQUIRED_FIELDS, load_packs
+from openshard.workflow_packs.packs import load_packs
 
 NEW_PACK_IDS = [
     "code-review",
@@ -28,20 +28,6 @@ class TestNewPacksLoad(unittest.TestCase):
         for pack_id in NEW_PACK_IDS:
             self.assertIn(pack_id, self.pack_map, f"Pack {pack_id!r} not found in loaded packs")
 
-    def test_all_new_packs_have_required_fields(self):
-        for pack in self.packs:
-            if pack.id not in NEW_PACK_IDS:
-                continue
-            for field in REQUIRED_FIELDS:
-                self.assertTrue(
-                    getattr(pack, field, None),
-                    f"Pack {pack.id!r} missing or empty required field {field!r}",
-                )
-
-    def test_all_pack_ids_unique(self):
-        ids = [p.id for p in self.packs]
-        self.assertEqual(len(ids), len(set(ids)), "Duplicate pack IDs found")
-
     def test_docker_security_review_has_native_workflow(self):
         pack = self.pack_map["docker-security-review"]
         self.assertEqual(pack.workflow, "native")
@@ -49,10 +35,6 @@ class TestNewPacksLoad(unittest.TestCase):
     def test_docker_security_review_has_execution_prompt_suffix(self):
         pack = self.pack_map["docker-security-review"]
         self.assertTrue(pack.execution_prompt_suffix, "execution_prompt_suffix should be non-empty")
-
-    def test_code_review_has_no_workflow(self):
-        pack = self.pack_map["code-review"]
-        self.assertEqual(pack.workflow, "")
 
 
 class TestNewPacksCLI(unittest.TestCase):

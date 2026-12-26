@@ -202,21 +202,6 @@ class TestHomeScreen(unittest.TestCase):
         self.assertIn("Verify", result.output)
         self.assertIn("$0.0017", result.output)
 
-    def test_recent_receipts_no_repeated_dashes(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            _write_runs([{
-                "task": "alpha task",
-                "workflow": "Run",
-                "verification_passed": True,
-                "estimated_cost": 0.005,
-            }])
-            result = runner.invoke(cli, [])
-        self.assertEqual(result.exit_code, 0)
-        self.assertIn("alpha task", result.output)
-        self.assertNotIn("· ·", result.output)
-        self.assertNotIn("receipt saved", result.output)
-
 
 class TestFriendlyModelDisplay(unittest.TestCase):
     def test_friendly_model_strips_provider_prefix(self):

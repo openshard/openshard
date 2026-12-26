@@ -15,7 +15,6 @@ import pytest
 from openshard.adapters.claude_hook_checks import hook_verification, record_checks
 from openshard.adapters.claude_hooks import handle_claude_hook
 from openshard.verification import check_command as cc
-from tests.capture_fixtures import _make_repo
 
 SID = "venv-checks-session"
 
@@ -167,11 +166,6 @@ def test_a_summary_outcome_records_no_exit_code_of_its_own():
 
 
 # -- through the Claude hook -----------------------------------------------------
-
-
-@pytest.fixture
-def repo(tmp_path: Path) -> Path:
-    return _make_repo(tmp_path / "widget")
 
 
 def _hook(repo: Path, event: str, **fields) -> None:

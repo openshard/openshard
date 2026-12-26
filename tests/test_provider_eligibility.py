@@ -28,10 +28,6 @@ def _vendor(model_id: str) -> str:
     return model_id.lstrip("~").split("/", 1)[0]
 
 
-# ---------------------------------------------------------------------------
-# Provider detection
-# ---------------------------------------------------------------------------
-
 class TestProviderDetection:
     def test_anthropic_only(self):
         avail = detect_provider_availability(ANTHROPIC_ONLY)
@@ -55,10 +51,6 @@ class TestProviderDetection:
         avail = detect_provider_availability({"DEEPSEEK_API_KEY": "k"})
         assert avail.detected == ()
 
-
-# ---------------------------------------------------------------------------
-# Available pool (known -> available)
-# ---------------------------------------------------------------------------
 
 class TestAvailablePool:
     def test_anthropic_only_exactly_anthropic_models(self):
@@ -117,10 +109,6 @@ class TestAvailablePool:
             ma.reason in ("no_api_key", "access_restricted") for ma in pool
         )
 
-
-# ---------------------------------------------------------------------------
-# Routable pool (available -> routable)
-# ---------------------------------------------------------------------------
 
 class TestRoutablePool:
     def test_openrouter_wide_routable_is_full_active_default(self):
@@ -189,11 +177,6 @@ class TestRoutablePool:
         assert pool.routable == ()
         assert len(pool.excluded) == len(all_models())
 
-    def test_deterministic_output(self):
-        a = build_routable_pool(detect_provider_availability(ALL_KEYS))
-        b = build_routable_pool(detect_provider_availability(ALL_KEYS))
-        assert [e.id for e in a.routable] == [e.id for e in b.routable]
-        assert a.excluded == b.excluded
 
 # ---------------------------------------------------------------------------
 # Shard metadata shape
@@ -212,10 +195,6 @@ class TestRoutingConstraintsMetadata:
         non_default = len(all_models()) - len(models_by_lifecycle("active_default")) - 1
         assert meta["excluded_counts"]["lifecycle"] == non_default
 
-
-# ---------------------------------------------------------------------------
-# Model policy integration smoke test
-# ---------------------------------------------------------------------------
 
 class TestPolicyIntegrationSmoke:
     def test_default_policy_same_as_no_policy(self):

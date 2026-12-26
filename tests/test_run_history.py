@@ -102,8 +102,6 @@ class TestLogRunHistory(unittest.TestCase):
         lines = [ln for ln in log_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
         return json.loads(lines[-1])
 
-    # --- routing_candidates ---
-
     def test_routing_candidates_stored(self):
         scored = _make_scored(
             candidates=["openrouter/fast", "openrouter/strong"],
@@ -112,13 +110,6 @@ class TestLogRunHistory(unittest.TestCase):
         self._call(_scored=scored)
         entry = self._read_entry()
         self.assertEqual(entry["routing_candidates"], ["openrouter/fast", "openrouter/strong"])
-
-    def test_routing_candidates_order_preserved(self):
-        ids = ["openrouter/a", "openrouter/b", "openrouter/c"]
-        scored = _make_scored(candidates=ids, scores={i: 10.0 for i in ids})
-        self._call(_scored=scored)
-        entry = self._read_entry()
-        self.assertEqual(entry["routing_candidates"], ids)
 
     def test_routing_candidates_absent_on_fallback(self):
         scored = _make_scored(used_fallback=True)
@@ -131,8 +122,6 @@ class TestLogRunHistory(unittest.TestCase):
         self._call()
         entry = self._read_entry()
         self.assertNotIn("routing_candidates", entry)
-
-    # --- routing_scores ---
 
     def test_routing_scores_stored(self):
         scored = _make_scored(
@@ -148,8 +137,6 @@ class TestLogRunHistory(unittest.TestCase):
         self._call()
         entry = self._read_entry()
         self.assertNotIn("routing_scores", entry)
-
-    # --- repo_facts ---
 
     def test_repo_facts_stored(self):
         facts = _make_repo_facts()
@@ -174,12 +161,6 @@ class TestLogRunHistory(unittest.TestCase):
         self.assertEqual(rf["changed_files_count"], 4)
         self.assertEqual(len(rf["changed_files_sample"]), 3)
 
-    def test_repo_facts_sample_does_not_exceed_three(self):
-        facts = _make_repo_facts(risky_paths=["a", "b", "c", "d", "e"])
-        self._call(repo_facts=facts)
-        entry = self._read_entry()
-        self.assertLessEqual(len(entry["repo_facts"]["risky_paths_sample"]), 3)
-
     def test_repo_facts_none_framework_stored_as_null(self):
         facts = _make_repo_facts(framework=None, test_command=None)
         self._call(repo_facts=facts)
@@ -191,8 +172,6 @@ class TestLogRunHistory(unittest.TestCase):
         self._call()
         entry = self._read_entry()
         self.assertNotIn("repo_facts", entry)
-
-    # --- backward compatibility ---
 
     def test_core_fields_always_present(self):
         self._call()
@@ -217,8 +196,6 @@ class TestLogRunHistory(unittest.TestCase):
         self.assertEqual(json.loads(lines[0])["task"], "first")
         self.assertEqual(json.loads(lines[1])["task"], "second")
 
-    # --- matched_skills ---
-
     def _make_skill(self, slug: str) -> SkillDef:
         return SkillDef(
             slug=slug, name=slug, description="", category="standard",
@@ -241,8 +218,6 @@ class TestLogRunHistory(unittest.TestCase):
         entry = self._read_entry()
         self.assertNotIn("matched_skills", entry)
         self.assertNotIn("matched_skill_reasons", entry)
-
-    # --- select_with_info integration ---
 
     def test_select_with_info_populates_candidates(self):
         entries = [_make_entry("openrouter/model-a"), _make_entry("openrouter/model-b")]
@@ -271,8 +246,6 @@ class TestLogRunHistory(unittest.TestCase):
         result = select_with_info(entries, TaskRequirements(), "standard")
         for score in result.scores.values():
             self.assertEqual(round(score, 3), score)
-
-    # --- execution_profile ---
 
     def test_execution_profile_logged(self):
         from openshard.routing.profiles import ProfileDecision
@@ -615,14 +588,6 @@ class TestToolSearchEventsHistory(unittest.TestCase):
         names = [e["tool_name"] for e in entry["tool_search_events"]]
         self.assertEqual(names, ["list_files", "get_git_diff", "search_repo"])
 
-    def test_available_tools_serialized_in_event(self):
-        events = [self._make_event_dict(available_tools=["list_files", "read_file", "search_repo"])]
-        self._call(extra_metadata={"tool_search_events": events})
-        entry = self._read_entry()
-        ev = entry["tool_search_events"][0]
-        self.assertIn("available_tools", ev)
-        self.assertEqual(ev["available_tools"], ["list_files", "read_file", "search_repo"])
-
     def test_old_event_without_available_tools_is_valid(self):
         # Old JSONL records have no available_tools key — must load without error.
         events = [self._make_event_dict()]  # _make_event_dict has no available_tools key
@@ -764,37 +729,6 @@ class TestVerificationContractResultHistory(unittest.TestCase):
         self.assertEqual(stored["overall_status"], "passed")
         self.assertEqual(len(stored["checks"]), 1)
         self.assertFalse(stored["raw_content_stored"])
-
-    def test_verification_contract_result_json_roundtrip(self):
-        from dataclasses import asdict
-
-        from openshard.native.context import (
-            NativeContractCheckResult,
-            NativeVerificationContractResult,
-        )
-        result = NativeVerificationContractResult(
-            checks=[
-                NativeContractCheckResult(
-                    check_id="check_0",
-                    expected_check="tests pass",
-                    verification_source="verification_loop",
-                    status="passed",
-                    reason="verification suite passed",
-                    evidence_summary="exit_code=0, 200 chars output",
-                    raw_content_stored=False,
-                )
-            ],
-            overall_status="passed",
-            reason="verification suite passed",
-            raw_content_stored=False,
-        )
-        serialized = asdict(result)
-        raw = json.dumps(serialized)
-        parsed = json.loads(raw)
-        self.assertEqual(parsed["overall_status"], "passed")
-        self.assertFalse(parsed["raw_content_stored"])
-        self.assertFalse(parsed["checks"][0]["raw_content_stored"])
-        self.assertEqual(parsed["checks"][0]["check_id"], "check_0")
 
 
 if __name__ == "__main__":

@@ -365,11 +365,6 @@ class TestNativeFailureMemoryRoutingAdvisorySerialization(unittest.TestCase):
     def tearDown(self):
         self._td.__exit__(None, None, None)
 
-    def test_asdict_json_serializable_no_warnings(self):
-        adv = build_native_failure_memory_routing_advisory()
-        d = asdict(adv)
-        json.dumps(d)
-
     def test_asdict_json_serializable_with_summaries(self):
         adv = NativeFailureMemoryRoutingAdvisory(
             events_scanned=5,

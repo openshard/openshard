@@ -35,11 +35,6 @@ SCHEMA = json.loads(
 
 
 @pytest.fixture
-def repo(tmp_path: Path) -> Path:
-    return _make_repo(tmp_path / "widget")
-
-
-@pytest.fixture
 def turn_flag(monkeypatch):
     monkeypatch.setenv(turns.TURN_RECEIPTS_ENV, "on")
 

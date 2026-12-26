@@ -22,17 +22,9 @@ def _matched(skill=None, reasons=None) -> MatchedSkill:
     return MatchedSkill(skill=skill or _skill(), reasons=reasons or ["keyword: jwt"])
 
 
-# ---------------------------------------------------------------------------
-# Empty input
-# ---------------------------------------------------------------------------
-
 def test_build_skills_context_empty_list():
     assert build_skills_context([]) == ""
 
-
-# ---------------------------------------------------------------------------
-# Single skill
-# ---------------------------------------------------------------------------
 
 def test_build_skills_context_single_skill():
     ctx = build_skills_context([_matched()])
@@ -49,10 +41,6 @@ def test_build_skills_context_does_not_include_body_preview():
     assert "Rotate tokens" not in ctx
 
 
-# ---------------------------------------------------------------------------
-# Multiple skills
-# ---------------------------------------------------------------------------
-
 def test_build_skills_context_multiple_skills():
     ms1 = _matched(skill=_skill(slug="jwt-auth", name="JWT Auth"), reasons=["keyword: jwt"])
     ms2 = _matched(
@@ -63,10 +51,6 @@ def test_build_skills_context_multiple_skills():
     assert "jwt-auth [security]" in ctx
     assert "rbac [security]" in ctx
 
-
-# ---------------------------------------------------------------------------
-# Reason formatting
-# ---------------------------------------------------------------------------
 
 def test_build_skills_context_multiple_reasons():
     ms = _matched(reasons=["category: security", "keyword: jwt", "framework: django"])

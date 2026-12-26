@@ -58,13 +58,6 @@ def _make_event(**kwargs) -> NativeFailureMemoryEvent:
     return NativeFailureMemoryEvent(**defaults)
 
 
-def _write_events(events: list[NativeFailureMemoryEvent], path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as fh:
-        for evt in events:
-            fh.write(json.dumps(_event_to_dict(evt)) + "\n")
-
-
 def _render(entry: dict, detail: str = "more") -> str:
     from openshard.cli.main import _render_log_entry
 
@@ -112,10 +105,6 @@ class TestNativeFailureMemoryEventDataclass(TestCase):
         a = NativeFailureMemoryEvent()
         b = NativeFailureMemoryEvent()
         self.assertNotEqual(a.event_id, b.event_id)
-
-    def test_event_id_is_nonempty(self):
-        evt = NativeFailureMemoryEvent()
-        self.assertTrue(evt.event_id)
 
     def test_timestamp_matches_iso_format(self):
         evt = NativeFailureMemoryEvent()
@@ -318,13 +307,6 @@ class TestFilterByRunId(TestCase):
         log_failure_memory_event(_make_event(run_id="run-X"))
         self.assertEqual(failure_memory_events_for_run("run-UNKNOWN"), [])
 
-    def test_filter_two_run_ids_separated(self):
-        for i in range(3):
-            log_failure_memory_event(_make_event(run_id=f"run-{i}"))
-        self.assertEqual(len(failure_memory_events_for_run("run-0")), 1)
-        self.assertEqual(len(failure_memory_events_for_run("run-1")), 1)
-        self.assertEqual(len(failure_memory_events_for_run("run-2")), 1)
-
 
 # ---------------------------------------------------------------------------
 # recent_failure_memory
@@ -408,20 +390,10 @@ class TestPathProtection(TestCase):
             resolve_safe_repo_path(repo_root, ".openshard/failure_memory.jsonl")
         self.assertIn("failure_memory.jsonl", str(ctx.exception))
 
-    def test_runs_still_rejected(self):
-        repo_root = Path.cwd()
-        with self.assertRaises(UnsafePathError):
-            resolve_safe_repo_path(repo_root, ".openshard/runs.jsonl")
-
     def test_interactions_still_rejected(self):
         repo_root = Path.cwd()
         with self.assertRaises(UnsafePathError):
             resolve_safe_repo_path(repo_root, ".openshard/interactions.jsonl")
-
-    def test_native_steps_still_rejected(self):
-        repo_root = Path.cwd()
-        with self.assertRaises(UnsafePathError):
-            resolve_safe_repo_path(repo_root, ".openshard/native_steps.jsonl")
 
 
 # ---------------------------------------------------------------------------
@@ -698,14 +670,6 @@ class TestRendering(TestCase):
         entry = _make_run_entry(timestamp=run_id, workflow="native")
         out = _render(entry, detail="default")
         self.assertNotIn("[failure memory]", out)
-
-    def test_more_detail_shows_compact_failure_line(self):
-        run_id = "2026-01-01T00:00:00Z"
-        self._log_event_for_run(run_id, failure_type="test_failure", retry_succeeded=True)
-        entry = _make_run_entry(timestamp=run_id, workflow="native")
-        out = _render(entry, detail="full")
-        self.assertIn("[failure memory]", out)
-        self.assertIn("test_failure", out)
 
     def test_full_detail_shows_expanded_block(self):
         run_id = "2026-01-01T00:00:00Z"

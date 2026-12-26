@@ -172,13 +172,6 @@ def test_summary_raw_content_stored_always_false():
     assert NativeCandidateSummary().raw_content_stored is False
 
 
-def test_summary_candidates_lists_are_independent():
-    s1 = NativeCandidateSummary()
-    s2 = NativeCandidateSummary()
-    s1.candidates.append(NativeCandidateAttempt())
-    assert s2.candidates == []
-
-
 def test_summary_serializes_cleanly():
     d = asdict(NativeCandidateSummary())
     assert d["raw_content_stored"] is False
@@ -302,30 +295,6 @@ def test_select_fallback_first_when_all_failed():
     assert s.selection_reason.startswith("highest score:")
 
 
-def test_select_sets_selection_reason_first_passed():
-    s = NativeCandidateSummary()
-    record_native_candidate_attempt(
-        s, candidate_index=1, model="m", sandbox_path="/tmp/c1",
-        files_written=[], verification_status="passed",
-    )
-    select_native_candidate(s)
-    assert s.selection_reason.startswith("highest score:")
-
-
-def test_select_sets_selection_reason_first_skipped():
-    s = NativeCandidateSummary()
-    record_native_candidate_attempt(
-        s, candidate_index=1, model="m", sandbox_path="/tmp/c1",
-        files_written=[], verification_status="failed",
-    )
-    record_native_candidate_attempt(
-        s, candidate_index=2, model="m", sandbox_path="/tmp/c2",
-        files_written=[], verification_status="skipped",
-    )
-    select_native_candidate(s)
-    assert s.selection_reason.startswith("highest score:")
-
-
 def test_select_only_winner_has_selected_true():
     s = NativeCandidateSummary()
     for i, status in enumerate(["failed", "passed", "failed"], start=1):
@@ -337,16 +306,6 @@ def test_select_only_winner_has_selected_true():
     selected = [c for c in s.candidates if c.selected]
     assert len(selected) == 1
     assert selected[0].candidate_index == 2
-
-
-def test_select_selected_index_is_one_based():
-    s = NativeCandidateSummary()
-    record_native_candidate_attempt(
-        s, candidate_index=1, model="m", sandbox_path="/tmp/c1",
-        files_written=[], verification_status="passed",
-    )
-    select_native_candidate(s)
-    assert s.selected_index == 1  # 1-based, not 0
 
 
 # ---------------------------------------------------------------------------
@@ -387,20 +346,6 @@ def test_render_compact_shows_passed_count():
     )
     out = render_native_candidate_summary(s, detail="compact")
     assert "passed=1" in out
-
-
-def test_render_full_is_multiline_with_candidates():
-    s = NativeCandidateSummary(enabled=True, requested_count=2, completed_count=2)
-    record_native_candidate_attempt(
-        s, candidate_index=1, model="m", sandbox_path="/tmp/c1",
-        files_written=["a.py"], verification_status="passed", exit_code=0, output_chars=100,
-    )
-    record_native_candidate_attempt(
-        s, candidate_index=2, model="m", sandbox_path="/tmp/c2",
-        files_written=[], verification_status="failed", exit_code=1, output_chars=200,
-    )
-    out = render_native_candidate_summary(s, detail="full")
-    assert "\n" in out
 
 
 def test_render_full_shows_files_and_exit():

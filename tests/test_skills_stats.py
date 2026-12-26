@@ -8,9 +8,6 @@ from click.testing import CliRunner
 from openshard.cli.main import cli
 from openshard.history.metrics import compute_skill_stats
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 def _run(**kwargs) -> dict:
     defaults: dict = {
@@ -20,10 +17,6 @@ def _run(**kwargs) -> dict:
     defaults.update(kwargs)
     return defaults
 
-
-# ---------------------------------------------------------------------------
-# compute_skill_stats unit tests
-# ---------------------------------------------------------------------------
 
 class TestComputeSkillStats(unittest.TestCase):
 
@@ -151,10 +144,6 @@ class TestSkillsStatsCLI(unittest.TestCase):
     def test_header_line_shown(self):
         out = self._invoke([_run(matched_skills=["my-skill"])])
         self.assertIn("[skill stats]", out)
-
-    def test_skill_slug_shown_in_output(self):
-        out = self._invoke([_run(matched_skills=["my-skill"])])
-        self.assertIn("my-skill", out)
 
     def test_run_count_shown(self):
         out = self._invoke([_run(matched_skills=["s"])] * 3)

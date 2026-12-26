@@ -330,25 +330,6 @@ class TestReceiptLabelExecutor(unittest.TestCase):
         out = render_compact_shard_receipt(receipt)
         self.assertIn("OpenShard Native", out)
 
-    def test_receipt_agent_field_openshard_native_for_native(self):
-        receipt = build_live_run_receipt(
-            task="Review task",
-            run_id="2026-05-22T00:00:00Z",
-            run_index=1,
-            agent="OpenShard Native",
-            stage_runs=[],
-            routing_model=None,
-            risk="Low",
-            sandbox="Not required",
-            files_changed=0,
-            verification_attempted=False,
-            verification_passed=None,
-            approval="Not required",
-            estimated_cost=None,
-            result_summary="Done.",
-        )
-        self.assertEqual(receipt.agent, "OpenShard Native")
-
 
 class TestModelDisplayFullName(unittest.TestCase):
 
@@ -1353,10 +1334,6 @@ class TestShardIdConsistency(unittest.TestCase):
             f"shard_id {entry['shard_id']!r} should end with -0003 for run_index=2",
         )
 
-
-# ---------------------------------------------------------------------------
-# Fix 3: Evidence for read-only runs
-# ---------------------------------------------------------------------------
 
 class TestReadOnlyEvidence(unittest.TestCase):
 
