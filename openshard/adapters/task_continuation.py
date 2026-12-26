@@ -11,9 +11,9 @@ continued: the next prompt starts a new task and may name it.
 
 A task no prompt has opened yet has no first title to carry: a cloud thread's
 first turn can start on a status event the harness sent, with the person's
-message nowhere in the hooks. Its Receipts are marked ``capture.task_unnamed``
-and the first real prompt after them is the task's first prompt, so it names
-the task.
+message nowhere in the hooks, or on a prompt with no words to take a name from.
+Its Receipts are marked ``capture.task_unnamed`` (and ``capture.task_asked`` once a
+prompt without a name was seen) and the first real prompt after them names the task.
 
 Stored on such a Receipt: ``capture.task_source: task_title_and_turn``,
 ``capture.task_base_title`` (the task's first title, already on the task's
@@ -60,12 +60,12 @@ def inherit(buf: dict, persisted: Mapping[str, Any]) -> None:
     buf["task_continued"] = {"base_title": normalize_title_candidate(base), "turn": turn or None}
     if _unnamed(capture):
         buf["task_continued"]["unnamed"] = True
+        if _count(capture.get("prompt_count")) or capture.get("task_asked") is True:
+            buf["task_continued"]["asked"] = True
 
 
 def _unnamed(capture: Mapping[str, Any]) -> bool:
-    """No prompt of this task has reached a hook, on that Receipt or before it."""
-    if capture.get("prompt_count") != 0:
-        return False
+    """No prompt of this task has given it a name, on that Receipt or before it."""
     if capture.get("task_source") == TASK_SOURCE_CONTINUED:
         return capture.get("task_unnamed") is True
     return capture.get("task_source") == "not_captured" and capture.get("start_source") != "resume"
@@ -76,7 +76,8 @@ def name_unnamed(buf: dict) -> None:
     info = buf.get("task_continued")
     if isinstance(info, dict) and info.get("unnamed") is True:
         buf.pop("task_continued")
-        buf["task_opened_by_prompt"] = True  # steering: this prompt is the task's first, not a follow-up
+        if info.get("asked") is not True:
+            buf["task_opened_by_prompt"] = True  # steering: this prompt is the task's first, not a follow-up
 
 
 def restore(buf: dict, capture: Mapping[str, Any]) -> None:
@@ -86,6 +87,8 @@ def restore(buf: dict, capture: Mapping[str, Any]) -> None:
                                  "turn": _count(capture.get("task_turn")) or None}
         if _unnamed(capture):
             buf["task_continued"]["unnamed"] = True
+            if capture.get("task_asked") is True:
+                buf["task_continued"]["asked"] = True
 
 
 def continued(buf: Mapping[str, Any]) -> bool:
@@ -108,6 +111,8 @@ def stamp(entry: dict, buf: Mapping[str, Any]) -> None:
         capture["task_turn"] = info["turn"]
     if info.get("unnamed") is True:
         capture["task_unnamed"] = True
+        if info.get("asked") is True:
+            capture["task_asked"] = True
 
 
 __all__ = ["continued", "inherit", "name_unnamed", "restore", "stamp"]
