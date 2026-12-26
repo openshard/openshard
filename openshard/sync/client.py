@@ -347,7 +347,7 @@ def flush(
         if disabled is not None:
             report.stopped = disabled
             return report
-        paused = _transport.in_backoff(env, now=now.timestamp() if now is not None else None)
+        paused = _transport.paused(env, link, now=now.timestamp() if now is not None else None)
         if paused is not None:
             report.stopped = f"paused: {paused}"
             return report
@@ -434,7 +434,8 @@ def flush(
                 report.stopped = f"paused: {result.kind}"
                 return report
             else:
-                _transport.record_failure(env, now=now.timestamp() if now is not None else None)
+                _transport.record_failure(env, now=now.timestamp() if now is not None else None,
+                                          offline=result.code == _transport.CODE_OFFLINE)
                 report.stopped = "paused: unavailable"
                 return report
         _flush_evidence(root, link, sender, report, env=env, version=version, stamp=stamp, limit=limit,
@@ -562,7 +563,7 @@ def _flush_evidence(
             report.stopped = f"paused: {result.kind}"
             return
         else:
-            _transport.record_failure(env, now=stamp)
+            _transport.record_failure(env, now=stamp, offline=result.code == _transport.CODE_OFFLINE)
             report.stopped = "paused: unavailable"
             return
 
@@ -689,7 +690,7 @@ def _flush_usage(
             report.stopped = f"paused: {result.kind}"
             return
         else:
-            _transport.record_failure(env, now=stamp)
+            _transport.record_failure(env, now=stamp, offline=result.code == _transport.CODE_OFFLINE)
             report.stopped = "paused: unavailable"
             return
 
@@ -748,7 +749,7 @@ def flush_if_changed(
     env = os.environ if env is None else env
     link = resolve_link(env)
     stamp = now.timestamp() if now is not None else None
-    if link is None or sync_disabled(env, _repo_config(root)) or _transport.in_backoff(env, now=stamp):
+    if link is None or sync_disabled(env, _repo_config(root)) or _transport.paused(env, link, now=stamp):
         return flush(root, env=env, transport=transport, now=now)  # it says why it stopped
     _close_idle_sessions(root, now)
     before = quiet_mark(root, link, env, now)
