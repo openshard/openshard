@@ -49,4 +49,4 @@ jobs:
             exit 1
           fi
           set -o pipefail
-          python evals/live_capture/run.py | tee -a "$GITHUB_STEP_SUMMARY"
+          python evals/live_capture/live_capture.py | tee -a "$GITHUB_STEP_SUMMARY"

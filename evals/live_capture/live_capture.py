@@ -1,8 +1,8 @@
 """Give a real agent small jobs, and check that its Receipts tell the truth.
 
-    python evals/live_capture/run.py                 # every case
-    python evals/live_capture/run.py -c fix-a-bug    # one case
-    python evals/live_capture/run.py --break-hooks   # prove that a missing Receipt fails
+    python evals/live_capture/live_capture.py                 # every case
+    python evals/live_capture/live_capture.py -c fix-a-bug    # one case
+    python evals/live_capture/live_capture.py --break-hooks   # prove that a missing Receipt fails
 
 It runs the installed ``claude`` in a new home folder, so it never touches your
 settings, your Receipts or a repository of yours, and it sends nothing to the

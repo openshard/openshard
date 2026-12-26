@@ -4,9 +4,9 @@ This gives the real Claude Code four small jobs and checks that its Receipts tel
 saved hook messages, so they can't notice when a Claude Code update changes what it sends. This one can.
 
 ```
-python evals/live_capture/run.py                 # every case
-python evals/live_capture/run.py -c fix-a-bug    # one case
-python evals/live_capture/run.py --break-hooks   # leaves the hooks out: every case must fail
+python evals/live_capture/live_capture.py                 # every case
+python evals/live_capture/live_capture.py -c fix-a-bug    # one case
+python evals/live_capture/live_capture.py --break-hooks   # leaves the hooks out: every case must fail
 ```
 
 | Case | What the agent is asked | What must be true |

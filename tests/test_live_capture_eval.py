@@ -10,8 +10,8 @@ from typing import Any
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "evals" / "live_capture"))
+import live_capture as live  # noqa: E402
 import receipt_checks  # noqa: E402
-import run as live  # noqa: E402
 
 PROMPT = "Fix calc.py"
 
