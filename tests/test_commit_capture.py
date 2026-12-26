@@ -20,6 +20,7 @@ from openshard.adapters import commit_capture as cc
 from openshard.history.receipt_evidence import commit_value
 from openshard.history.store import load_history
 from tests.capture_fixtures import _make_repo
+from tests.test_verification_sync import ENDPOINT, KEY, ORG
 
 SID = "7f0c2b1e-0c55-4a1d-9a37-5b1f0d2e9c11"
 
@@ -324,3 +325,40 @@ def test_the_check_run_honours_the_repositorys_opt_out(setup, monkeypatch) -> No
     (repo / ".openshard" / "config.yml").write_text("post_session_verify: off\n", encoding="utf-8")
     monkeypatch.setattr(auto, "_spawn_detached", lambda *a: pytest.fail("must not start"))
     cc._schedule_verify(repo, entry)
+
+
+def test_the_checks_start_before_the_rest_of_a_backlog_is_sent(setup, monkeypatch, tmp_path) -> None:
+    """The new Receipt goes first, so its checks can add to it; older waiting ones must not hold them up."""
+    import openshard.adapters.commit_usage_trailers as cut
+    from openshard.sync import client
+    from openshard.sync.transport import RecordingPlatformTransport
+    from openshard.verification import auto
+
+    repo, transcript = setup
+    runs = repo / ".openshard" / "runs.jsonl"
+    waiting = [cc.receipt_id_for_commit(SID, "a" * 40), cc.receipt_id_for_commit(SID, "b" * 40)]
+    old = _commit(repo, "lexer.py", "a = 1\n", "2026-11-01T10:01:00Z", "Add the lexer")
+    first = cc.capture_commit(repo, transcript=transcript, write=True)
+    stored = json.loads(runs.read_text(encoding="utf-8").splitlines()[-1])
+    with runs.open("a", encoding="utf-8") as handle:
+        for rid in waiting:
+            handle.write(json.dumps({**stored, "receipt_id": rid}) + "\n")
+    _commit(repo, "docs.py", "a = 1\n", "2026-11-01T10:06:00Z", "Add the docs\n\nOpenshard-Agent: Claude Code")
+    monkeypatch.setattr(cut, "_transcript_roots", lambda: [transcript.parent.parent])
+    monkeypatch.delenv(auto.ENV_DISABLE, raising=False)
+    for name, value in {"OPENSHARD_PLATFORM_SYNC": "1", "OPENSHARD_PLATFORM_ENDPOINT": ENDPOINT,
+                        "OPENSHARD_PLATFORM_ORG_ID": ORG, "OPENSHARD_PLATFORM_API_KEY": KEY}.items():
+        monkeypatch.setenv(name, value)
+    sender = RecordingPlatformTransport()
+    monkeypatch.setattr(client, "_transport_override", sender)
+
+    def sent() -> list[str]:
+        return [envelope["receipt"]["receipt_id"] for envelope in sender.envelopes]
+
+    at_start: list[list[str]] = []
+    monkeypatch.setattr(auto, "_spawn_detached", lambda argv, cwd: at_start.append(sent()) or True)
+
+    rid = cc.run_after_commit(repo, old, SID, _git(repo, "write-tree"), wait=1)
+
+    assert rid is not None and at_start == [[rid]]
+    assert sorted(sent()) == sorted([rid, first.receipt_id, *waiting])
