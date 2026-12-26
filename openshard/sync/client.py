@@ -362,6 +362,10 @@ def flush(
         if receipt_ids is not None:
             found.candidates = [c for c in found.candidates if c.receipt_id in receipt_ids]
             found.newly_stale = [rid for rid in found.newly_stale if rid in receipt_ids]
+        else:
+            # Newest first, so a Receipt made while a backlog goes out does not wait behind it.
+            # A caller that names Receipts gets them in the order they were made.
+            found.candidates.reverse()
         _persist_stale(root, found, records, link)
         report.scanned = found.scanned
         report.pending = found.pending
@@ -807,6 +811,19 @@ def _next_tick(stop: threading.Event, interval: float) -> bool:
     return False
 
 
+# Between two passes while a backlog is going through: a pass sends at most
+# ``DEFAULT_FLUSH_LIMIT`` Receipts.
+BACKLOG_PAUSE_SECONDS = 10.0
+
+
+def _more_to_send(reports: Iterable[FlushReport]) -> bool:
+    """Whether the Platform took Receipts in this pass and more are waiting.
+
+    A pass that stopped (backoff, sync off) or got nothing through waits for the next tick.
+    """
+    return any(r.stopped is None and r.pending > 0 and r.created + r.duplicate > 0 for r in reports)
+
+
 def _with_deleted_worktrees(roots: Iterable[Path], env: dict | os._Environ | None) -> list[Path]:
     """*roots*, plus the kept history of each deleted worktree whose main checkout still allows sync."""
     kept = [k.root for k in deleted_worktrees(env) if sync_disabled(env, _repo_config(k.main)) is None]
@@ -825,16 +842,20 @@ def sync_periodically(
 
     Without a link nothing is sent: ``resolve_link`` reads one small file and
     the loop goes back to waiting. A worktree's history is copied either way,
-    so deleting the worktree does not lose it (history/worktree_keep.py).
+    so deleting the worktree does not lose it (history/worktree_keep.py). A
+    backlog goes out a pass at a time, ``BACKLOG_PAUSE_SECONDS`` apart.
     """
     env = os.environ if env is None else env
-    while _next_tick(stop, interval):
+    wait = interval
+    while _next_tick(stop, wait):
+        wait = interval
         keep_worktrees(repos, env)
         run_due_all(repos)  # the same timer starts settled Tasks' re-runs (verification/settle.py), linked or not
         if resolve_link(env) is None:
             continue
         try:
-            flush_repos(_with_deleted_worktrees(repos(), env), env=env, transport=transport)
+            if _more_to_send(flush_repos(_with_deleted_worktrees(repos(), env), env=env, transport=transport)):
+                wait = min(interval, BACKLOG_PAUSE_SECONDS)
         except Exception as exc:
             note_trouble("upload", exc, env)
     keep_worktrees(repos, env)

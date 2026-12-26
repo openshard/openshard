@@ -14,7 +14,9 @@ import pytest
 
 from openshard.adapters.cursor_usage import ENV_ADMIN_API_KEY, ENV_API_KEY
 from openshard.history import store
+from openshard.history.receipt_identity import new_receipt_id
 from openshard.sync import client, config, known_records, outbox
+from openshard.sync.envelope import eligibility
 from openshard.sync.quiet import QuietRepos
 from openshard.sync.transport import KIND_UNAVAILABLE, RecordingPlatformTransport, SendResult
 from tests.test_cursor_usage import _cursor_session
@@ -187,6 +189,27 @@ def test_known_records_read_like_load_history(repo):  # noqa: F811
         assert [r.get(field) for r in known.load(path)] == [r.get(field) for r in plain]
         assert [field in r for r in known.load(path)] == [field in r for r in plain]
     assert [len(r) for r in known.load(path)] == [len(r) for r in plain]
+
+
+@pytest.mark.parametrize("capture", [
+    None, "x", {}, {"session_end_observed": True}, {"session_end_observed": False, "status": "ended"},
+    {"session_end_observed": False, "receipt_scope": "turn", "turn_sealed_at": "2026-01-01T00:00:00Z"},
+    {"session_end_observed": False, "receipt_scope": "turn", "turn_sealed_at": None},
+    {"session_end_observed": False, "last_activity_at": "2026-01-01T00:00:00Z"},
+    {"session_end_observed": False, "last_activity_at": "2026-01-01T11:59:00Z"},
+    {"session_end_observed": False, "completeness": {"reasons": [{"kind": "session_end_not_observed"}]}},
+])
+def test_a_waiting_receipt_is_judged_the_same_without_reading_it_again(tmp_path, capture):
+    path = tmp_path / "runs.jsonl"
+    path.write_text(json.dumps({"receipt_id": new_receipt_id(), "task": "t", "capture": capture}) + "\n", encoding="utf-8")
+    known = known_records.KnownRecords()
+    known.load(path)
+    [record], [plain] = known.load(path), store.load_history(path)
+    now = datetime(2026, 1, 1, 12, tzinfo=UTC)
+    verdict = eligibility(record, now=now)
+    assert verdict == eligibility(plain, now=now)
+    depends_on_time = verdict.reason in ("session_quiescent", "session_in_progress")
+    assert (record._line is None) == depends_on_time  # read again only when the answer can change
 
 
 def test_a_missing_history_reads_as_empty(tmp_path):
