@@ -52,8 +52,12 @@ def _claude_config_dir(tmp_path: Path, monkeypatch) -> Path:
     return config_dir
 
 
+def _ms(at: datetime) -> str:
+    return at.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+
+
 def _now_ms(offset: float = 0.0) -> str:
-    return (datetime.now(UTC) + timedelta(seconds=offset)).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+    return _ms(datetime.now(UTC) + timedelta(seconds=offset))
 
 
 def _entries(repo: Path) -> list[dict]:
@@ -310,8 +314,10 @@ class TestClaudeCode:
         _claude(repo, "UserPromptSubmit", prompt="write hello")
         next_second()
         _claude(repo, "Stop")
-        _claude_log({"type": "queue-operation", "operation": "enqueue", "timestamp": _now_ms()},
-                    {"type": "queue-operation", "operation": "dequeue", "timestamp": _now_ms(1.0)})
+        # The recorded second, not the clock: a slow Stop hook can finish in a later one.
+        ended = datetime.fromisoformat(_block(_entries(repo)[0])["turn_ends"][-1])
+        _claude_log({"type": "queue-operation", "operation": "enqueue", "timestamp": _ms(ended + timedelta(seconds=0.5))},
+                    {"type": "queue-operation", "operation": "dequeue", "timestamp": _ms(ended + timedelta(seconds=1.5))})
         next_second()
         _claude(repo, "UserPromptSubmit", prompt="No, that's wrong")
         _claude(repo, "Stop")
