@@ -34,6 +34,7 @@ from typing import Any
 
 from openshard.history.locate import HISTORY_RELPATH
 from openshard.history.receipt_identity import stored_receipt_id
+from openshard.history.seal_batch import batch_for
 from openshard.history.shard_hash import stored_shard_hash
 from openshard.history.store import load_history
 from openshard.sync import outbox as _outbox
@@ -374,14 +375,17 @@ def flush(
         version = _version()
         stamp = now.timestamp() if now is not None else None
         advanced_osn = _advanced_osn_enabled()
-        for candidate in found.candidates[: max(0, int(limit))]:
+        sending = found.candidates[: max(0, int(limit))]
+        batch = batch_for(root / HISTORY_RELPATH.parent, len(sending))
+        for candidate in sending:
             try:
                 envelope = build_envelope(candidate.entry, candidate.index, core_version=version,
                                           multi_agent=advanced_osn)
             except Exception as exc:  # one malformed record must not block every later Receipt
                 report.note_unbuildable(candidate.receipt_id, exc)
                 continue
-            decision = _seal.seal_for(root, candidate.receipt_id, stored_shard_hash(candidate.entry), envelope["receipt"])
+            decision = _seal.seal_for(root, candidate.receipt_id, stored_shard_hash(candidate.entry), envelope["receipt"],
+                                      batch=batch)
             if decision.status == _seal.DEFERRED:
                 continue  # it changed since discovery (or the sidecar was busy): the next flush sends it
             if decision.seal is not None:

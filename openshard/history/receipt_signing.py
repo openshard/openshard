@@ -46,6 +46,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from openshard.history import receipt_seal_v2 as v2
 from openshard.history.receipt_identity import stored_receipt_id
@@ -61,6 +62,9 @@ from openshard.history.shard_hash import (
     verify_shard_hash,
 )
 from openshard.util.home import openshard_home
+
+if TYPE_CHECKING:
+    from openshard.history.seal_batch import SealBatch
 
 SIDECAR_FILENAME = "receipt-signatures.jsonl"
 FAILURES_FILENAME = "receipt-signing-failures.jsonl"  # in the OpenShard home
@@ -427,13 +431,34 @@ def _parse_lines(lines: list[str]) -> list[dict]:
     return out
 
 
-def read_sidecar(history_dir: Path) -> list[dict]:
-    """Every well-formed line of the sidecar (envelopes and not-signed notes). Never raises."""
+def _base64_spellings(key: bytes) -> list[str]:
+    """What the base64 of any bytes holding *key* contains: one of these, by where *key* starts."""
+    return [base64.b64encode(bytes(lead) + key).decode("ascii")[(lead * 8 + 5) // 6:(lead + len(key)) * 8 // 6]
+            for lead in range(3)]
+
+
+def _lines_naming(text: str, receipt_id: str) -> list[str]:
+    """The lines of *text* less those whose ``_line_receipt_id`` cannot be *receipt_id*.
+
+    A line names it in the open or in its base64 payload. JSON can spell an id
+    otherwise only with a backslash, so lines that may hold one are kept too.
+    """
+    marks = [receipt_id, "\\", *_base64_spellings(receipt_id.encode("utf-8")), *_base64_spellings(b"\\u00")]
+    marks = [mark for mark in marks if mark in text]
+    return [raw for raw in text.splitlines() if any(mark in raw for mark in marks)] if marks else []
+
+
+def read_sidecar(history_dir: Path, receipt_id: str | None = None) -> list[dict]:
+    """Every well-formed line of the sidecar (envelopes and not-signed notes). Never raises.
+
+    With *receipt_id*, lines that cannot be about that Receipt may be left out:
+    the caller still picks its own lines and finds the same ones.
+    """
     try:
         text = sidecar_path(history_dir).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return []
-    return _parse_lines(text.splitlines())
+    return _parse_lines(text.splitlines() if receipt_id is None else _lines_naming(text, receipt_id))
 
 
 def _line_receipt_id(line: dict) -> str | None:
@@ -456,9 +481,13 @@ def _latest_line(lines: list[dict], receipt_id: str) -> dict | None:
     return None
 
 
+def sidecar_line(line: dict) -> str:
+    return json.dumps(line, sort_keys=True) + "\n"
+
+
 def _append_line(path: Path, line: dict) -> None:
     """Append one line; the caller holds the sidecar lock."""
-    blob = json.dumps(line, sort_keys=True) + "\n"
+    blob = sidecar_line(line)
     torn = False
     if path.exists() and path.stat().st_size:
         with path.open("rb") as fh:
@@ -539,11 +568,13 @@ def _find_stored(runs_path: Path, receipt_id: str, *, sure: bool = False) -> tup
     hit = find_last_record(runs_path, lambda r: stored_receipt_id(r) == receipt_id, key=receipt_id, sure=sure)
     if hit is None:
         return None
-    entry = hit[1]
+    return _as_stored(hit[1]) or _find(load_history(runs_path, coerce=False), receipt_id)
+
+
+def _as_stored(entry: dict) -> tuple[None, dict] | None:
+    """*entry* as ``_find_stored`` gives it, or None when its position in the history is needed too."""
     entry.pop(INTEGRITY_AS_STORED_FIELD, None)  # as load_history drops it
-    if isinstance(entry.get("shard_id"), str) and entry["shard_id"]:
-        return None, entry
-    return _find(load_history(runs_path, coerce=False), receipt_id)
+    return (None, entry) if isinstance(entry.get("shard_id"), str) and entry["shard_id"] else None
 
 
 def _note_not_signed(history_dir: Path, receipt_id: str, reason: str) -> SealOutcome:
@@ -562,7 +593,7 @@ def _note_not_signed(history_dir: Path, receipt_id: str, reason: str) -> SealOut
 def _append_not_signed(history_dir: Path, receipt_id: str, reason: str) -> SealOutcome:
     """Append a "not signed" line (caller holds the sidecar lock), unless the
     latest line for this Receipt already says the same thing."""
-    latest = _latest_line(read_sidecar(history_dir), receipt_id)
+    latest = _latest_line(read_sidecar(history_dir, receipt_id), receipt_id)
     if not (latest and latest.get("_type") == NOT_SIGNED_TYPE and latest.get("reason") == reason):
         _append_line(sidecar_path(history_dir), _not_signed_line(receipt_id, reason))
     return SealOutcome("not_signed", reason, receipt_id)
@@ -590,13 +621,13 @@ def _seal_one(history_dir: Path, runs_path: Path, receipt_id: str, *, amendment:
         integrity = verify_shard_hash(entry)["status"]
         if integrity == "missing":
             return SealOutcome("skipped", "no_content_hash", receipt_id)
-        previous = seals_for(read_sidecar(history_dir), receipt_id)
+        previous = seals_for(read_sidecar(history_dir, receipt_id), receipt_id)
         if amendment and not previous:
             return SealOutcome("skipped", "never_sealed", receipt_id)
         if integrity != "valid":
             return _append_not_signed(history_dir, receipt_id, "content_hash_mismatch")
         record_sha = record_digest(entry)
-        projection_sha = projection_digest(receipt_projection(entry, index, _attestations(history_dir)))
+        projection_sha = projection_digest(receipt_projection(entry, index, _attestations(history_dir, entry)))
         last = envelope_payload(previous[-1]) if previous else None
         if last is not None and (
             _subject_digest(last[1], f"record:{receipt_id}") == record_sha
@@ -640,14 +671,19 @@ def _write_seal(history_dir: Path, receipt_id: str, entry: dict, record_sha: str
     return SealOutcome("sealed", reason, receipt_id, envelope)
 
 
-def _seal_for_sync(history_dir: Path, receipt_id: str, record_hash: str, sync_sha256: str) -> SealOutcome:
+def _seal_for_sync(
+    history_dir: Path, receipt_id: str, record_hash: str, sync_sha256: str, batch: SealBatch | None = None,
+) -> SealOutcome:
     from openshard.history.jsonl_store import KeySearchUnsureError, history_file_lock
     from openshard.history.store import load_history
 
     runs_path = history_dir / "runs.jsonl"
     with history_file_lock(sidecar_path(history_dir), timeout=10.0):
+        entry = batch.record(receipt_id) if batch is not None else None
+        found: tuple[int | None, dict] | None
         try:
-            found = _find_stored(runs_path, receipt_id, sure=True)
+            found = _as_stored(entry) if entry is not None else None
+            found = found or _find_stored(runs_path, receipt_id, sure=True)
         except (OSError, KeySearchUnsureError):
             found = None
         if found is None or found[1].get("content_hash") != record_hash:
@@ -660,7 +696,7 @@ def _seal_for_sync(history_dir: Path, receipt_id: str, record_hash: str, sync_sh
         index, entry = found
         if entry.get("content_hash") != record_hash:
             return SealOutcome("skipped", "record_changed_since_discovery", receipt_id)
-        lines = read_sidecar(history_dir)
+        lines = read_sidecar(history_dir, receipt_id) if batch is None else batch.seal_lines(receipt_id)
         previous = seals_for(lines, receipt_id)
         if not previous:
             return SealOutcome("skipped", "never_sealed", receipt_id)
@@ -669,18 +705,24 @@ def _seal_for_sync(history_dir: Path, receipt_id: str, record_hash: str, sync_sh
         if verify_shard_hash(entry)["status"] != "valid":
             return _append_not_signed(history_dir, receipt_id, "content_hash_mismatch")
         record_sha = record_digest(entry)
-        projection_sha = projection_digest(receipt_projection(entry, index, _attestations(history_dir)))
+        attestations = _attestations(history_dir, entry) if batch is None else batch.attestations(entry)
+        projection_sha = projection_digest(receipt_projection(entry, index, attestations))
         last = envelope_payload(previous[-1])
         if last is not None and all(
             _subject_digest(last[1], name) == digest for name, digest in (
                 (f"record:{receipt_id}", record_sha), (f"projection:{receipt_id}", projection_sha),
                 (v2.sync_subject(receipt_id), sync_sha256))):
             return SealOutcome("skipped", "already_sealed", receipt_id, previous[-1])
-        return _write_seal(history_dir, receipt_id, entry, record_sha, projection_sha,
-                           reason=v2.SEAL_SYNCED, previous=previous, sync_sha256=sync_sha256)
+        outcome = _write_seal(history_dir, receipt_id, entry, record_sha, projection_sha,
+                              reason=v2.SEAL_SYNCED, previous=previous, sync_sha256=sync_sha256)
+        if batch is not None and outcome.envelope is not None:
+            batch.sealed(receipt_id, outcome.envelope)
+        return outcome
 
 
-def seal_for_sync(history_dir: Path, receipt_id: str, *, record_hash: str, sync_sha256: str) -> SealOutcome:
+def seal_for_sync(
+    history_dir: Path, receipt_id: str, *, record_hash: str, sync_sha256: str, batch: SealBatch | None = None,
+) -> SealOutcome:
     """The seal that covers the exact receipt sync is about to send (seal v2).
 
     *sync_sha256* is ``receipt_seal_v2.sync_digest`` of that receipt and
@@ -689,12 +731,14 @@ def seal_for_sync(history_dir: Path, receipt_id: str, *, record_hash: str, sync_
     ``synced`` seal. A Receipt that was never sealed, whose latest change was
     not signed, or that changed since sync read it gets no seal
     (``envelope`` is ``None``): it is sent unsigned, never sealed after the
-    fact. Never raises.
+    fact. *batch* saves a caller with many Receipts from reading the same
+    files for each. Never raises.
     """
     history_dir = Path(history_dir)
     if not signing_enabled(history_dir):
         return SealOutcome("skipped", "signing_disabled", receipt_id)
-    return _guarded(history_dir, receipt_id, partial(_seal_for_sync, history_dir, receipt_id, record_hash, sync_sha256))
+    return _guarded(history_dir, receipt_id, partial(
+        _seal_for_sync, history_dir, receipt_id, record_hash, sync_sha256, batch))
 
 
 def _guarded(history_dir: Path, receipt_id: str, attempt: Callable[[], SealOutcome]) -> SealOutcome:
@@ -713,16 +757,16 @@ def _guarded(history_dir: Path, receipt_id: str, attempt: Callable[[], SealOutco
         return _note_not_signed(history_dir, receipt_id, f"seal_failed:{type(exc).__name__}")
 
 
-def _attestations(history_dir: Path) -> list[dict]:
+def _attestations(history_dir: Path, entry: dict | None = None) -> list[dict]:
     from openshard.verification.post_session import load_attestations
 
-    return load_attestations(history_dir)
+    return load_attestations(history_dir, entry)
 
 
 def _disabled(history_dir: Path, receipt_id: str) -> SealOutcome:
     """Signing is off. A Receipt sealed earlier gets a "not signed" line so its
     latest state reads as unsigned rather than as changed after sealing."""
-    if seals_for(read_sidecar(history_dir), receipt_id):
+    if seals_for(read_sidecar(history_dir, receipt_id), receipt_id):
         return _note_not_signed(history_dir, receipt_id, "signing_disabled")
     return SealOutcome("skipped", "signing_disabled", receipt_id)
 

@@ -22,7 +22,7 @@ def run_verify_from_ci(entry: dict, loc, receipt_label, *, as_json: bool, strict
 
     repo_root = loc.root
     tree = tree_state(repo_root)
-    evidence = evidence_for_entry(entry, load_attestations(loc.runs_path.parent))
+    evidence = evidence_for_entry(entry, load_attestations(loc.runs_path.parent, entry))
     target = ci.resolve_ci_target(entry, evidence, tree, is_ancestor=ci.git_is_ancestor(repo_root))
 
     def finish(status: str, message: str, exit_code: int, **fields) -> None:
