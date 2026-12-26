@@ -467,8 +467,8 @@ class TestTransport:
     def test_offline_endpoint_is_unavailable_quickly(self):
         link = config.PlatformLink(endpoint=f"http://127.0.0.1:{_closed_port()}", organisation_id=ORG, api_key=KEY,
                                    linked_at=None, source="file")
-        result = transport.HttpsPlatformTransport(link, user_agent="openshard/test", timeout=1.0).send({})
-        assert result == SendResult("unavailable", None, "offline")
+        result = transport.HttpsPlatformTransport(link, user_agent="openshard/test", timeout=5.0).send({})
+        assert result == SendResult("unavailable", None, "offline")  # Windows takes about 2 s to say nothing listens
 
     def test_a_wait_begun_offline_ends_when_the_connection_is_back(self, env):
         port = _closed_port()

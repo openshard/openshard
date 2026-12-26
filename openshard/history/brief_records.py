@@ -121,6 +121,9 @@ class BriefRecords:
             for record in self._records:
                 size = len(record.line) + 1
                 raw = fh.read(size)
+                if raw.endswith(b"\r"):  # Windows ends a line with \r\n
+                    raw += fh.read(1)
+                    size += 1
                 if len(raw) != size or not raw.endswith(b"\n") or not raw.startswith(record.line):
                     break
                 same.append(record)
