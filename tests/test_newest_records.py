@@ -10,6 +10,7 @@ import pytest
 from click.testing import CliRunner
 
 from openshard.cli import main as cli_main
+from openshard.cli import stats_cmd
 from openshard.cli.ui import home
 from openshard.history import store
 from openshard.history.shard_hash import INTEGRITY_AS_STORED_FIELD
@@ -111,7 +112,7 @@ def test_only_the_records_used_are_parsed_and_the_answer_is_the_same(repo, monke
         return list(enumerate(whole))[-limit:]
 
     monkeypatch.setattr(store, "newest_numbered_records", the_end_of_all)
-    monkeypatch.setattr(cli_main, "_newest_runs", the_end_of_all)
+    monkeypatch.setattr(stats_cmd, "_newest_runs", the_end_of_all)
     assert CliRunner().invoke(cli_main.cli, args).output == quick.output
 
 

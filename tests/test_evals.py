@@ -520,18 +520,18 @@ def test_eval_compare_exit_code(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
 
     with (
-        patch("openshard.cli.main.run_eval_task", return_value=_make_eval_result(True)),
-        patch("openshard.cli.main.append_eval_result"),
-        patch("openshard.cli.main._copy_cwd_to_workspace"),
+        patch("openshard.cli.eval_cmd.run_eval_task", return_value=_make_eval_result(True)),
+        patch("openshard.cli.eval_cmd.append_eval_result"),
+        patch("openshard.cli.eval_cmd._copy_cwd_to_workspace"),
     ):
         runner = CliRunner()
         result = runner.invoke(cli, ["eval", "compare", "--suite", "basic", "--models", "modelA"])
     assert result.exit_code == 0, result.output
 
     with (
-        patch("openshard.cli.main.run_eval_task", return_value=_make_eval_result(False)),
-        patch("openshard.cli.main.append_eval_result"),
-        patch("openshard.cli.main._copy_cwd_to_workspace"),
+        patch("openshard.cli.eval_cmd.run_eval_task", return_value=_make_eval_result(False)),
+        patch("openshard.cli.eval_cmd.append_eval_result"),
+        patch("openshard.cli.eval_cmd._copy_cwd_to_workspace"),
     ):
         runner = CliRunner()
         result = runner.invoke(cli, ["eval", "compare", "--suite", "basic", "--models", "modelA"])
@@ -909,9 +909,9 @@ def test_eval_compare_ranking_section_present(tmp_path, monkeypatch):
     ] * 10)
 
     with (
-        patch("openshard.cli.main.run_eval_task", side_effect=results),
-        patch("openshard.cli.main.append_eval_result"),
-        patch("openshard.cli.main._copy_cwd_to_workspace"),
+        patch("openshard.cli.eval_cmd.run_eval_task", side_effect=results),
+        patch("openshard.cli.eval_cmd.append_eval_result"),
+        patch("openshard.cli.eval_cmd._copy_cwd_to_workspace"),
     ):
         runner = CliRunner()
         result = runner.invoke(cli, ["eval", "compare", "--suite", "basic", "--models", "model-a,model-b"])
@@ -923,9 +923,9 @@ def test_eval_compare_ranking_not_shown_for_single_model(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
 
     with (
-        patch("openshard.cli.main.run_eval_task", return_value=_make_er("model-a", passed=True)),
-        patch("openshard.cli.main.append_eval_result"),
-        patch("openshard.cli.main._copy_cwd_to_workspace"),
+        patch("openshard.cli.eval_cmd.run_eval_task", return_value=_make_er("model-a", passed=True)),
+        patch("openshard.cli.eval_cmd.append_eval_result"),
+        patch("openshard.cli.eval_cmd._copy_cwd_to_workspace"),
     ):
         runner = CliRunner()
         result = runner.invoke(cli, ["eval", "compare", "--suite", "basic", "--models", "model-a"])
@@ -943,9 +943,9 @@ def test_eval_compare_ranking_order_by_pass_rate(tmp_path, monkeypatch):
     )
 
     with (
-        patch("openshard.cli.main.run_eval_task", side_effect=side_effects),
-        patch("openshard.cli.main.append_eval_result"),
-        patch("openshard.cli.main._copy_cwd_to_workspace"),
+        patch("openshard.cli.eval_cmd.run_eval_task", side_effect=side_effects),
+        patch("openshard.cli.eval_cmd.append_eval_result"),
+        patch("openshard.cli.eval_cmd._copy_cwd_to_workspace"),
     ):
         runner = CliRunner()
         result = runner.invoke(cli, ["eval", "compare", "--suite", "basic", "--models", "model-a,model-b"])
@@ -965,9 +965,9 @@ def test_eval_compare_ranking_dash_when_no_cost(tmp_path, monkeypatch):
     )
 
     with (
-        patch("openshard.cli.main.run_eval_task", side_effect=side_effects),
-        patch("openshard.cli.main.append_eval_result"),
-        patch("openshard.cli.main._copy_cwd_to_workspace"),
+        patch("openshard.cli.eval_cmd.run_eval_task", side_effect=side_effects),
+        patch("openshard.cli.eval_cmd.append_eval_result"),
+        patch("openshard.cli.eval_cmd._copy_cwd_to_workspace"),
     ):
         runner = CliRunner()
         result = runner.invoke(cli, ["eval", "compare", "--suite", "basic", "--models", "model-a,model-b"])
@@ -986,9 +986,9 @@ def test_eval_compare_ranking_shows_cost_when_available(tmp_path, monkeypatch):
     )
 
     with (
-        patch("openshard.cli.main.run_eval_task", side_effect=side_effects),
-        patch("openshard.cli.main.append_eval_result"),
-        patch("openshard.cli.main._copy_cwd_to_workspace"),
+        patch("openshard.cli.eval_cmd.run_eval_task", side_effect=side_effects),
+        patch("openshard.cli.eval_cmd.append_eval_result"),
+        patch("openshard.cli.eval_cmd._copy_cwd_to_workspace"),
     ):
         runner = CliRunner()
         result = runner.invoke(cli, ["eval", "compare", "--suite", "basic", "--models", "model-a,model-b"])
@@ -1006,9 +1006,9 @@ def test_eval_compare_all_failing_models_shows_unavailable_message(tmp_path, mon
     )
 
     with (
-        patch("openshard.cli.main.run_eval_task", side_effect=side_effects),
-        patch("openshard.cli.main.append_eval_result"),
-        patch("openshard.cli.main._copy_cwd_to_workspace"),
+        patch("openshard.cli.eval_cmd.run_eval_task", side_effect=side_effects),
+        patch("openshard.cli.eval_cmd.append_eval_result"),
+        patch("openshard.cli.eval_cmd._copy_cwd_to_workspace"),
     ):
         runner = CliRunner()
         result = runner.invoke(cli, ["eval", "compare", "--suite", "basic", "--models", "model-a,model-b"])
