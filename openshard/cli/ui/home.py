@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import subprocess
 from dataclasses import dataclass
 from importlib import metadata
@@ -305,26 +304,12 @@ def _stack_state(facts: RepoFacts | None) -> str:
 
 
 def _recent_receipts(log_path: Path) -> list[dict[str, Any]]:
-    if not log_path.exists():
-        return []
+    from openshard.history.store import newest_records
 
-    entries: list[dict[str, Any]] = []
     try:
-        lines = log_path.read_text(encoding="utf-8").splitlines()
+        return newest_records(log_path, 3)
     except Exception:
         return []
-
-    for line in lines:
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            parsed = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(parsed, dict):
-            entries.append(parsed)
-    return entries[-3:]
 
 
 def _receipt_row(entry: dict[str, Any], attestations: list[dict[str, Any]] | None = None) -> tuple[str, str, str]:

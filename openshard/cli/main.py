@@ -16,6 +16,9 @@ from openshard.cli.run_entries import (
 from openshard.cli.run_entries import (
     load_run_entries as _load_run_entries,
 )
+from openshard.cli.run_entries import (
+    newest_numbered_records as _newest_runs,
+)
 from openshard.cli.run_output import (
     _PUBLIC_MODE_LABEL,
     _RATIONALE_SHORT,
@@ -4429,10 +4432,9 @@ def stats_completeness(as_json: bool, limit: int) -> None:
     from openshard.history.completeness import evaluate_completeness
     from openshard.history.shard_contract import build_shard_receipt
 
-    log_path = _locate_history().runs_path
-    entries = _load_run_entries(log_path)
+    recent = _newest_runs(_locate_history().runs_path, limit)
 
-    if not entries:
+    if not recent:
         if as_json:
             payload = _machine_envelope(
                 "stats completeness", "not_found",
@@ -4449,11 +4451,7 @@ def stats_completeness(as_json: bool, limit: int) -> None:
             click.echo("No run history found. Run 'openshard run' to get started.")
         return
 
-    recent = entries[-limit:]
-    receipts = [
-        build_shard_receipt(entry, index=len(entries) - len(recent) + offset)
-        for offset, entry in enumerate(recent)
-    ]
+    receipts = [build_shard_receipt(entry, index=index) for index, entry in recent]
     report = evaluate_completeness(receipts)
 
     if as_json:
@@ -4511,9 +4509,7 @@ def stats_routing(as_json: bool, limit: int | None) -> None:
     """
     from openshard.routing.adaptive.report import build_routing_report
 
-    entries = _load_run_entries(_locate_history().runs_path)
-    if limit is not None:
-        entries = entries[-limit:]
+    entries = _load_run_entries(_locate_history().runs_path, limit)
     if not entries:
         if as_json:
             click.echo(json.dumps(_machine_envelope("stats routing", "not_found", runs=0, groups=[]), indent=2))
@@ -4555,10 +4551,9 @@ def stats_failures(as_json: bool, limit: int) -> None:
     from openshard.history.failures import evaluate_failures
     from openshard.history.shard_contract import build_shard_receipt
 
-    log_path = _locate_history().runs_path
-    entries = _load_run_entries(log_path)
+    recent = _newest_runs(_locate_history().runs_path, limit)
 
-    if not entries:
+    if not recent:
         if as_json:
             payload = _machine_envelope(
                 "stats failures", "not_found",
@@ -4573,11 +4568,7 @@ def stats_failures(as_json: bool, limit: int) -> None:
             click.echo("No run history found. Run 'openshard run' to get started.")
         return
 
-    recent = entries[-limit:]
-    pairs = [
-        (entry, build_shard_receipt(entry, index=len(entries) - len(recent) + offset))
-        for offset, entry in enumerate(recent)
-    ]
+    pairs = [(entry, build_shard_receipt(entry, index=index)) for index, entry in recent]
     report = evaluate_failures(pairs)
 
     if as_json:
@@ -5613,12 +5604,10 @@ def export_runs(output: str | None, limit: int | None, with_notes: bool, preview
     if not log_path.exists():
         click.echo("No run history found. Run a task first with 'openshard run'.")
         return
-    entries = _load_run_entries(log_path)
+    entries = _load_run_entries(log_path, limit)
     if not entries:
         click.echo("No runs recorded yet.")
         return
-    if limit is not None:
-        entries = entries[-limit:]
     rows = [_export_run_entry(e, include_notes=with_notes) for e in entries]
     if preview:
         _render_export_preview(rows)
