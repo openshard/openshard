@@ -16,7 +16,13 @@ from typing import Any
 
 from openshard.history.receipt_identity import RECEIPT_ID_FIELD
 from openshard.history.shard_hash import INTEGRITY_AS_STORED_FIELD, SHARD_HASH_FIELD
-from openshard.history.store import _line_key, _parse_record, _read_settled, coerced_record
+from openshard.history.store import (
+    _line_key,
+    _parse_record,
+    _read_settled,
+    coerced_record,
+    history_holding,
+)
 from openshard.sync.envelope import settled_reason
 
 _FIELDS = (RECEIPT_ID_FIELD, "run_id", SHARD_HASH_FIELD, INTEGRITY_AS_STORED_FIELD)
@@ -96,6 +102,17 @@ class KnownRecord(dict):
 
     def __deepcopy__(self, memo: dict) -> dict:
         return copy.deepcopy(self.copy(), memo)
+
+
+class OneReceipt:
+    """Only the records that hold one ``receipt_id``, for a pass that sends that Receipt and nothing else."""
+
+    def __init__(self, receipt_id: str) -> None:
+        self._receipt_id = receipt_id
+
+    def load(self, runs_path: Path) -> list[dict]:
+        """The records of ``load_history(runs_path, coerce=True)`` that hold it, or all of them (``history_holding``)."""
+        return history_holding(runs_path, self._receipt_id)
 
 
 class KnownRecords:

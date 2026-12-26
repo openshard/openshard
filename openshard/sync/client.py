@@ -59,8 +59,8 @@ from openshard.sync.envelope import (
     without_rejected,
 )
 from openshard.sync.held import ServerErrors
-from openshard.sync.known_records import KnownRecords
-from openshard.sync.quiet import QuietRepos, quiet_mark
+from openshard.sync.known_records import KnownRecords, OneReceipt
+from openshard.sync.quiet import QuietRepos, may_ask_provider, quiet_mark
 from openshard.util.trouble import note_trouble
 from openshard.verification.settle import run_due_all
 
@@ -151,14 +151,21 @@ class Discovery:
 
 
 # What an earlier load of the same history left for the next one.
-_Reuse = dict[bytes, dict] | KnownRecords | None
+_Reuse = dict[bytes, dict] | KnownRecords | OneReceipt | None
 
 
 def _load(root: Path, reuse: _Reuse) -> list[dict]:
     path = root / HISTORY_RELPATH
-    if isinstance(reuse, KnownRecords):
+    if isinstance(reuse, KnownRecords | OneReceipt):
         return reuse.load(path)
     return load_history(path, coerce=True, reuse=reuse)
+
+
+def _first_reuse(receipt_ids: frozenset[str] | None, env: dict | os._Environ) -> _Reuse:
+    """For a caller that keeps nothing. One named Receipt is read alone, unless asking a provider may compare it with others."""
+    if receipt_ids is not None and len(receipt_ids) == 1 and not may_ask_provider(env):
+        return OneReceipt(*receipt_ids)
+    return {}
 
 
 def discover(
@@ -366,6 +373,7 @@ def flush(
     """Send every eligible unsynced receipt in *root* to the Platform. Never raises.
 
     *reuse* is ``load_history``'s, for a caller that flushes the same history once per session.
+    Without it, a pass for one Receipt reads only that Receipt, so its report counts no others.
     """
     env = os.environ if env is None else env
     root = Path(root)
@@ -389,7 +397,7 @@ def flush(
         records = _outbox.load_outbox(root)
         # Each step still looks at the file, so it sees changes made while sending; only lines
         # unchanged since the last load skip parsing. Their records are shared: never mutate one.
-        reuse = {} if reuse is None else reuse
+        reuse = _first_reuse(receipt_ids, env) if reuse is None else reuse
         found = discover(root, link=link, now=now, records=records, reuse=reuse)
         if receipt_ids is not None:
             found.candidates = [c for c in found.candidates if c.receipt_id in receipt_ids]
