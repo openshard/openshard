@@ -54,18 +54,22 @@ position and timestamp, neither of which an amendment changes.
 
 from __future__ import annotations
 
+import codecs
 import copy
 import datetime
 import hashlib
 import json
+import os
 import time
 from collections.abc import Callable, Iterator
 from itertools import islice
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any, BinaryIO, TypeVar
 
 from openshard.history.jsonl_store import (
+    _SCAN_BLOCK_BYTES,
     KeySearchUnsureError,
+    _lines_from_end,
     _redo_path,
     amend_last_jsonl,
     find_last_record,
@@ -121,8 +125,8 @@ def settled_read(runs_path: Path, read: Callable[[Path], _Read]) -> _Read:
 
 
 def _read_settled(runs_path: Path) -> str:
-    """The file's text (see :func:`settled_read`)."""
-    return settled_read(runs_path, lambda path: path.read_text(encoding="utf-8"))
+    """The file's text (see :func:`settled_read`), with the line ends it has: turning Windows' into "\\n" is slow."""
+    return settled_read(runs_path, lambda path: path.read_bytes().decode("utf-8"))
 
 
 # Two writes this close can carry the same mtime, so a file this fresh is always read again.
@@ -286,41 +290,57 @@ def latest_record(runs_path: Path, *, coerce: bool = True) -> tuple[int, dict] |
 def newest_record(runs_path: Path, *, numbered: bool = False) -> tuple[int | None, dict] | None:
     """The last record of ``load_history(runs_path, coerce=False)``, parsing no other when it can.
 
-    The text is read exactly as :func:`load_history` reads it, then walked from
-    its end. The index is the record's position there; finding it means parsing
-    every line, so it is ``None`` unless something can use it: *numbered* asks
-    for it, and a record with no ``shard_id`` is named by it
+    The index is the record's position there; finding it means parsing every
+    line, so it is ``None`` unless something can use it: *numbered* asks for
+    it, and a record with no ``shard_id`` is named by it
     (``build_shard_receipt``). The whole result is ``None`` when there is no history.
     """
+    records, count = _newest(runs_path, 1, count=numbered)
+    return (None if count is None else count - 1, records[0]) if records else None
+
+
+def _newest(runs_path: Path, limit: int, *, count: bool | None = None) -> tuple[list[dict], int | None]:
+    """The last *limit* records as ``load_history(coerce=False)`` gives them, and how many the history has.
+
+    Read from the end of the file in one settled read. Counting means parsing
+    every line, so it is done when *count* is True, never when it is None, and
+    otherwise only for a record with no ``shard_id``.
+    """
+    def read(path: Path) -> tuple[list[dict], int | None]:
+        with path.open("rb") as fh:
+            records = list(islice(_from_the_end(fh), limit))[::-1]
+            if count or count is False and not all(record.get("shard_id") for record in records):
+                fh.seek(0)
+                return records, sum(_parse_record(line) is not None for line in fh.read().decode("utf-8").splitlines())
+            _check_decodes(fh)
+            return records, None
+
     runs_path = Path(runs_path)
     try:
-        if not runs_path.exists():
-            return None
-        text = _read_settled(runs_path)
+        return settled_read(runs_path, read) if runs_path.exists() else ([], None)
     except OSError:
-        return None
-    for record in _from_the_end(text):
-        index = _record_count(text) - 1 if numbered or not record.get("shard_id") else None
-        return index, record
-    return None
+        return [], None
 
 
-def _from_the_end(text: str) -> Iterator[dict]:
-    """The records of *text* as ``load_history(coerce=False)`` gives them, last first, each parsed when asked for."""
-    end = len(text)
-    while end > 0:
-        start = text.rfind("\n", 0, end - 1) + 1
+def _from_the_end(fh: BinaryIO) -> Iterator[dict]:
+    """The records of a history file, last first, each read and parsed when asked for."""
+    for _, raw in _lines_from_end(fh, os.fstat(fh.fileno()).st_size, None):
         # splitlines, as load_history: it also ends a line at U+2028 and others.
-        for line in reversed(text[start:end].splitlines()):
+        for line in reversed(raw.decode("utf-8").splitlines()):
             record = _parse_record(line)
             if record is not None:
                 record.pop(INTEGRITY_AS_STORED_FIELD, None)
                 yield record
-        end = start
 
 
-def _record_count(text: str) -> int:
-    return sum(_parse_record(line) is not None for line in text.splitlines())
+def _check_decodes(fh: BinaryIO) -> None:
+    """Raise ``UnicodeDecodeError`` where reading the whole file as text would: damage is never passed over."""
+    decoder = codecs.getincrementaldecoder("utf-8")()
+    fh.seek(0)
+    while chunk := fh.read(_SCAN_BLOCK_BYTES):
+        if decoder.getstate()[0] or not chunk.isascii():
+            decoder.decode(chunk)
+    decoder.decode(b"", final=True)
 
 
 def newest_records(runs_path: Path, limit: int) -> list[dict]:
@@ -334,17 +354,10 @@ def newest_numbered_records(runs_path: Path, limit: int, *, number: bool = True)
     Finding an index means parsing every line, so the others get ``None``,
     as in :func:`newest_record`. Without *number*, all do.
     """
-    runs_path = Path(runs_path)
-    try:
-        if not runs_path.exists():
-            return []
-        text = _read_settled(runs_path)
-    except OSError:
-        return []
-    records = list(islice(_from_the_end(text), limit))[::-1]
-    if not number or all(record.get("shard_id") for record in records):
+    records, count = _newest(runs_path, limit, count=False if number else None)
+    if count is None:
         return [(None, record) for record in records]
-    first = _record_count(text) - len(records)
+    first = count - len(records)
     return [(None if record.get("shard_id") else first + n, record) for n, record in enumerate(records)]
 
 

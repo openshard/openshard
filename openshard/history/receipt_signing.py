@@ -455,7 +455,7 @@ def read_sidecar(history_dir: Path, receipt_id: str | None = None) -> list[dict]
     the caller still picks its own lines and finds the same ones.
     """
     try:
-        text = sidecar_path(history_dir).read_text(encoding="utf-8")
+        text = sidecar_path(history_dir).read_bytes().decode("utf-8")
     except (OSError, UnicodeDecodeError):
         return []
     return _parse_lines(text.splitlines() if receipt_id is None else _lines_naming(text, receipt_id))
