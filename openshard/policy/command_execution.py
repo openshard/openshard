@@ -15,6 +15,7 @@ import re
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
@@ -104,17 +105,18 @@ def _program_name(token: str) -> str:
     return "python" if _PYTHON_NAME_RE.match(name) else name
 
 
+@lru_cache(maxsize=8)
+def _prefix_tokens(prefixes: tuple[str, ...]) -> list[list[str]]:
+    """Each rule as the words a command must start with. Kept, because one tool call can hold many commands."""
+    split = [raw.lower().split() for raw in prefixes]
+    return [[_program_name(words[0]), *words[1:]] for words in split if words]
+
+
 def _blocked_by_prefix(argv: list[str], prefixes: tuple[str, ...]) -> bool:
     if not prefixes or not argv:
         return False
     tokens = [_program_name(argv[0]), *(t.lower() for t in argv[1:])]
-    for raw in prefixes:
-        prefix = raw.lower().split()
-        if prefix:
-            prefix[0] = _program_name(prefix[0])
-        if prefix and tokens[: len(prefix)] == prefix:
-            return True
-    return False
+    return any(tokens[: len(prefix)] == prefix for prefix in _prefix_tokens(prefixes))
 
 
 def organisation_command_blocked(

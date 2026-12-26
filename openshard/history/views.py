@@ -228,9 +228,13 @@ def receipt_to_dict(receipt: ShardReceipt, *, extended: bool = False) -> dict[st
         if merge_check is not None:
             d["merge_check"] = merge_check
         # Absent on Receipts captured before steering capture: never back-filled.
-        from openshard.history.steering import sync_block
+        from openshard.history import agent_control
+        from openshard.history import steering as steering_block
 
-        steering = sync_block((receipt.recorded_evidence or {}).get("steering"))
+        control = agent_control.sync_block((receipt.recorded_evidence or {}).get("agent_control"))
+        if control is not None:
+            d["agent_control"] = control
+        steering = steering_block.sync_block((receipt.recorded_evidence or {}).get("steering"))
         if steering is not None:
             d["steering"] = steering
     return d

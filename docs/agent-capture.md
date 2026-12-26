@@ -905,15 +905,14 @@ can be closed and independently verified in one step.
   in-process as a fallback. The fold-side translator never imports in the
   hook process while a service is reachable.
 * **Trust**: Codex runs project hooks only once it trusts the project
-  (`[projects.'<path>'] trust_level = "trusted"` in `$CODEX_HOME/config.toml`).
-  The first `codex exec` in a fresh repository writes that entry and
-  captures nothing; later sessions capture. `openshard doctor` (and
-  `--json`, `codex.hooks_trust`: `trusted|untrusted|partial|unknown`)
-  detects a missing entry, and `setup` / `capture install codex` print the
-  next step only when it is missing. Per-hook `[hooks.state.*]` entries only
-  come from interactive `/hooks` review: they are informational
-  (`codex.hooks_review`), and doctor adds a soft note when they are absent in
-  a trusted project. OpenShard does not recompute Codex's hash.
+  (`[projects.'<path>'] trust_level = "trusted"` in `$CODEX_HOME/config.toml`)
+  **and** the person has approved the hooks under `/hooks`
+  (`[hooks.state.*]` entries). Until then Codex skips them without a warning,
+  in `codex exec` too, and there is no Receipt (seen with 0.162.1 and
+  0.180.0). `setup` and `capture install codex` say so unless both are on
+  record, and `openshard doctor` gives it as the reason capture is not
+  verified (`--json`: `codex.hooks_trust`, `codex.hooks_review`). Openshard
+  never approves a hook for the person, and does not recompute Codex's hash.
 * **Commands**: `openshard setup` (when `codex` is on PATH),
   `openshard capture install codex`, `openshard capture uninstall codex`.
 
