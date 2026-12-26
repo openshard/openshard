@@ -961,6 +961,30 @@ def find_last_record(
         return _last_record(path, match, key, sure)
 
 
+def find_records_holding(path: Path, key: str, *, timeout: float = 1.0) -> list[dict]:
+    """Every well-formed record whose line holds *key* as a JSON string, oldest first.
+
+    Only those lines are parsed; the rest are scanned. Read and locked as
+    :func:`find_last_record` is with *sure*: :class:`KeySearchUnsureError` is
+    raised when ``load_history`` could find *key* in a line this scan cannot.
+    """
+    path = Path(path)
+    if not path.exists():
+        return []
+    try:
+        with history_file_lock(path, timeout=timeout):
+            return _records_holding(path, key)
+    except OSError:  # LockTimeoutError too
+        return _records_holding(path, key)
+
+
+def _records_holding(path: Path, key: str) -> list[dict]:
+    with path.open("rb") as fh:
+        lines = _lines_from_end(fh, os.fstat(fh.fileno()).st_size, None)
+        records = [_parse_line(raw) for _, raw in _lines_holding(lines, key)]
+    return [record for record in reversed(records) if record is not None]
+
+
 def _last_line_unterminated(path: Path) -> bool:
     """True when *path* is non-empty and does not end with a newline. Reads one byte."""
     try:

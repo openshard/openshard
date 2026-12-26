@@ -2872,11 +2872,12 @@ def shard_verify_last(as_json: bool) -> None:
               help="Machine-readable output (valid JSON only).")
 def shard_attempts(shard_id: str, as_json: bool) -> None:
     """List all Run/Attempts recorded under a Shard, in attempt order."""
-    from openshard.history.metrics import load_runs
     from openshard.history.run_attempt import build_run_attempt
     from openshard.history.shard_contract import build_shard
+    from openshard.history.store import history_holding
 
-    entries = [e for e in load_runs() if e.get("shard_id") == shard_id]
+    runs_path = Path.cwd() / ".openshard" / "runs.jsonl"
+    entries = [e for e in history_holding(runs_path, shard_id) if e.get("shard_id") == shard_id]
     if not entries:
         if as_json:
             click.echo(json.dumps(_machine_envelope(
@@ -6835,8 +6836,8 @@ def wrap_claude(
         run_wrapped_command,
         write_wrap_entry,
     )
-    from openshard.history.metrics import load_runs
     from openshard.history.run_attempt import UnknownShardError, resolve_shard_for_attempt
+    from openshard.history.store import history_holding
     from openshard.history.task_identity import is_task_id
 
     cwd = Path(repo_path) if repo_path else Path.cwd()
@@ -6852,7 +6853,7 @@ def wrap_claude(
     if shard_id:
         try:
             shard_id, attempt_number = resolve_shard_for_attempt(
-                shard_id, load_runs(cwd), "", None,
+                shard_id, history_holding(cwd / ".openshard" / "runs.jsonl", shard_id), "", None,
             )
         except UnknownShardError as exc:
             raise click.UsageError(str(exc))

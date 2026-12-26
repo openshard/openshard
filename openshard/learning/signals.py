@@ -1090,12 +1090,26 @@ def _index_observations(
 def read_entries(runs_path: Path) -> tuple[list[dict], int]:
     """(entries, unreadable line count) from a ``runs.jsonl``, most recent
     ``MAX_ENTRIES_SCANNED`` only. Never raises: a missing file is no history."""
+    return entries_from_lines(_stored_lines(runs_path))
+
+
+def _stored_lines(runs_path: Path) -> list[str]:
     try:
         with runs_path.open(encoding="utf-8", errors="replace") as fh:
-            lines = fh.readlines()
+            return fh.readlines()
     except OSError:
-        return [], 0
-    return entries_from_lines(lines)
+        return []
+
+
+def last_entry_by(runs_path: Path, *, executor: str) -> dict | None:
+    """The last of ``read_entries(runs_path)`` recorded by *executor*, parsing only lines that can be it."""
+    for line in reversed(_stored_lines(runs_path)[-MAX_ENTRIES_SCANNED:]):
+        if executor not in line and "\\u" not in line:  # JSON can spell a name otherwise only with an escape
+            continue
+        for entry in entries_from_lines([line])[0]:
+            if entry.get("executor") == executor:
+                return entry
+    return None
 
 
 def entries_from_lines(lines: list[str]) -> tuple[list[dict], int]:
