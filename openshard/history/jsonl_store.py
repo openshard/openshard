@@ -882,6 +882,16 @@ class KeySearchUnsureError(ValueError):
     """A line the key search passed may hold the record for a reader that parses every line."""
 
 
+def spells_with_escape(characters: str) -> re.Pattern[bytes]:
+    """Finds a JSON escape that spells one of the ASCII *characters*."""
+    return re.compile(rb"\\u00(?i:" + "|".join(sorted({f"{ord(c):02x}" for c in characters})).encode("ascii") + rb")")
+
+
+def plain_record(raw: bytes) -> dict | None:
+    """The record of the line *raw*, or None when it is torn or ``load_history`` may split or decode it differently."""
+    return _parse_line(raw) if _PLAIN_LINE.fullmatch(raw) else None
+
+
 def _lines_holding(lines: Iterator[tuple[int, bytes]], key: str) -> Iterator[tuple[int, bytes]]:
     """The *lines* holding *key*, raising :class:`KeySearchUnsureError` at the first line
     ``load_history`` could find *key* in and this search could not (or the reverse).
@@ -891,7 +901,7 @@ def _lines_holding(lines: Iterator[tuple[int, bytes]], key: str) -> Iterator[tup
     if not _PLAIN_KEY.fullmatch(key):
         raise KeySearchUnsureError("the key has more than one JSON spelling")
     needle = json.dumps(key).encode("utf-8")
-    escaped = re.compile(rb"\\u00(?i:" + "|".join(sorted({f"{ord(c):02x}" for c in key})).encode("ascii") + rb")")
+    escaped = spells_with_escape(key)
     for offset, raw in lines:
         if needle in raw:
             if not _PLAIN_LINE.fullmatch(raw):
@@ -959,6 +969,30 @@ def find_last_record(
             return _last_record(path, match, key, sure)
     except OSError:  # LockTimeoutError too
         return _last_record(path, match, key, sure)
+
+
+def find_records_holding(path: Path, key: str, *, timeout: float = 1.0) -> list[dict]:
+    """Every well-formed record whose line holds *key* as a JSON string, oldest first.
+
+    Only those lines are parsed; the rest are scanned. Read and locked as
+    :func:`find_last_record` is with *sure*: :class:`KeySearchUnsureError` is
+    raised when ``load_history`` could find *key* in a line this scan cannot.
+    """
+    path = Path(path)
+    if not path.exists():
+        return []
+    try:
+        with history_file_lock(path, timeout=timeout):
+            return _records_holding(path, key)
+    except OSError:  # LockTimeoutError too
+        return _records_holding(path, key)
+
+
+def _records_holding(path: Path, key: str) -> list[dict]:
+    with path.open("rb") as fh:
+        lines = _lines_from_end(fh, os.fstat(fh.fileno()).st_size, None)
+        records = [_parse_line(raw) for _, raw in _lines_holding(lines, key)]
+    return [record for record in reversed(records) if record is not None]
 
 
 def _last_line_unterminated(path: Path) -> bool:

@@ -2680,3 +2680,23 @@ def test_rebuilt_non_owner_keeps_transcript_usage_attributed_elsewhere(repo):
     again = ch._buffer_from_entry(entry, SID)
     again["transcript_path"] = str(transcript)
     assert "prompt_tokens" not in build_hook_entry(again, repo)
+
+
+def test_half_an_emoji_or_a_nul_never_costs_the_event(repo):
+    # An agent that cuts a long string can split an emoji in two. UTF-8 cannot hold the half
+    # that is left: the test run it was part of used to vanish, and the Receipt said "Not run".
+    broken = "\ud83d\x00"
+    _run(repo, "SessionStart", source="startup" + broken)
+    _run(repo, "UserPromptSubmit", prompt="Fix it " + broken)
+    ran = _run(
+        repo, "PostToolUse", tool_name="Bash", tool_input={"command": f"python -m pytest -q -k 'a{broken}'"},
+        tool_response={"stdout": "1 passed in 0.1s", "stderr": "", "interrupted": False},
+    )
+    _run(repo, "Stop")
+    _run(repo, "SessionEnd", reason="exit")
+    assert ran.action != "error"
+    raw = (repo / ".openshard" / "runs.jsonl").read_text(encoding="utf-8")
+    (record,) = [json.loads(line) for line in raw.splitlines()]
+    json.dumps(record, ensure_ascii=False).encode("utf-8")  # raises on a lone half
+    assert "\\u0000" not in raw and "\\ud83d" not in raw
+    assert record["verification_attempted"] is True

@@ -59,15 +59,17 @@ import datetime
 import hashlib
 import json
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from itertools import islice
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 from openshard.history.jsonl_store import (
     KeySearchUnsureError,
     _redo_path,
     amend_last_jsonl,
     find_last_record,
+    find_records_holding,
     history_file_lock,
 )
 from openshard.history.shard_hash import (
@@ -100,8 +102,11 @@ def _parse_record(line: str) -> dict | None:
 _READ_LOCK_TIMEOUT_SECONDS = 1.0
 
 
-def _read_settled(runs_path: Path) -> str:
-    """The file's text, read under the history lock so no in-place line update is half-seen.
+_Read = TypeVar("_Read")
+
+
+def settled_read(runs_path: Path, read: Callable[[Path], _Read]) -> _Read:
+    """What *read* makes of the file, run under the history lock so no in-place line update is half-seen.
 
     An upsert can overwrite a record's line where it is (``jsonl_store``); a
     reader without the lock could catch that line mid-write. The wait is
@@ -110,9 +115,14 @@ def _read_settled(runs_path: Path) -> str:
     """
     try:
         with history_file_lock(runs_path, timeout=_READ_LOCK_TIMEOUT_SECONDS):
-            return runs_path.read_text(encoding="utf-8")
+            return read(runs_path)
     except OSError:  # LockTimeoutError is an OSError too
-        return runs_path.read_text(encoding="utf-8")
+        return read(runs_path)
+
+
+def _read_settled(runs_path: Path) -> str:
+    """The file's text (see :func:`settled_read`)."""
+    return settled_read(runs_path, lambda path: path.read_text(encoding="utf-8"))
 
 
 # Two writes this close can carry the same mtime, so a file this fresh is always read again.
@@ -289,21 +299,53 @@ def newest_record(runs_path: Path, *, numbered: bool = False) -> tuple[int | Non
         text = _read_settled(runs_path)
     except OSError:
         return None
+    for record in _from_the_end(text):
+        index = _record_count(text) - 1 if numbered or not record.get("shard_id") else None
+        return index, record
+    return None
+
+
+def _from_the_end(text: str) -> Iterator[dict]:
+    """The records of *text* as ``load_history(coerce=False)`` gives them, last first, each parsed when asked for."""
     end = len(text)
     while end > 0:
         start = text.rfind("\n", 0, end - 1) + 1
         # splitlines, as load_history: it also ends a line at U+2028 and others.
         for line in reversed(text[start:end].splitlines()):
             record = _parse_record(line)
-            if record is None:
-                continue
-            index = None
-            if numbered or not record.get("shard_id"):
-                index = sum(_parse_record(each) is not None for each in text.splitlines()) - 1
-            record.pop(INTEGRITY_AS_STORED_FIELD, None)
-            return index, record
+            if record is not None:
+                record.pop(INTEGRITY_AS_STORED_FIELD, None)
+                yield record
         end = start
-    return None
+
+
+def _record_count(text: str) -> int:
+    return sum(_parse_record(line) is not None for line in text.splitlines())
+
+
+def newest_records(runs_path: Path, limit: int) -> list[dict]:
+    """``load_history(runs_path, coerce=False)[-limit:]`` for a *limit* of 1 or more, parsing only those records."""
+    return [record for _, record in newest_numbered_records(runs_path, limit, number=False)]
+
+
+def newest_numbered_records(runs_path: Path, limit: int, *, number: bool = True) -> list[tuple[int | None, dict]]:
+    """:func:`newest_records`, each with its index in the whole history if it has no ``shard_id`` to name it.
+
+    Finding an index means parsing every line, so the others get ``None``,
+    as in :func:`newest_record`. Without *number*, all do.
+    """
+    runs_path = Path(runs_path)
+    try:
+        if not runs_path.exists():
+            return []
+        text = _read_settled(runs_path)
+    except OSError:
+        return []
+    records = list(islice(_from_the_end(text), limit))[::-1]
+    if not number or all(record.get("shard_id") for record in records):
+        return [(None, record) for record in records]
+    first = _record_count(text) - len(records)
+    return [(None if record.get("shard_id") else first + n, record) for n, record in enumerate(records)]
 
 
 def last_record_naming(
@@ -335,6 +377,26 @@ def last_record_with_id(runs_path: Path, ref: str) -> tuple[int | None, dict] | 
     """The newest record whose receipt_id, shard_id or run_id is *ref* (see :func:`last_record_naming`)."""
     return last_record_naming(
         runs_path, ref, lambda r: ref in (r.get("receipt_id"), r.get("shard_id"), r.get("run_id")))
+
+
+def history_holding(runs_path: Path, key: str, *, coerce: bool = True) -> list[dict]:
+    """The records of ``load_history(runs_path, coerce=coerce)`` that hold *key* as a string value, or all of them.
+
+    For a reader that then picks its records by one stored id: every record
+    with that id is here, in order, without the rest being parsed. The whole
+    history is returned when that search is unsure, and when a record found
+    has no ``shard_id``, because such a record is named by its position in it.
+    """
+    runs_path = Path(runs_path)
+    try:
+        found = find_records_holding(runs_path, key)
+    except (OSError, KeySearchUnsureError):
+        return load_history(runs_path, coerce=coerce)
+    if not all(record.get("shard_id") for record in found):
+        return load_history(runs_path, coerce=coerce)
+    for record in found:
+        record.pop(INTEGRITY_AS_STORED_FIELD, None)
+    return [coerced_record(record) for record in found] if coerce else found
 
 
 def _utc_now_iso() -> str:

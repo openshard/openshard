@@ -119,6 +119,12 @@ Code turn is its own Receipt, eligible as soon as its `Stop` seals it
 its next 5-minute tick. Its `task_id` is sent with `task_grouping` (`session`
 when OpenShard grouped the session's turns, `explicit` when declared).
 
+One pass sends at most 50 Receipts, newest first, so new work does not wait
+behind a backlog. A cloud session's own Receipts go in the order they were
+made. While the Platform is taking them and more are waiting, the capture
+service starts the next pass 10 seconds later instead of at its next tick.
+Any backoff below still applies.
+
 ## How the Platform answers, and what happens next
 
 | Answer | Meaning | Local state |
@@ -128,7 +134,8 @@ when OpenShard grouped the session's turns, `explicit` when declared).
 | 409 conflict | different content already stored under this `receipt_id` | `conflict`; never retried |
 | 400 / 413 / 422 | payload refused (schema, size, privacy) | `rejected` with the error code and field paths; never retried |
 | 401 / 403 / 404 | the key, organisation or endpoint is wrong | link paused for an hour; `connect` clears it |
-| 429 / 5xx / unreachable | try later | flush stops; exponential backoff (1 min to 1 h) |
+| 500 while other Receipts go through | try this one later | only that Receipt waits (5 min to 1 h); the rest are sent |
+| 429 / other 5xx, three 500s in a row, or every send a 500 / unreachable | try later | flush stops; exponential backoff (1 min to 1 h). When no connection could be made at all, the wait ends as soon as one can |
 
 Local state lives in `.openshard/sync-outbox.jsonl`, one line per
 `receipt_id` that reached a decision. Pending work is not stored: it is
@@ -187,7 +194,7 @@ line (`evidence_hash`, `evidence_state`).
 | other 404 / 405 | this Platform predates the route; skipped quietly, Receipts keep syncing |
 | 409 / 400 / 422 | recorded once for this evidence set, not retried until the evidence changes |
 | 401 / 403 | the link is paused, as for Receipts |
-| 429 / 5xx / network | backoff, as for Receipts |
+| 429 / 5xx / network | as for Receipts |
 
 Evidence is sent only for a Receipt whose hosted copy is still the local
 one: a Receipt that is "changed locally" (below) gets none.
