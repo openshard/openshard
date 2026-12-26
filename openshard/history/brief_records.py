@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from openshard.history.shard_schema import coerce_shard_entry
-from openshard.history.store import _parse_record, _read_settled, coerced_record
+from openshard.history.store import _parse_record, coerced_record, settled_read
 
 # Every field read from a record before it is opened with ``whole_record``.
 # ``tests/test_brief_records.py`` fails when a reader uses one that is not here.
@@ -51,7 +51,8 @@ _ITEM_PARTS: dict[str, tuple[str, ...]] = {
 class BriefRecord(dict):
     """The ``BRIEF_FIELDS`` of one record, coerced as the whole record is, and its stored line."""
 
-    __slots__ = ("line",)
+    __slots__ = ("key", "line")
+    key: bytes  # digest of ``line``
     line: bytes
 
 
@@ -65,7 +66,7 @@ def _parts(name: str, value: Any) -> Any:
     return value
 
 
-def _brief(parsed: dict, line: bytes, strings: dict[str, str]) -> BriefRecord:
+def _brief(parsed: dict, line: bytes, key: bytes, strings: dict[str, str]) -> BriefRecord:
     # Coercion treats each top-level field on its own, so coercing these few
     # gives them the values they have in the whole coerced record.
     coerced = coerce_shard_entry({k: v for k, v in parsed.items() if k in BRIEF_FIELDS}, stamp_hash=False)
@@ -74,7 +75,7 @@ def _brief(parsed: dict, line: bytes, strings: dict[str, str]) -> BriefRecord:
         if name in BRIEF_FIELDS:
             value = _parts(name, value)
             record[name] = strings.setdefault(value, value) if isinstance(value, str) else value
-    record.line = line
+    record.key, record.line = key, line
     return record
 
 
@@ -105,39 +106,56 @@ def file_fingerprint(path: Path) -> tuple[int, int, int] | None:
 class BriefRecords:
     """The records of one history file, read again on every ``load``.
 
-    Only a line whose bytes were not there on the last load is parsed.
+    Only a line whose bytes were not there on the last load is parsed, and
+    the lines the file still starts with are only compared.
     """
 
     def __init__(self) -> None:
-        self._by_line: dict[bytes, BriefRecord] = {}
+        self._records: list[BriefRecord] = []
+
+    def _read(self, runs_path: Path) -> tuple[list[BriefRecord], str]:
+        """The records of the last load the file still starts with, and the text after them."""
+        same: list[BriefRecord] = []
+        with runs_path.open("rb") as fh:
+            at = 0
+            for record in self._records:
+                size = len(record.line) + 1
+                raw = fh.read(size)
+                if len(raw) != size or not raw.endswith(b"\n") or not raw.startswith(record.line):
+                    break
+                same.append(record)
+                at += size
+            fh.seek(at)
+            return same, fh.read().decode("utf-8")
 
     def load(self, runs_path: Path) -> list[dict]:
         """One ``BriefRecord`` for each record ``load_history`` would return, in the same order."""
-        previous, self._by_line = self._by_line, {}
+        previous = {record.key: record for record in self._records}
         try:
             if not runs_path.exists():
+                self._records = []
                 return []
-            lines = _read_settled(runs_path).splitlines()
+            records, text = settled_read(runs_path, self._read)
         except OSError:
+            self._records = []
             return []
+        lines = text.splitlines()
+        del text
         strings: dict[str, str] = {}
-        held: dict[bytes, BriefRecord] = {}
-        records: list[dict] = []
         lines.reverse()
         while lines:  # let go of each line's text as its bytes are kept
-            text = lines.pop()
-            line = text.encode("utf-8")
+            line_text = lines.pop()
+            line = line_text.encode("utf-8")
             key = hashlib.sha256(line).digest()
-            record = held.get(key) or previous.get(key)
+            record = previous.get(key)
             if record is None:
-                parsed = _parse_record(text)
+                parsed = _parse_record(line_text)
                 if parsed is None:
                     continue
-                record = _brief(parsed, line, strings)
-            held[key] = record
+                record = previous[key] = _brief(parsed, line, key, strings)
             records.append(record)
-        self._by_line = held
-        return records
+        self._records = records
+        return list(records)
 
 
 __all__ = ["BRIEF_FIELDS", "SETTLED_SECONDS", "BriefRecord", "BriefRecords", "file_fingerprint", "whole_record"]

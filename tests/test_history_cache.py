@@ -69,9 +69,9 @@ def test_same_answers_as_a_fresh_read_and_entries_are_never_mutated(root):
     expected = _answers(root, None)
     assert expected[4], "the fixture must exercise the task lookup"
     assert _answers(root, cache) == expected
-    held = copy.deepcopy(cache._records._by_line)
+    held = copy.deepcopy(cache._records._records)
     assert _answers(root, cache) == expected
-    assert cache._records._by_line == held
+    assert cache._records._records == held
 
 
 def test_unchanged_history_is_read_once(root):
