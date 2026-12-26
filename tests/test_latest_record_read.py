@@ -111,6 +111,26 @@ def test_newest_record_matches_on_random_histories(tmp_path) -> None:
         _assert_same_as_whole_load(_write(tmp_path, text))
 
 
+@pytest.mark.parametrize("block", [1, 2, 3, 7, 64])
+def test_a_block_that_ends_anywhere_reads_the_same(tmp_path, monkeypatch, block) -> None:
+    """Records, characters and damage cut by the end of a block, in the read from the end and the damage check."""
+    contents = [text.encode("utf-8") for text in HISTORIES.values() if isinstance(text, str) and len(text) < 2000]
+    contents += [A.encode() + bad + b"\n" + B.encode() + b"\n" for bad in (b"\xff", b"\xe6\xbc", b"\xed\xa0\x80")]
+    contents += [A.encode() + b"\n" + B.encode() + b"\n\xe6\xbc"]
+    for content in contents:
+        runs = _write(tmp_path, content)
+        monkeypatch.setattr(store, "_SCAN_BLOCK_BYTES", block)
+        monkeypatch.setattr(jsonl_store, "_SCAN_BLOCK_BYTES", block)
+        try:
+            load_history(runs)
+        except UnicodeDecodeError:
+            for numbered in (False, True):
+                with pytest.raises(UnicodeDecodeError):
+                    newest_record(runs, numbered=numbered)
+        else:
+            _assert_same_as_whole_load(runs)
+
+
 def test_a_huge_line_anywhere(tmp_path) -> None:
     huge = json.dumps(_rec(4, note="x" * 3_000_000))
     for lines in ([A, huge], [huge, A], [A, huge[:-1]]):
@@ -148,13 +168,13 @@ def test_the_read_holds_the_lock_and_goes_ahead_without_it_after_the_wait(tmp_pa
     monkeypatch.setattr(store, "_READ_LOCK_TIMEOUT_SECONDS", 0.05)
     runs = _write(tmp_path, A + "\n" + B + "\n")
     held: list[bool] = []
-    real = Path.read_text
+    real = store._from_the_end
 
-    def spy(path: Path, *args, **kwargs) -> str:
-        held.append(jsonl_store._intra_process_lock(jsonl_store._lock_path_for(path)).locked())
-        return real(path, *args, **kwargs)
+    def spy(fh):
+        held.append(jsonl_store._intra_process_lock(jsonl_store._lock_path_for(runs)).locked())
+        return real(fh)
 
-    monkeypatch.setattr(Path, "read_text", spy)
+    monkeypatch.setattr(store, "_from_the_end", spy)
     assert newest_record(runs) == (None, json.loads(B))
     assert held == [True]
     with history_file_lock(runs):
@@ -164,7 +184,7 @@ def test_the_read_holds_the_lock_and_goes_ahead_without_it_after_the_wait(tmp_pa
 @pytest.mark.parametrize(("content", "numbered"), [(BARE, False), (B, True)])
 def test_the_index_and_the_record_come_from_one_read(tmp_path, content, numbered) -> None:
     runs = _write(tmp_path, A + "\n" + content + "\n")
-    with patch.object(store, "_read_settled", wraps=store._read_settled) as read:
+    with patch.object(store, "settled_read", wraps=store.settled_read) as read:
         assert newest_record(runs, numbered=numbered) == (1, json.loads(content))
     assert read.call_count == 1
 

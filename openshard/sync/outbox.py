@@ -81,7 +81,7 @@ def load_outbox(root: Path) -> dict[str, dict]:
     try:
         if not path.exists():
             return out
-        text = path.read_text(encoding="utf-8")
+        text = path.read_bytes().decode("utf-8")
     except OSError:
         return out
     for line in text.splitlines():

@@ -170,7 +170,7 @@ def append_salts(history_dir: Path, *, receipt_id: str, statement_sha256: str,
 def find_salts(history_dir: Path, statement_sha256: str) -> dict | None:
     """The salts line of the seal whose Statement bytes hash to *statement_sha256*. Never raises."""
     try:
-        text = salts_path(history_dir).read_text(encoding="utf-8")
+        text = salts_path(history_dir).read_bytes().decode("utf-8")
     except (OSError, UnicodeDecodeError):
         return None
     for raw in reversed(text.splitlines()):
