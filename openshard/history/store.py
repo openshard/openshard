@@ -59,7 +59,8 @@ import datetime
 import hashlib
 import json
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from itertools import islice
 from pathlib import Path
 from typing import Any
 
@@ -289,21 +290,53 @@ def newest_record(runs_path: Path, *, numbered: bool = False) -> tuple[int | Non
         text = _read_settled(runs_path)
     except OSError:
         return None
+    for record in _from_the_end(text):
+        index = _record_count(text) - 1 if numbered or not record.get("shard_id") else None
+        return index, record
+    return None
+
+
+def _from_the_end(text: str) -> Iterator[dict]:
+    """The records of *text* as ``load_history(coerce=False)`` gives them, last first, each parsed when asked for."""
     end = len(text)
     while end > 0:
         start = text.rfind("\n", 0, end - 1) + 1
         # splitlines, as load_history: it also ends a line at U+2028 and others.
         for line in reversed(text[start:end].splitlines()):
             record = _parse_record(line)
-            if record is None:
-                continue
-            index = None
-            if numbered or not record.get("shard_id"):
-                index = sum(_parse_record(each) is not None for each in text.splitlines()) - 1
-            record.pop(INTEGRITY_AS_STORED_FIELD, None)
-            return index, record
+            if record is not None:
+                record.pop(INTEGRITY_AS_STORED_FIELD, None)
+                yield record
         end = start
-    return None
+
+
+def _record_count(text: str) -> int:
+    return sum(_parse_record(line) is not None for line in text.splitlines())
+
+
+def newest_records(runs_path: Path, limit: int) -> list[dict]:
+    """``load_history(runs_path, coerce=False)[-limit:]`` for a *limit* of 1 or more, parsing only those records."""
+    return [record for _, record in newest_numbered_records(runs_path, limit, number=False)]
+
+
+def newest_numbered_records(runs_path: Path, limit: int, *, number: bool = True) -> list[tuple[int | None, dict]]:
+    """:func:`newest_records`, each with its index in the whole history if it has no ``shard_id`` to name it.
+
+    Finding an index means parsing every line, so the others get ``None``,
+    as in :func:`newest_record`. Without *number*, all do.
+    """
+    runs_path = Path(runs_path)
+    try:
+        if not runs_path.exists():
+            return []
+        text = _read_settled(runs_path)
+    except OSError:
+        return []
+    records = list(islice(_from_the_end(text), limit))[::-1]
+    if not number or all(record.get("shard_id") for record in records):
+        return [(None, record) for record in records]
+    first = _record_count(text) - len(records)
+    return [(None if record.get("shard_id") else first + n, record) for n, record in enumerate(records)]
 
 
 def last_record_naming(
