@@ -28,6 +28,7 @@ from openshard.analysis.repo import (
     _detect_test_command,
 )
 from openshard.util.git import run_git
+from openshard.util.walk import paths_outside
 
 SCHEMA_VERSION = "1"
 SOURCE = "repo_map_v1"
@@ -214,13 +215,7 @@ def _walk_repo_map(root: Path) -> tuple[int, int, list[str], list[str], list[str
     perm_error = False
 
     try:
-        for p in root.rglob("*"):
-            try:
-                rel_parts = p.relative_to(root).parts
-            except ValueError:
-                continue
-            if any(part in _SKIP_DIRS for part in rel_parts):
-                continue
+        for p in paths_outside(root, _SKIP_DIRS):
             try:
                 if p.is_dir():
                     dir_count += 1

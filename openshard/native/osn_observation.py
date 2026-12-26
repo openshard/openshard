@@ -16,6 +16,7 @@ from openshard.native.context import (
     _OBS_MAX_TEST_FILES,
     OSNObservationPacket,
 )
+from openshard.util.walk import paths_outside
 
 # Noisy dirs to skip - mirrors analysis/repo.py _SKIP_DIRS with .codegraph added.
 # Defined locally to avoid depending on private internals of analysis/repo.py.
@@ -61,12 +62,9 @@ def _rel(path: Path, root: Path) -> str:
 def _walk_bounded(root: Path):
     """Yield (Path, rel_str) for non-noisy files under root, capped at _WALK_FILE_CAP."""
     count = 0
-    for p in root.rglob("*"):
+    for p in paths_outside(root, _OBS_SKIP_DIRS):
         if count >= _WALK_FILE_CAP:
             return
-        parts = p.relative_to(root).parts
-        if any(part in _OBS_SKIP_DIRS for part in parts):
-            continue
         if p.is_file():
             yield p, _rel(p, root)
             count += 1
