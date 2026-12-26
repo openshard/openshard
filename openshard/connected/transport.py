@@ -12,6 +12,7 @@ from openshard.sync.transport import (
     classify_evidence_status,
     classify_status,
 )
+from openshard.util.http import open_without_redirects
 from openshard.util.trouble import CaptureRefused, clear_trouble, note_trouble
 
 REFUSED_KIND = "cloud_capture_refused"
@@ -54,7 +55,7 @@ class ConnectedCaptureClient:
             },
         )
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:  # noqa: S310
+            with open_without_redirects(request, timeout=self.timeout) as response:
                 raw = response.read(_MAX_BODY_BYTES)
                 try:
                     parsed = json.loads(raw.decode("utf-8", "replace")) if raw else None

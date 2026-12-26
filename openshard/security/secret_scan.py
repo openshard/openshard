@@ -60,7 +60,17 @@ _PATTERNS: list[tuple[str, re.Pattern[str], int]] = [
     ),
     (
         "github_token",
-        re.compile(r"ghp_[A-Za-z0-9_]{20,}"),
+        re.compile(r"gh[oprsu]_[A-Za-z0-9_]{20,}"),
+        0,
+    ),
+    (
+        "slack_token",
+        re.compile(r"xox[abeoprs]-[A-Za-z0-9-]{10,}"),
+        0,
+    ),
+    (
+        "openshard_key",
+        re.compile(r"\bos[acfkmrs]_[A-Za-z0-9_-]{20,}"),
         0,
     ),
     (
