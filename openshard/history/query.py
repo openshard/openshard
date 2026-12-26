@@ -275,7 +275,8 @@ class HistoryCache:
     """Parsed history kept between calls by one long-lived reader (the MCP server).
 
     Every query otherwise reads, hash-checks and coerces the whole
-    ``runs.jsonl`` again. Pass one instance as ``cache=`` and each line is
+    ``runs.jsonl`` again. A command that shows only a few records also passes a
+    new one, to open just those. Pass one instance as ``cache=`` and each line is
     parsed once, for the few fields that find a record (``brief_records``); only
     records an answer shows are opened. Reading again happens only on change:
 
@@ -456,8 +457,8 @@ def recent_shards(
     The page is the same, but only the attempts of the Shards on it are
     hash-checked and coerced. The records are never changed.
     """
-    if stored is None:
-        groups = _load_groups(repo_path, repo)
+    if stored is None:  # a bounded page opens only its own records; every Shard needs them all
+        groups = _load_groups(repo_path, repo, None if limit is None else HistoryCache())
     else:
         # Grouping, order, counts and the repo filter use only top-level text and
         # numbers that coercion never drops, defaults or rewrites.
