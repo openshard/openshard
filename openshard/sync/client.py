@@ -8,6 +8,7 @@
   replay, so sending the same receipt twice is harmless.
 * A conflict or rejection is recorded once and never retried; an
   unreachable Platform stops the flush and starts an exponential backoff;
+  one item the Platform fails on (500) waits by itself (``sync/held.py``);
   an invalid key pauses the link until ``openshard sync connect`` runs again.
 * An open agent session is left alone until it ends or goes quiet
   (``envelope.eligibility``).
@@ -56,6 +57,7 @@ from openshard.sync.envelope import (
     rejected_optional_key,
     without_rejected,
 )
+from openshard.sync.held import ServerErrors
 from openshard.sync.known_records import KnownRecords
 from openshard.sync.quiet import QuietRepos, quiet_mark
 from openshard.util.trouble import note_trouble
@@ -320,6 +322,33 @@ def _persist_stale(root: Path, found: Discovery, records: dict[str, dict], link:
             note_trouble("upload", exc)
 
 
+def _not_waiting(candidates: list[Candidate], errors: ServerErrors) -> list[Candidate]:
+    return [c for c in candidates if not errors.waiting(c.receipt_id)]
+
+
+def _record_refusal(
+    root: Path, link: PlatformLink, receipt_id: str, result: _transport.SendResult, report: FlushReport,
+    previous: dict | None,
+) -> None:
+    """The Platform's final no: its content conflicts, or it is not acceptable. Recorded once."""
+    conflict = result.kind == _transport.KIND_CONFLICT
+    if conflict:
+        report.conflict += 1
+    else:
+        report.rejected += 1
+    report.pending -= 1
+    _outbox.put(root, _outbox.make_record(
+        receipt_id, _outbox.STATE_CONFLICT if conflict else _outbox.STATE_REJECTED,
+        endpoint=link.endpoint, organisation_id=link.organisation_id,
+        status=result.status, code=result.code, details=result.details, previous=previous,
+    ))
+
+
+def _stop_unavailable(report: FlushReport, env: dict | os._Environ, stamp: float | None) -> None:
+    _transport.record_failure(env, now=stamp)
+    report.stopped = "paused: unavailable"
+
+
 def flush(
     root: Path,
     *,
@@ -379,7 +408,8 @@ def flush(
         version = _version()
         stamp = now.timestamp() if now is not None else None
         advanced_osn = _advanced_osn_enabled()
-        for candidate in found.candidates[: max(0, int(limit))]:
+        errors = ServerErrors(link, "receipt", stamp)
+        for candidate in _not_waiting(found.candidates, errors)[: max(0, int(limit))]:
             try:
                 envelope = build_envelope(candidate.entry, candidate.index, core_version=version,
                                           multi_agent=advanced_osn)
@@ -405,6 +435,7 @@ def flush(
             report.sent += 1
             previous = records.get(candidate.receipt_id)
             if result.accepted:
+                errors.answered(candidate.receipt_id)
                 _transport.clear_backoff(env)
                 if result.kind == _transport.KIND_CREATED:
                     report.created += 1
@@ -418,30 +449,19 @@ def flush(
                     previous=previous,
                 ))
                 report.pending -= 1
-            elif result.kind == _transport.KIND_CONFLICT:
-                report.conflict += 1
-                report.pending -= 1
-                _outbox.put(root, _outbox.make_record(
-                    candidate.receipt_id, _outbox.STATE_CONFLICT,
-                    endpoint=link.endpoint, organisation_id=link.organisation_id,
-                    status=result.status, code=result.code, details=result.details, previous=previous,
-                ))
-            elif result.kind == _transport.KIND_REJECTED:
-                report.rejected += 1
-                report.pending -= 1
-                _outbox.put(root, _outbox.make_record(
-                    candidate.receipt_id, _outbox.STATE_REJECTED,
-                    endpoint=link.endpoint, organisation_id=link.organisation_id,
-                    status=result.status, code=result.code, details=result.details, previous=previous,
-                ))
+            elif result.kind in (_transport.KIND_CONFLICT, _transport.KIND_REJECTED):
+                errors.answered(candidate.receipt_id)
+                _record_refusal(root, link, candidate.receipt_id, result, report, previous)
             elif result.kind in _transport.LINK_KINDS:
                 _transport.record_link_failure(result.kind, env, now=now.timestamp() if now is not None else None)
                 report.stopped = f"paused: {result.kind}"
                 return report
-            else:
-                _transport.record_failure(env, now=now.timestamp() if now is not None else None)
-                report.stopped = "paused: unavailable"
+            elif not errors.carry_on(candidate.receipt_id, result):
+                _stop_unavailable(report, env, stamp)
                 return report
+        if not errors.finish():
+            _stop_unavailable(report, env, stamp)
+            return report
         _flush_evidence(root, link, sender, report, env=env, version=version, stamp=stamp, limit=limit,
                         receipt_ids=receipt_ids, reuse=reuse)
         _flush_usage(root, link, sender, report, env=env, version=version, stamp=stamp, limit=limit,
@@ -511,6 +531,7 @@ def _flush_evidence(
     records = _outbox.load_outbox(root)
     entries = _load(root, reuse)
     budget = max(0, int(limit))
+    errors = ServerErrors(link, "evidence", stamp)
     for index, entry in enumerate(entries):
         if budget <= 0:
             return
@@ -541,11 +562,15 @@ def _flush_evidence(
         if record.get("evidence_hash") == digest:
             _remember_decided(inputs, digest)
             continue  # already decided for exactly this evidence
+        if errors.waiting(rid):
+            continue
         result = send_evidence(rid, envelope)
         if result.kind == _transport.KIND_REJECTED and drop_check_origins(envelope):
             result = send_evidence(rid, envelope)  # a Platform that predates the guard label
         budget -= 1
         report.evidence_sent += 1
+        if result.accepted or result.kind in (_transport.KIND_CONFLICT, _transport.KIND_REJECTED):
+            errors.answered(rid)
         if result.accepted:
             _transport.clear_backoff(env)
             report.evidence_recorded += 1
@@ -566,10 +591,11 @@ def _flush_evidence(
             _transport.record_link_failure(result.kind, env, now=stamp)
             report.stopped = f"paused: {result.kind}"
             return
-        else:
-            _transport.record_failure(env, now=stamp)
-            report.stopped = "paused: unavailable"
+        elif not errors.carry_on(rid, result):
+            _stop_unavailable(report, env, stamp)
             return
+    if not errors.finish():
+        _stop_unavailable(report, env, stamp)
 
 
 def _poll_usage(
@@ -648,6 +674,7 @@ def _flush_usage(
         return
     named = AttestationIndex(attestations)
     budget = max(0, int(limit))
+    errors = ServerErrors(link, "usage", stamp)
     for entry in entries:
         if budget <= 0:
             return
@@ -669,9 +696,13 @@ def _flush_usage(
         digest = usage_hash(envelope)
         if record.get("usage_hash") == digest:
             continue
+        if errors.waiting(rid):
+            continue
         result = send_usage(rid, envelope)
         budget -= 1
         report.usage_sent += 1
+        if result.accepted or result.kind in (_transport.KIND_CONFLICT, _transport.KIND_REJECTED):
+            errors.answered(rid)
         if result.accepted:
             _transport.clear_backoff(env)
             report.usage_recorded += 1
@@ -693,10 +724,11 @@ def _flush_usage(
             _transport.record_link_failure(result.kind, env, now=stamp)
             report.stopped = f"paused: {result.kind}"
             return
-        else:
-            _transport.record_failure(env, now=stamp)
-            report.stopped = "paused: unavailable"
+        elif not errors.carry_on(rid, result):
+            _stop_unavailable(report, env, stamp)
             return
+    if not errors.finish():
+        _stop_unavailable(report, env, stamp)
 
 
 def status(root: Path, *, env: dict | os._Environ | None = None, now: datetime | None = None) -> dict[str, Any]:

@@ -637,6 +637,46 @@ class TestFlush:
         ok = client.flush(repo, env=env, transport=transport.RecordingPlatformTransport())
         assert ok.created == 2 and transport.in_backoff(env) is None
 
+    def test_one_receipt_the_platform_fails_on_does_not_hold_back_the_rest(self, repo, env, link):
+        for n in (1, 2, 3):
+            _session(repo, _sid(n))
+        bad = load_history(repo / RUNS)[1]["receipt_id"]
+
+        class FailsOnOne(transport.RecordingPlatformTransport):
+            def send(self, envelope):
+                super().send(envelope)
+                if envelope["receipt"]["receipt_id"] == bad:
+                    return SendResult("unavailable", 500, "internal_error")
+                return SendResult("created", 201)
+
+        rt = FailsOnOne()
+        now = datetime.now(UTC)
+        report = client.flush(repo, env=env, transport=rt, now=now)
+        assert (report.created, report.pending, report.stopped) == (2, 1, None)
+        assert bad not in outbox.load_outbox(repo)  # still waiting, never written off
+        assert transport.in_backoff(env) is None
+
+        # It waits by itself, so a new Receipt still goes straight out.
+        _session(repo, _sid(4))
+        assert client.flush(repo, env=env, transport=rt, now=now + timedelta(seconds=60)).created == 1
+        assert [e["receipt"]["receipt_id"] for e in rt.envelopes].count(bad) == 1
+
+        # Later it is tried again, alone, without pausing the link.
+        again = client.flush(repo, env=env, transport=rt, now=now + timedelta(seconds=400))
+        assert (again.sent, again.pending, again.stopped) == (1, 1, None)
+        fixed = client.flush(repo, env=env, transport=transport.RecordingPlatformTransport(), now=now + timedelta(hours=2))
+        assert (fixed.created, fixed.pending) == (1, 0)
+
+    def test_a_platform_that_fails_everything_is_an_outage(self, repo, env, link):
+        for n in range(1, 6):
+            _session(repo, _sid(n))
+        rt = transport.RecordingPlatformTransport([SendResult("unavailable", 500, "internal_error")])
+        report = client.flush(repo, env=env, transport=rt)
+        assert (report.sent, report.pending, report.stopped) == (3, 5, "paused: unavailable")
+        assert transport.in_backoff(env) == "unavailable" and outbox.load_outbox(repo) == {}
+        transport.clear_backoff(env)
+        assert client.flush(repo, env=env, transport=transport.RecordingPlatformTransport()).created == 5
+
     def test_bad_key_pauses_the_link_until_reconnect(self, repo, env, link):
         _session(repo, _sid(1))
         rt = transport.RecordingPlatformTransport([SendResult("unauthorized", 401, "unauthenticated")])
