@@ -354,7 +354,9 @@ last, a status event nobody wrote. The ask is read from the session's own
 transcript instead, from the messages before the agent's first reply
 (`adapters/opening_ask.py`); when that can't be read, the Receipt has no name
 (`capture.task_unnamed` on the turns after it) and the first prompt a hook
-does carry names the task. A task that ended
+does carry names the task. A first prompt that only answers something ("Yea",
+"Go ahead", a button pressed on a decision card) names nothing either
+(`history/short_reply.py`): the next turn's first real request does. A task that ended
 (a branch change, its pull request merged or closed) is not continued: the
 next prompt starts a new task and names it. Receipts sealed before this rule
 keep the excerpt they were sealed with; nothing is rewritten. GitHub-derived

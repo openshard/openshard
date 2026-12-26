@@ -262,6 +262,7 @@ from openshard.history.correlation import (
     record_herdr_terminals,
     stamp_record_correlation,
 )
+from openshard.history.short_reply import is_short_reply
 from openshard.history.task_identity import (
     EVIDENCE_DECLARED,
     TASK_CONTEXT_SOURCE_LAUNCH_ENV,
@@ -1183,6 +1184,13 @@ def _strip_pasted_wrapper(prompt: str) -> str:
     return _PASTED_CLOSE_RE.sub(" ", prompt[match.end():], count=1).strip()
 
 
+def naming_excerpt(prompt: str | None) -> str | None:
+    """The excerpt of a prompt that may name a task; None for one that only answers something ("Yea")."""
+    if isinstance(prompt, str) and is_short_reply(strip_transport_blocks(prompt)):
+        return None
+    return sanitize_task_excerpt(prompt)
+
+
 def sanitize_task_excerpt(prompt: str | None) -> str | None:
     """First-prompt excerpt used as the Shard task: scrubbed, bounded, or None."""
     if not isinstance(prompt, str) or not prompt.strip():
@@ -1549,7 +1557,7 @@ def reduce_hook_payload(payload: HookPayload, repo_root: Path) -> ReducedHookPay
     if payload.event == EVENT_USER_PROMPT_SUBMIT and fidelity.prompt_source(payload.prompt):
         reduced.attrs = {**reduced.attrs, "prompt_source": fidelity.PROMPT_SOURCE_AGENT_NOTIFICATION}
     elif payload.event == EVENT_USER_PROMPT_SUBMIT:
-        reduced.task_excerpt = sanitize_task_excerpt(payload.prompt)
+        reduced.task_excerpt = naming_excerpt(payload.prompt)
         reduced.prompt_facts = steering.prompt_facts(payload.prompt)  # classified here; the text is not queued
     elif payload.event in (EVENT_POST_TOOL_USE, EVENT_POST_TOOL_USE_FAILURE):
         tool = payload.tool_name or "unknown"

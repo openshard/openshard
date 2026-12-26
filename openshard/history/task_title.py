@@ -29,6 +29,8 @@ import threading
 from collections.abc import Callable, Mapping
 from typing import Protocol, runtime_checkable
 
+from openshard.history.short_reply import is_short_reply
+
 TITLE_MAX_CHARS = 60
 TITLE_MAX_WORDS = 9
 UNTITLED = "Untitled task"
@@ -95,6 +97,7 @@ def _strip_relay_frame(text: str) -> str:
 
 def _relayed_ask(text: str) -> str | None:
     """The person's own words in a relay, else its note; or a person's message in a wake. None without one.
+    When the person only answered ("Yes"), the note says what the work is.
 
     The frame escapes them (``Let&#39;s``)."""
     relay = _RE_RELAY.search(text)
@@ -102,11 +105,11 @@ def _relayed_ask(text: str) -> str | None:
         wake = _RE_WAKE_PERSON.search(text)
         return (html.unescape(wake.group("said").strip()) or None) if wake else None
     body = relay.group("body")
-    for part in (_RE_RELAY_PERSON, _RE_RELAY_NOTE):
-        said = "\n".join(m.group("said").strip() for m in part.finditer(body)).strip()
-        if said:
-            return html.unescape(said)
-    return None
+    person, note = (html.unescape("\n".join(m.group("said").strip() for m in part.finditer(body)).strip())
+                    for part in (_RE_RELAY_PERSON, _RE_RELAY_NOTE))
+    if person and not (note and is_short_reply(person)):
+        return person
+    return note or None
 
 
 _RE_TAG = re.compile(r"</?[A-Za-z][\w:-]*(?:\s[^<>]*)?/?>")
@@ -355,7 +358,7 @@ def derive_task_title(task: object) -> str:
             title = _title_from_sentence(sentence)
             if not title:
                 continue
-            if len(title.split()) >= 2:
+            if len(title.split()) >= 2 and not is_short_reply(sentence):
                 return title
             fallback = fallback or title
         return fallback or UNTITLED
