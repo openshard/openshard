@@ -10,11 +10,12 @@ name: PR Hygiene
 #   * the PR assigned to the maintainer (assignment failures fail the check);
 #   * repository merge settings that keep squash merges with the PR title
 #     only and delete the merged branch.
-# Runs from the base branch (pull_request_target), so the rules apply to
-# every PR as soon as they land on main.
+# Uses pull_request, because GitHub blocks pull_request_target in public
+# repositories. A pull request from a fork gets a read-only token, so there a
+# missing assignee is a warning, not a failure.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, reopened, synchronize, ready_for_review, assigned, unassigned]
 
 permissions:
@@ -42,7 +43,10 @@ jobs:
 
             // Assignment: assign, then verify. A failed assignment fails the check.
             let assignees = (pr.assignees ?? []).map((a) => a.login);
-            if (!assignees.includes(MAINTAINER)) {
+            const fromFork = pr.head.repo?.full_name !== `${owner}/${repo}`;
+            if (!assignees.includes(MAINTAINER) && fromFork) {
+              core.warning(`Assign ${MAINTAINER} by hand: this token cannot do it for a fork.`);
+            } else if (!assignees.includes(MAINTAINER)) {
               try {
                 await github.rest.issues.addAssignees({
                   owner, repo, issue_number: pr.number, assignees: [MAINTAINER],
