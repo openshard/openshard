@@ -297,3 +297,19 @@ def test_full_cli_defers_the_http_client_and_analytics_engine():
     loaded = set(result.stdout.split())
     assert "openshard.cli.main" in loaded
     assert not loaded & {"httpx", "duckdb"}
+
+
+def test_the_full_cli_looks_for_reference_cycles_less_often_and_a_hook_changes_nothing():
+    """Reading a long history spent up to 40% of its time searching for cycles that were not there."""
+    probe = ("import gc, sys; before = gc.get_threshold(); sys.argv = {argv!r}\n"
+             "from openshard.cli.entrypoint import main\n"
+             "try:\n    main()\nexcept SystemExit:\n    pass\n"
+             "print('THRESHOLD', gc.isenabled(), gc.get_threshold()[0] >= 50_000, gc.get_threshold() == before)\n")
+
+    def seen(*args: str) -> str:
+        code = probe.format(argv=["openshard", *args])
+        result = subprocess.run([sys.executable, "-c", code], input="", capture_output=True, text=True, timeout=30)
+        return result.stdout.splitlines()[-1]
+
+    assert seen("history", "--help") == "THRESHOLD True True False"
+    assert seen("--version") == "THRESHOLD True False True"

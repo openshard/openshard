@@ -291,6 +291,23 @@ def _try_commit_capture(argv: list[str]) -> bool:
     return True
 
 
+# ``gc.set_threshold`` values; Python's own first one is 700, or 2,000 in newer versions.
+_GC_THRESHOLDS = (50_000, 10, 10)
+
+
+def _collect_garbage_less_often() -> None:
+    """Look for reference cycles after 50,000 new objects rather than after a few hundred.
+
+    A command that reads a long history makes millions of objects and keeps
+    nearly all of them until it exits, so those searches found nothing and
+    took up to 40% of its time. Memory is still freed as usual when its last
+    reference goes; only cycles wait longer, and for a bounded number of objects.
+    """
+    import gc
+
+    gc.set_threshold(*_GC_THRESHOLDS)
+
+
 def main() -> None:
     _harden_stdio_encoding()
     if sys.argv[1:] == ["--version"]:
@@ -302,6 +319,7 @@ def main() -> None:
         return
     if _try_fast_path(sys.argv[1:]) or _try_git_hook(sys.argv[1:]) or _try_commit_capture(sys.argv[1:]):
         return
+    _collect_garbage_less_often()
     from openshard.cli.main import cli
 
     cli()
