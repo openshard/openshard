@@ -174,7 +174,7 @@ def verify_commit(
         return CommitRun(STATUS_NOT_SESSION_COMMIT)
     wait = UNATTENDED_LOCK_WAIT_SECONDS if unattended else None
     with history_file_lock(history_dir / "verify-commit.state", timeout=wait):
-        if unattended and commit_attested(load_attestations(history_dir), entry, sha):
+        if unattended and commit_attested(load_attestations(history_dir, entry), entry, sha):
             return CommitRun(STATUS_ALREADY_VERIFIED)
         planned, truncated = plan_commit(repo_root, config, entry, sha, base if base != sha else None)
         if on_plan is not None:

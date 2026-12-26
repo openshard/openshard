@@ -427,13 +427,34 @@ def _parse_lines(lines: list[str]) -> list[dict]:
     return out
 
 
-def read_sidecar(history_dir: Path) -> list[dict]:
-    """Every well-formed line of the sidecar (envelopes and not-signed notes). Never raises."""
+def _base64_spellings(key: bytes) -> list[str]:
+    """What the base64 of any bytes holding *key* contains: one of these, by where *key* starts."""
+    return [base64.b64encode(bytes(lead) + key).decode("ascii")[(lead * 8 + 5) // 6:(lead + len(key)) * 8 // 6]
+            for lead in range(3)]
+
+
+def _lines_naming(text: str, receipt_id: str) -> list[str]:
+    """The lines of *text* less those whose ``_line_receipt_id`` cannot be *receipt_id*.
+
+    A line names it in the open or in its base64 payload. JSON can spell an id
+    otherwise only with a backslash, so lines that may hold one are kept too.
+    """
+    marks = [receipt_id, "\\", *_base64_spellings(receipt_id.encode("utf-8")), *_base64_spellings(b"\\u00")]
+    marks = [mark for mark in marks if mark in text]
+    return [raw for raw in text.splitlines() if any(mark in raw for mark in marks)] if marks else []
+
+
+def read_sidecar(history_dir: Path, receipt_id: str | None = None) -> list[dict]:
+    """Every well-formed line of the sidecar (envelopes and not-signed notes). Never raises.
+
+    With *receipt_id*, lines that cannot be about that Receipt may be left out:
+    the caller still picks its own lines and finds the same ones.
+    """
     try:
         text = sidecar_path(history_dir).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return []
-    return _parse_lines(text.splitlines())
+    return _parse_lines(text.splitlines() if receipt_id is None else _lines_naming(text, receipt_id))
 
 
 def _line_receipt_id(line: dict) -> str | None:
@@ -562,7 +583,7 @@ def _note_not_signed(history_dir: Path, receipt_id: str, reason: str) -> SealOut
 def _append_not_signed(history_dir: Path, receipt_id: str, reason: str) -> SealOutcome:
     """Append a "not signed" line (caller holds the sidecar lock), unless the
     latest line for this Receipt already says the same thing."""
-    latest = _latest_line(read_sidecar(history_dir), receipt_id)
+    latest = _latest_line(read_sidecar(history_dir, receipt_id), receipt_id)
     if not (latest and latest.get("_type") == NOT_SIGNED_TYPE and latest.get("reason") == reason):
         _append_line(sidecar_path(history_dir), _not_signed_line(receipt_id, reason))
     return SealOutcome("not_signed", reason, receipt_id)
@@ -590,13 +611,13 @@ def _seal_one(history_dir: Path, runs_path: Path, receipt_id: str, *, amendment:
         integrity = verify_shard_hash(entry)["status"]
         if integrity == "missing":
             return SealOutcome("skipped", "no_content_hash", receipt_id)
-        previous = seals_for(read_sidecar(history_dir), receipt_id)
+        previous = seals_for(read_sidecar(history_dir, receipt_id), receipt_id)
         if amendment and not previous:
             return SealOutcome("skipped", "never_sealed", receipt_id)
         if integrity != "valid":
             return _append_not_signed(history_dir, receipt_id, "content_hash_mismatch")
         record_sha = record_digest(entry)
-        projection_sha = projection_digest(receipt_projection(entry, index, _attestations(history_dir)))
+        projection_sha = projection_digest(receipt_projection(entry, index, _attestations(history_dir, entry)))
         last = envelope_payload(previous[-1]) if previous else None
         if last is not None and (
             _subject_digest(last[1], f"record:{receipt_id}") == record_sha
@@ -660,7 +681,7 @@ def _seal_for_sync(history_dir: Path, receipt_id: str, record_hash: str, sync_sh
         index, entry = found
         if entry.get("content_hash") != record_hash:
             return SealOutcome("skipped", "record_changed_since_discovery", receipt_id)
-        lines = read_sidecar(history_dir)
+        lines = read_sidecar(history_dir, receipt_id)
         previous = seals_for(lines, receipt_id)
         if not previous:
             return SealOutcome("skipped", "never_sealed", receipt_id)
@@ -669,7 +690,7 @@ def _seal_for_sync(history_dir: Path, receipt_id: str, record_hash: str, sync_sh
         if verify_shard_hash(entry)["status"] != "valid":
             return _append_not_signed(history_dir, receipt_id, "content_hash_mismatch")
         record_sha = record_digest(entry)
-        projection_sha = projection_digest(receipt_projection(entry, index, _attestations(history_dir)))
+        projection_sha = projection_digest(receipt_projection(entry, index, _attestations(history_dir, entry)))
         last = envelope_payload(previous[-1])
         if last is not None and all(
             _subject_digest(last[1], name) == digest for name, digest in (
@@ -713,16 +734,16 @@ def _guarded(history_dir: Path, receipt_id: str, attempt: Callable[[], SealOutco
         return _note_not_signed(history_dir, receipt_id, f"seal_failed:{type(exc).__name__}")
 
 
-def _attestations(history_dir: Path) -> list[dict]:
+def _attestations(history_dir: Path, entry: dict | None = None) -> list[dict]:
     from openshard.verification.post_session import load_attestations
 
-    return load_attestations(history_dir)
+    return load_attestations(history_dir, entry)
 
 
 def _disabled(history_dir: Path, receipt_id: str) -> SealOutcome:
     """Signing is off. A Receipt sealed earlier gets a "not signed" line so its
     latest state reads as unsigned rather than as changed after sealing."""
-    if seals_for(read_sidecar(history_dir), receipt_id):
+    if seals_for(read_sidecar(history_dir, receipt_id), receipt_id):
         return _note_not_signed(history_dir, receipt_id, "signing_disabled")
     return SealOutcome("skipped", "signing_disabled", receipt_id)
 

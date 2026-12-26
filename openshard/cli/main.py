@@ -2223,7 +2223,7 @@ def _post_session_verification_for(entry: dict, log_path: Path) -> dict | None:
     try:
         from openshard.verification.post_session import latest_for_entry, load_attestations
 
-        return latest_for_entry(entry, load_attestations(log_path.parent))
+        return latest_for_entry(entry, load_attestations(log_path.parent, entry))
     except Exception:
         return None
 
