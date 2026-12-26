@@ -255,13 +255,26 @@ def load_config_safe(
         return dict(_DEFAULTS), False, resolved
 
 
+def _stored_config(path: Path) -> dict[str, Any]:
+    try:
+        return _load_yaml(path) if path.exists() else {}
+    except (OSError, ValueError, yaml.YAMLError):
+        return {}
+
+
 def save_config(config: dict[str, Any], path: str | os.PathLike | None = None) -> Path:
     """Write *config* as YAML, creating the parent directory if needed.
 
     Defaults to ``<cwd>/.openshard/config.yml`` (see :func:`config_search_path`).
-    Never writes secrets — API keys live only in the environment.
+    Never writes secrets — API keys live only in the environment. A config
+    loaded while no config file exists carries the environment's keys
+    (:func:`load_config`), so those are left out here unless the file being
+    written already held them.
     """
     target = Path(path) if path is not None else config_search_path()
+    stored = _stored_config(target)
+    injected = {f"{provider}_api_key" for env_var, provider in _KEY_VARS if os.environ.get(env_var)}
+    config = {k: v for k, v in config.items() if k not in injected or v == stored.get(k)}
     target.parent.mkdir(parents=True, exist_ok=True)
     with target.open("w", encoding="utf-8") as fh:
         yaml.safe_dump(config, fh, sort_keys=False, default_flow_style=False)
