@@ -12,12 +12,12 @@ import click
 _EXIT_REFUSED = 1
 
 
-def _history() -> tuple[Path, list[dict]]:
+def _history(limit: int | None = None) -> tuple[Path, list[dict]]:
+    from openshard.cli.run_entries import load_run_entries
     from openshard.history.locate import locate_history
-    from openshard.history.store import load_history
 
     loc = locate_history(with_identity=False)
-    return loc.root, load_history(loc.runs_path, coerce=False)
+    return loc.root, load_run_entries(loc.runs_path, limit)
 
 
 def _select(entries: list[dict], ref: str | None) -> tuple[int, dict] | None:
@@ -347,11 +347,8 @@ def usage_coverage(from_file: str | None, limit: int, required: tuple[str, ...],
             raise click.ClickException("Expected an array of receipts or a receipts object")
         rows = rows[:limit]
     else:
-        from openshard.history.locate import locate_history
-        from openshard.history.store import newest_records
-
-        loc = locate_history(with_identity=False)
-        rows = local_rows(newest_records(loc.runs_path, limit), load_usage_attestations(loc.root / ".openshard"))
+        root, entries = _history(limit)
+        rows = local_rows(entries, load_usage_attestations(root / ".openshard"))
     if not rows:
         raise click.ClickException("No receipts to check")
     result = coverage(rows, required)
