@@ -84,6 +84,11 @@ def test_a_bot_cannot_keep_the_job_running_forever(sender, minutes, queued, clea
     assert run(BODY + CODESMITH, sender, minutes, queued) == ([BODY] if cleaned else [])
 
 
+def test_a_push_starts_the_job():
+    """A pull request opened with a merge conflict starts no workflow until a push."""
+    assert "synchronize" in WORKFLOW[True]["pull_request"]["types"]
+
+
 def run(body, sender="User", minutes=0, queued=0):
     event = json.dumps({"body": body, "sender": sender, "minutes": minutes, "queued": queued})
     result = subprocess.run(["node", "-e", HARNESS % SCRIPT], input=event, text=True,
