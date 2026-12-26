@@ -312,6 +312,17 @@ class TestExecSearchRepo(unittest.TestCase):
         self.assertTrue(result.ok)
         self.assertLessEqual(result.metadata["matches"], 5)
 
+    def test_max_matches_holds_across_folders(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            for i in range(6):
+                (root / f"d{i}").mkdir()
+                (root / f"d{i}" / "a.py").write_text("match\nmatch\n")
+            result = _exec_search_repo(root, "match", max_matches=3)
+        self.assertEqual(result.metadata, {"matches": 3, "truncated": True})
+        self.assertEqual(len(result.output.splitlines()), 3)
+
     def test_truncated_flag_set_when_capped(self):
         import tempfile
         with tempfile.TemporaryDirectory() as td:

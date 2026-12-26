@@ -246,6 +246,9 @@ def _isolate_capture_service(tmp_path_factory, monkeypatch):
     # start a real detached ``openshard verify``. Tests of the trigger pass
     # their own env and spawner (tests/test_commit_verification.py).
     monkeypatch.setenv("OPENSHARD_NO_AUTO_VERIFY", "1")
+    # Nor a real detached ``remote flush``, which would outlive the test and
+    # try to reach the made-up Platform the test connected to.
+    monkeypatch.setenv("OPENSHARD_REMOTE_NO_SPAWN", "1")
     yield
 
 

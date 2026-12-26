@@ -182,3 +182,28 @@ def test_the_tables_do_not_depend_on_pandas_being_installed(tmp_path, monkeypatc
     pandas.DataFrame = pandas.Series = type("DataFrame", (), {})
     monkeypatch.setitem(sys.modules, "pandas", pandas)
     assert _load_tables(tmp_path) == without
+
+
+@pytest.mark.parametrize("stamp", ["garbage", "2026-02-30T10:00:00Z", "2026-13-01", "\ud800", 5])
+def test_one_bad_date_is_unknown_and_every_other_receipt_still_counts(tmp_path, stamp):
+    entries = [_entry(i) for i in range(3)]
+    entries[1]["timestamp"] = stamp
+    history = tmp_path / ".openshard" / "runs.jsonl"
+    history.parent.mkdir()
+    history.write_text("".join(json.dumps(e) + "\n" for e in entries), encoding="utf-8")
+    with ReceiptWarehouse(tmp_path) as warehouse:
+        dates = dict(warehouse.conn.execute("SELECT receipt_id, created_at::VARCHAR FROM receipts").fetchall())
+        assert warehouse.overview()["receipts"] == 3
+    assert dates.pop(entries[1]["receipt_id"]) is None
+    assert all(dates.values()) and len(dates) == 2
+
+
+@pytest.mark.parametrize("field", ["owner", "execution_model"])
+def test_text_the_tables_cannot_hold_does_not_stop_insights(tmp_path, field):
+    entries = [_entry(i) for i in range(3)]
+    entries[1][field] = "cut off \ud83d"
+    history = tmp_path / ".openshard" / "runs.jsonl"
+    history.parent.mkdir()
+    history.write_text("".join(json.dumps(e) + "\n" for e in entries), encoding="utf-8")
+    with ReceiptWarehouse(tmp_path) as warehouse:
+        assert warehouse.overview()["receipts"] == 3

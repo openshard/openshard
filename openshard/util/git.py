@@ -78,6 +78,28 @@ def run_git(
     return result.stdout if result.returncode == 0 else None
 
 
+_QUOTED = re.compile(r"\\([0-7]{3}|.)")
+_ESCAPES = {"a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13}
+
+
+def unquote_path(name: str) -> str:
+    """*name* as git shows it in a diff header, without the quoting.
+
+    Git puts a name with accents, quotes, backslashes or control characters
+    in double quotes and escapes them (``"caf\\303\\251.py"``).
+    """
+    if len(name) < 2 or name[0] != '"' or name[-1] != '"':
+        return name
+    raw, end = bytearray(), 1
+    for m in _QUOTED.finditer(name, 1, len(name) - 1):
+        raw += name[end:m.start()].encode("utf-8", "surrogatepass")
+        code = m.group(1)
+        raw.append(int(code, 8) & 0xFF if len(code) == 3 else _ESCAPES.get(code, ord(code) & 0xFF))
+        end = m.end()
+    raw += name[end:-1].encode("utf-8", "surrogatepass")
+    return raw.decode("utf-8", "replace")
+
+
 # Printable ASCII only: a line break would end a batch request early, and git
 # on macOS re-composes accented names in arguments but not on stdin.
 _BATCH_SPEC = re.compile(r"[ -~]+")

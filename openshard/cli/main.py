@@ -997,16 +997,9 @@ def report():
         click.echo("No run history found. Run 'openshard run' to get started.")
         return
 
-    entries: list[dict] = []
-    for line in log_path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            entries.append(json.loads(line))
-        except json.JSONDecodeError:
-            continue
+    from openshard.history.metrics import load_summary_runs
 
+    entries = load_summary_runs(log_path)
     if not entries:
         click.echo("No runs recorded yet.")
         return
@@ -1015,7 +1008,8 @@ def report():
     verify_passed = sum(1 for e in entries if e.get("verification_passed") is True)
     verify_failed = sum(1 for e in entries if e.get("verification_passed") is False)
     retry_count   = sum(1 for e in entries if e.get("retry_triggered") is True)
-    avg_duration  = sum(e.get("duration_seconds", 0) for e in entries) / total
+    durations     = [e["duration_seconds"] for e in entries if "duration_seconds" in e]
+    avg_duration  = sum(durations) / len(durations) if durations else 0.0
     total_tokens  = sum(e.get("total_tokens", 0) for e in entries)
     costs = [c for c in (run_cost_usd(e) for e in entries) if c is not None]
     total_cost    = sum(costs) if costs else None
@@ -1112,16 +1106,9 @@ def metrics():
         click.echo("No run history found. Run 'openshard run' to get started.")
         return
 
-    entries = []
-    for line in log_path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            entries.append(json.loads(line))
-        except json.JSONDecodeError:
-            continue
+    from openshard.history.metrics import load_summary_runs
 
+    entries = load_summary_runs(log_path)
     if not entries:
         click.echo("No runs recorded yet.")
         return

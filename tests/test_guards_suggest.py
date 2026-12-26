@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 from pathlib import Path
 
+import pytest
 from click.testing import CliRunner
 
 import openshard.util.git as git_util
@@ -85,6 +87,35 @@ def test_a_correction_in_a_file_with_spaces_in_its_name_is_found(tmp_path):
     _commit(repo, "my docs/how to.md", "v = 3\n", "fix", "2026-11-03T10:00:00Z")
     [c] = find_corrections(repo)
     assert (c.bad, c.files, c.lines_changed) == (bad, ["my docs/how to.md"], 1)
+
+
+@pytest.mark.parametrize("name", ["café.py", "日本/修復.py", 'say "hi".py', "back\\slash.py", "tab\there.py", "bell\a.py"])
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows refuses some of these names")
+def test_a_correction_in_a_file_whose_name_git_quotes_is_found(tmp_path, name):
+    _check_name(tmp_path, name)
+
+
+def test_a_correction_in_a_file_with_accents_in_its_name_is_found(tmp_path):
+    _check_name(tmp_path, "docs/日本 café.md")
+
+
+def _check_name(tmp_path: Path, name: str) -> None:
+    repo = _repo(tmp_path)
+    _commit(repo, name, "v = 1\n", "start", "2026-11-01T10:00:00Z")
+    bad = _commit(repo, name, "v = 2\n", AGENT, "2026-11-02T10:00:00Z")
+    _commit(repo, name, "v = 3\n", "fix", "2026-11-03T10:00:00Z")
+    [c] = find_corrections(repo)
+    assert (c.bad, c.files, c.lines_changed) == (bad, [name], 1)
+
+
+def test_a_removed_line_that_looks_like_a_file_header_hides_nothing(tmp_path):
+    """A removed ``-- note`` shows as ``--- note`` in the diff."""
+    repo = _repo(tmp_path)
+    _commit(repo, "q.sql", "one\n\ntwo\n\nthree\n", "start", "2026-11-01T10:00:00Z")
+    _commit(repo, "q.sql", "-- note\n\n-- a/other.sql\n\nagent\n", AGENT, "2026-11-02T10:00:00Z")
+    _commit(repo, "q.sql", "x\n\ny\n\nz\n", "fix", "2026-11-03T10:00:00Z")
+    [c] = find_corrections(repo)
+    assert (c.files, c.lines_changed) == (["q.sql"], 3)
 
 
 def _record_git(monkeypatch, fail=lambda args: False) -> list[list[str]]:

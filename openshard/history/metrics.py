@@ -22,6 +22,37 @@ def load_runs(repo_path: Path | None = None) -> list[dict]:
     return load_history((repo_path or Path.cwd()) / _LOG_PATH)
 
 
+# What ``metrics`` and ``report`` read from a record as text, and as a number.
+_SUMMARY_TEXT = ("timestamp", "task", "execution_model", "routing_category", "execution_profile")
+_SUMMARY_NUMBERS = ("duration_seconds", "total_tokens", "estimated_cost")
+
+
+def _is_amount(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and abs(value) < 1e15  # NaN is not
+
+
+def load_summary_runs(runs_path: Path) -> list[dict]:
+    """Records as stored, oldest first, for the summaries that add them up.
+
+    Lines that are not a record are skipped. A field of the wrong type is
+    left out of its record, so it reads as not recorded, and the rest of the
+    record still counts.
+    """
+    from openshard.history.store import load_history
+
+    runs = load_history(runs_path, coerce=False)
+    for run in runs:
+        bad = [k for k in _SUMMARY_TEXT if k in run and not isinstance(run[k], str)]
+        bad += [k for k in _SUMMARY_NUMBERS if k in run and not _is_amount(run[k])]
+        bad += [k for k in ("matched_skills",) if k in run and not isinstance(run[k], list)]
+        for key in bad:
+            del run[key]
+        for key in _SUMMARY_TEXT:
+            if key in run:  # half of a cut-off emoji cannot be printed
+                run[key] = run[key].encode("utf-8", "replace").decode("utf-8")
+    return runs
+
+
 def compute_model_stats(runs: list[dict]) -> dict[str, dict]:
     """Return per-model performance stats, sorted by runs_count descending."""
     accum: dict[str, dict] = defaultdict(lambda: {

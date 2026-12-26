@@ -105,17 +105,24 @@ def read_history(repo_root: Path, *, scan: int = DEFAULT_SCAN, rev: str = "HEAD"
 
 def _removed_ranges(repo_root: Path, parent: str, sha: str) -> dict[str, list[tuple[int, int]]]:
     """``{old path: [(start, count), ...]}``: lines of *parent* that *sha* changed or removed."""
-    from openshard.util.git import run_git
+    from openshard.util.git import run_git, unquote_path
 
     diff = run_git(Path(repo_root), ["diff", "-U0", "--no-color", "--no-renames", parent, sha])
     ranges: dict[str, list[tuple[int, int]]] = {}
     path: str | None = None
     hunks = 0
-    for line in (diff or "").splitlines():
-        if line.startswith("--- "):
+    in_header = False  # a removed "-- note" also starts with "--- ", but only after the first hunk
+    for line in (diff or "").split("\n"):
+        if line.startswith("diff --git "):
+            path, in_header = None, True
+        elif in_header and line.startswith("--- "):
             # git ends the header with a tab when the name has a space; a tab in a name is always quoted.
-            path = line[6:].removesuffix("\t") if line.startswith("--- a/") else None
-        elif line.startswith("@@") and path:
+            name = unquote_path(line[4:].removesuffix("\t"))
+            path = name[2:] if name.startswith("a/") else None
+        elif line.startswith("@@"):
+            in_header = False
+            if not path:
+                continue
             m = _HUNK.match(line)
             if not m:
                 continue
