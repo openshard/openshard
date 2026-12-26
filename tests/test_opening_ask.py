@@ -118,6 +118,20 @@ def test_without_a_transcript_the_first_real_prompt_names_the_task(repo):
     assert rows[-1]["task_title"] == "Check billing totals · turn 4"
 
 
+def test_a_prompt_with_no_words_of_its_own_leaves_the_name_to_the_next(repo):
+    _hook(repo, "SessionStart", source="startup")
+    empty = "<system-reminder>Today is Friday.</system-reminder>"
+    for prompt in (empty, empty, HUMAN, "And add a follow-up"):
+        _turn(repo, prompt)
+    rows = _rows(repo)
+    assert [r["capture"]["task_source"] for r in rows] == [
+        "not_captured", "task_title_and_turn", "first_user_prompt_excerpt", "task_title_and_turn"]
+    assert rows[2]["task"] == "Check the billing totals"
+    assert rows[3]["task_title"].startswith("Check billing totals")
+    kinds = [e["kind"] for r in rows for e in r["capture"]["steering"]["events"]]
+    assert kinds == ["initial_prompt", "follow_up", "follow_up", "follow_up"]
+
+
 def test_a_hooked_first_prompt_is_left_alone(repo):
     path = _transcript(repo, (HUMAN, False))
     _hook(repo, "SessionStart", path, source="startup")

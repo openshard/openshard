@@ -68,7 +68,11 @@ def strip_transport_blocks(text: str) -> str:
     a wrapper loses its closing tag, and the wrapper's words are then read as
     the task.
     """
-    return _strip_relay_frame(split_t3_sender_line(_RE_NOISE_BLOCK.sub(" ", text))[1])
+    rest = _RE_NOISE_BLOCK.sub(" ", text)
+    if not rest.strip():
+        # Claude can deliver a relayed message inside a reminder: what it asks is then all there is.
+        return _relayed_ask(text) or rest
+    return _strip_relay_frame(split_t3_sender_line(rest)[1])
 
 
 # A Claude project thread gets its work inside ``<relay from="...">``: the person's own
@@ -85,19 +89,24 @@ _RE_WAKE_PERSON = re.compile(
 
 
 def _strip_relay_frame(text: str) -> str:
-    """What a relayed prompt asks: the person's own words, else the note.
+    """What a relayed prompt asks; other text is unchanged."""
+    return _relayed_ask(text) or text
 
-    The frame escapes them (``Let&#39;s``). Other text is unchanged."""
+
+def _relayed_ask(text: str) -> str | None:
+    """The person's own words in a relay, else its note; or a person's message in a wake. None without one.
+
+    The frame escapes them (``Let&#39;s``)."""
     relay = _RE_RELAY.search(text)
     if relay is None:
         wake = _RE_WAKE_PERSON.search(text)
-        return html.unescape(wake.group("said").strip()) or text if wake else text
+        return (html.unescape(wake.group("said").strip()) or None) if wake else None
     body = relay.group("body")
     for part in (_RE_RELAY_PERSON, _RE_RELAY_NOTE):
         said = "\n".join(m.group("said").strip() for m in part.finditer(body)).strip()
         if said:
             return html.unescape(said)
-    return text
+    return None
 
 
 _RE_TAG = re.compile(r"</?[A-Za-z][\w:-]*(?:\s[^<>]*)?/?>")

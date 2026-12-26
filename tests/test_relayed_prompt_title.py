@@ -46,6 +46,18 @@ def test_a_persons_later_message_in_a_wake_is_the_task():
     assert _title(wake) == "Add retry to the upload"
 
 
+@pytest.mark.parametrize("ask,title", [
+    (NOTE, "Update changelog for the release"), (CITED + NOTE, "Fix login page on Safari")])
+def test_a_relay_inside_a_reminder_still_names_the_task(ask, title):
+    assert _title("<system-reminder>\n" + PREAMBLE + RELAY + ask + END + "\n</system-reminder>") == title
+
+
+def test_a_reminder_never_outranks_what_was_typed():
+    reminder = "<system-reminder>\n" + RELAY + NOTE + END + "\n</system-reminder>"
+    assert _title(reminder + "\nFix the login page") == "Fix login page"
+    assert sanitize_task_excerpt("<system-reminder>Today is Friday.</system-reminder>") is None
+
+
 def test_ordinary_text_is_unchanged():
     assert sanitize_task_excerpt("Explain how the relay from the server works") == (
         "Explain how the relay from the server works"
