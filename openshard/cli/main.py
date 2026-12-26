@@ -2554,6 +2554,7 @@ def context_cmd(task: tuple[str, ...], limit: int | None, repo_filter: str | Non
     from openshard.cli.visibility import context_json_body, render_context
     from openshard.history.query import (
         DEFAULT_CONTEXT_LIMIT,
+        HistoryCache,
         ranking_explanation,
         recent_shards,
         relevant_context,
@@ -2561,13 +2562,12 @@ def context_cmd(task: tuple[str, ...], limit: int | None, repo_filter: str | Non
 
     task_text = " ".join(task).strip()
     loc = _locate_history()
-    effective_limit = limit if limit is not None else DEFAULT_CONTEXT_LIMIT
     _t0 = time.perf_counter()
-    ctx = relevant_context(task_text, limit=effective_limit, repo=repo_filter, repo_path=loc.root)
+    ctx = relevant_context(task_text, limit=limit if limit is not None else DEFAULT_CONTEXT_LIMIT, repo=repo_filter,
+                           repo_path=loc.root, cache=HistoryCache())  # opens only the records shown
     _telemetry_emit("history.queried", command="context", results=len(ctx.matches),
                     duration_ms=int((time.perf_counter() - _t0) * 1000))
-    # relevant_context already counted every Shard it considered; only a blank
-    # task (which loads nothing) needs a separate count for an honest total.
+    # Only a blank task, which relevant_context loads nothing for, needs a separate count.
     total = ctx.total_shards if task_text else recent_shards(limit=0, repo=repo_filter, repo_path=loc.root).total_shards
     ranking = ranking_explanation()
 
@@ -2931,7 +2931,7 @@ def task_attempts(task_id: str, as_json: bool) -> None:
     Purely a read over stored task_id values -- never inferred from prompt
     text, timing or shard_id.
     """
-    from openshard.history.query import list_receipts_by_task
+    from openshard.history.query import HistoryCache, list_receipts_by_task
     from openshard.history.task_identity import is_task_id
 
     if not is_task_id(task_id):
@@ -2940,7 +2940,7 @@ def task_attempts(task_id: str, as_json: bool) -> None:
             "(expected 'task_' + UUIDv7 from 'openshard task new')."
         )
 
-    receipts = list_receipts_by_task(task_id)
+    receipts = list_receipts_by_task(task_id, cache=HistoryCache())  # opens only the task's records
     if as_json:
         click.echo(json.dumps(_machine_envelope(
             "task attempts", "ok", task_id=task_id,
