@@ -26,7 +26,9 @@ from openshard.osn.agent_loop import Observation, TurnState
 from openshard.osn.budget import BudgetLedger
 from openshard.osn.instructions import PROJECT_INSTRUCTIONS_SYSTEM_NOTE
 from openshard.osn.loop import FileWriteAction, LoopContext
+from openshard.policy.file_mutation import is_protected_path
 from openshard.providers.base import BaseProvider
+from openshard.security.paths import UnsafePathError, resolve_safe_repo_path
 
 MAX_ACTIONS = 10
 MAX_CONTENT_BYTES = 200_000
@@ -429,6 +431,17 @@ def _render_observation(obs: Observation) -> str:
     )
 
 
+def _plan_file_allowed(rel: str, repo_root: Path) -> bool:
+    """A file the plan names may be read for the model: inside the repository and not protected (.env, keys, .git)."""
+    if rel.startswith(("/", "../")) or "/../" in rel or is_protected_path(rel):
+        return False
+    try:
+        resolved = resolve_safe_repo_path(repo_root, rel).relative_to(repo_root.resolve()).as_posix()
+    except (UnsafePathError, ValueError):
+        return False
+    return not is_protected_path(resolved)
+
+
 def plan_context_files(plan: dict[str, Any] | None, repo_root: Path, already: list[str]) -> list[str]:
     """The plan's likely files worth showing on turn 1: existing, small, not already shown, at most a few.
 
@@ -444,7 +457,7 @@ def plan_context_files(plan: dict[str, Any] | None, repo_root: Path, already: li
         if not isinstance(raw, str) or not raw.strip():
             continue
         rel = raw.strip().replace("\\", "/")
-        if rel in seen or rel.startswith(("/", "../")) or "/../" in rel or ":" in rel:
+        if rel in seen or not _plan_file_allowed(rel, repo_root):
             continue
         p = repo_root / rel
         try:
@@ -471,7 +484,7 @@ def plan_outline_files(plan: dict[str, Any] | None, repo_root: Path, already: li
         if not isinstance(raw, str) or not raw.strip():
             continue
         rel = raw.strip().replace("\\", "/")
-        if rel in seen or rel.startswith(("/", "../")) or "/../" in rel or ":" in rel:
+        if rel in seen or not _plan_file_allowed(rel, repo_root):
             continue
         if not rel.lower().endswith(PY_SUFFIXES + JS_SUFFIXES):
             continue
