@@ -50,6 +50,7 @@ from typing import Any, Protocol
 
 from openshard.adapters.claude_capture_client import capture_home
 from openshard.sync.config import PlatformLink
+from openshard.util.http import open_without_redirects
 
 BACKOFF_FILENAME = "platform-sync.backoff.json"
 _BACKOFF_MIN_SECONDS = 60.0
@@ -246,7 +247,7 @@ class HttpsPlatformTransport:
             },
         )
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:  # noqa: S310 - https/loopback only
+            with open_without_redirects(request, timeout=self.timeout) as response:
                 return classify(int(response.status))
         except urllib.error.HTTPError as exc:
             try:
