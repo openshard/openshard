@@ -172,17 +172,19 @@ from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
-from openshard.adapters import claude_session_fidelity as fidelity
-from openshard.adapters import claude_stop_failure as stop_failure
 from openshard.adapters import (
+    agent_control_log,
     claude_subagents,
     codex_turn,
     command_reading,
     hook_approvals,
     merge_check,
+    opening_ask,
     steering,
     task_continuation,
 )
+from openshard.adapters import claude_session_fidelity as fidelity
+from openshard.adapters import claude_stop_failure as stop_failure
 from openshard.adapters import claude_turn_receipts as turns
 from openshard.adapters.agent_env import agent_host_or_none as _agent_host_or_none
 from openshard.adapters.agent_env import agent_provider_or_none as _agent_provider_or_none
@@ -221,6 +223,8 @@ from openshard.adapters.claude_git_outcome import (  # noqa: F401  (re-exported 
 from openshard.adapters.claude_hook_checks import (
     MAX_BUFFERED_CHECKS,
     MAX_CHECK_KEYS,
+    claude_echoed_exits,
+    claude_none_ran,
     claude_test_summary,
     hook_verification,
     record_checks,
@@ -498,6 +502,9 @@ class HookPayload:
     # ``passed`` / ``failed`` from pytest's summary line in the shell output
     # (see claude_hook_checks.claude_test_summary); never the output itself.
     test_summary: str | None = None
+    # Exit statuses the command printed for its own checks (claude_hook_checks.claude_echoed_exits).
+    echoed_exits: dict[int, int] | None = None
+    none_ran: bool = False  # the command's output says no test ran (claude_hook_checks.claude_none_ran)
     # Declared launch context (``OPENSHARD_TASK_ID``): set only by the capture
     # client / service from the launch environment or the dedicated capture
     # header -- never by a translator, never read out of the agent's own
@@ -688,9 +695,11 @@ def extract_hook_payload(data: Mapping[str, Any], *, event_override: str | None 
     command_outcome: str | None = None
     command_exit_code: int | None = None
     test_summary: str | None = None
+    exits: dict[int, int] | None = None
     if tool_name in COMMAND_TOOLS:
         command_outcome, command_exit_code = _claude_command_outcome(event, data, tool_input)
         test_summary = claude_test_summary(event, data, tool_input)
+        exits = claude_echoed_exits(event, data, tool_input)
 
     return HookPayload(
         event=event,
@@ -712,6 +721,8 @@ def extract_hook_payload(data: Mapping[str, Any], *, event_override: str | None 
         command_outcome=command_outcome,
         command_exit_code=command_exit_code,
         test_summary=test_summary,
+        echoed_exits=exits,
+        none_ran=tool_name in COMMAND_TOOLS and claude_none_ran(event, data),
         transcript_path=_valid_transcript_path(data.get("transcript_path"), session_id),
         model_id=_sanitize_model_id(_str_or_none(_hook_model(event, data), 200)),
         effort_level=_effort_level(data.get("effort", {}).get("level"))
@@ -1589,7 +1600,8 @@ def reduce_hook_payload(payload: HookPayload, repo_root: Path) -> ReducedHookPay
                 reduced.command_key = key  # only check-shaped commands need one (see _record_check)
                 reduced.check_commands = check_command_items(
                     command, lambda seg, k: _check_name(tool, seg, k), shell=shell_for_tool(tool),
-                    context=payload.cwd, test_summary=payload.test_summary)
+                    context=payload.cwd, test_summary=payload.test_summary,
+                    exits=payload.echoed_exits, none_ran=payload.none_ran)
                 if unread:
                     reduced.check_commands = command_reading.without_outcomes(reduced.check_commands)
             reduced.command_outcome = _command_outcome_or_none(payload.command_outcome)
@@ -1805,9 +1817,13 @@ def _apply_prompt(buf: dict, payload: ReducedHookPayload, repo_root: Path, now: 
         _append_event(buf, event_type="session.activity", action="agent notification delivered", status="unknown",
                       evidence="directly_observed", occurred_at=now,
                       metadata={"hook": payload.event, "notification_index": fidelity.note_agent_notification(buf)})
+        opening_ask.note_status_opening(buf)
         return "agent notification buffered", False, False
+    opening_ask.adopt(buf)
     buf["prompt_count"] = int(buf.get("prompt_count") or 0) + 1
     buf["first_prompt_at"] = buf.get("first_prompt_at") or now
+    if buf["prompt_count"] == 1 and payload.task_excerpt:
+        task_continuation.name_unnamed(buf)
     if buf["prompt_count"] == 1 and not task_continuation.continued(buf):
         # Only the prompt that starts a task names it; a later prompt's words never become a task.
         buf["task"] = buf.get("task") or payload.task_excerpt
@@ -3390,6 +3406,7 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
     if buf.get("correlation_conflicts"):
         entry["capture"]["correlation_conflicts"] = _stored_count(buf["correlation_conflicts"])
     _stamp_git_outcome(entry, buf)
+    agent_control_log.stamp(entry, buf, repo_root)  # what the control hook refused or sent to a person
     merge_check.stamp(entry, buf)  # finalisation-time comparison with the default branch, when made
     files_base = _stamp_files_base(entry, buf)  # set when the agent switched branch
     _stamp_line_counts(entry, repo_root, changed_files, files_source, files_truncated, base=files_base)
@@ -3483,12 +3500,9 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
             entry[REPO_IDENTITY_FIELD] = identity
     except Exception:
         pass
+    from openshard.learning import external
 
-    from openshard.learning.external import captured_learning
-
-    learning = captured_learning(repo_root, profile.key, str(buf.get("session_id") or ""), str(buf.get("started_at") or ""))
-    if learning is not None:
-        entry["learning"] = learning
+    external.stamp(entry, buf, repo_root, profile.key)
     steering.stamp(entry, buf)  # reads the session log's new lines first, so it may stage Events
     entry["events"] = [dict(e) for e in buf["events"] if isinstance(e, dict)] + file_events
     stamp_gaming_signals(entry, buf, repo_root)  # observations only; never changes the verdict
@@ -3505,6 +3519,7 @@ def _fold(buf: dict, repo_root: Path, *, finalize: bool = False) -> tuple[dict, 
     """
     from openshard.history.jsonl_store import upsert_jsonl_with
 
+    opening_ask.adopt(buf)
     fidelity.flush_event_archive(repo_root / ".openshard", buf)  # the record counts only what the log holds
     fidelity.note_coverage_gaps(buf, repo_root)  # transcript work no hook delivered, judged at settled points
     if finalize:

@@ -14,7 +14,6 @@ from click.testing import CliRunner
 from openshard.adapters.agent_setup import detect_codex_integration, install_agent
 from openshard.adapters.codex_hooks_install import HOOK_EVENTS, HOOKS_RELPATH, install_codex_hooks
 from openshard.adapters.codex_trust import (
-    HOOKS_REVIEW_NOTE,
     HOOKS_TRUST_NEXT_STEP,
     codex_hook_trust,
 )
@@ -126,7 +125,7 @@ def test_doctor_text_and_json(repo, home, monkeypatch):
         as_json = runner.invoke(cli, ["doctor", "--json", "--repo-path", str(repo)])
         _write_config(home, repo, HOOK_EVENTS)
         ok = runner.invoke(cli, ["doctor", "--repo-path", str(repo)])
-    assert HOOKS_TRUST_NEXT_STEP not in unknown.output
+    assert HOOKS_TRUST_NEXT_STEP not in unknown.output  # no Codex config to read: doctor claims nothing
     assert HOOKS_TRUST_NEXT_STEP in warned.output
     assert json.loads(as_json.output)["codex"]["hooks_trust"] == "untrusted"
     assert HOOKS_TRUST_NEXT_STEP not in ok.output
@@ -141,9 +140,11 @@ def test_install_hint_is_conditional(tmp_path, home, monkeypatch):
     _write_config(home, r, HOOK_EVENTS)
     again = install_agent("codex", repo_root=r)
     assert HOOKS_TRUST_NEXT_STEP not in again.next_steps
-    # Codex config unreadable: no claim either way.
+    # A trusted project whose hooks nobody approved, and no Codex config at all: no approval to show.
+    _trust_project(home, str(r.resolve()))
+    assert HOOKS_TRUST_NEXT_STEP in install_agent("codex", repo_root=r).next_steps
     (home / "config.toml").unlink()
-    assert HOOKS_TRUST_NEXT_STEP not in install_agent("codex", repo_root=r).next_steps
+    assert HOOKS_TRUST_NEXT_STEP in install_agent("codex", repo_root=r).next_steps
 
 
 def _trust_project(home: Path, path_text: str) -> None:
@@ -175,16 +176,26 @@ def test_untrusted_project_level_trust_other_path(repo, home, tmp_path):
     assert codex_hook_trust(repo, env=_env(home)) == "untrusted"
 
 
-def test_trusted_but_unreviewed_is_not_a_blocker(repo, home, monkeypatch):
-    # Seen live: a trusted project captured through `codex exec` with no /hooks review recorded,
-    # so doctor raises nothing; the review state stays available in --json.
+def test_a_trusted_project_with_unapproved_hooks_is_a_blocker(repo, home, monkeypatch):
+    """Seen live with codex-cli 0.162.1 and 0.180.0: Codex skips the hooks, silently, and there is no Receipt."""
     monkeypatch.setenv("CODEX_HOME", str(home))
     _trust_project(home, str(repo.resolve()))
-    with patch("shutil.which", side_effect=_which):
-        out = CliRunner().invoke(cli, ["doctor", "--repo-path", str(repo)])
-        data = CliRunner().invoke(cli, ["doctor", "--json", "--repo-path", str(repo)])
-    assert HOOKS_TRUST_NEXT_STEP not in out.output
-    assert '"hooks_review": "unreviewed"' in data.output
+    out, codex = _doctor(repo, home, monkeypatch)
+    assert f"✗ Capture verified ({HOOKS_TRUST_NEXT_STEP})" in out
+    assert (codex["hooks_trust"], codex["hooks_review"], codex["capture_verified"]) == ("trusted", "unreviewed", False)
+
+
+def test_install_does_not_promise_receipts_before_the_hooks_are_approved(repo, home, monkeypatch):
+    monkeypatch.setenv("CODEX_HOME", str(home))
+    install = ["capture", "install", "codex", "--repo-path", str(repo)]
+    _trust_project(home, str(repo.resolve()))
+    before = CliRunner().invoke(cli, install).output
+    assert HOOKS_TRUST_NEXT_STEP in before and "now recorded" not in before
+    _write_config(home, repo, HOOK_EVENTS)
+    with (home / "config.toml").open("a", encoding="utf-8") as fh:
+        fh.write(f"[projects.'{repo.resolve()}']\ntrust_level = 'trusted'\n")
+    after = CliRunner().invoke(cli, install).output
+    assert HOOKS_TRUST_NEXT_STEP not in after and "are now recorded" in after
 
 
 # --- "Capture verified" needs a hook capture newer than the hooks file -----------------------
@@ -242,12 +253,11 @@ def test_fresh_hook_record_is_verified(repo, home, monkeypatch):
     out, codex = _doctor(repo, home, monkeypatch)
     assert "✓ Capture verified" in out and "use Codex normally" in out
     assert codex["capture_verified"] is True and codex["capture_unverified_reason"] is None
-    assert HOOKS_REVIEW_NOTE not in out  # reviewed: no warning
+    assert HOOKS_TRUST_NEXT_STEP not in out  # approved: no warning
 
 
-def test_unreviewed_hooks_warn_to_run_hooks_review(repo, home, monkeypatch):
+def test_hooks_that_lost_their_approval_still_warn_after_a_capture(repo, home, monkeypatch):
     _trust_project(home, str(repo.resolve()))
-    out, codex = _doctor(repo, home, monkeypatch)
-    assert codex["hooks_review"] == "unreviewed"
-    assert f"  ! {HOOKS_REVIEW_NOTE}" in out
-    assert "run `/hooks` in Codex and approve them" in out
+    _write_runs(repo, _hook_record(datetime.now(UTC).isoformat()))
+    out, _codex = _doctor(repo, home, monkeypatch)
+    assert "✓ Capture verified" in out and f"  ! {HOOKS_TRUST_NEXT_STEP}" in out

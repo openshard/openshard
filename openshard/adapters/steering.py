@@ -241,6 +241,8 @@ _LOG_READ_BYTES = 16 * 1024 * 1024  # read in chunks of this size (bounded memor
 _LOG_MAX_BYTES = 256 * 1024 * 1024
 _LOG_MAX_LINE = 2_000_000
 _QUEUE_MATCH_SECONDS = 5.0
+_QUEUE_WAIT_SECONDS = 0.1  # a prompt sent while idle is taken off the queue within a few milliseconds
+_UNCOUNTED_KEYS = ("queued_uncounted", "dequeued_uncounted")  # handed on from one turn's Receipt to the next
 _DUPLICATE_SECONDS = 5.0
 _PROMPT_KEYS = ("intent", "confidence", "rule", "chars")
 
@@ -305,6 +307,13 @@ def _state(buf: dict) -> dict:
         if not isinstance(state.get(key), list):
             state[key] = []
     return state
+
+
+def _uncounted(raw: object) -> list[dict]:
+    """Messages seen in Claude's queue whose text only a later line or prompt shows: ``typed``, ``framed`` (it
+    opens with a tag, so who wrote it is the hook's to say) and, once taken off the queue, ``at``."""
+    return [dict(m) for m in raw if isinstance(m, Mapping) and isinstance(m.get("typed"), str)
+            and isinstance(m.get("at", ""), str)][-_MAX_DEQUEUES:] if isinstance(raw, list) else []
 
 
 def _agent(buf: Mapping[str, Any]) -> str:
@@ -446,7 +455,7 @@ def _note_prompt(buf: dict, facts: dict | None, repo_root: Path, now: str, promp
     # so the same tool running later is not its answer.
     state.pop("pending_permission", None)
     event: dict[str, Any] = {"at": now, "turn_index": _turn_index(buf, opening=True), "source": SOURCE_HOOK}
-    if not earlier and buf.get("start_source") not in ("turn", "resume"):
+    if not earlier and (buf.get("task_opened_by_prompt") is True or buf.get("start_source") not in ("turn", "resume")):
         event.update(kind=KIND_INITIAL, after="none")
     else:
         event["kind"] = KIND_FOLLOW_UP
@@ -477,6 +486,18 @@ def _note_prompt(buf: dict, facts: dict | None, repo_root: Path, now: str, promp
     state["turn_open"] = True
     state.pop("prompts_before", None)
     note_work_resumed(buf, repo_root, now)
+
+
+def note_opening_ask(buf: dict, facts: dict | None, at: str) -> None:
+    """The first prompt, read from the session's log because no hook carried it (``opening_ask``)."""
+    state = _state(buf)
+    if state.get("prompts_before") or any(e.get("kind") in (KIND_INITIAL, KIND_FOLLOW_UP) for e in state["events"]):
+        return
+    event: dict[str, Any] = {"at": at, "turn_index": 1, "source": SOURCE_TRANSCRIPT,
+                             "kind": KIND_INITIAL, "after": "none"}
+    if facts is not None:
+        event.update(prompt_chars=facts["chars"], **_origin(facts))
+    _add(buf, event)
 
 
 def note_work_resumed(buf: dict, repo_root: Path, now: str) -> None:
@@ -629,6 +650,8 @@ def inherit(buf: dict, persisted: Mapping[str, Any]) -> None:
             state["inherited_end"] = end  # a log line before it is an earlier Receipt's
             state["turn_open"] = False
             state["last_turn_failed_check"] = previous.get("last_turn_failed_check") is True
+            for key in _UNCOUNTED_KEYS:
+                state[key] = _uncounted(previous.get(key))
 
 
 def restore(buf: dict, persisted: Mapping[str, Any]) -> None:
@@ -978,25 +1001,87 @@ def _claude_queue_operation(buf: dict, record: Mapping[str, Any], at: str, *, be
     if operation == "enqueue":
         content = record.get("content")
         text = content if isinstance(content, str) else None
-        if text is not None and text.lstrip().startswith(("<", "/")):
-            return  # a slash command or harness plumbing, not a message to the agent
-        if not _turn_running(buf, at):
+        framed = text is not None and text.lstrip().startswith(("<", "/"))
+        if not _turn_running(buf, at) or _opened_the_turn(state, at, text):
             # The prompt that opens the next turn, passed through the queue (``claude -p``, ``--continue``):
             # it is that turn's initial prompt or follow-up, already recorded from the hook.
             idle = state.get("idle_enqueues")
             state["idle_enqueues"] = ((idle if isinstance(idle, list) else []) + [at])[-_MAX_DEQUEUES:]
             return
-        if not before_start:  # typed during an earlier Receipt's turn: counted there
+        sealed = str(state.get("inherited_end") or "")[:19]
+        by_hook = text is None or framed
+        if before_start and (not by_hook or not sealed or at[:19] < sealed):
+            return  # typed during an earlier Receipt's turn: counted there, or handed on by ``inherit``
+        if by_hook:
+            # Sent as content blocks (Agent SDK, ``--input-format stream-json``), so this line leaves the text out;
+            # or a slash command, harness plumbing or another session's message, which only its hook can count.
+            pending = _uncounted(state.get("queued_uncounted"))
+            if all(m["typed"] != at for m in pending + _uncounted(state.get("dequeued_uncounted"))):
+                harness = framed and str(text).lstrip().startswith(("/", "<task-notification>"))  # nobody's message
+                state["queued_uncounted"] = (pending + [{"typed": at, "framed": framed, "harness": harness}])[-_MAX_DEQUEUES:]
+        else:
             _interjection(buf, at, text)
+    elif operation == "remove":
+        _delivered_mid_turn(buf, record.get("content"), at)
     elif operation == "dequeue":
         raw_idle = state.get("idle_enqueues")
-        waiting: list = raw_idle if isinstance(raw_idle, list) else []
+        waiting = raw_idle if isinstance(raw_idle, list) else []
         for queued in waiting:
             gap = _seconds(queued, at)
             if gap is not None and 0 <= gap <= _QUEUE_MATCH_SECONDS:
                 waiting.remove(queued)  # that prompt taken off the queue: not a message typed mid-turn
                 return
+        dequeued, pending = _uncounted(state.get("dequeued_uncounted")), _uncounted(state.get("queued_uncounted"))
+        if any(m.get("at") == at for m in dequeued):
+            return  # read before the last Receipt was sealed, and handed on by ``inherit``
+        if pending:
+            state["queued_uncounted"] = pending[1:]
+            if not pending[0].get("harness") and _sent_mid_task(state, pending[0]["typed"], at) is not False:
+                state["dequeued_uncounted"] = (dequeued + [{**pending[0], "at": at}])[-_MAX_DEQUEUES:]
+            return
         state["dequeues"] = (state["dequeues"] + [at])[-_MAX_DEQUEUES:]
+
+
+def _sent_mid_task(state: Mapping[str, Any], typed: str, taken: str) -> bool | None:
+    """Whether a message *typed* then and *taken* off the queue later was sent before the turn in between ended.
+    None when that is not known: turn ends are whole seconds, and it waited in the queue in that same second."""
+    ends = [str(e)[:19] for e in [state.get("inherited_end"), *(t.get("at") for t in state["turn_ends"])]
+            if e and str(e)[:19] <= taken[:19]]  # a later end is that message's own turn's
+    if any(typed[:19] < end for end in ends):
+        return True
+    return None if typed[:19] in ends and (_seconds(typed, taken) or 0) >= _QUEUE_WAIT_SECONDS else False
+
+
+def _delivered_mid_turn(buf: dict, content: object, at: str) -> None:
+    """A queued message handed to Claude inside the running turn. Its prompt hook fires then too, just before
+    this line, so what was typed, when, is kept for ``_mark_from_queue`` to match that hook's follow-up."""
+    state = _state(buf)
+    text = content if isinstance(content, str) else ""
+    delivered = state.get("delivered")
+    delivered = delivered if isinstance(delivered, list) else []
+    taken = [d["typed"] for d in delivered]
+    typed = next((e["at"] for e in state["events"] if e.get("kind") == KIND_INTERJECTION and e["at"] <= at
+                  and e.get("prompt_chars") == len(text) and e["at"] not in taken), None)
+    if typed is None:
+        framed = text.lstrip().startswith(("<", "/"))
+        pending = _uncounted(state.get("queued_uncounted"))
+        found = next((m for m in pending if m.get("framed") is framed), pending[0] if framed and pending else None)
+        if found is None:
+            return
+        pending.remove(found)
+        typed, state["queued_uncounted"] = found["typed"], pending
+        if framed or not text.strip():
+            return  # not counted here, only by its hook
+        _interjection(buf, typed, text)
+    state["delivered"] = (delivered + [{"typed": typed, "at": at, "chars": len(text)}])[-_MAX_DEQUEUES:]
+
+
+def _opened_the_turn(state: Mapping[str, Any], at: str, text: str | None) -> bool:
+    """Whether the message queued at *at* is the prompt a hook recorded in that same second. Hook times are
+    whole seconds, so a prompt queued just before its hook can look as if it came after it."""
+    return text is not None and any(
+        e.get("kind") in (KIND_INITIAL, KIND_FOLLOW_UP) and e.get("prompt_chars") == len(text)
+        and str(e.get("at"))[:19] == at[:19] for e in state["events"])
 
 
 def _turn_running(buf: dict, at: str) -> bool:
@@ -1169,16 +1254,47 @@ def _settle_after_interrupt(buf: dict) -> None:
 
 
 def _mark_from_queue(buf: dict) -> None:
-    """A follow-up delivered from the queue was typed (and counted) as an interjection already."""
+    """A follow-up delivered from the queue was typed (and counted) as an interjection already. One whose text
+    only this prompt shows is counted now, as the interjection it was, at the time it was sent."""
     state = _state(buf)
-    for event in state["events"]:
+    for event in list(state["events"]):
         if event.get("kind") != KIND_FOLLOW_UP or event.get("from_queue"):
+            continue
+        if _take_uncounted(buf, event):
             continue
         for dequeued in state["dequeues"]:
             gap = _seconds(dequeued, event.get("at"))
             if gap is not None and -1.0 <= gap <= _QUEUE_MATCH_SECONDS:
                 event["from_queue"] = True
                 break
+        else:
+            hook = str(event.get("at"))[:19]  # whole seconds
+            for sent in state.get("delivered") or []:
+                if sent["chars"] == event.get("prompt_chars") and sent["typed"][:19] <= hook <= sent["at"][:19]:
+                    event["from_queue"] = True
+                    state["delivered"].remove(sent)  # one delivery is one follow-up
+                    break
+
+
+def _take_uncounted(buf: dict, event: dict) -> bool:
+    """Match *event*, a follow-up, to a message that waited in the queue without its text; True when one was it."""
+    state = _state(buf)
+    waited = _uncounted(state.get("dequeued_uncounted"))
+    for sent in waited:
+        gap = _seconds(sent.get("at"), event.get("at"))
+        if gap is None or not -1.0 <= gap <= _QUEUE_MATCH_SECONDS:
+            continue
+        waited.remove(sent)
+        state["dequeued_uncounted"] = waited
+        if sent.get("framed") or not _sent_mid_task(state, sent["typed"], sent["at"]):
+            event["after"] = "unknown"  # may be a person's or the harness's, or sent just after the turn ended
+            return True
+        facts = {k: v for k, v in event.items() if k.startswith(("intent", "prompt_")) or k == "origin"}
+        _add(buf, {"at": sent["typed"], "turn_index": None, "kind": KIND_INTERJECTION, "after": "unknown",
+                   "source": SOURCE_TRANSCRIPT, **facts})
+        event["from_queue"] = True
+        return True
+    return False
 
 
 # ---------------------------------------------------------------------------
@@ -1234,6 +1350,7 @@ def stamp(entry: dict, buf: dict) -> None:
         for key in ("last_turn_end_at",):
             if isinstance(state.get(key), str):
                 block[key] = state[key]
+        block.update({k: _uncounted(state[k]) for k in _UNCOUNTED_KEYS if state.get(k)})  # for the next turn (local only)
         if state.get("last_turn_failed_check"):
             block["last_turn_failed_check"] = True
         raw_log = state.get("log")
@@ -1263,6 +1380,7 @@ __all__ = [
     "inherit",
     "note_interrupt",
     "note_model_invocation",
+    "note_opening_ask",
     "note_permission",
     "note_prompt",
     "observe",

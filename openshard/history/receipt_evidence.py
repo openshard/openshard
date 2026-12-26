@@ -1369,6 +1369,7 @@ def project_entry_evidence(entry: Any) -> dict[str, Any]:
     """Every entry-derived block in one dict (``ShardReceipt.recorded_evidence``). Never raises."""
     if not isinstance(entry, dict):
         return {}
+    from openshard.history.agent_control import agent_control_evidence
     from openshard.history.correlation import correlation_block
     from openshard.history.steering import steering_evidence
 
@@ -1400,6 +1401,7 @@ def project_entry_evidence(entry: Any) -> dict[str, Any]:
         "routing": routing_block,
         "retry": retry_block,
         "rated_models": priced_models,  # local; views.py turns it into ``rates``
+        "agent_control": agent_control_evidence,  # synced as counts and codes (history/agent_control.py)
         "steering": steering_evidence,  # capture.steering + derived autonomy (history/steering.py)
     }
     out: dict[str, Any] = {}

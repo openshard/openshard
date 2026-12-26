@@ -6082,6 +6082,81 @@
             }
           ]
         },
+        "agent_control": {
+          "description": "What Openshard told the agent under the organisation's rules, before each step. Not proof of what the agent then did.",
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "version": {
+                  "type": "number",
+                  "const": 1
+                },
+                "enforced_by": {
+                  "type": "string",
+                  "enum": [
+                    "claude_code_pretooluse_hook",
+                    "codex_pretooluse_hook"
+                  ]
+                },
+                "denied": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "Steps Openshard told the agent not to run."
+                },
+                "asked": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "Steps Openshard told the agent to ask a person about. The person's answer is not in this block."
+                },
+                "rules": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string",
+                    "enum": [
+                      "blocked_command",
+                      "unclear_command",
+                      "blocked_file",
+                      "file_needs_approval",
+                      "rules_not_read"
+                    ]
+                  },
+                  "additionalProperties": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "description": "Which rules the last 20 answers met. Can add up to less than denied plus asked."
+                },
+                "policy_version": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "version",
+                "enforced_by",
+                "denied",
+                "asked",
+                "rules"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "claims": {
           "description": "What the agent's final message claimed, judged against OpenShard's evidence. Never message text.",
           "anyOf": [

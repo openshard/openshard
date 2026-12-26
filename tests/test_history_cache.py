@@ -12,8 +12,9 @@ from unittest.mock import patch
 
 import pytest
 
+from openshard.history import brief_records
 from openshard.history import query as q
-from openshard.history import store
+from openshard.history.brief_records import BriefRecords
 from openshard.history.jsonl_store import append_jsonl, write_jsonl
 
 TASK_ID = "task_01890a5d-ac96-774b-bcce-b302099a8057"
@@ -68,14 +69,14 @@ def test_same_answers_as_a_fresh_read_and_entries_are_never_mutated(root):
     expected = _answers(root, None)
     assert expected[4], "the fixture must exercise the task lookup"
     assert _answers(root, cache) == expected
-    held = copy.deepcopy(cache._lines)
+    held = copy.deepcopy(cache._records._by_line)
     assert _answers(root, cache) == expected
-    assert cache._lines == held
+    assert cache._records._by_line == held
 
 
 def test_unchanged_history_is_read_once(root):
     cache = q.HistoryCache()
-    with patch.object(q, "load_history", wraps=q.load_history) as spy:
+    with patch.object(BriefRecords, "load", autospec=True, side_effect=BriefRecords.load) as spy:
         for _ in range(3):
             _answers(root, cache)
     assert spy.call_count == 1
@@ -103,9 +104,9 @@ def test_changes_on_disk_are_seen_and_only_changed_lines_are_parsed(root):
     cache = q.HistoryCache()
     _answers(root, cache)
     append_jsonl(_runs(root), _entry(4, "cache the parser", shard_id="s3"))
-    with patch.object(store, "_parse_record", wraps=store._parse_record) as spy:
+    with patch.object(brief_records, "_brief", wraps=brief_records._brief) as spy:
         answers = _answers(root, cache)
-    assert {call.args[0] for call in spy.call_args_list} == {_runs(root).read_text(encoding="utf-8").splitlines()[-1]}
+    assert [call.args[1] for call in spy.call_args_list] == _runs(root).read_bytes().splitlines()[-1:]
     assert answers == _answers(root, None)
     assert len(answers[0]) == 3
 
@@ -125,7 +126,7 @@ def test_a_tampered_line_still_reads_as_a_mismatch(root):
     _runs(root).write_text(text, encoding="utf-8")
     seen = q.get_receipt("s5", repo_path=root, cache=cache)
     assert seen == q.get_receipt("s5", repo_path=root)
-    assert cache._lines[text.splitlines()[-1]]["_integrity_as_stored"] == "mismatch"
+    assert seen.integrity_status == "mismatch"
 
 
 def test_later_verification_evidence_changes_search_answers(root):

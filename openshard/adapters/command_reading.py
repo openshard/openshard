@@ -48,7 +48,7 @@ def writes_git(command: str | None) -> bool:
 
 def without_outcomes(checks: list[dict]) -> list[dict]:
     """*checks* of a command whose end was not read: what ran after them, and so their outcome, is unknown."""
-    kept = [{k: v for k, v in item.items() if k != "summary_outcome"} for item in checks]
+    kept = [{k: v for k, v in item.items() if k not in ("summary_outcome", "echoed_exit")} for item in checks]
     return [{**item, "unattributed": UNATTRIBUTED_NOT_LAST} for item in kept]
 
 

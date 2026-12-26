@@ -55,6 +55,8 @@ from openshard.sync.envelope import (
     rejected_optional_key,
     without_rejected,
 )
+from openshard.sync.known_records import KnownRecords
+from openshard.sync.quiet import QuietRepos, quiet_mark
 from openshard.util.trouble import note_trouble
 from openshard.verification.settle import run_due_all
 
@@ -144,13 +146,24 @@ class Discovery:
         return len(self.candidates)
 
 
+# What an earlier load of the same history left for the next one.
+_Reuse = dict[bytes, dict] | KnownRecords | None
+
+
+def _load(root: Path, reuse: _Reuse) -> list[dict]:
+    path = root / HISTORY_RELPATH
+    if isinstance(reuse, KnownRecords):
+        return reuse.load(path)
+    return load_history(path, coerce=True, reuse=reuse)
+
+
 def discover(
     root: Path,
     *,
     link: PlatformLink,
     now: datetime | None = None,
     records: dict[str, dict] | None = None,
-    reuse: dict[str, dict] | None = None,
+    reuse: _Reuse = None,
 ) -> Discovery:
     """Compare the canonical history with the outbox for *link*. Read-only.
 
@@ -161,7 +174,7 @@ def discover(
     """
     root = Path(root)
     found = Discovery()
-    entries = load_history(root / HISTORY_RELPATH, coerce=True, reuse=reuse)
+    entries = _load(root, reuse)
     state = records if records is not None else _outbox.load_outbox(root)
     current = now if now is not None else datetime.now(UTC)
     for index, entry in enumerate(entries):
@@ -315,7 +328,7 @@ def flush(
     now: datetime | None = None,
     limit: int = DEFAULT_FLUSH_LIMIT,
     receipt_ids: frozenset[str] | None = None,
-    reuse: dict[str, dict] | None = None,
+    reuse: _Reuse = None,
 ) -> FlushReport:
     """Send every eligible unsynced receipt in *root* to the Platform. Never raises.
 
@@ -464,7 +477,7 @@ def _flush_evidence(
     stamp: float | None,
     limit: int,
     receipt_ids: frozenset[str] | None = None,
-    reuse: dict[str, dict] | None = None,
+    reuse: _Reuse = None,
 ) -> None:
     """Send later verification evidence for Receipts whose hosted copy is the local one.
 
@@ -490,7 +503,7 @@ def _flush_evidence(
         return
     named = AttestationIndex(attestations)
     records = _outbox.load_outbox(root)
-    entries = load_history(root / HISTORY_RELPATH, coerce=True, reuse=reuse)
+    entries = _load(root, reuse)
     budget = max(0, int(limit))
     for index, entry in enumerate(entries):
         if budget <= 0:
@@ -607,7 +620,7 @@ def _flush_usage(
     stamp: float | None,
     limit: int,
     receipt_ids: frozenset[str] | None = None,
-    reuse: dict[str, dict] | None = None,
+    reuse: _Reuse = None,
 ) -> None:
     """Send later usage evidence for Receipts whose hosted copy is the local one.
 
@@ -622,7 +635,7 @@ def _flush_usage(
     from openshard.verification.post_session import AttestationIndex
 
     records = _outbox.load_outbox(root)
-    entries = load_history(root / HISTORY_RELPATH, coerce=True, reuse=reuse)
+    entries = _load(root, reuse)
     _poll_usage(root, link, entries, records, report, env, stamp, receipt_ids)
     attestations = load_usage_attestations(root / HISTORY_RELPATH.parent)
     if not attestations:
@@ -718,20 +731,52 @@ def status(root: Path, *, env: dict | os._Environ | None = None, now: datetime |
         return {"connected": False, "link": None, "disabled": None, "paused": None, "error": "unavailable"}
 
 
+def flush_if_changed(
+    root: Path,
+    quiet: QuietRepos,
+    *,
+    env: dict | os._Environ | None = None,
+    transport: _transport.PlatformTransport | None = None,
+    now: datetime | None = None,
+) -> FlushReport:
+    """``flush``, unless *root* is still exactly as its last pass left it, with nothing to do.
+
+    For a caller that flushes the same repositories again and again. An open session is still
+    closed on time: that writes to the history, which makes *root* changed.
+    """
+    env = os.environ if env is None else env
+    link = resolve_link(env)
+    stamp = now.timestamp() if now is not None else None
+    if link is None or sync_disabled(env, _repo_config(root)) or _transport.in_backoff(env, now=stamp):
+        return flush(root, env=env, transport=transport, now=now)  # it says why it stopped
+    _close_idle_sessions(root, now)
+    before = quiet_mark(root, link, env, now)
+    unchanged = quiet.report(root, before)
+    if unchanged is not None:
+        return unchanged
+    report = flush(root, env=env, link=link, transport=transport, now=now, reuse=quiet.records(root))
+    quiet.remember(root, before, report)
+    return report
+
+
+# What this process's timer found nothing to do in; ``openshard sync now`` always looks.
+_QUIET_REPOS = QuietRepos()
+
+
 def flush_repos(
     roots: Iterable[Path],
     *,
     env: dict | os._Environ | None = None,
     transport: _transport.PlatformTransport | None = None,
 ) -> list[FlushReport]:
-    """``flush`` for each repository root that still has a history file. Never raises."""
+    """``flush_if_changed`` for each repository root that still has a history file. Never raises."""
     reports: list[FlushReport] = []
     for raw in roots:
         try:
             root = Path(raw)
             if not (root / HISTORY_RELPATH).is_file():
                 continue
-            reports.append(flush(root, env=env, transport=transport))
+            reports.append(flush_if_changed(root, _QUIET_REPOS, env=env, transport=transport))
         except Exception as exc:
             note_trouble("upload", exc, env)
     return reports

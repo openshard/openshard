@@ -245,7 +245,14 @@ Rules that keep it honest:
   recorded once (the log's time wins). An Esc at a Claude Code permission
   prompt is the rejection, not a second input.
 * **A queued message delivered as the next prompt** is counted once: as the
-  interjection where it was typed. The prompt it became is `from_queue`.
+  interjection where it was typed. The prompt it became is `from_queue`. The
+  same holds when Claude Code hands it over inside the running turn (a queue
+  `remove` line, just after its prompt hook).
+* **A message queued as content blocks** (Agent SDK, `--input-format
+  stream-json`) has no text on its enqueue line, so it is not counted there.
+  It is counted when its text is seen: on the `remove` line, or, if it waited
+  for the turn to end, from the next prompt's hook. That Receipt then holds the
+  interjection, at the time it was sent.
 * **A prompt passed through the queue while no turn runs** (Claude Code
   enqueues and dequeues each `claude -p` / `--continue -p` prompt a moment
   before its `UserPromptSubmit` hook) is that turn's initial prompt or
@@ -339,7 +346,13 @@ title are the task's first title plus the turn number (`Revamp website hero
 `capture.task_turn` (`adapters/task_continuation.py`). Sync sends no
 `session.task_source` for it (the value is not in the Platform contract yet:
 unknown, never mislabelled). A later prompt in the same Receipt never
-becomes its task either, even when the first had no text. A task that ended
+becomes its task either, even when the first had no text. A cloud thread can
+open on several queued messages, and its prompt hook then fires only for the
+last, a status event nobody wrote. The ask is read from the session's own
+transcript instead, from the messages before the agent's first reply
+(`adapters/opening_ask.py`); when that can't be read, the Receipt has no name
+(`capture.task_unnamed` on the turns after it) and the first prompt a hook
+does carry names the task. A task that ended
 (a branch change, its pull request merged or closed) is not continued: the
 next prompt starts a new task and names it. Receipts sealed before this rule
 keep the excerpt they were sealed with; nothing is rewritten. GitHub-derived
@@ -366,7 +379,7 @@ is computed from text.
 
 | Fact | Meaning |
 |---|---|
-| `human_inputs`, `human_inputs_by_kind` | times a person stepped in; a kind the agent does not expose is `null` |
+| `human_inputs`, `human_inputs_by_kind` | every input from a person, next asks included; a kind the agent does not expose is `null` |
 | `intents` | follow-ups and interjections by intent |
 | `interrupts` | Esc / stop |
 | `permission_prompts` | `asked` / `allowed` / `denied`; `null` where the agent does not record it (see "What each count can say" above). Which counts a capture could make is stored with the block (`permission_counts`, local only), so a block recorded before them reads back exactly as it was sealed |
@@ -383,8 +396,12 @@ frozen: changing it needs a new block version, or sealed Receipts would read
 as changed after sealing.
 
 `openshard last` prints one line, e.g.
-`Steering  1 correction · 1 interrupt · 2 files changed between turns, not by the agent · you stepped in 4 times`;
-a Receipt with only its first prompt says `no steering observed`. Receipts
+`Steering  1 correction · 1 interrupt · 2 files changed between turns, not by the agent · you stepped in 2 times`;
+a Receipt with only its first prompt says `no steering observed`. "Stepped in"
+counts only input while the agent worked: interjections, interrupts and
+permission answers. The next ask after a turn ended is not one. A follow-up with
+`after: unknown` is listed as a message that may have been sent while it
+worked. Receipts
 captured before this feature have no block and print no line.
 
 ## Receipt, seal and sync

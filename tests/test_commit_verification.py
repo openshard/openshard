@@ -150,6 +150,31 @@ class TestPythonSelection:
         test = next(c for c in checks if c.kind == "test")
         assert test.argv[-3:] == ("-m", "pytest", "-q") and "whole suite" in test.why
 
+    @pytest.mark.parametrize("config", [
+        {"pyproject.toml": "[tool.pytest.ini_options]\ntestpaths = ['tests']\n"},
+        {"pyproject.toml": "[project]\nname='p'\n", "pytest.ini": "[pytest]\ntestpaths = tests\n"},
+        {"setup.cfg": "[tool:pytest]\ntestpaths =\n    tests\n    more/\n"},
+    ])
+    def test_a_sample_test_outside_the_projects_testpaths_is_not_run(self, tmp_path, config):
+        sample = "evals/case/fixture/tests/test_widget.py"
+        root, base = _repo(tmp_path, {**self.FILES, **config, sample: "import not_installed\n"})
+        _write(root, "pkg/widget.py", "def f():\n    return 1  # tweak\n")
+        _write(root, sample, "import not_installed  # tweak\n")
+        test = next(c for c in cc.select_checks(root, _commit(root), base) if c.kind == "test")
+        assert test.argv[4:] == ("tests/test_widget.py", "tests/test_widget_extra.py")
+
+    @pytest.mark.parametrize("config", [
+        "[project]\nname='p'\n",  # says nothing
+        "[tool.pytest.ini_options]\ntestpaths = ['gone']\n",  # pytest itself falls back to every folder
+        "[tool.pytest.ini_options]\ntestpaths = ['*/tests']\n",  # a pattern: nothing is ruled out
+        "not toml [",
+    ])
+    def test_without_usable_testpaths_every_related_test_runs(self, tmp_path, config):
+        root, base = _repo(tmp_path, {**self.FILES, "pyproject.toml": config, "lib/tests/test_widget.py": "x = 1\n"})
+        _write(root, "pkg/widget.py", "def f():\n    return 1  # tweak\n")
+        test = next(c for c in cc.select_checks(root, _commit(root), base) if c.kind == "test")
+        assert "lib/tests/test_widget.py" in test.argv
+
 
 class TestPlanCommitChecks:
     def test_the_configured_contract_wins(self, tmp_path):

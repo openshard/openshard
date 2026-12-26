@@ -204,8 +204,10 @@ def reconcile_thread(root: Path, entries: list[dict], entry: dict) -> ReconcileR
 
 def poll_active_thread(root: Path, entries: list[dict], entry: dict, env: Any) -> bool:
     """One opted-in sync lookup, only in the thread that produced the local hook receipt."""
+    if env.get("OPENSHARD_CODEX_USAGE") != "1":  # before the entry, which may not be parsed yet
+        return False
     thread = receipt_thread_id(entry)
-    if not thread or env.get("OPENSHARD_CODEX_USAGE") != "1" or env.get("CODEX_THREAD_ID") != thread:
+    if not thread or env.get("CODEX_THREAD_ID") != thread:
         return False
     if match_receipt(entries, thread).entry is None:
         return False

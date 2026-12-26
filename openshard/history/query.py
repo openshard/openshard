@@ -103,6 +103,12 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
+from openshard.history.brief_records import (
+    SETTLED_SECONDS,
+    BriefRecords,
+    file_fingerprint,
+    whole_record,
+)
 from openshard.history.event import events_from_entry, tool_identity
 from openshard.history.metrics import load_runs
 from openshard.history.receipt_identity import is_receipt_id, stored_receipt_id
@@ -116,7 +122,7 @@ from openshard.history.shard_contract import (
     _verification_from_osn_contract,
     build_shard_receipt,
 )
-from openshard.history.store import coerced_record, load_history
+from openshard.history.store import coerced_record
 from openshard.history.task_identity import stored_task_id
 from openshard.history.verification_truth import (
     interpret_receipt,
@@ -265,32 +271,18 @@ def _in_repo(groups: list[_ShardGroup], repo: str | None) -> list[_ShardGroup]:
     return [g for g in groups if entry_matches_repo(g.latest[1], repo)] if repo else groups
 
 
-# A file changed this recently may change again without its size or timestamp
-# moving (coarse filesystem clocks, same-length in-place line updates), so it is
-# read again rather than trusted.
-_SETTLED_SECONDS = 2.0
-
-
-def _fingerprint(path: Path) -> tuple[int, int, int] | None:
-    """``(inode, size, mtime)`` of *path*, or None when there is no such file."""
-    try:
-        st = path.stat()
-    except OSError:
-        return None
-    return (st.st_ino, st.st_size, st.st_mtime_ns)
-
-
 class HistoryCache:
     """Parsed history kept between calls by one long-lived reader (the MCP server).
 
     Every query otherwise reads, hash-checks and coerces the whole
-    ``runs.jsonl`` again. Pass one instance as ``cache=`` and that work is
-    repeated only for what changed on disk:
+    ``runs.jsonl`` again. Pass one instance as ``cache=`` and each line is
+    parsed once, for the few fields that find a record (``brief_records``); only
+    records an answer shows are opened. Reading again happens only on change:
 
     * both files unchanged and settled: the previous groups are returned;
     * anything else (appended, updated in place, replaced, deleted, or simply
-      written in the last ``_SETTLED_SECONDS``): the files are read again, and
-      only lines that differ are parsed and verified again.
+      written in the last ``SETTLED_SECONDS``): the files are read again, and
+      only lines that differ are parsed again.
 
     Answers are the same as without a cache. Cached entries are shared between
     calls, so nothing here or downstream may mutate them. Safe to use from
@@ -302,9 +294,9 @@ class HistoryCache:
         self._key: tuple | None = None
         self._groups: list[_ShardGroup] = []
         self._history_dir: Path | None = None
-        self._lines: dict[str, dict] = {}
+        self._records = BriefRecords()
         self._attestations: list[dict] = []
-        # file index -> (entry, attestations, searchable text of the Receipt built from them)
+        # file index -> (entry, the attestations naming it, searchable text of the Receipt built from them)
         self._searchable: dict[int, tuple[dict, list[dict], dict[str, str]]] = {}
 
     def groups(self, repo_path: Path | None) -> list[_ShardGroup]:
@@ -312,22 +304,22 @@ class HistoryCache:
         with self._lock:
             now = time.time()
             today = datetime.now(UTC).date()  # an entry without a timestamp gets an id dated today
-            files = (_fingerprint(history_dir / "runs.jsonl"), _fingerprint(history_dir / ATTESTATIONS_FILENAME))
+            files = (file_fingerprint(history_dir / "runs.jsonl"), file_fingerprint(history_dir / ATTESTATIONS_FILENAME))
             key = (history_dir, today, files)
             if key == self._key:
                 return list(self._groups)
             if history_dir != self._history_dir or self._key is None or self._key[1] != today:
                 self._searchable = {}
             if history_dir != self._history_dir:
-                self._lines = {}
+                self._records = BriefRecords()
                 self._history_dir = history_dir
-            entries = load_history(history_dir / "runs.jsonl", reuse=self._lines)
+            entries = self._records.load(history_dir / "runs.jsonl")
             attestations = _load_attestations(history_dir)
             if attestations != self._attestations:
                 self._attestations = attestations
             groups = _group_entries(entries, attestations=self._attestations)
             groups.sort(key=lambda g: g.sort_key, reverse=True)
-            settled = all(f is None or f[2] / 1e9 < now - _SETTLED_SECONDS for f in files)
+            settled = all(f is None or f[2] / 1e9 < now - SETTLED_SECONDS for f in files)
             self._key = key if settled else (history_dir, today, None)
             self._groups = groups
             return list(groups)
@@ -335,13 +327,14 @@ class HistoryCache:
     def searchable(self, group: _ShardGroup) -> dict[str, str]:
         """``_searchable_fields`` of *group*'s latest Receipt, built once per stored record."""
         idx, entry = group.latest
+        named = _attestations_naming(group, entry)
         with self._lock:
             held = self._searchable.get(idx)
-        if held is not None and held[0] is entry and held[1] is group.attestations:
+        if held is not None and held[0] is entry and held[1] == named:
             return held[2]
         fields = _searchable_fields(_receipt_for(group))
         with self._lock:
-            self._searchable[idx] = (entry, group.attestations, fields)
+            self._searchable[idx] = (entry, named, fields)
         return fields
 
 
@@ -352,9 +345,14 @@ def _load_attestations(history_dir: Path) -> list[dict]:
         return []  # unreadable later evidence never hides the Receipts themselves
 
 
+def _attestations_naming(group: _ShardGroup, entry: dict) -> list[dict]:
+    return group.attestations if group.named is None else group.named.naming(entry)
+
+
 def _receipt_for(group: _ShardGroup, attempt: tuple[int, dict] | None = None) -> ShardReceipt:
     idx, entry = attempt if attempt is not None else group.latest
-    named = group.attestations if group.named is None else group.named.naming(entry)
+    entry = whole_record(entry)
+    named = _attestations_naming(group, entry)
     return build_shard_receipt(entry, index=idx, post_session_verification=latest_for_entry(entry, named))
 
 
@@ -715,6 +713,8 @@ _PATH_RE = re.compile(
     r"|[\w-]{2,}\.(?:" + "|".join(_CODE_EXTENSIONS) + r")\b",
     re.IGNORECASE,
 )
+_PATH_RUN_RE = re.compile(r"[\w./\\-]+")  # every character _PATH_RE can match
+_EXTENSION_RE = re.compile(r"\.[A-Za-z0-9]", re.IGNORECASE)
 # Per-field keyword weights and fixed bonuses. Kept explicit and small so a
 # match's score is always explainable from its `signals` list.
 _WEIGHT_TASK = 2
@@ -765,10 +765,16 @@ def _query_terms(task: str) -> list[str]:
 def _extract_path_mentions(task: str) -> list[str]:
     """File-like substrings mentioned in *task*, in first-seen order, deduped."""
     seen: list[str] = []
-    for m in _PATH_RE.finditer(task or ""):
-        token = m.group(0).strip(".,;:()[]{}'\"")
-        if token and token not in seen:
-            seen.append(token)
+    text = task or ""
+    for run in _PATH_RUN_RE.finditer(text):
+        # Every path ends in an extension. _PATH_RE tries each character of a
+        # long run without one, such as a pasted hex or base64 blob.
+        if not _EXTENSION_RE.search(text, run.start(), run.end()):
+            continue
+        for m in _PATH_RE.finditer(text, run.start(), run.end()):
+            token = m.group(0).strip(".,;:()[]{}'\"")
+            if token and token not in seen:
+                seen.append(token)
     return seen
 
 
@@ -1345,6 +1351,7 @@ def _context_claims(receipt: ShardReceipt) -> tuple[str, str, str]:
 
 
 def _build_relevant_match(group: _ShardGroup, score: int, signals: list[str]) -> RelevantMatch:
+    group = replace(group, attempts=[(i, whole_record(e)) for i, e in group.attempts])
     receipt = _receipt_for(group)
     shard = receipt.shard or _shard_for(group)
 

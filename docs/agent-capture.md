@@ -115,7 +115,12 @@ skips hooks until trusted or approved) leaves no trace, and a plugin can fail
 to load. `openshard doctor` therefore shows a separate `Capture verified`
 line per agent, green only once a session from that agent is recorded in the
 repository's `.openshard/runs.jsonl`, and reports a configured agent with no
-recorded session as `Configured but unverified` with what to check.
+recorded session as `Configured but unverified` with what to check. A Receipt
+rebuilt from a transcript or imported from history does not count: no hook
+delivered it. Claude's cloud containers set `CLAUDE_CODE_IGNORE_PERSISTED_TRUST`,
+which makes Claude Code skip a repository's own hooks; `setup` and `doctor` say
+so. Such a session's commits still get Receipts, rebuilt from Claude Code's
+transcript and labelled that way, and Openshard re-runs their checks itself.
 
 **Agents stay fail-open.** A refused or unreachable service never blocks
 the agent: command hooks exit 0 (Cursor still receives its decision reply),
@@ -533,8 +538,9 @@ never invented evidence.
   environment variables. Prompts are reduced to a secret-scrubbed, 300-char
   excerpt of the *first* prompt (the Shard task); commands to a scrubbed,
   100-char summary. The OpenCode plugin already truncates what it sends
-  (400 chars, so an OpenCode prompt's recorded length is at most 400) and
-  never reads tool output.
+  (400 chars, so an OpenCode prompt's recorded length is at most 400; a shell
+  command is sent whole since plugin v7, so a commit or check at its end is
+  seen) and never reads tool output.
 * **Steering** (`docs/steering-capture.md`): every human prompt, and each
   message an agent's own log shows as sent mid-turn, is classified locally
   into an intent; only the intent, confidence, rule id and length in
@@ -899,15 +905,14 @@ can be closed and independently verified in one step.
   in-process as a fallback. The fold-side translator never imports in the
   hook process while a service is reachable.
 * **Trust**: Codex runs project hooks only once it trusts the project
-  (`[projects.'<path>'] trust_level = "trusted"` in `$CODEX_HOME/config.toml`).
-  The first `codex exec` in a fresh repository writes that entry and
-  captures nothing; later sessions capture. `openshard doctor` (and
-  `--json`, `codex.hooks_trust`: `trusted|untrusted|partial|unknown`)
-  detects a missing entry, and `setup` / `capture install codex` print the
-  next step only when it is missing. Per-hook `[hooks.state.*]` entries only
-  come from interactive `/hooks` review: they are informational
-  (`codex.hooks_review`), and doctor adds a soft note when they are absent in
-  a trusted project. OpenShard does not recompute Codex's hash.
+  (`[projects.'<path>'] trust_level = "trusted"` in `$CODEX_HOME/config.toml`)
+  **and** the person has approved the hooks under `/hooks`
+  (`[hooks.state.*]` entries). Until then Codex skips them without a warning,
+  in `codex exec` too, and there is no Receipt (seen with 0.162.1 and
+  0.180.0). `setup` and `capture install codex` say so unless both are on
+  record, and `openshard doctor` gives it as the reason capture is not
+  verified (`--json`: `codex.hooks_trust`, `codex.hooks_review`). Openshard
+  never approves a hook for the person, and does not recompute Codex's hash.
 * **Commands**: `openshard setup` (when `codex` is on PATH),
   `openshard capture install codex`, `openshard capture uninstall codex`.
 

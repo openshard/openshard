@@ -23,6 +23,7 @@ unless a caller supplies one.
 
 from __future__ import annotations
 
+import html
 import re
 import threading
 from collections.abc import Callable, Mapping
@@ -37,7 +38,9 @@ _SCAN_CHARS = 2_000
 
 # Transport wrappers whose *content* is not the task (slash-command echoes etc.).
 _RE_NOISE_BLOCK = re.compile(
-    r"<(command-[\w-]+|local-command-[\w-]+|system-reminder)\b[^>]*>.*?</\1\s*>", re.S | re.I
+    r"<(command-[\w-]+|local-command-[\w-]+|system-reminder|system-note)\b[^>]*>.*?</\1\s*>"
+    # A line Claude's own app puts before a pasted prompt, with or without a tag around it.
+    r"|^[ \t]*Most of this message was pasted rather than typed\b[^\n]*", re.S | re.I | re.M
 )
 
 def strip_transport_blocks(text: str) -> str:
@@ -64,16 +67,18 @@ _RE_WAKE_PERSON = re.compile(
 
 
 def _strip_relay_frame(text: str) -> str:
-    """What a relayed prompt asks: the person's own words, else the note. Other text is unchanged."""
+    """What a relayed prompt asks: the person's own words, else the note.
+
+    The frame escapes them (``Let&#39;s``). Other text is unchanged."""
     relay = _RE_RELAY.search(text)
     if relay is None:
         wake = _RE_WAKE_PERSON.search(text)
-        return wake.group("said").strip() or text if wake else text
+        return html.unescape(wake.group("said").strip()) or text if wake else text
     body = relay.group("body")
     for part in (_RE_RELAY_PERSON, _RE_RELAY_NOTE):
         said = "\n".join(m.group("said").strip() for m in part.finditer(body)).strip()
         if said:
-            return said
+            return html.unescape(said)
     return text
 
 
@@ -341,7 +346,7 @@ def normalize_title_candidate(candidate: object) -> str | None:
     try:
         if not isinstance(candidate, str):
             return None
-        raw = candidate.strip()
+        raw = _RE_NOISE_BLOCK.sub("", candidate).strip()
         if not raw or "\n" in raw or len(raw) > TITLE_MAX_CHARS * 3:
             return None
         if _RE_URL.search(raw) or _RE_EMAIL.search(raw):

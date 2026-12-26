@@ -196,7 +196,7 @@ def _telemetry_status_for_agents() -> dict:
 
 _HELP_SECTIONS: list[tuple[str, tuple[str, ...]]] = [
     ("Getting Started", ("login", "connect", "setup", "doctor")),
-    ("Receipts", ("last", "history", "usage", "report", "context", "learn", "insights", "guard")),
+    ("Receipts", ("last", "history", "usage", "report", "context", "learn", "insights", "guard", "control")),
     ("Diagnostics", ("env", "stats", "trust", "proof")),
     ("Integrations", ("mcp", "capture", "sync", "remote", "import", "ingest", "wrap", "adapters", "telemetry")),
     # Everything else (run, plan, models, roster, eval, packs, ...) falls
@@ -2246,10 +2246,10 @@ def _select_entry(runs_path: Path, ref: str | None) -> dict | None:
     if not ref:
         latest = _load_latest_run(runs_path)
         return latest[1] if latest is not None else None
-    for entry in reversed(_load_run_entries(runs_path)):
-        if ref in (entry.get("receipt_id"), entry.get("shard_id"), entry.get("run_id")):
-            return entry
-    return None
+    from openshard.history.store import last_record_with_id
+
+    found = last_record_with_id(runs_path, ref)
+    return found[1] if found is not None else None
 
 
 @cli.command("verify")
@@ -3656,7 +3656,9 @@ def _render_agent_result(result, *, verb: str) -> None:
         )
         click.echo(f"Start a new {label} session; sessions already running keep their old hooks.")
     elif verb == "install" and result.configured:
-        click.echo(f"\n{label} sessions in this repository are now recorded as Shards automatically.")
+        when = "will be recorded as Shards once you have done that" if result.agent == "codex" and result.next_steps \
+            else "are now recorded as Shards automatically"
+        click.echo(f"\n{label} sessions in this repository {when}.")
         if result.agent != "cursor":  # Cursor hot-reloads .cursor/hooks.json
             click.echo(f"Restart {label} if it is already running.")
     if verb == "uninstall":
@@ -4031,15 +4033,16 @@ def reflect_last(as_json: bool) -> None:
     from openshard.reflection.reflector import build_run_reflection, render_run_reflection
 
     log_path = Path.cwd() / _LOG_PATH
-    entries = _load_run_entries(log_path)
-    if not entries:
+    latest = _load_latest_run(log_path)
+    if latest is None:
         if as_json:
             click.echo(json.dumps(_machine_envelope("reflect last", "not_found", reflection=None), indent=2))
         else:
             click.echo("No run history found. Run a task first with 'openshard run'.")
         return
-    _post = _post_session_verification_for(entries[-1], log_path)
-    receipt = build_shard_receipt(entries[-1], index=len(entries) - 1, post_session_verification=_post)
+    index, entry = latest
+    _post = _post_session_verification_for(entry, log_path)
+    receipt = build_shard_receipt(entry, index=index, post_session_verification=_post)
     reflection = build_run_reflection(receipt)
     if as_json:
         from dataclasses import asdict
@@ -4080,9 +4083,9 @@ def pr_comment(output: str | None, as_json: bool, github_step_summary: bool, git
     from openshard.history.shard_contract import build_shard_receipt
 
     log_path = Path.cwd() / _LOG_PATH
-    entries = _load_run_entries(log_path)
+    latest = _load_latest_run(log_path)
 
-    if not entries:
+    if latest is None:
         ss_available = ss_written = go_available = go_written = False
         if github_output:
             go_available, go_written = _write_github_output(
@@ -4106,9 +4109,9 @@ def pr_comment(output: str | None, as_json: bool, github_step_summary: bool, git
             _warn_missing_github_env(github_step_summary, ss_available, github_output, go_available)
         return
 
-    entry = entries[-1]
+    index, entry = latest
     _post = _post_session_verification_for(entry, log_path)
-    receipt = build_shard_receipt(entry, index=len(entries) - 1, post_session_verification=_post)
+    receipt = build_shard_receipt(entry, index=index, post_session_verification=_post)
     summary = build_pr_comment_summary(entry, receipt)
     markdown = render_pr_comment(summary)
 
@@ -4195,9 +4198,9 @@ def ci_check(as_json: bool, strict: bool, github_output: bool) -> None:
     from openshard.history.shard_contract import build_shard_receipt
 
     log_path = Path.cwd() / _LOG_PATH
-    entries = _load_run_entries(log_path)
+    latest = _load_latest_run(log_path)
 
-    if not entries:
+    if latest is None:
         reasons = ["No OpenShard run found to evaluate."]
         if as_json:
             body: dict = {
@@ -4226,12 +4229,12 @@ def ci_check(as_json: bool, strict: bool, github_output: bool) -> None:
                     )
         sys.exit(0)
 
-    entry = entries[-1]
+    index, entry = latest
     # Later evidence (an ``openshard verify`` re-run, CI) is the current
     # state, as on ``last`` and ``proof``; without it this gate would keep
     # judging the session's first account.
     receipt = build_shard_receipt(
-        entry, index=len(entries) - 1,
+        entry, index=index,
         post_session_verification=_post_session_verification_for(entry, log_path),
     )
     result = evaluate_ci_check(entry, receipt, strict=strict)
@@ -4642,12 +4645,12 @@ def apply_last(dry_run: bool, include_files: tuple[str, ...], exclude_files: tup
     )
 
     log_path = Path.cwd() / _LOG_PATH
-    entries = _load_run_entries(log_path)
-    if not entries:
+    latest = _load_latest_run(log_path)
+    if latest is None:
         click.echo("No run history found. Run a task first with 'openshard run'.")
         return
 
-    entry = entries[-1]
+    _, entry = latest
 
     if entry.get("executor") != "native":
         click.echo("Latest run is not a native run.")
@@ -4753,12 +4756,12 @@ def candidates_last() -> None:
     from openshard.native.sandbox_apply import get_candidate_records_from_entry
 
     log_path = Path.cwd() / _LOG_PATH
-    entries = _load_run_entries(log_path)
-    if not entries:
+    latest = _load_latest_run(log_path)
+    if latest is None:
         click.echo("No run history found.")
         return
 
-    entry = entries[-1]
+    _, entry = latest
     if entry.get("executor") != "native":
         click.echo("Latest run is not a native run.")
         return
@@ -4799,12 +4802,12 @@ def diff_last(show_full: bool, candidate_index: int | None) -> None:
         click.echo("No run history found.")
         return
 
-    entries = _load_run_entries(log_path)
-    if not entries:
+    latest = _load_latest_run(log_path)
+    if latest is None:
         click.echo("No runs recorded yet.")
         return
 
-    entry = entries[-1]
+    _, entry = latest
 
     if entry.get("executor") != "native":
         click.echo("Latest run is not a native run.")
@@ -4886,12 +4889,12 @@ def resume_last() -> None:
     from openshard.native.sandbox_apply import extract_sandbox_path_from_entry
 
     log_path = Path.cwd() / _LOG_PATH
-    entries = _load_run_entries(log_path)
-    if not entries:
+    newest = _load_latest_run(log_path)
+    if newest is None:
         click.echo("No run history found.")
         return
 
-    entry = entries[-1]
+    _, entry = newest
     if entry.get("executor") != "native":
         click.echo("Latest run is not a native run.")
         return
@@ -6537,9 +6540,9 @@ def eval_create_from_last(as_json: bool, output: str | None, force: bool) -> Non
 
     command = "eval create-from-last"
     log_path = Path.cwd() / _LOG_PATH
-    entries = _load_run_entries(log_path)
+    latest = _load_latest_run(log_path)
 
-    if not entries:
+    if latest is None:
         if as_json:
             payload = _machine_envelope(
                 command, "not_eligible",
@@ -6552,8 +6555,8 @@ def eval_create_from_last(as_json: bool, output: str | None, force: bool) -> Non
             click.echo("No eval case created because there is no run history.")
         return
 
-    entry = entries[-1]
-    receipt = build_shard_receipt(entry, index=len(entries) - 1)
+    index, entry = latest
+    receipt = build_shard_receipt(entry, index=index)
     classification = classify_failure(entry, receipt)
 
     if not is_eligible(classification):
@@ -7264,7 +7267,7 @@ def doctor(as_json: bool, repo_path: Path | None) -> None:
                 agent_checks.append(("Capture verified", False, status.trust_blocker
                                      or status.capture_unverified_reason
                                      or _capture_unverified_detail(key, label)))
-        _echo_agent_doctor_block(label, agent_checks, status.hooks_review)
+        _echo_agent_doctor_block(label, agent_checks, status.trust_blocker)
         if root is not None and history_writable and status.cli_available and integration_ok:
             if agent_unverified:
                 unverified_agents.append(label)
@@ -7302,7 +7305,8 @@ _AGENT_CLI_MISSING_DETAIL: dict[str, str] = {
 _CAPTURE_UNVERIFIED_WHY: dict[str, str] = {
     "claude_code": (
         "if a completed session records nothing, check `openshard capture status` for refused "
-        "requests and that `openshard` is on the PATH of the shell that runs `claude`"
+        "requests, that `openshard` is on the PATH of the shell that runs `claude`, and that Claude Code "
+        "does not say this folder's hooks are ignored because it is not trusted"
     ),
     "opencode": "if a completed session records nothing, OpenCode is not loading the plugin",
     "grok_build": (
@@ -7326,17 +7330,15 @@ def _echo_trouble(rows: list[dict]) -> None:
                "run `openshard sync now` and send us these lines.")
 
 
-def _echo_agent_doctor_block(label: str, checks: list[tuple[str, bool, str]], hooks_review: str | None) -> None:
-    """One agent's doctor block, plus the Codex /hooks review warning when it applies."""
-    from openshard.adapters.codex_trust import HOOKS_REVIEW_NOTE, UNREVIEWED
-
+def _echo_agent_doctor_block(label: str, checks: list[tuple[str, bool, str]], blocker: str | None) -> None:
+    """One agent's doctor block, plus what stops it capturing now when an earlier capture hides that."""
     click.echo(f"\n{label}\n")
     for check_label, ok, detail in checks:
         mark = "✓" if ok else "✗"
         suffix = "" if ok else f" ({detail})"
         click.echo(f"  {mark} {check_label}{suffix}")
-    if hooks_review == UNREVIEWED:
-        click.echo(f"  ! {HOOKS_REVIEW_NOTE}")
+    if blocker and not any(blocker == detail for _, _, detail in checks):
+        click.echo(f"  ! {blocker}")
 
 
 def _capture_unverified_detail(key: str, label: str) -> str:
@@ -7825,7 +7827,7 @@ def remote_status(as_json: bool) -> None:
 
     attachment = resolve_attachment()
     state = spool.read_state() or {}
-    local = {key: state.get(key) for key in ("collector_id", "spooled", "sent", "rejected", "dropped", "stopped",
+    local = {key: state.get(key) for key in ("collector_id", "spooled", "sent", "rejected", "dropped", "links_over", "stopped",
                                              "last_contact_at", "last_attempt_at")}
     local["pending"] = spool.pending_count(spool.session_env(None, "legacy")) if attachment else spool.pending_count()
     witness = witness_status(state)
@@ -7844,7 +7846,7 @@ def remote_status(as_json: bool) -> None:
                 "pending": spool.pending_count(session_env),
                 "spooled": session_state.get("spooled", 0),
                 "sent": session_state.get("sent", 0),
-                "stopped": session_state.get("stopped"),
+                "stopped": session_state.get("stopped"), "links_over": session_state.get("links_over", 0),
                 "witness": witness_status(session_state),
             })
         if sessions:
@@ -7873,7 +7875,7 @@ def remote_status(as_json: bool) -> None:
             if not sessions:
                 click.echo("  No captured session has been recorded in this environment yet.")
             for session in sessions:
-                click.echo(f"  witness:   {session['capture_id']}: {(session['witness'] or {})['text']}")
+                click.echo(f"  witness:   {session['capture_id']}: {(session['witness'] or {})['text']}{spool.not_sent(session)}")
                 if session.get("stopped"):
                     click.echo(f"  stopped:   {session['capture_id']}: {session['stopped']}")
         else:
@@ -7890,7 +7892,7 @@ def remote_status(as_json: bool) -> None:
     click.echo(f"  local:     {local['spooled'] or 0} captured, {local['sent'] or 0} sent, {local['pending']} queued"
                + (f", {local['rejected']} refused" if local.get("rejected") else "")
                + (f", {local['dropped']} over the limit" if local.get("dropped") else ""))
-    click.echo(f"  witness:   {witness['text']}")
+    click.echo(f"  witness:   {witness['text']}{spool.not_sent(local)}")
     if local.get("stopped"):
         click.echo(f"  stopped:   {local['stopped']}")
 
@@ -8444,9 +8446,11 @@ cli.add_command(workflow_group)
 cli.add_command(keys_group)
 cli.add_command(verdict_cmd)
 
+from openshard.cli.control_cmd import control_group  # noqa: E402
 from openshard.cli.guard_cmd import guard_group  # noqa: E402
 
 cli.add_command(guard_group)
+cli.add_command(control_group)
 register_ci_commands(ci_group)
 
 if __name__ == "__main__":

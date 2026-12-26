@@ -64,6 +64,9 @@ def home(tmp_path: Path, monkeypatch) -> Path:
     path = tmp_path / "home"
     monkeypatch.setenv("OPENSHARD_HOME", str(path))
     monkeypatch.setenv("OPENSHARD_REMOTE_NO_SPAWN", "1")
+    # What this process remembers of earlier looks: one left due by another test adds a pass to this one.
+    monkeypatch.setattr(collector, "_looked", {})
+    monkeypatch.setattr(collector, "_look_due", {})
     for name in (
         rconfig.URL_ENV, rconfig.TOKEN_ENV, rconfig.DISABLE_ENV,
         cconfig.ENDPOINT_ENV, cconfig.ORG_ENV, cconfig.TOKEN_ENV,
@@ -97,7 +100,7 @@ def _proxy_env(monkeypatch, surface: str = "claude-code-web") -> None:
 
 
 class _Response:
-    """A minimal ``urlopen`` success for the transport under test."""
+    """A minimal successful answer for the transport under test."""
 
     def __init__(self, status: int, body: bytes = b"{}") -> None:
         self.status = status
@@ -119,7 +122,7 @@ def _http_error(status: int, code: str) -> urllib.error.HTTPError:
 
 
 def _capture_urlopen(monkeypatch, outcome):
-    """Replace ``urlopen``; record each Request; return the recorded list."""
+    """Replace the call that opens the URL; record each Request; return the recorded list."""
     seen: list = []
 
     def fake(request, timeout=None):
@@ -128,7 +131,7 @@ def _capture_urlopen(monkeypatch, outcome):
             raise outcome
         return outcome
 
-    monkeypatch.setattr("urllib.request.urlopen", fake)
+    monkeypatch.setattr("openshard.connected.transport.open_without_redirects", fake)
     return seen
 
 

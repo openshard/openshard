@@ -253,6 +253,8 @@ def _capture_observed(repo_root: Path | None, markers: tuple[tuple[str, str], ..
     """``opencode_capture_observed``'s rule for any agent's record *markers*."""
     if repo_root is None:
         return None
+    from openshard.history.shard import RECONSTRUCTED_EXECUTORS
+
     path = Path(repo_root) / _RUNS_RELPATH
     try:
         if not path.is_file() or path.stat().st_size > _MAX_RUNS_SCAN_BYTES:
@@ -268,7 +270,9 @@ def _capture_observed(repo_root: Path | None, markers: tuple[tuple[str, str], ..
                     entry = _json.loads(line)
                 except ValueError:
                     continue
-                if isinstance(entry, dict) and any(entry.get(k) == v for k, v in markers):
+                if not isinstance(entry, dict) or entry.get("executor") in RECONSTRUCTED_EXECUTORS:
+                    continue  # rebuilt from a transcript or imported: no hook delivered it
+                if any(entry.get(k) == v for k, v in markers):
                     return True
         return False
     except OSError:
@@ -430,7 +434,7 @@ class AgentIntegrationStatus:
     # Codex only: whether Codex trusts the project (or every hook): "trusted","untrusted",
     # "partial" or "unknown" (None for other agents).
     hooks_trust: str | None = None
-    # Codex only: "reviewed"/"unreviewed"/"unknown" /hooks review (informational).
+    # Codex only: "reviewed"/"unreviewed"/"unknown" /hooks approval; Codex skips an unapproved hook.
     hooks_review: str | None = None
 
     @property
@@ -444,8 +448,8 @@ class AgentIntegrationStatus:
 
     @property
     def trust_blocker(self) -> str | None:
-        """Why no session can be captured yet: the agent has not trusted the hooks."""
-        if self.hooks_trust in ("untrusted", "partial"):
+        """Why no session can be captured yet: the person has not approved the hooks in the agent."""
+        if self.hooks_trust in ("untrusted", "partial") or self.hooks_review == "unreviewed":
             from openshard.adapters.codex_trust import HOOKS_TRUST_NEXT_STEP
 
             return HOOKS_TRUST_NEXT_STEP
@@ -806,8 +810,9 @@ def install_agent(agent: str, *, repo_root: Path | None, port: int | None = None
     elif agent == AGENT_CODEX:
         result = install_codex_hooks(repo_root=repo_root)
         steps = []
-        if result.status in ("installed", "updated", "already_installed") and codex_hook_trust(repo_root) in (
-            "untrusted", "partial",
+        # Said unless an approval is on record: with no readable Codex config there is none to show.
+        if result.status != "error" and not (
+            codex_hook_trust(repo_root) == "trusted" and codex_hooks_reviewed(repo_root) == "reviewed"
         ):
             steps.append(HOOKS_TRUST_NEXT_STEP)
     elif agent == AGENT_OPENCODE:

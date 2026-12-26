@@ -37,6 +37,9 @@ UNATTRIBUTED_ALTERNATIVE = "or_operator_masks_failure"
 UNATTRIBUTED_BACKGROUND = "run_in_background"
 UNATTRIBUTED_SHARED_FAILURE = "failure_may_belong_to_another_command"
 
+# The test command finished with exit status 0, but its own summary shows that no test ran.
+HOLLOW_PASS = "hollow_pass"
+
 # Whose exit status the captured shell tool reports (see classify_check_commands).
 SHELL_POSIX = "posix"
 SHELL_POWERSHELL = "powershell"
@@ -111,6 +114,16 @@ _SUBCOMMANDS: dict[str, dict[str, str]] = {
 
 
 @dataclass(frozen=True)
+class StatusEcho:
+    """An ``echo`` that prints the exit status of the statement just before it."""
+
+    text: str  # what it prints, with ``$?`` still in it; never stored
+    index: int  # which of the line's ``total`` echoes of this same text it is
+    total: int
+    failure_shared: bool  # a non-zero status may be another command's
+
+
+@dataclass(frozen=True)
 class CheckCommand:
     """How one command line relates to verification."""
 
@@ -141,6 +154,9 @@ class CheckCommand:
     # ``"pytest"`` / ``"vitest"`` for a ``summary_readable`` check: which
     # runner's summary format stands for its outcome.
     summary_runner: str | None = None
+    # Set when the next statement prints this check's own exit status with
+    # fixed text (``pytest; echo "exit $?"``); see ``echoed_exits``.
+    status_echo: StatusEcho | None = None
 
     @property
     def is_check(self) -> bool:
@@ -205,6 +221,7 @@ def _classify(command: str | None, *, depth: int, shell: str = SHELL_POSIX) -> l
     # A command line that changes directory may be running another package's
     # tests: none of its checks gets a suite (never superseding, never superseded).
     moves_dir = any(s.words and _program(s.words[0]) in _DIR_CHANGE for st in statements for s in st)
+    echoes = {} if depth or shell != SHELL_POSIX else _status_echoes(statements, text)
     out: list[CheckCommand] = []
     for si, statement in enumerate(statements):
         for ci, simple in enumerate(statement):
@@ -230,7 +247,9 @@ def _classify(command: str | None, *, depth: int, shell: str = SHELL_POSIX) -> l
                 readable = not blocked and _summary_readable(statements, si, ci, outer, depth)
                 out.append(CheckCommand(kind, _display(simple.words), outer, outer_failure, suite,
                                         _exit_mask(statements, si, ci, shell), readable,
-                                        _summary_runner(simple.words) if readable else None))
+                                        _summary_runner(simple.words) if readable else None,
+                                        None if blocked or depth or shell != SHELL_POSIX
+                                        else _status_echo(statements, si, ci, echoes)))
     return out
 
 
@@ -450,6 +469,95 @@ def runner_summary_outcome(command: str | None, output: object, *, shell: str = 
     if runner == "vitest":
         return vitest_summary_outcome(output)
     return None
+
+
+# -- an exit status the line itself prints ------------------------------------------
+
+
+def _echo_text(simple: _Simple) -> str | None:
+    """What a plain ``echo`` of ``$?`` prints, with ``$?`` still in it; None for anything else.
+
+    Only fixed text around one ``$?``: another expansion, an option or a
+    redirect makes the printed line unknown.
+    """
+    words = simple.words
+    if len(words) < 2 or words[0] != "echo" or words[1].startswith("-") or any(_REDIRECT_RE.match(w) for w in words[1:]):
+        return None
+    text = " ".join(words[1:])
+    around = text.replace(_EXIT_STATUS_WORD, "", 1)
+    return None if around == text or "$" in around or "`" in around or "\n" in around else text.strip()
+
+
+def _status_echoes(statements: list[list[_Simple]], text: str) -> dict[str, list[int] | None]:
+    """``{what it prints: the statements that echo it}``; None for a text the line may print any number of times.
+
+    Empty when a failing check would end the line before its echo.
+    """
+    found: dict[str, list[int] | None] = {}
+    for sj, statement in enumerate(statements):
+        first = statement[0]
+        if first.words[:1] == ["set"] and any(w == "errexit" or re.match(r"^-[a-z]*e", w) for w in first.words[1:]):
+            return {}
+        for cj, simple in enumerate(statement):
+            printed = _echo_text(simple)
+            if printed is None:
+                continue
+            same = found.setdefault(printed, [])
+            if same is None:
+                continue
+            if cj or simple.in_block or _block_depth(text[:simple.start], SHELL_POSIX) > 0:
+                found[printed] = None
+            else:
+                same.append(sj)
+    return found
+
+
+def _status_echo(
+    statements: list[list[_Simple]], si: int, ci: int, echoes: dict[str, list[int] | None],
+) -> StatusEcho | None:
+    """The echo right after check *ci* of statement *si*, when it prints that check's own exit status.
+
+    *echoes* is ``_status_echoes`` of the same line.
+    """
+    if si + 1 >= len(statements):
+        return None
+    following = statements[si + 1][0]
+    printed = _echo_text(following)
+    if printed is None or following.op_after not in (None, "&&", "||"):
+        return None
+    outer, shared = _position(statements[:si + 1], si, ci)
+    if outer is not None:
+        return None  # piped, ``||`` or in the background: ``$?`` is not the check's
+    same = echoes.get(printed)
+    if not same:
+        return None
+    return StatusEcho(printed, same.index(si + 1), len(same), shared is not None)
+
+
+def echoed_exits(command: str | None, output: object, *, shell: str = SHELL_POSIX) -> dict[int, int]:
+    """``{check index: exit status}`` for the checks whose status *command* prints in *output*.
+
+    ``pytest -q; echo "exit $?"``: the line's own exit status is the echo's,
+    but the number it prints is pytest's. Read only when the output holds
+    exactly as many matching whole lines as the command has such echoes, so
+    a test or a log that prints a line like it leaves the outcome unknown.
+    *output* must be the command's whole output.
+    """
+    if not isinstance(command, str) or _EXIT_STATUS_WORD not in command or not isinstance(output, str) or not output:
+        return {}
+    lines = [line.strip() for line in output.splitlines()]
+    found: dict[int, int] = {}
+    for i, check in enumerate(classify_check_commands(command, shell=shell)[:MAX_CHECKS_PER_COMMAND]):
+        echo = check.status_echo
+        if echo is None:
+            continue
+        before, after = echo.text.split(_EXIT_STATUS_WORD, 1)
+        pattern = re.compile(re.escape(before) + r"(\d{1,3})" + re.escape(after))
+        codes = [int(m.group(1)) for m in map(pattern.fullmatch, lines) if m]
+        if len(codes) != echo.total or codes[echo.index] > 255 or (codes[echo.index] and echo.failure_shared):
+            continue
+        found[i] = codes[echo.index]
+    return found
 
 
 # How a command line can make its own check unable to fail (see _exit_mask).
@@ -969,7 +1077,51 @@ def _is_setup(words: list[str]) -> bool:
 # -- classification ------------------------------------------------------------
 
 
+# Flags that make a check tool print something and stop: it checks nothing, so it is no check.
+_PRINT_FLAGS = frozenset({
+    "-h", "--help", "--collect-only", "--co", "--list", "--listtests", "--list-tests", "--fixtures", "--markers",
+    "--setup-plan", "--no-run", "--dry-run", "--just-print", "--showconfig", "--listfilesonly", "--print-config",
+    "--env-info", "--init", "--clearcache", "--show-files", "--show-settings",
+})
+# Short ones mean different things to different tools (``pytest -v`` is verbose, ``tsc -v`` a version).
+_PRINT_SHORT: dict[str, frozenset[str]] = {
+    **dict.fromkeys(("pytest", "py.test", "ruff", "mypy", "mocha"), frozenset({"-V"})),
+    **dict.fromkeys(("tsc", "vue-tsc", "eslint", "jest", "vitest", "prettier"), frozenset({"-v"})),
+    "go": frozenset({"-list", "-n", "-c"}), "make": frozenset({"-n"}), "ctest": frozenset({"-N"}),
+}
+_PRINT_SUBCOMMANDS: dict[str, frozenset[str]] = {
+    "ruff": frozenset({"version", "help", "rule", "linter", "config", "clean", "server", "analyze"}),
+    "vitest": frozenset({"list", "init"}),
+    "biome": frozenset({"version", "help", "init", "explain"}),
+    "nextest": frozenset({"list", "show-config", "help"}),
+}
+
+
+def _only_prints(words: list[str]) -> bool:
+    """Whether a check tool was only asked for its version, its help or a list (``pytest --collect-only``)."""
+    args = _without_redirects(words)
+    for i, w in enumerate(args[1:], 1):
+        if w.lower() in _PRINT_FLAGS:
+            return True
+        if w == "--version" and (i + 1 == len(args) or args[i + 1].startswith("-")):
+            return True  # with a value it is an ordinary option (``npm run build -- --version 1.2``)
+    # The tool itself, past ``python -m`` / ``npx`` / ``pnpm exec``.
+    for i, w in enumerate(args[:4]):
+        tool = _program(w)
+        if tool in _PRINT_SHORT or tool in _PRINT_SUBCOMMANDS:
+            rest = args[i + 1:]
+            return (bool(rest) and rest[0] in _PRINT_SUBCOMMANDS.get(tool, ())
+                    or any(a in _PRINT_SHORT.get(tool, ()) for a in rest))
+    return False
+
+
 def _kind_of(words: list[str]) -> str:
+    """What kind of check *words* runs; "other" when it runs none."""
+    kind = _tool_kind(words)
+    return KIND_OTHER if kind != KIND_OTHER and _only_prints(words) else kind
+
+
+def _tool_kind(words: list[str]) -> str:
     if not words:
         return KIND_OTHER
     head = _program(words[0])
@@ -1011,6 +1163,10 @@ def _binary_kind(head: str, rest: list[str]) -> str:
     return _BINARIES.get(head, KIND_OTHER)
 
 
+# A project's own test runner, by the names projects give it.
+_TEST_SCRIPTS = frozenset({"run_tests.py", "runtests.py", "run-tests.py"})
+
+
 def _python_kind(rest: list[str]) -> str:
     i = 0
     while i < len(rest):
@@ -1020,6 +1176,8 @@ def _python_kind(rest: list[str]) -> str:
             return _module_kind(module, rest[i + 2:])
         if w.startswith("-m") and len(w) > 2:
             return _module_kind(w[2:].lower(), rest[i + 1:])
+        if _program(w) in _TEST_SCRIPTS:
+            return KIND_OTHER if "--plan" in rest[i + 1:] else KIND_TEST
         if w in ("-c", "-") or not w.startswith("-"):
             return KIND_OTHER  # an inline program, stdin or a script file
         i += 1
@@ -1234,7 +1392,7 @@ MAX_CHECKS_PER_COMMAND = 10
 
 def check_command_items(
     command: str | None, name_of, *, shell: str = SHELL_POSIX, context: str | None = None,
-    test_summary: str | None = None,
+    test_summary: str | None = None, exits: dict[int, int] | None = None, none_ran: bool = False,
 ) -> list[dict]:
     """The queue form of *command*'s checks: ``{"kind", "name", "unattributed", "failure_unattributed"}``.
 
@@ -1244,9 +1402,12 @@ def check_command_items(
     carries ``suite`` (``suite_key``: a hash of the directory, never its text).
     *test_summary* is ``runner_summary_outcome`` of the command's reported
     output; a ``summary_readable`` check carries it as ``summary_outcome``.
+    *exits* is ``echoed_exits`` of the same command: a check whose exit status
+    the line printed carries it as ``echoed_exit``. *none_ran*: the reported
+    output says no test ran, so the line's test check can't have passed.
     """
     items: list[dict] = []
-    for c in classify_check_commands(command, shell=shell)[:MAX_CHECKS_PER_COMMAND]:
+    for i, c in enumerate(classify_check_commands(command, shell=shell)[:MAX_CHECKS_PER_COMMAND]):
         item = {"kind": c.kind, "name": name_of(c.segment, c.kind), "unattributed": c.unattributed,
                 "failure_unattributed": c.failure_unattributed}
         key = suite_key(c.suite, context)
@@ -1256,7 +1417,13 @@ def check_command_items(
             item["exit_masked"] = c.exit_masked
         if c.summary_readable and test_summary in ("passed", "failed"):
             item["summary_outcome"] = test_summary
+        if exits and c.status_echo and i in exits:
+            item["echoed_exit"] = exits[i]
+            item.pop("exit_masked", None)  # its failure is printed, not hidden
         items.append(item)
+    tests = [item for item in items if item["kind"] == KIND_TEST]
+    if none_ran and len(tests) == 1:
+        tests[0]["none_ran"] = True
     return items
 
 
@@ -1281,21 +1448,35 @@ def queued_check_commands(value: object) -> list[dict] | None:
             clean["exit_masked"] = item["exit_masked"]
         if item.get("summary_outcome") in ("passed", "failed"):
             clean["summary_outcome"] = item["summary_outcome"]
+        if type(item.get("echoed_exit")) is int and 0 <= item["echoed_exit"] <= 255:
+            clean["echoed_exit"] = item["echoed_exit"]
+        if item.get("none_ran") is True:
+            clean["none_ran"] = True
         out.append(clean)
     return out
 
 
 def item_outcome(item: dict, command_outcome: str) -> tuple[str, str | None]:
+    """``(status, reason)`` for one queued check item. A pass in which no test ran is unknown, never passed."""
+    status, reason = _reported_outcome(item, command_outcome)
+    return ("unknown", HOLLOW_PASS) if status == "passed" and item.get("none_ran") is True else (status, reason)
+
+
+def _reported_outcome(item: dict, command_outcome: str) -> tuple[str, str | None]:
     """``(status, reason)`` for one queued check item given the command's outcome.
 
     A pytest or vitest run whose exit status a pipe or a later statement hid
     takes its outcome from its own summary (``summary_outcome``) once the command
     completed: a failed summary always, a passed one only when the whole
-    command also succeeded. Otherwise it stays unknown.
+    command also succeeded. A check whose own exit status the line printed
+    (``echoed_exit``) takes its outcome from that number. Otherwise it stays unknown.
     """
     check = CheckCommand(item["kind"], None, item.get("unattributed"), item.get("failure_unattributed"))
     status, reason = check_outcome(check, command_outcome), unattributed_reason(check, command_outcome)
-    summary = item.get("summary_outcome")
+    summary, echoed = item.get("summary_outcome"), item.get("echoed_exit")
+    if (status == "unknown" and reason == UNATTRIBUTED_NOT_LAST and echoed is not None
+            and command_outcome in ("passed", "failed")):
+        return ("failed" if echoed else "passed"), None
     if status == "unknown" and reason in (UNATTRIBUTED_PIPED, UNATTRIBUTED_NOT_LAST):
         if summary == "failed" or (summary == "passed" and command_outcome == "passed"):
             return summary, None
