@@ -36,6 +36,7 @@ from openshard.history.locate import HISTORY_RELPATH
 from openshard.history.receipt_identity import stored_receipt_id
 from openshard.history.shard_hash import stored_shard_hash
 from openshard.history.store import load_history
+from openshard.history.worktree_keep import deleted_worktrees, keep_worktrees
 from openshard.sync import outbox as _outbox
 from openshard.sync import seal as _seal
 from openshard.sync import transport as _transport
@@ -806,6 +807,12 @@ def _next_tick(stop: threading.Event, interval: float) -> bool:
     return False
 
 
+def _with_deleted_worktrees(roots: Iterable[Path], env: dict | os._Environ | None) -> list[Path]:
+    """*roots*, plus the kept history of each deleted worktree whose main checkout still allows sync."""
+    kept = [k.root for k in deleted_worktrees(env) if sync_disabled(env, _repo_config(k.main)) is None]
+    return [*roots, *kept]
+
+
 def sync_periodically(
     stop: threading.Event,
     *,
@@ -816,20 +823,23 @@ def sync_periodically(
 ) -> None:
     """Long-running processes (the capture service): flush every known repository until *stop*.
 
-    Costs nothing when no link is stored: ``resolve_link`` reads one small
-    file and the loop goes back to waiting.
+    Without a link nothing is sent: ``resolve_link`` reads one small file and
+    the loop goes back to waiting. A worktree's history is copied either way,
+    so deleting the worktree does not lose it (history/worktree_keep.py).
     """
     env = os.environ if env is None else env
     while _next_tick(stop, interval):
+        keep_worktrees(repos, env)
         run_due_all(repos)  # the same timer starts settled Tasks' re-runs (verification/settle.py), linked or not
         if resolve_link(env) is None:
             continue
         try:
-            flush_repos(list(repos()), env=env, transport=transport)
+            flush_repos(_with_deleted_worktrees(repos(), env), env=env, transport=transport)
         except Exception as exc:
             note_trouble("upload", exc, env)
+    keep_worktrees(repos, env)
     if resolve_link(env) is not None:
         try:
-            flush_repos(list(repos()), env=env, transport=transport)
+            flush_repos(_with_deleted_worktrees(repos(), env), env=env, transport=transport)
         except Exception as exc:
             note_trouble("upload", exc, env)
