@@ -29,5 +29,5 @@ and 15 seconds for all four. Claude Code is told to stop at $0.10 a message.
 send anything to the Platform. It needs Claude Code signed in through the environment (`CLAUDE_CODE_OAUTH_TOKEN` or
 `ANTHROPIC_API_KEY`), because a new home folder has no saved sign-in.
 
-**On GitHub.** `.github/workflows/live-agents.yml` runs it by hand, against the newest Claude Code. The nightly schedule
-is off.
+**On GitHub.** `.github/workflows/live-agents.yml` runs it every night at 03:17 UTC, against the newest Claude Code. You
+can also start it by hand.
