@@ -47,7 +47,8 @@ def _opened(records: list[dict]) -> list[dict]:
 def test_every_reload_gives_what_a_fresh_read_gives(tmp_path) -> None:
     rng, runs = random.Random(23), tmp_path / "runs.jsonl"
     for _ in range(60):
-        kept, parts = BriefRecords(), [_line(rng) + b"\n" for _ in range(rng.randrange(8))]
+        end = rng.choice([b"\n", b"\r\n"])
+        kept, parts = BriefRecords(), [_line(rng) + end for _ in range(rng.randrange(8))]
         for _ in range(25):
             runs.write_bytes(b"".join(parts))
             try:
@@ -62,15 +63,16 @@ def test_every_reload_gives_what_a_fresh_read_gives(tmp_path) -> None:
             parts = _changed(rng, parts)
 
 
-def _write(runs: Path, count: int) -> None:
-    runs.write_text("".join(json.dumps({"shard_id": f"s{n}", "task": "t"}) + "\n" for n in range(count)), encoding="utf-8")
+def _write(runs: Path, count: int, end: str = "\n") -> None:
+    runs.write_bytes("".join(json.dumps({"shard_id": f"s{n}", "task": "t"}) + end for n in range(count)).encode())
 
 
-def test_only_what_was_added_is_split_and_digested(tmp_path) -> None:
+@pytest.mark.parametrize("end", ["\n", "\r\n"])
+def test_only_what_was_added_is_split_and_digested(tmp_path, end) -> None:
     runs, kept = tmp_path / "runs.jsonl", BriefRecords()
-    _write(runs, 50)
+    _write(runs, 50, end)
     first = kept.load(runs)
-    _write(runs, 52)
+    _write(runs, 52, end)
     with patch.object(brief_records.hashlib, "sha256", wraps=brief_records.hashlib.sha256) as digest:
         again = kept.load(runs)
     assert digest.call_count == 2

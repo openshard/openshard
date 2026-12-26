@@ -316,9 +316,9 @@ class TestClaudeCode:
         _claude(repo, "Stop")
         # The recorded second, not the clock: a slow Stop hook can finish in a later one.
         ended = datetime.fromisoformat(_block(_entries(repo)[0])["turn_ends"][-1])
-        _claude_log({"type": "queue-operation", "operation": "enqueue", "timestamp": _ms(ended + timedelta(seconds=0.5))},
-                    {"type": "queue-operation", "operation": "dequeue", "timestamp": _ms(ended + timedelta(seconds=1.5))})
+        _claude_log({"type": "queue-operation", "operation": "enqueue", "timestamp": _ms(ended + timedelta(seconds=0.5))})
         next_second()
+        _claude_log({"type": "queue-operation", "operation": "dequeue", "timestamp": _now_ms()})  # just before its prompt
         _claude(repo, "UserPromptSubmit", prompt="No, that's wrong")
         _claude(repo, "Stop")
         second = _entries(repo)[1]

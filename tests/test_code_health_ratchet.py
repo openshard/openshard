@@ -48,7 +48,7 @@ BROAD_EXCEPT_CEILING = 5
 MODULE_LINE_BUDGETS = {
     # +7: `setup --no-commit-trailers` and the setup/doctor lines for agent commit trailers;
     # the logic lives in adapters/agent_commit_trailer.py.
-    "openshard/cli/main.py": 8461,
+    "openshard/cli/main.py": 6106,
     "openshard/adapters/claude_hooks.py": 4524,
     "openshard/native/context.py": 3742,
     # +3: the compact Receipt says agent-reported files are also in git's diff (ShardReceipt.agent_reported_in_git).
@@ -123,17 +123,17 @@ COMPLEXITY_BUDGETS = {
     ("openshard/tui/commands.py", "parse_tui_input"): 30,
     ("openshard/verification/plan.py", "classify_command_safety"): 30,
     ("openshard/adapters/grok_bot.py", "build_report_entry"): 29,
-    ("openshard/cli/main.py", "eval_compare"): 29,
-    ("openshard/cli/main.py", "eval_stats"): 29,
+    ("openshard/cli/eval_cmd.py", "eval_compare"): 29,
+    ("openshard/cli/eval_cmd.py", "eval_stats"): 29,
     ("openshard/cli/run_output.py", "_render_tier_dispatch_block"): 29,
     ("openshard/models/advisory.py", "recommend_models"): 29,
     ("openshard/native/context.py", "build_native_run_trust_score"): 29,
     ("openshard/osn/model_provider.py", "build_turn_prompt"): 29,
-    ("openshard/cli/main.py", "remote_status"): 28,
+    ("openshard/cli/remote_cmd.py", "remote_status"): 28,
     ("openshard/cli/osn_cmd.py", "_resolve_workers.workers_hook"): 28,
     ("openshard/osn/roles.py", "RoleRun.from_usage"): 28,
     ("openshard/evals/receipt_honesty.py", "check_rules"): 27,
-    ("openshard/cli/main.py", "eval_report"): 26,
+    ("openshard/cli/eval_cmd.py", "eval_report"): 26,
     ("openshard/learning/snapshot.py", "_read"): 26,
 }
 
