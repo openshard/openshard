@@ -62,7 +62,7 @@ def check_in_progress(repo_root: Path, entry: dict) -> bool:
     ref = entry.get("receipt_id") or entry.get("run_id")
     history = repo_root / ".openshard"
     try:
-        if not isinstance(ref, str) or not ref or _checked(entry, load_attestations(history)):
+        if not isinstance(ref, str) or not ref or _checked(entry, load_attestations(history, entry)):
             return False
         return _just_requested(history / "verify-requests", ref) or _running(history / "verify-commit.state")
     except (OSError, ValueError):

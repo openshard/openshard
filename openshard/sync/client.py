@@ -35,6 +35,7 @@ from typing import Any
 
 from openshard.history.locate import HISTORY_RELPATH
 from openshard.history.receipt_identity import stored_receipt_id
+from openshard.history.seal_batch import batch_for
 from openshard.history.shard_hash import stored_shard_hash
 from openshard.history.store import load_history
 from openshard.history.worktree_keep import deleted_worktrees, keep_worktrees
@@ -344,8 +345,10 @@ def _record_refusal(
     ))
 
 
-def _stop_unavailable(report: FlushReport, env: dict | os._Environ, stamp: float | None) -> None:
-    _transport.record_failure(env, now=stamp)
+def _stop_unavailable(
+    report: FlushReport, env: dict | os._Environ, stamp: float | None, *, offline: bool = False,
+) -> None:
+    _transport.record_failure(env, now=stamp, offline=offline)
     report.stopped = "paused: unavailable"
 
 
@@ -377,7 +380,7 @@ def flush(
         if disabled is not None:
             report.stopped = disabled
             return report
-        paused = _transport.in_backoff(env, now=now.timestamp() if now is not None else None)
+        paused = _transport.paused(env, link, now=now.timestamp() if now is not None else None)
         if paused is not None:
             report.stopped = f"paused: {paused}"
             return report
@@ -409,14 +412,17 @@ def flush(
         stamp = now.timestamp() if now is not None else None
         advanced_osn = _advanced_osn_enabled()
         errors = ServerErrors(link, "receipt", stamp)
-        for candidate in _not_waiting(found.candidates, errors)[: max(0, int(limit))]:
+        sending = _not_waiting(found.candidates, errors)[: max(0, int(limit))]
+        batch = batch_for(root / HISTORY_RELPATH.parent, len(sending))
+        for candidate in sending:
             try:
                 envelope = build_envelope(candidate.entry, candidate.index, core_version=version,
                                           multi_agent=advanced_osn)
             except Exception as exc:  # one malformed record must not block every later Receipt
                 report.note_unbuildable(candidate.receipt_id, exc)
                 continue
-            decision = _seal.seal_for(root, candidate.receipt_id, stored_shard_hash(candidate.entry), envelope["receipt"])
+            decision = _seal.seal_for(root, candidate.receipt_id, stored_shard_hash(candidate.entry), envelope["receipt"],
+                                      batch=batch)
             if decision.status == _seal.DEFERRED:
                 continue  # it changed since discovery (or the sidecar was busy): the next flush sends it
             if decision.seal is not None:
@@ -457,7 +463,7 @@ def flush(
                 report.stopped = f"paused: {result.kind}"
                 return report
             elif not errors.carry_on(candidate.receipt_id, result):
-                _stop_unavailable(report, env, stamp)
+                _stop_unavailable(report, env, stamp, offline=result.code == _transport.CODE_OFFLINE)
                 return report
         if not errors.finish():
             _stop_unavailable(report, env, stamp)
@@ -592,7 +598,7 @@ def _flush_evidence(
             report.stopped = f"paused: {result.kind}"
             return
         elif not errors.carry_on(rid, result):
-            _stop_unavailable(report, env, stamp)
+            _stop_unavailable(report, env, stamp, offline=result.code == _transport.CODE_OFFLINE)
             return
     if not errors.finish():
         _stop_unavailable(report, env, stamp)
@@ -725,7 +731,7 @@ def _flush_usage(
             report.stopped = f"paused: {result.kind}"
             return
         elif not errors.carry_on(rid, result):
-            _stop_unavailable(report, env, stamp)
+            _stop_unavailable(report, env, stamp, offline=result.code == _transport.CODE_OFFLINE)
             return
     if not errors.finish():
         _stop_unavailable(report, env, stamp)
@@ -785,7 +791,7 @@ def flush_if_changed(
     env = os.environ if env is None else env
     link = resolve_link(env)
     stamp = now.timestamp() if now is not None else None
-    if link is None or sync_disabled(env, _repo_config(root)) or _transport.in_backoff(env, now=stamp):
+    if link is None or sync_disabled(env, _repo_config(root)) or _transport.paused(env, link, now=stamp):
         return flush(root, env=env, transport=transport, now=now)  # it says why it stopped
     _close_idle_sessions(root, now)
     before = quiet_mark(root, link, env, now)

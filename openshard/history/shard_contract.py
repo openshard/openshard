@@ -26,10 +26,8 @@ from openshard.history.task_identity import stored_task_id
 from openshard.history.task_title import derive_task_title, resolve_task_title
 from openshard.history.usage_evidence import billing_basis_value, effective_usage
 from openshard.history.verification import (
-    REASON_OUTCOME_NOT_OBSERVED,
     SOURCE_AGENT_REPORTED,
     STATUS_FAILED,
-    STATUS_NOT_RUN,
     STATUS_PARTIAL,
     STATUS_PASSED,
     VerificationEvidence,
@@ -37,6 +35,7 @@ from openshard.history.verification import (
     status_token,
     summary_reason,
 )
+from openshard.history.verification_display import verification_display
 from openshard.history.verification_truth import (
     counts_phrase,
     integrity_label,
@@ -696,26 +695,6 @@ _WEAK_VERIFICATION_STATUSES: frozenset[str] = frozenset(
 )
 
 
-def _verification_display(ev: VerificationEvidence) -> tuple[str, str]:
-    """(checks_display, status) for structured evidence, in the receipt's existing vocabulary.
-
-    The string is part of the synced receipt projection, so it stays
-    source-free; renderers add the source label (``checks_label``).
-    """
-    attempted = ev.checks_attempted
-    if ev.status == STATUS_PASSED:
-        return (f"{ev.checks_passed}/{attempted} passed" if attempted else "Passed"), "Passed"
-    if ev.status == STATUS_FAILED:
-        return (f"{ev.checks_passed or 0}/{attempted} passed" if attempted else "Failed"), "Failed"
-    if ev.status == STATUS_PARTIAL:
-        return (f"{ev.checks_passed or 0}/{attempted} passed, rest unverified" if attempted else "Partial"), "Partial"
-    if ev.status == STATUS_NOT_RUN:
-        return "Not run", "No checks run"
-    if attempted or ev.checks or REASON_OUTCOME_NOT_OBSERVED in ev.incomplete_reasons:
-        return "Attempted (unverified)", "Checks attempted, result not verified"
-    return "Not recorded", "Not recorded"
-
-
 def checks_label(receipt: ShardReceipt) -> str:
     """``checks_display`` for rendering, with ``(agent-reported)`` when the agent -- not
     OpenShard -- supplied the outcome, so a reported pass never reads like an observed one.
@@ -787,6 +766,11 @@ def _trunc(s: str, n: int) -> str:
     if not s or len(s) <= n:
         return s or ""
     return s[: n - 1] + ("…" if _UNICODE_OK else ".")
+
+
+def short_task(task: str) -> str:
+    """The Receipt's ``task_short``."""
+    return _trunc(task, 70)
 
 
 _MAX_RESULT: int = 60
@@ -983,6 +967,54 @@ def _file_line(fd: dict) -> str | None:
     return f"{_INDENT}  {letter} {path}" + (f"  {_EM} {tag}" if tag else "")
 
 
+def recorded_checks(entry: dict, evidence: VerificationEvidence) -> tuple[str, str, list[str]]:
+    """``(checks_display, status, check_results)`` of the Receipt for *entry*, a ``control_evidence_view``.
+
+    *evidence* is ``derive_verification(entry)``.
+    """
+    v_attempted = entry.get("verification_attempted")
+    v_passed = entry.get("verification_passed")
+    if v_attempted is None:
+        fr = entry.get("final_report") or {}
+        v_attempted = fr.get("verification_attempted")
+        if v_passed is None:
+            v_passed = fr.get("verification_passed")
+
+    if v_attempted is None:
+        checks_display = "Not recorded"
+        status = "Not recorded"
+    elif not v_attempted:
+        checks_display = "Not run"
+        status = "No checks run"
+    elif v_passed is True:
+        checks_display = "1/1 passed"
+        status = "Passed"
+    elif v_passed is False:
+        checks_display = "0/1 passed"
+        status = "Failed"
+    else:
+        # Attempted (a check-shaped command was directly observed running)
+        # but no pass/fail outcome was ever recorded -- e.g. an externally
+        # observed Claude Code/Codex/OpenCode session, where OpenShard never
+        # reads the command's stdout/exit code. Distinct from "Not run":
+        # something did happen, its result just wasn't verified.
+        checks_display = "Attempted (unverified)"
+        status = "Checks attempted, result not verified"
+
+    if evidence.recorded and status in _WEAK_VERIFICATION_STATUSES:
+        # The legacy booleans said less than (or contradicted) the evidence:
+        # e.g. import/wrap stored verification_attempted=False, which read as
+        # "No checks run" although those paths cannot observe checks.
+        checks_display, status = verification_display(evidence)
+
+    check_results: list[str] = []
+    _review_checks_raw = entry.get("review_checks")
+    if _review_checks_raw and isinstance(_review_checks_raw, list):
+        checks_display, check_results = _format_review_checks(_review_checks_raw)
+        status = f"Checks: {checks_display}"
+    return checks_display, status, check_results
+
+
 def build_shard_receipt(
     entry: dict, index: int | None = None, *, post_session_verification: dict | None = None,
     usage_attestations: list[dict] | None = None,
@@ -1064,35 +1096,6 @@ def build_shard_receipt(
             # files they list -- except ones listed as not this run's (pre-existing, other session).
             files_changed = sum(1 for f in _detail if isinstance(f, dict) and f.get("path") and f.get("attribution") not in _EXCLUDED_ATTRIBUTIONS)
 
-    v_attempted = entry.get("verification_attempted")
-    v_passed = entry.get("verification_passed")
-    if v_attempted is None:
-        fr = entry.get("final_report") or {}
-        v_attempted = fr.get("verification_attempted")
-        if v_passed is None:
-            v_passed = fr.get("verification_passed")
-
-    if v_attempted is None:
-        checks_display = "Not recorded"
-        status = "Not recorded"
-    elif not v_attempted:
-        checks_display = "Not run"
-        status = "No checks run"
-    elif v_passed is True:
-        checks_display = "1/1 passed"
-        status = "Passed"
-    elif v_passed is False:
-        checks_display = "0/1 passed"
-        status = "Failed"
-    else:
-        # Attempted (a check-shaped command was directly observed running)
-        # but no pass/fail outcome was ever recorded -- e.g. an externally
-        # observed Claude Code/Codex/OpenCode session, where OpenShard never
-        # reads the command's stdout/exit code. Distinct from "Not run":
-        # something did happen, its result just wasn't verified.
-        checks_display = "Attempted (unverified)"
-        status = "Checks attempted, result not verified"
-
     (
         _v_status,
         _v_reason,
@@ -1115,17 +1118,7 @@ def build_shard_receipt(
             _v_returncode = _vev.exit_code
         if _vev.duration_seconds is not None:
             _v_duration = _vev.duration_seconds
-    if _vev.recorded and status in _WEAK_VERIFICATION_STATUSES:
-        # The legacy booleans said less than (or contradicted) the evidence:
-        # e.g. import/wrap stored verification_attempted=False, which read as
-        # "No checks run" although those paths cannot observe checks.
-        checks_display, status = _verification_display(_vev)
-
-    check_results: list[str] = []
-    _review_checks_raw = entry.get("review_checks")
-    if _review_checks_raw and isinstance(_review_checks_raw, list):
-        checks_display, check_results = _format_review_checks(_review_checks_raw)
-        status = f"Checks: {checks_display}"
+    checks_display, status, check_results = recorded_checks(entry, _vev)
 
     approval_receipt_raw = entry.get("approval_receipt") or {}
     if approval_receipt_raw:
@@ -1439,7 +1432,7 @@ def build_shard_receipt(
     _receipt_id_val = stored_receipt_id(entry)
     _task_id_val = stored_task_id(entry)
     _capture_completeness_val = derive_capture_completeness(entry)
-    _task_short_val = _trunc(task, 70)
+    _task_short_val = short_task(task)
     _run_id_val = entry.get("run_id") or timestamp or None
     _attempt_number_val = entry.get("attempt_number") if isinstance(entry.get("attempt_number"), int) else None
 

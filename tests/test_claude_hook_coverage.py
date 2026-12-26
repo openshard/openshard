@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from openshard.adapters import claude_hook_coverage as coverage
+from openshard.adapters import claude_hooks
 from openshard.adapters.claude_hooks import handle_claude_hook
 from openshard.adapters.claude_session_fidelity import sweep_stale_buffers
 from openshard.history.shard_contract import build_shard_receipt, render_compact_shard_receipt
@@ -342,8 +343,13 @@ def _partway(repo: Path, *, between: str | None = None, last: str = "tool") -> d
     if between is not None:
         transcript._append({"type": "user", "sessionId": SID, "timestamp": _stamp(earlier + timedelta(seconds=5)),
                             "message": {"role": "user", "content": between}})
-    transcript.tool("Bash", _now())
-    _tool_hook(repo)
+    # The hook lands in the second its own tool call was made, however slow the machine is:
+    # a call from an earlier second is work done before capture began.
+    now = _now()
+    transcript.tool("Bash", now)
+    with pytest.MonkeyPatch.context() as clock:
+        clock.setattr(claude_hooks, "_now", lambda: now.strftime("%Y-%m-%dT%H:%M:%SZ"))
+        _tool_hook(repo)
     _run(repo, "Stop", stop_hook_active=False)
     return _entry(repo)
 

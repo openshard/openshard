@@ -135,7 +135,7 @@ Any backoff below still applies.
 | 400 / 413 / 422 | payload refused (schema, size, privacy) | `rejected` with the error code and field paths; never retried |
 | 401 / 403 / 404 | the key, organisation or endpoint is wrong | link paused for an hour; `connect` clears it |
 | 500 while other Receipts go through | try this one later | only that Receipt waits (5 min to 1 h); the rest are sent |
-| 429 / other 5xx, three 500s in a row, or every send a 500 / unreachable | try later | flush stops; exponential backoff (1 min to 1 h) |
+| 429 / other 5xx, three 500s in a row, or every send a 500 / unreachable | try later | flush stops; exponential backoff (1 min to 1 h). When no connection could be made at all, the wait ends as soon as one can |
 
 Local state lives in `.openshard/sync-outbox.jsonl`, one line per
 `receipt_id` that reached a decision. Pending work is not stored: it is

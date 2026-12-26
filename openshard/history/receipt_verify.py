@@ -246,7 +246,7 @@ def _decide(out: SignatureVerdict, checks: list[rs.SignatureCheck], *, latest_is
 
 
 def _lines_for(history_dir: Path, receipt_id: str) -> list[dict]:
-    return [ln for ln in rs.read_sidecar(history_dir) if rs._line_receipt_id(ln) == receipt_id]
+    return [ln for ln in rs.read_sidecar(history_dir, receipt_id) if rs._line_receipt_id(ln) == receipt_id]
 
 
 @dataclass(frozen=True)
@@ -279,7 +279,7 @@ def verify_local(
         integrity = verify_shard_hash(stored_entry)["status"]
         reason = "no_receipt_id" if integrity == "valid" else f"content_hash_{integrity}"
         return SignatureVerdict(rs.VERDICT_NOT_SIGNED, reason, None, "local", content_hash_status=integrity)
-    attestations = local.attestations if local is not None else rs._attestations(history_dir)
+    attestations = local.attestations if local is not None else rs._attestations(history_dir, stored_entry)
     projection = rs.receipt_projection(stored_entry, index, attestations)
     lines = local.lines.get(receipt_id, []) if local is not None else _lines_for(history_dir, receipt_id)
     return evaluate(lines, receipt_id=receipt_id, source="local",

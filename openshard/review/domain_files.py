@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from openshard.util.walk import paths_outside
+
 # Directories that should never contribute evidence files.
 _EXCLUDED_DIRS: frozenset[str] = frozenset({
     ".openshard", ".git", "node_modules", ".venv", "venv", "env",
@@ -76,8 +78,8 @@ def find_review_domain_files(repo_root: Path, domain: str) -> list[str]:
     found: list[str] = []
 
     if domain == "auth_security":
-        for p in repo_root.rglob("*"):
-            if not p.is_file() or _is_excluded(p, repo_root):
+        for p in paths_outside(repo_root, _EXCLUDED_DIRS, top_only=True):
+            if not p.is_file():
                 continue
             name = p.name.lower()
             if any(term in name for term in _AUTH_NAME_TERMS):

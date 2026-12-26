@@ -22,6 +22,7 @@ from openshard.history import receipt_keys as rk
 from openshard.history.locate import HISTORY_RELPATH
 from openshard.history.receipt_seal_v2 import sync_digest
 from openshard.history.receipt_signing import seal_for_sync
+from openshard.history.seal_batch import SealBatch
 
 ATTACHED = "attached"
 UNSIGNED = "unsigned"
@@ -37,8 +38,10 @@ class SealDecision:
     keyid: str | None = None
 
 
-def seal_for(root: Path, receipt_id: str, record_hash: str | None, receipt: dict) -> SealDecision:
-    """The ``seal`` block for *receipt*, or why there is none. Never raises."""
+def seal_for(
+    root: Path, receipt_id: str, record_hash: str | None, receipt: dict, *, batch: SealBatch | None = None,
+) -> SealDecision:
+    """The ``seal`` block for *receipt*, or why there is none. *batch* is ``seal_for_sync``'s. Never raises."""
     if not isinstance(record_hash, str):
         return SealDecision(UNSIGNED, "no_content_hash")
     try:
@@ -46,7 +49,7 @@ def seal_for(root: Path, receipt_id: str, record_hash: str | None, receipt: dict
     except ValueError:
         return SealDecision(UNSIGNED, "receipt_not_canonical")
     outcome = seal_for_sync(Path(root) / HISTORY_RELPATH.parent, receipt_id, record_hash=record_hash,
-                            sync_sha256=digest)
+                            sync_sha256=digest, batch=batch)
     if outcome.reason in _DEFER_REASONS:
         return SealDecision(DEFERRED, outcome.reason)
     envelope = outcome.envelope
