@@ -497,7 +497,7 @@ class TestTransport:
         def refuse(*_args, **_kwargs):
             raise error
 
-        monkeypatch.setattr("urllib.request.urlopen", refuse)
+        monkeypatch.setattr(transport, "open_without_redirects", refuse)
         result = transport.HttpsPlatformTransport(link, user_agent="t").send({})
         assert (result.kind, result.code) == ("unavailable", "offline" if offline else None)
 
