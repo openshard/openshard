@@ -805,6 +805,19 @@ def _next_tick(stop: threading.Event, interval: float) -> bool:
     return False
 
 
+# Between two passes while a backlog is going through: a pass sends at most
+# ``DEFAULT_FLUSH_LIMIT`` Receipts, oldest first, so new ones wait behind it.
+BACKLOG_PAUSE_SECONDS = 10.0
+
+
+def _more_to_send(reports: Iterable[FlushReport]) -> bool:
+    """Whether the Platform took Receipts in this pass and more are waiting.
+
+    A pass that stopped (backoff, sync off) or got nothing through waits for the next tick.
+    """
+    return any(r.stopped is None and r.pending > 0 and r.created + r.duplicate > 0 for r in reports)
+
+
 def sync_periodically(
     stop: threading.Event,
     *,
@@ -816,15 +829,19 @@ def sync_periodically(
     """Long-running processes (the capture service): flush every known repository until *stop*.
 
     Costs nothing when no link is stored: ``resolve_link`` reads one small
-    file and the loop goes back to waiting.
+    file and the loop goes back to waiting. A backlog goes out a pass at a
+    time, ``BACKLOG_PAUSE_SECONDS`` apart.
     """
     env = os.environ if env is None else env
-    while _next_tick(stop, interval):
+    wait = interval
+    while _next_tick(stop, wait):
+        wait = interval
         run_due_all(repos)  # the same timer starts settled Tasks' re-runs (verification/settle.py), linked or not
         if resolve_link(env) is None:
             continue
         try:
-            flush_repos(list(repos()), env=env, transport=transport)
+            if _more_to_send(flush_repos(list(repos()), env=env, transport=transport)):
+                wait = min(interval, BACKLOG_PAUSE_SECONDS)
         except Exception as exc:
             note_trouble("upload", exc, env)
     if resolve_link(env) is not None:
