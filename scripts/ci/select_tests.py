@@ -152,6 +152,7 @@ INVARIANT_TEST_FILES: tuple[str, ...] = (
     "tests/test_redteam_receipt_honesty.py",
     "tests/test_cursor_usage.py",
     "tests/test_architecture_boundaries.py",
+    "tests/test_command_speed.py",
 )
 
 # Any change under these prefixes runs the full PR suite. These are the
