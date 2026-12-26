@@ -6,8 +6,6 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
-_SIGNALS_FILE = Path(".openshard") / "session_signals.jsonl"
-
 RETRY_WORDS = frozenset({"retry", "try again", "redo", "again", "fix that"})
 
 

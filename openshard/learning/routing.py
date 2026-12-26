@@ -46,7 +46,6 @@ class ScopedHistoryEvidence:
         self.broad = broad
         self.repo = repo
         self.task_category = task_category
-        # Read by nothing in the policy; kept so the object still looks like evidence.
         self.harness = broad.harness
         self.per_model = broad.per_model
         self.entries_scanned = broad.entries_scanned

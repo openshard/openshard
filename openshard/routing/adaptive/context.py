@@ -30,7 +30,6 @@ ROUTING_CONTEXT_VERSION = 2
 # Legacy keyword-classifier categories (routing/engine.py ``route``).
 TASK_CATEGORIES = frozenset({"boilerplate", "standard", "security", "visual", "complex"})
 RISK_LEVELS = frozenset({"low", "medium", "high"})
-LATENCY_PREFERENCES = frozenset({"fast", "normal"})
 COST_SENSITIVITIES = frozenset({"low", "normal", "high"})
 
 # Bound what a context may carry into a Receipt.

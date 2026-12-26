@@ -70,14 +70,11 @@ from openshard.history.usage_evidence import (
     SURFACE_CURSOR_AGENTS_API,
     empty_cost,
     empty_tokens,
-    load_usage_attestations,
     make_tokens,
     model_id,
     price_tokens,
     record_usage_attestation,
-    usage_attestations_for_entry,
     usage_from_record,
-    usage_path,
 )
 
 ENV_API_KEY = "CURSOR_API_KEY"
@@ -108,11 +105,6 @@ _RUN_ID_RE = re.compile(r"^run-[0-9A-Za-z-]{1,64}$")
 _KEY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
 _MAX_RUNS = 500
 _MAX_EVENTS = 20_000
-
-
-# ---------------------------------------------------------------------------
-# Which Cursor ids a Receipt carries
-# ---------------------------------------------------------------------------
 
 
 def _as_dict(value: object) -> dict[str, Any]:
@@ -254,11 +246,6 @@ def parse_agent_usage(body: object, *, run_id: str | None = None) -> AgentUsage:
     return AgentUsage(OUTCOME_RECORDED, tokens=totals, scope=scope, run_id=run_id, runs=len(runs))
 
 
-# ---------------------------------------------------------------------------
-# Admin API: POST /teams/filtered-usage-events
-# ---------------------------------------------------------------------------
-
-
 @dataclass
 class UsageEvent:
     timestamp_ms: int | None
@@ -379,11 +366,6 @@ def select_events(events: list[UsageEvent], entry: dict) -> EventMatch:
     return EventMatch(OUTCOME_RECORDED, events=chosen)
 
 
-# ---------------------------------------------------------------------------
-# Usage blocks and attestations
-# ---------------------------------------------------------------------------
-
-
 def agent_usage_block(usage: AgentUsage, entry: dict) -> dict[str, Any]:
     """Cloud Agents API tokens (no model, no cost); cost only as a dated list-rate estimate when one applies."""
     tokens = make_tokens(status=STATUS_RECONCILED, source=SOURCE_RUNTIME, surface=SURFACE_CURSOR_AGENTS_API,
@@ -454,11 +436,6 @@ def build_usage_attestation(
         "usage": usage,
         "digest": _digest(receipt_id, correlation, usage),
     }
-
-
-# ---------------------------------------------------------------------------
-# Reconcile: one call per surface
-# ---------------------------------------------------------------------------
 
 
 @dataclass
@@ -553,10 +530,6 @@ def reconcile_usage_events(
     outcome = record_usage_attestation(repo_root, att)
     return ReconcileResult(outcome, "", receipt_id=rid, attestation=att)
 
-
-# ---------------------------------------------------------------------------
-# Live fetch (read-only)
-# ---------------------------------------------------------------------------
 
 Opener = Callable[[urllib.request.Request, float], Any]
 
@@ -687,7 +660,6 @@ __all__ = [
     "events_usage_block",
     "fetch_agent_usage",
     "fetch_usage_events",
-    "load_usage_attestations",
     "match_receipt",
     "parse_agent_usage",
     "parse_usage_events",
@@ -698,6 +670,4 @@ __all__ = [
     "record_usage_attestation",
     "select_events",
     "stored_cursor_run_id",
-    "usage_attestations_for_entry",
-    "usage_path",
 ]

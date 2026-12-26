@@ -119,13 +119,6 @@ class TestState:
         after = state.reset_installation_id(env)
         assert after.installation_id != before.installation_id and after.improve == "on"
 
-    def test_note_version(self, env):
-        st, first, changed = state.note_version("0.4.2", env)
-        assert first is True and changed is True and st.last_version == "0.4.2"
-        _st, first, changed = state.note_version("0.4.2", env)
-        assert first is False and changed is False
-        _st, _first, changed = state.note_version("0.4.3", env)
-        assert changed is True
 
     def test_unreadable_state_is_treated_as_absent(self, env, home):
         home.mkdir()

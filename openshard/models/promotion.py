@@ -52,11 +52,6 @@ PROMOTION_STATES: tuple[str, ...] = (
 PUBLIC_DEFAULT_STATES: frozenset[str] = frozenset({STATE_STABLE, STATE_VALIDATED})
 # States applied routing may additionally select under the dogfood capability.
 DOGFOOD_STATES: frozenset[str] = frozenset({STATE_DOGFOOD_CANDIDATE})
-# States shadow routing may report a would-have-selected for.
-SHADOW_STATES: frozenset[str] = PUBLIC_DEFAULT_STATES | DOGFOOD_STATES | {STATE_ELIGIBLE_FOR_SHADOW}
-
-# Catalog statuses that mean the provider no longer serves the id.
-RETIRED_STATUSES: frozenset[str] = frozenset({"deprecated", "unlisted"})
 
 # Curated lifecycle -> promotion state, when status does not retire the model.
 _LIFECYCLE_STATE: dict[str, str] = {
@@ -135,8 +130,6 @@ __all__ = [
     "DOGFOOD_STATES",
     "PROMOTION_STATES",
     "PUBLIC_DEFAULT_STATES",
-    "RETIRED_STATUSES",
-    "SHADOW_STATES",
     "STATE_DISCOVERED",
     "STATE_DOGFOOD_CANDIDATE",
     "STATE_ELIGIBLE_FOR_SHADOW",

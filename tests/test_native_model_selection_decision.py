@@ -8,7 +8,6 @@ from openshard.native.context import (
     NativeModelRoleDecision,
     NativeModelSelectionDecision,
     build_native_model_selection_decision,
-    render_native_model_selection_decision,
     sync_native_model_selection_decision_with_candidate_scoring,
 )
 
@@ -160,69 +159,6 @@ class TestNativeModelSelectionDecisionWarnings(unittest.TestCase):
             failure_memory=fm,
         )
         self.assertEqual(result.warnings, [])
-
-
-class TestNativeModelSelectionDecisionRenderer(unittest.TestCase):
-    def _msd(self, strategy="cost-balanced", task_type="feature", risk_level="medium",
-             confidence="high", fallback_reason="") -> NativeModelSelectionDecision:
-        return NativeModelSelectionDecision(
-            strategy=strategy,
-            task_type=task_type,
-            risk_level=risk_level,
-            roles=[
-                NativeModelRoleDecision(role="planner", model_tier="frontier-reasoning-model", cost_tier="high", reason="planning"),
-                NativeModelRoleDecision(role="executor", model_tier="balanced-coding-model", cost_tier="medium", reason="balanced"),
-                NativeModelRoleDecision(role="validator", model_tier="independent-validator-model", cost_tier="medium", reason="independent"),
-            ],
-            warnings=[],
-            fallback_reason=fallback_reason,
-            confidence=confidence,
-        )
-
-    def test_none_returns_empty_string(self):
-        self.assertEqual(render_native_model_selection_decision(None), "")
-
-    def test_unknown_detail_returns_empty_string(self):
-        msd = self._msd()
-        self.assertEqual(render_native_model_selection_decision(msd, detail="default"), "")
-
-    def test_compact_contains_strategy(self):
-        msd = self._msd(strategy="cost-balanced")
-        out = render_native_model_selection_decision(msd, detail="compact")
-        self.assertIn("cost-balanced", out)
-
-    def test_compact_contains_confidence(self):
-        msd = self._msd(confidence="high")
-        out = render_native_model_selection_decision(msd, detail="compact")
-        self.assertIn("confidence=high", out)
-
-    def test_compact_contains_planner_and_executor(self):
-        msd = self._msd()
-        out = render_native_model_selection_decision(msd, detail="compact")
-        self.assertIn("planner=frontier-reasoning-model", out)
-        self.assertIn("executor=balanced-coding-model", out)
-
-    def test_full_contains_header(self):
-        msd = self._msd()
-        out = render_native_model_selection_decision(msd, detail="full")
-        self.assertIn("[model selection]", out)
-        self.assertIn("planner", out)
-        self.assertIn("executor", out)
-        self.assertIn("validator", out)
-        self.assertIn("frontier-reasoning-model", out)
-        self.assertIn("independent-validator-model", out)
-
-    def test_fallback_reason_shown_in_full_when_present(self):
-        msd = self._msd(fallback_reason="insufficient signal — defaulting to cost-balanced")
-        out = render_native_model_selection_decision(msd, detail="full")
-        self.assertIn("fallback:", out)
-        self.assertIn("insufficient signal", out)
-
-    def test_fallback_reason_absent_in_compact(self):
-        msd = self._msd(fallback_reason="insufficient signal — defaulting to cost-balanced")
-        out = render_native_model_selection_decision(msd, detail="compact")
-        self.assertNotIn("insufficient signal", out)
-        self.assertNotIn("fallback", out)
 
 
 class TestSyncNativeModelSelectionDecision(unittest.TestCase):

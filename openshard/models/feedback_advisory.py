@@ -12,12 +12,6 @@ _KNOWN_SIGNAL_TYPES = frozenset({
     "continued_session",
 })
 
-_NEGATIVE_SIGNAL_TYPES = frozenset({
-    "retry_requested",
-    "partial_explicit",
-    "rejected_explicit",
-})
-
 
 def _load_recent_session_signals(path: Path, limit: int = 25) -> list[dict]:
     """Return the last `limit` known-type signal dicts from a JSONL file. Never raises."""

@@ -39,7 +39,6 @@ _ID_RE = re.compile(r"^[A-Za-z][\w-]{0,23}$")
 REASON_TOO_MANY = "too_many_subtasks"
 REASON_NO_OBJECTIVE = "subtask_without_objective"
 REASON_NO_SCOPE = "subtask_without_write_scope"
-REASON_UNSAFE_SCOPE = "unsafe_write_scope"
 REASON_DUPLICATE_ID = "duplicate_subtask_id"
 REASON_UNKNOWN_DEPENDENCY = "unknown_dependency"
 REASON_DEPENDENCY_CYCLE = "dependency_cycle"

@@ -189,7 +189,6 @@ def classify_command_safety(
     joined = " ".join(argv)
     if _SHELL_METACHAR.search(joined):
         return CommandSafety.blocked, "shell metacharacters detected"
-
     # Step 3: single-token blocked executables.
     executable = argv[0].lower()
     base = _strip_exe_suffix(executable.split("/")[-1].split("\\")[-1])

@@ -92,8 +92,6 @@ class LoopContext:
     blocked_paths: list[str] = field(default_factory=list)
 
 
-# provider(context) -> proposed actions. In production this wraps a model call.
-ActionProvider = Callable[[LoopContext], list[FileWriteAction]]
 ProgressCallback = Callable[[str, dict[str, Any]], None]
 # Role hooks (``openshard.osn.roles``). The planner sees the isolated copy and
 # its file list and returns ``(plan or None, role record)``; the verifier sees
@@ -1135,8 +1133,6 @@ def run_bounded_loop(
             if not outcome.applied and not stage_applied:
                 _emit_progress(progress, "no_actions", attempt=n)
                 return _receipt("no_actions", "provider proposed no actions")
-            # Files synthesised from workers count as this attempt's writes: they are
-            # verified below exactly like the executor's own.
             applied = [*stage_applied, *[p for p in outcome.applied if p not in stage_applied]]
             blocked = [*stage_blocked, *outcome.blocked]
             actions_fp = state_fingerprint(sandbox, changed)

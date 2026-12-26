@@ -45,18 +45,10 @@ from openshard.history.shard_schema import (
 )
 from openshard.safety.sanitize import sanitize_text
 
-# ---------------------------------------------------------------------------
-# Contract version
-# ---------------------------------------------------------------------------
-
 SHARD_PROOF_CONTRACT_VERSION = "1.0"
 
 # Cap for any sanitized detail token.
 _MAX_DETAIL_CHARS = 80
-
-# ---------------------------------------------------------------------------
-# Requirement levels
-# ---------------------------------------------------------------------------
 
 LEVEL_REQUIRED = "required"
 LEVEL_RECOMMENDED = "recommended"
@@ -66,10 +58,6 @@ LEVEL_CONDITIONAL = "conditional"
 LEVELS: frozenset[str] = frozenset(
     {LEVEL_REQUIRED, LEVEL_RECOMMENDED, LEVEL_OPTIONAL, LEVEL_CONDITIONAL}
 )
-
-# ---------------------------------------------------------------------------
-# Section status values
-# ---------------------------------------------------------------------------
 
 PRESENT = "present"
 PARTIAL = "partial"
@@ -81,10 +69,6 @@ UNSAFE = "unsafe"
 SECTION_STATUSES: frozenset[str] = frozenset(
     {PRESENT, PARTIAL, MISSING, UNKNOWN, NOT_APPLICABLE, UNSAFE}
 )
-
-# ---------------------------------------------------------------------------
-# Overall status values
-# ---------------------------------------------------------------------------
 
 OVERALL_STRONG = "strong"
 OVERALL_USABLE = "usable"
@@ -103,10 +87,6 @@ OVERALL_STATUSES: frozenset[str] = frozenset(
         OVERALL_UNKNOWN,
     }
 )
-
-# ---------------------------------------------------------------------------
-# Canonical section names
-# ---------------------------------------------------------------------------
 
 TASK = "task"
 REPO_STATE = "repo_state"
@@ -239,10 +219,6 @@ SECTION_DEFINITIONS: tuple[ProofSectionDefinition, ...] = (
 
 SECTION_NAMES: tuple[str, ...] = tuple(d.name for d in SECTION_DEFINITIONS)
 
-_DEFINITIONS_BY_NAME: dict[str, ProofSectionDefinition] = {
-    d.name: d for d in SECTION_DEFINITIONS
-}
-
 # Required sections form the "strong Shard" floor.
 REQUIRED_SECTIONS: tuple[str, ...] = tuple(
     d.name for d in SECTION_DEFINITIONS if d.level == LEVEL_REQUIRED
@@ -261,11 +237,6 @@ class ProofSectionResult:
 
     def to_dict(self) -> dict:
         return asdict(self)
-
-
-# ---------------------------------------------------------------------------
-# Safe token helper
-# ---------------------------------------------------------------------------
 
 
 def _token(value: object, fallback: str) -> str:
@@ -519,11 +490,6 @@ def _blocked_fields_present(entry: object, depth: int = 0) -> list[str]:
     return ordered[:10]
 
 
-# ---------------------------------------------------------------------------
-# Aggregation
-# ---------------------------------------------------------------------------
-
-
 def _overall_status(
     sections: list[ProofSectionResult],
     missing_required: list[str],
@@ -654,11 +620,6 @@ def build_shard_proof_contract(entry: object, *, post_session_verification: dict
     except Exception:
         # Last-resort safe fallback; never propagate an exception to a consumer.
         return _empty_contract(OVERALL_UNKNOWN, "could not evaluate proof contract")
-
-
-# ---------------------------------------------------------------------------
-# Validation - a consumer-facing self-check
-# ---------------------------------------------------------------------------
 
 
 def validate_shard_proof_contract(contract: object) -> list[str]:

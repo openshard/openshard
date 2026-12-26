@@ -29,24 +29,6 @@ from openshard.cli.run_output import (
     _build_model_line as _build_model_line,
 )
 from openshard.cli.run_output import (
-    _build_routing_line as _build_routing_line,
-)
-from openshard.cli.run_output import (
-    _exec_message as _exec_message,
-)
-from openshard.cli.run_output import (
-    _format_model_slug as _format_model_slug,
-)
-from openshard.cli.run_output import (
-    _print_dry_run as _print_dry_run,
-)
-from openshard.cli.run_output import (
-    _print_shrunk as _print_shrunk,
-)
-from openshard.cli.run_output import (
-    _print_summary as _print_summary,
-)
-from openshard.cli.run_output import (
     _render_repo_map as _render_repo_map,
 )
 from openshard.cli.run_output import (
@@ -54,12 +36,6 @@ from openshard.cli.run_output import (
 )
 from openshard.cli.run_output import (
     _render_repo_summary as _render_repo_summary,
-)
-from openshard.cli.run_output import (
-    _should_shrink as _should_shrink,
-)
-from openshard.cli.run_output import (
-    _Spinner as _Spinner,
 )
 from openshard.cli.setup_everywhere import run_from_setup as run_everywhere
 from openshard.cli.setup_everywhere import setup_options
@@ -93,19 +69,7 @@ from openshard.run.pipeline import (
     _copy_cwd_to_workspace,
 )
 from openshard.run.pipeline import (
-    _build_retry_prompt as _build_retry_prompt,
-)
-from openshard.run.pipeline import (
-    _detect_command as _detect_command,
-)
-from openshard.run.pipeline import (
     _log_run as _log_run,
-)
-from openshard.run.pipeline import (
-    _parse_cost_hint as _parse_cost_hint,
-)
-from openshard.run.pipeline import (
-    _pre_run_cost_hint as _pre_run_cost_hint,
 )
 from openshard.run.pipeline import (
     _run_verification as _run_verification,
@@ -114,13 +78,7 @@ from openshard.run.pipeline import (
     _run_verification_plan as _run_verification_plan,
 )
 from openshard.run.pipeline import (
-    _suggest_executor as _suggest_executor,
-)
-from openshard.run.pipeline import (
     _write_files as _write_files,
-)
-from openshard.run.pipeline import (
-    confirm_or_abort as confirm_or_abort,
 )
 
 
@@ -1004,10 +962,6 @@ def models_stats():
         click.echo(f"  {mid:<{col_model}}  {runs_n:>5}  {avg_cost:>9}  {avg_dur:>8}  {pass_rate:>9}  {retry:>6}")
 
 
-# ---------------------------------------------------------------------------
-# Registry inspection helpers and commands.
-# ---------------------------------------------------------------------------
-
 _COL_ID = 45
 _COL_PROV = 12
 _COL_TIER = 17
@@ -1800,7 +1754,6 @@ def _render_log_entry(
         if _proof_nm is not None:
             _print_proof_summary(_proof_nm)
 
-    # Stages (--full only)
     if detail == "full" and stage_runs_data:
         click.echo("\nStages")
         for sr in stage_runs_data:
@@ -1808,13 +1761,11 @@ def _render_log_entry(
             _stage_label = "Analysis" if (_is_ro and sr['stage_type'] == "implementation") else sr['stage_type'].capitalize()
             click.echo(f"  {_stage_label} ({_model_label(sr['model'])}): {sr['duration']:.1f}s, {cost_s}")
 
-    # Task type (--full only, read-only only)
     if detail == "full" and _is_ro:
         click.echo("\nTask type")
         click.echo("  Read-only analysis")
         click.echo("  Reason: The prompt asks a question, so file changes are blocked.")
 
-    # Routing (--full only)
     if detail == "full" and "routing_category" in entry:
         click.echo("\n  Routing")
         click.echo(f"    Category: {entry['routing_category']}")
@@ -1839,7 +1790,6 @@ def _render_log_entry(
             else:
                 click.echo("    Feedback scoring: enabled (no adjustment)")
 
-    # Execution profile (--full only)
     if detail == "full" and entry.get("execution_profile"):
         _profile = entry["execution_profile"]
         _reason = entry.get("execution_profile_reason", "")
@@ -1849,7 +1799,6 @@ def _render_log_entry(
         if _reason:
             click.echo(f"    Reason: {_reason}")
 
-    # Form factor (--full only)
     if detail == "full" and "form_factor" in entry:
         _ff = entry["form_factor"]
         _ff_pub = _PUBLIC_MODE_LABEL.get(_ff["public_mode"], _ff["public_mode"].title())
@@ -1864,7 +1813,6 @@ def _render_log_entry(
         for _w in _ff.get("warnings", []):
             click.echo(f"    Warning:      {_w}")
 
-    # Verification plan (--full only)
     if detail == "full" and "verification_plan" in entry:
         _vp_raw = entry["verification_plan"]
         # Native runs store verification_plan as {"commands": [...]} (asdict of VerificationPlan).
@@ -1885,7 +1833,6 @@ def _render_log_entry(
             click.echo(f"    Source:  {_vc.get('source', '')}")
             click.echo(f"    Command: {_argv_str}")
 
-    # Files
     fc = entry.get("files_created", 0)
     fu = entry.get("files_updated", 0)
     fd = entry.get("files_deleted", 0)
@@ -1901,7 +1848,6 @@ def _render_log_entry(
                 desc = f" - {f['summary']}" if f.get("summary") else ""
                 click.echo(f"  {f['path']}{desc}")
 
-    # Notes (--full only)
     if detail == "full" and notes:
         _notes = [_truncate_note(n) for n in notes if n][:3]
         if _notes:
@@ -1909,7 +1855,6 @@ def _render_log_entry(
             for note in _notes:
                 click.echo(f"  {note}")
 
-    # Developer feedback (--more / --full)
     _feedback = entry.get("feedback")
     if detail in ("more", "full") and _feedback:
         click.echo("\nDeveloper feedback")
@@ -1972,7 +1917,6 @@ def _render_log_entry(
             if _un_at:
                 click.echo(f"  {'recorded':<12}{_un_at}")
 
-    # Token / model detail (--full only)
     if detail == "full":
         full_model = entry.get("execution_model", "")
         if full_model and not stage_runs_data and not routing_model:
@@ -1991,7 +1935,6 @@ def _render_log_entry(
         if ws:
             click.echo(f"Workspace: {ws}")
 
-    # Native inspection (--full only)
     if detail == "full":
         _render_native_inspection(entry, detail)
 
@@ -8018,7 +7961,6 @@ def config_set_owner(owner: str | None, clear: bool, repo_scope: bool) -> None:
         click.echo(f"Owner set to {value!r} in the {scope} config ({written}). New Receipts are stamped with it.")
 
 
-# ---------------------------------------------------------------------------
 def _print_catalog_entry(e) -> None:
     """Detail view for a catalog entry (used for discovery-only models)."""
     w = 14
@@ -8193,9 +8135,6 @@ def models_classes(refresh: bool, offline: bool) -> None:
                 f"  Shadow     : {', '.join(req_sel.shadow_candidates)}  (discovered; would qualify if promoted)"
             )
 
-
-# roster command group
-# ---------------------------------------------------------------------------
 
 @cli.group("roster")
 def roster_cmd() -> None:

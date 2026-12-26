@@ -51,7 +51,6 @@ from openshard.history.shard_schema import (
 if TYPE_CHECKING:
     from openshard.history.shard_contract import ShardReceipt
 
-SCHEMA_VERSION = "1"
 
 # --- Penalty point constants (explicit; no hidden scoring) -------------------
 PENALTY_VERIFICATION_FAILED = 35

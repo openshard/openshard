@@ -32,17 +32,9 @@ __all__ = [
     "compute_cost",
 ]
 
-# ---------------------------------------------------------------------------
-# Constants
-# ---------------------------------------------------------------------------
-
 _BASE_URL = "https://openrouter.ai/api/v1"
 _TIMEOUT = 60.0  # seconds
 
-
-# ---------------------------------------------------------------------------
-# Exceptions
-# ---------------------------------------------------------------------------
 
 class OpenRouterError(ProviderError):
     """Base error for all OpenRouter failures."""
@@ -55,10 +47,6 @@ class AuthError(ProviderAuthError, OpenRouterError):
 class RateLimitError(ProviderRateLimitError, OpenRouterError):
     """Raised when the API rate limit is exceeded (HTTP 429)."""
 
-
-# ---------------------------------------------------------------------------
-# Pricing snapshot
-# ---------------------------------------------------------------------------
 
 # Dollars per million tokens — (prompt, completion).
 # Current-family values below are sourced from the checked-in OpenRouter snapshot dated 2026-09-25.
@@ -142,10 +130,6 @@ def compute_cost(
     return _cost_from_cache(model, prompt_tokens, completion_tokens)
 
 
-# ---------------------------------------------------------------------------
-# Client
-# ---------------------------------------------------------------------------
-
 class OpenRouterClient(BaseProvider):
     """Thin HTTP client for the OpenRouter API."""
 
@@ -162,10 +146,6 @@ class OpenRouterClient(BaseProvider):
             },
             timeout=_TIMEOUT,
         )
-
-    # ------------------------------------------------------------------
-    # BaseProvider interface
-    # ------------------------------------------------------------------
 
     def list_models(self) -> list[ModelInfo]:
         """Return all models available on OpenRouter."""
@@ -194,13 +174,6 @@ class OpenRouterClient(BaseProvider):
     ) -> ChatResponse:
         """Send *prompt* to *model* and return a structured response."""
         return self.send_request(model, prompt, system, max_tokens=max_tokens)
-
-    def get_model_info(self, model_id: str) -> ModelInfo | None:
-        """Return info for *model_id*, or None if not listed."""
-        for m in self.list_models():
-            if m.id == model_id:
-                return m
-        return None
 
     # ------------------------------------------------------------------
     # Legacy method — kept for internal callers; prefer execute()
@@ -272,13 +245,6 @@ class OpenRouterClient(BaseProvider):
             presend_secret_scan=_presend_scan,
             finish_reason=finish if isinstance(finish, str) and finish else None,
         )
-
-    def close(self) -> None:
-        self._client.close()
-
-    # ------------------------------------------------------------------
-    # Internal helpers
-    # ------------------------------------------------------------------
 
     def _get(self, path: str) -> dict:
         import httpx

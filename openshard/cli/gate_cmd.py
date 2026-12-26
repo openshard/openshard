@@ -19,7 +19,6 @@ from pathlib import Path
 
 import click
 
-UNTRUSTED_HISTORY = "untrusted_history"
 _EVIDENCE_FILES = ("runs.jsonl", "verifications.jsonl")
 _ZERO_SHA = "0" * 40
 POLL_SECONDS = 15.0

@@ -59,7 +59,6 @@ MAX_CONTEXT_FILES = 2
 STATUS_USED = "used"
 STATUS_NO_RELEVANT = "no_relevant_signals"
 STATUS_NO_HISTORY = "no_history"
-STATUS_DISABLED = "disabled"
 STATUS_ERROR = "error"
 # The precomputed snapshot OSN reads at startup could not be used. Neither
 # means "no history": the history may exist, it just was not read in time.
@@ -353,7 +352,6 @@ __all__ = [
     "DEFAULT_LIMIT",
     "PROMPT_CLOSE",
     "PROMPT_OPEN",
-    "STATUS_DISABLED",
     "STATUS_ERROR",
     "STATUS_NO_HISTORY",
     "STATUS_NO_RELEVANT",

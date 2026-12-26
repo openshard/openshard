@@ -93,9 +93,6 @@ class RetryMetadata:
         self.raw_content_stored = False
 
 
-_MAX_CHECK_NAMES: int = 8
-
-
 @dataclass
 class NativeVerificationLoop:
     attempted: bool = False
@@ -938,33 +935,6 @@ def render_osn_loop_context(meta: OSNLoopMeta | None) -> str:
     return "\n".join(lines)
 
 
-def render_osn_loop(meta: OSNLoopMeta | None, *, detail: str = "default") -> str:
-    """Human-readable OSN loop summary for openshard last rendering."""
-    if meta is None or not meta.enabled:
-        return ""
-    lines = [
-        f"osn loop: {meta.steps_run}/{meta.max_steps} steps"
-        f"  paths={len(meta.paths_surfaced)}"
-        f"  reason={meta.terminated_reason}"
-    ]
-    if meta.truncated:
-        lines.append("  [queue truncated to max_steps]")
-    if meta.warnings:
-        for w in meta.warnings[:3]:
-            lines.append(f"  warn: {w}")
-    if detail == "full" and meta.steps:
-        _MAX_RENDER = 8
-        lines.append("  steps:")
-        for s in meta.steps[:_MAX_RENDER]:
-            status = "skip" if s.skipped else ("ok" if s.ok else "fail")
-            empty_tag = " [empty]" if s.empty else ""
-            lines.append(
-                f"    [{s.step_index}] {s.tool_name}({s.target_label!r})"
-                f" {status} chars={s.output_chars}{empty_tag}"
-            )
-    return "\n".join(lines)
-
-
 @dataclass
 class NativeChangeBudget:
     level: str = "unknown"
@@ -1459,24 +1429,6 @@ def build_native_failure_memory(
     return NativeFailureMemory(lessons=lessons, has_lessons=bool(lessons))
 
 
-def render_native_context_usage_summary(meta: NativeContextUsageSummary | None) -> str:
-    if meta is None:
-        return ""
-    lines = ["[context usage summary]"]
-    lines.append(f"repo summary: {'yes' if meta.repo_summary_included else 'no'}")
-    lines.append(f"files: {meta.selected_files_count}")
-    lines.append(f"compact paths: {meta.compact_paths_count}")
-    lines.append(f"evidence: {meta.evidence_items_count} items, {meta.snippet_count} snippets")
-    lines.append(f"warnings: {meta.failure_warning_count}")
-    if meta.any_truncated and meta.truncated_components:
-        lines.append(f"truncated: yes ({', '.join(meta.truncated_components)})")
-    else:
-        lines.append("truncated: no")
-    lines.append(f"total chars: {meta.total_chars}")
-    lines.append(f"compacted: {'yes' if meta.compacted else 'no'}")
-    return "\n".join(lines)
-
-
 def build_native_verification_plan(
     task: str,
     plan: NativePlan | None,
@@ -1959,21 +1911,6 @@ def build_native_context_provenance(
     )
 
 
-def render_native_context_provenance(provenance: NativeContextProvenance | None) -> str:
-    """Audit/display renderer — NOT injected into model prompt."""
-    if provenance is None:
-        return ""
-    parts = [
-        f"{provenance.used_sources} sources",
-        f"{provenance.injected_sources} injected",
-        f"{provenance.total_items} items",
-    ]
-    lines = ["context provenance: " + ", ".join(parts)]
-    if provenance.has_gaps:
-        lines.append(f"context provenance gaps: {len(provenance.warnings)} warnings")
-    return "\n".join(lines)
-
-
 def build_native_context_quality_score(packet: NativeContextPacket) -> NativeContextQualityScore:
     score = 0
     reasons: list[str] = []
@@ -2180,48 +2117,6 @@ def build_native_run_trust_score(
     )
 
 
-def render_native_run_trust_score(score: NativeRunTrustScore | None, detail: str = "compact") -> str:
-    if score is None:
-        return ""
-    _score = getattr(score, "score", 0)
-    _level = getattr(score, "level", "unknown")
-    _warnings = getattr(score, "warnings", []) or []
-    _blockers = getattr(score, "blockers", []) or []
-    _factors = getattr(score, "factors", []) or []
-
-    if detail == "full":
-        lines = [
-            "[run trust]",
-            f"score: {_score}/100",
-            f"level: {_level}",
-        ]
-        if _factors:
-            lines.append("factors:")
-            for _f in _factors:
-                if isinstance(_f, dict):
-                    _fn = _f.get("name", "")
-                    _fi = _f.get("impact", 0)
-                    _fr = _f.get("reason", "")
-                else:
-                    _fn = getattr(_f, "name", "")
-                    _fi = getattr(_f, "impact", 0)
-                    _fr = getattr(_f, "reason", "")
-                _sign = "+" if _fi >= 0 else ""
-                lines.append(f"  - {_fn} ({_sign}{_fi}): {_fr}")
-        lines.append(f"warnings: {len(_warnings)}")
-        lines.append(f"blockers: {len(_blockers)}")
-        return "\n".join(lines)
-
-    parts = [f"run trust: {_score}/100 {_level}"]
-    if _warnings:
-        _wc = len(_warnings)
-        parts.append(f"run trust warnings: {_wc} {'warning' if _wc == 1 else 'warnings'}")
-    if _blockers:
-        _bc = len(_blockers)
-        parts.append(f"run trust blockers: {_bc} {'blocker' if _bc == 1 else 'blockers'}")
-    return "\n".join(parts)
-
-
 @dataclass
 class NativeModelRoleDecision:
     role: str = ""
@@ -2358,66 +2253,6 @@ def build_native_model_selection_decision(
         fallback_reason=fallback_reason,
         confidence=confidence,
     )
-
-
-def render_native_model_selection_decision(
-    msd: NativeModelSelectionDecision | None,
-    detail: str = "compact",
-) -> str:
-    if msd is None:
-        return ""
-    if detail not in ("compact", "more", "full"):
-        return ""
-    _strategy = getattr(msd, "strategy", "unknown")
-    _confidence = getattr(msd, "confidence", "unknown")
-    _roles = getattr(msd, "roles", []) or []
-    _planner_tier = ""
-    _executor_tier = ""
-    for _r in _roles:
-        _rname = _r.get("role", "") if isinstance(_r, dict) else getattr(_r, "role", "")
-        _rtier = _r.get("model_tier", "") if isinstance(_r, dict) else getattr(_r, "model_tier", "")
-        if _rname == "planner":
-            _planner_tier = _rtier
-        if _rname == "executor":
-            _executor_tier = _rtier
-    if detail in ("compact", "more"):
-        _warnings = getattr(msd, "warnings", []) or []
-        _base = (
-            f"model selection: {_strategy}"
-            f"  confidence={_confidence}"
-            f"  planner={_planner_tier}"
-            f"  executor={_executor_tier}"
-        )
-        if _warnings:
-            return f"{_base}  warnings={len(_warnings)}"
-        return _base
-    lines = [
-        "[model selection]",
-        f"strategy: {_strategy}",
-        f"task_type: {getattr(msd, 'task_type', 'unknown')}",
-        f"risk_level: {getattr(msd, 'risk_level', 'unknown')}",
-        f"confidence: {_confidence}",
-    ]
-    _fallback = getattr(msd, "fallback_reason", "")
-    if _fallback:
-        lines.append(f"fallback: {_fallback}")
-    if _roles:
-        lines.append("roles:")
-        for _r in _roles:
-            if isinstance(_r, dict):
-                _rn = _r.get("role", "")
-                _rt = _r.get("model_tier", "")
-                _rc = _r.get("cost_tier", "")
-                _rr = _r.get("reason", "")
-            else:
-                _rn = getattr(_r, "role", "")
-                _rt = getattr(_r, "model_tier", "")
-                _rc = getattr(_r, "cost_tier", "")
-                _rr = getattr(_r, "reason", "")
-            lines.append(f"  - {_rn}: {_rt} ({_rc}) — {_rr}")
-    _warnings = getattr(msd, "warnings", []) or []
-    lines.append(f"warnings: {len(_warnings)}")
-    return "\n".join(lines)
 
 
 @dataclass
@@ -3104,10 +2939,6 @@ def sync_native_model_selection_decision_with_candidate_scoring(
     return synced
 
 
-# ---------------------------------------------------------------------------
-# Tier dispatch receipt
-# ---------------------------------------------------------------------------
-
 @dataclass
 class NativeTierDispatchReceipt:
     enabled: bool = False
@@ -3368,10 +3199,6 @@ def render_native_failure_memory_routing_advisory(
     return "\n".join(lines)
 
 
-# ---------------------------------------------------------------------------
-# Native Plan Ledger v0
-# ---------------------------------------------------------------------------
-
 @dataclass
 class NativePlanItem:
     index: int = 0
@@ -3535,10 +3362,6 @@ def render_native_edit_loop_summary(
         )
     return "\n".join(lines)
 
-
-# ---------------------------------------------------------------------------
-# Native Candidate Agents v0
-# ---------------------------------------------------------------------------
 
 @dataclass
 class NativeCandidateAttempt:

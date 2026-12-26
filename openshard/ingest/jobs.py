@@ -25,7 +25,6 @@ classes.
 from __future__ import annotations
 
 import hashlib
-import os
 import secrets
 import time
 from collections.abc import Callable, Iterable, Mapping
@@ -72,13 +71,11 @@ FAILED = "failed"
 RESUMABLE_STATES = frozenset({CREATED, DISCOVERING, PROCESSING, FINALIZING, PAUSED})
 
 # Item states
-FETCHED = "fetched"
 PARSED = "parsed"
 WRITTEN = "written"
 ATTACHED = "attached"
 SKIPPED_DUPLICATE = "skipped_duplicate"
 SKIPPED_FILTERED = "skipped_filtered"
-FAILED_RETRYABLE = "failed_retryable"
 ITEM_FAILED = "failed"
 QUARANTINED = "quarantined"
 TERMINAL_ITEM_STATES = frozenset({WRITTEN, ATTACHED, SKIPPED_DUPLICATE, SKIPPED_FILTERED, ITEM_FAILED, QUARANTINED})
@@ -671,7 +668,3 @@ def _process_object(pipe: _Pipeline, connector: SourceConnector, obj: SourceObje
     elif final == QUARANTINED and not prepared.sessions:
         log(QUARANTINED, error_class="no_sessions", parser=pid)
     return final
-
-
-def default_env() -> Mapping[str, str]:
-    return os.environ

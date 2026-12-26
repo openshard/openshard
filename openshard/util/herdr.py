@@ -261,8 +261,3 @@ def delegations(command: object, env: Mapping[str, str] | None = None) -> tuple[
         if isinstance(terminal, str) and terminal and terminal not in terminals:
             terminals.append(terminal)
     return sessions, terminals
-
-
-def delegated_agents(command: object, env: Mapping[str, str] | None = None) -> list[tuple[str, str]]:
-    """``(capture agent, raw session id)`` for each delegation target Herdr resolves."""
-    return delegations(command, env)[0]

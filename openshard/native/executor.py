@@ -272,8 +272,6 @@ def _extract_snippet_lines(content: str, lineno: int, *, radius: int = 2, max_li
     return [f"{start + i + 1}: {line}" for i, line in enumerate(selected)]
 
 
-# ── Explicit-file outline helpers ─────────────────────────────────────────────
-
 def _extract_module_docstring(lines: list[str]) -> str | None:
     """Return the first content line of the module docstring, or None."""
     i = 0
@@ -410,9 +408,6 @@ def _build_explicit_file_outline(content: str, path: str, *, max_lines: int = 25
         return _build_generic_outline(content, max_lines)
 
     return outline[:max_lines]
-
-
-# ─────────────────────────────────────────────────────────────────────────────
 
 
 def _build_file_snippets_from_search(
@@ -684,28 +679,6 @@ class NativeAgentExecutor:
         )
         self.native_meta.tool_search_events.append(event)
         return event
-
-    def run_tool(self, call: NativeToolCall) -> NativeToolResult:
-        if self._runner is None:
-            result = NativeToolResult(
-                tool_name=call.tool_name,
-                ok=False,
-                error="No repo_root configured for tool execution.",
-            )
-            self.native_meta.tool_trace.append(
-                {
-                    "tool": call.tool_name,
-                    "ok": False,
-                    "approved": call.approved,
-                    "output_chars": 0,
-                    "error": result.error,
-                }
-            )
-            return result
-
-        result = self._runner.run(call)
-        self.native_meta.tool_trace.append(self._runner.trace_entry(call, result))
-        return result
 
     def _run_preflight(self) -> None:
         if self._runner is None:

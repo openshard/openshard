@@ -216,10 +216,6 @@ def _build_info_app_class():
     return _InfoScreen
 
 
-# ---------------------------------------------------------------------------
-# Public API
-# ---------------------------------------------------------------------------
-
 def _build_key_status_body() -> str:
     from openshard.config.onboarding import ALL_API_KEY_ENV_VARS, api_key_present
 

@@ -230,8 +230,6 @@ def is_first_run() -> bool:
     """
     from openshard.config.settings import find_config_path, load_config_safe
 
-    # No on-disk user config -> definitely a first run. Guards against the bundled
-    # default config (and env-injected provider keys) being treated as completed.
     if find_config_path() is None:
         return True
 

@@ -33,23 +33,14 @@ from openshard.security.paths import UnsafePathError, resolve_safe_repo_path
 from openshard.skills.matcher import MatchedSkill
 from openshard.verification.plan import VerificationPlan
 
-# ---------------------------------------------------------------------------
-# Module-level constants
-# ---------------------------------------------------------------------------
-
 _LOG_PATH = Path(".openshard") / "runs.jsonl"
 
 _NATIVE_SIGNALS: list[tuple[list[str], str]] = [
     (["all files", "every file", "multiple files", "many files"], "multi-file scope"),
     (["throughout the", "across the codebase", "across all files"], "multi-file scope"),
-    # refactor / architecture / codebase are now handled in direct mode via minimax
 ]
 
 _SYSTEM_OVERHEAD_TOKENS = 500   # execution system-prompt is substantial
-
-# ---------------------------------------------------------------------------
-# Helper functions
-# ---------------------------------------------------------------------------
 
 
 def _suggest_executor(

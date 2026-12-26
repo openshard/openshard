@@ -96,11 +96,6 @@ def _stamp(path: Path) -> str:
         return ""
 
 
-# --------------------------------------------------------------------------
-# Launching
-# --------------------------------------------------------------------------
-
-
 CREATE_BREAKAWAY_FROM_JOB = 0x01000000
 
 
@@ -250,11 +245,6 @@ def nudge(runs: Path, snapshot: Any) -> bool:
         return _launch_if_idle(runs)
     except Exception:
         return False
-
-
-# --------------------------------------------------------------------------
-# The worker
-# --------------------------------------------------------------------------
 
 
 def copy_history_with_source(runs: Path) -> tuple[bytes, list[int] | None]:

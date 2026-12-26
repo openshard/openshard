@@ -217,10 +217,6 @@ except Exception:  # pragma: no cover — pathological registry failure
 ESCALATION_CHAIN: list[str] = [MODEL_STRONG, MODEL_ESCALATE]
 
 
-# ---------------------------------------------------------------------------
-# Provider-aware (context-aware) resolver.
-# ---------------------------------------------------------------------------
-
 @dataclass(frozen=True)
 class ProviderAwareResolution:
     """Result of a provider-constrained model resolution."""

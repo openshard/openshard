@@ -67,10 +67,6 @@ REASON_EXECUTOR_CONSTRAINT = "executor_constraint"
 REASON_USER_BLOCKED = "user_blocked"
 
 
-# ---------------------------------------------------------------------------
-# 1. Provider detection
-# ---------------------------------------------------------------------------
-
 @dataclass(frozen=True)
 class ProviderAvailability:
     """Which supported providers have an API key present. Presence only -
@@ -107,10 +103,6 @@ def detect_provider_availability(
     )
 
 
-# ---------------------------------------------------------------------------
-# 2. Executor constraints
-# ---------------------------------------------------------------------------
-
 @dataclass(frozen=True)
 class ExecutorConstraint:
     """Which providers an executor can dispatch through.
@@ -138,10 +130,6 @@ EXECUTOR_CONSTRAINTS: dict[str, ExecutorConstraint] = {
     ),
 }
 
-
-# ---------------------------------------------------------------------------
-# 3. Available pool (known -> available)
-# ---------------------------------------------------------------------------
 
 @dataclass(frozen=True)
 class ModelAvailability:
@@ -193,10 +181,6 @@ def build_available_pool(
             result.append(ModelAvailability(entry, False, (), REASON_NO_API_KEY))
     return result
 
-
-# ---------------------------------------------------------------------------
-# 4. Routable pool (available -> routable)
-# ---------------------------------------------------------------------------
 
 @dataclass(frozen=True)
 class RoutablePool:

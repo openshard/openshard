@@ -205,8 +205,6 @@ from openshard.adapters.capture_agents import (
 from openshard.adapters.claude_cross_checkout import usage_until
 from openshard.adapters.claude_git_outcome import (  # noqa: F401  (re-exported for callers and tests)
     _MAX_SESSION_COMMITS,
-    _REFLOG_CREATED_RE,
-    _SHA_RE,
     _files_attr_text,
     _merge_git_outcome,
     _own_result_commit,
@@ -236,7 +234,6 @@ from openshard.adapters.claude_session_fidelity import (
     sweep_stale_buffers,  # noqa: F401  (re-exported)
 )
 from openshard.adapters.claude_transcript_usage import (  # noqa: F401  (re-exported for callers and tests)
-    _count,
     _new_transcript_state,
     _parse_utc,
     _read_transcript_increment,
@@ -288,10 +285,6 @@ from openshard.verification.gaming_signals import note_answer_read, stamp_gaming
 
 # Claude Code identity constants (module names kept for callers/tests; values: capture_agents.py).
 EXECUTOR = CLAUDE_CODE_PROFILE.executor
-IMPORT_SOURCE = CLAUDE_CODE_PROFILE.import_source
-IMPORT_METHOD = CLAUDE_CODE_PROFILE.import_method
-CAPTURE_SOURCE = CLAUDE_CODE_PROFILE.capture_source
-IMPORT_NOTE = CLAUDE_CODE_PROFILE.import_note
 
 SESSIONS_DIRNAME = "claude_sessions"
 BUFFER_SCHEMA_VERSION = 1
@@ -393,7 +386,6 @@ TOOL_KIND_READ = "read"
 _TOOL_KINDS = frozenset({TOOL_KIND_FILE, TOOL_KIND_COMMAND, TOOL_KIND_OTHER, TOOL_KIND_READ})
 
 _TASK_CAP = 300
-_TASK_PLACEHOLDER = CLAUDE_CODE_PROFILE.task_placeholder
 _COMMAND_CAP = 100
 _PATH_CAP = 200
 _MAX_BUFFERED_EVENTS = 200
@@ -404,10 +396,6 @@ _MAX_TOOL_FILE_EVENTS = 20  # fallback file.changed events when git is unavailab
 # many seconds is taken from a tool hook, so an interrupted turn (Stop never
 # fires on user interrupt) loses at most this window of tool evidence.
 _TOOL_FOLD_INTERVAL_SECONDS = 30
-# A buffer idle this long whose session never ended is folded (and removed)
-# by the next SessionStart in the repo, so a crashed/killed session's staged
-# evidence still reaches runs.jsonl. Deliberately generous: an idle-but-live
-# session is only ever snapshotted, never marked ended.
 _HOOK_SWEEP_DEADLINE_SECONDS = 2.0  # overall budget of the sweep a session-opening hook runs
 
 # Requirement: hook processing must never hang Claude Code on lock
@@ -446,11 +434,6 @@ def _diag(message: str) -> None:
         sys.stderr.write(f"[openshard hooks] {message}\n")
     except Exception:
         pass
-
-
-# ---------------------------------------------------------------------------
-# Payload parsing -- only known fields, everything else ignored
-# ---------------------------------------------------------------------------
 
 
 @dataclass
@@ -780,11 +763,6 @@ def _claude_command_outcome(
 
 
 # ---------------------------------------------------------------------------
-# Agent environment (provider / surface; see adapters/agent_env.py)
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
 # Status-line payload parsing -- Claude Code's *status line* is a separate,
 # documented mechanism from hooks (a single `statusLine` command Claude Code
 # invokes with JSON on stdin, whose stdout becomes the rendered status line).
@@ -1090,11 +1068,6 @@ def _status_line_text(data: Mapping[str, Any]) -> str:
         return ""
 
 
-# ---------------------------------------------------------------------------
-# Repository resolution and path privacy
-# ---------------------------------------------------------------------------
-
-
 def _is_forbidden_capture_root(root: Path) -> bool:
     """True when *root* must never be treated as the repository a hook captures into.
 
@@ -1193,11 +1166,6 @@ def _to_repo_relative(raw_path: str | None, repo_root: Path) -> str | None:
     if not posix or posix == ".":
         return None
     return sanitize_path(posix, _PATH_CAP)
-
-
-# ---------------------------------------------------------------------------
-# Free-text sanitization (reuses the existing scrubbers)
-# ---------------------------------------------------------------------------
 
 
 # Claude Code wraps a pasted prompt as ``<pasted_content id="...">...</pasted_content>``;
@@ -1631,11 +1599,6 @@ def reduce_hook_payload(payload: HookPayload, repo_root: Path) -> ReducedHookPay
         action, target, _kind = summarize_command(payload.command, label="command")
         reduced.command_action, reduced.command_target = action, target
     return reduced
-
-
-# ---------------------------------------------------------------------------
-# Per-session staging buffer
-# ---------------------------------------------------------------------------
 
 
 def sessions_dir(repo_root: Path) -> Path:
@@ -2333,11 +2296,6 @@ def _load_buffer_light(repo_root: Path, session_id: str, agent: str = AGENT_CLAU
         # segment (see _resumed_segment) and later pings feed that one.
         return None
     return _buffer_from_entry(persisted, session_id) or None
-
-
-# ---------------------------------------------------------------------------
-# Record creation and fold (snapshot into runs.jsonl)
-# ---------------------------------------------------------------------------
 
 
 def _count_history_lines(repo_root: Path) -> int | None:
@@ -3576,11 +3534,6 @@ def _has_activity(buf: dict) -> bool:
     )
 
 
-# ---------------------------------------------------------------------------
-# Event handlers
-# ---------------------------------------------------------------------------
-
-
 @dataclass
 class HookOutcome:
     """What one hook invocation did. ``action`` is one of:
@@ -4371,11 +4324,6 @@ def run_hook_from_stream(
     if outcome.action == "error" or os.environ.get("OPENSHARD_HOOK_DEBUG"):
         _diag(f"{outcome.event or '?'}: {outcome.action} ({outcome.detail})")
     return outcome
-
-
-# ---------------------------------------------------------------------------
-# Status-line handling -- see StatusPayload/extract_status_payload above.
-# ---------------------------------------------------------------------------
 
 
 def _apply_status(payload: StatusPayload, buf: dict, *, now: str | None = None) -> bool:

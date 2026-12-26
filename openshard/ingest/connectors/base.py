@@ -16,7 +16,6 @@ from openshard.ingest.model import SourceObject
 
 ACCESS_OK = "ok"
 ACCESS_MISSING = "missing"
-ACCESS_DENIED = "denied"
 
 
 @dataclass(frozen=True)

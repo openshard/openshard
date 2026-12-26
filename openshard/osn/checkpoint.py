@@ -28,7 +28,6 @@ import os
 import shutil
 import sys
 import tempfile
-import time
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -62,7 +61,6 @@ REFUSE_FILES_MISSING = "checkpoint_files_missing"
 
 # Why applying a completed run's verified result was refused.
 REFUSE_NOT_COMPLETED = "run_not_completed"
-REFUSE_NOT_VERIFIED = "run_not_verified"
 REFUSE_NO_VERIFIED_FILES = "no_verified_files_retained"
 REFUSE_ALREADY_APPLIED = "already_applied"
 REFUSE_TARGET_CHANGED = "target_file_changed_since_run"
@@ -424,16 +422,6 @@ def usage_to_record(u: Any) -> dict[str, Any]:
     return d
 
 
-def elapsed_since(ts: str | None) -> float | None:
-    if not ts:
-        return None
-    try:
-        then = datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
-    except ValueError:
-        return None
-    return max(0.0, time.time() - then.timestamp())
-
-
 __all__ = [
     "CHECKPOINT_VERSION",
     "PHASE_ATTEMPT_DONE",
@@ -452,7 +440,6 @@ __all__ = [
     "REFUSE_VERSION",
     "REFUSE_ALREADY_APPLIED",
     "REFUSE_NOT_COMPLETED",
-    "REFUSE_NOT_VERIFIED",
     "REFUSE_NO_VERIFIED_FILES",
     "REFUSE_TARGET_CHANGED",
     "STATUS_COMPLETED",

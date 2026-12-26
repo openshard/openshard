@@ -9,7 +9,6 @@ from openshard.native.context import (
     OSNLoopMeta,
     OSNLoopStep,
     build_osn_loop_meta,
-    render_osn_loop,
     render_osn_loop_context,
 )
 from openshard.native.executor import (
@@ -213,39 +212,6 @@ class TestRenderOSNLoopContext(unittest.TestCase):
         self.assertNotIn("output_chars", result)
         self.assertNotIn("[0]", result)
         self.assertNotIn("[1]", result)
-
-
-class TestRenderOSNLoop(unittest.TestCase):
-
-    def test_none_returns_empty(self):
-        self.assertEqual(render_osn_loop(None), "")
-
-    def test_disabled_returns_empty(self):
-        self.assertEqual(render_osn_loop(OSNLoopMeta(enabled=False)), "")
-
-    def test_basic_summary(self):
-        meta = OSNLoopMeta(enabled=True, steps_run=3, max_steps=5, terminated_reason="complete")
-        result = render_osn_loop(meta)
-        self.assertIn("3/5", result)
-        self.assertIn("complete", result)
-
-    def test_full_detail_shows_steps(self):
-        meta = OSNLoopMeta(
-            enabled=True, steps_run=2, max_steps=5, terminated_reason="complete",
-            steps=[
-                OSNLoopStep(step_index=0, tool_name="read_file", target_label="foo.py", ok=True, output_chars=100),
-                OSNLoopStep(step_index=1, tool_name="search_repo", target_label="task_keyword_search", ok=True),
-            ],
-        )
-        result = render_osn_loop(meta, detail="full")
-        self.assertIn("read_file", result)
-        self.assertIn("search_repo", result)
-
-    def test_full_detail_caps_at_8_steps(self):
-        steps = [OSNLoopStep(step_index=i, tool_name="read_file", target_label=f"f{i}.py", ok=True) for i in range(12)]
-        meta = OSNLoopMeta(enabled=True, steps_run=12, max_steps=12, terminated_reason="max_steps", steps=steps)
-        result = render_osn_loop(meta, detail="full")
-        self.assertLessEqual(result.count("read_file"), 8)
 
 
 class TestIsSafeRepoPath(unittest.TestCase):

@@ -291,8 +291,3 @@ class TestResolve:
             assert [r["path"] for r in _Handler.seen] == [f"/v1/orgs/{ORG}/capabilities"]
         finally:
             _Handler.redirect_to = None
-
-    def test_capability_enabled_helper(self, tmp_path):
-        env = _env(tmp_path)
-        assert caps.capability_enabled("agent_budgets", env, fetcher=lambda _l: frozenset({"agent_budgets"}), now=NOW)
-        assert not caps.capability_enabled("adaptive_routing", env, now=NOW)  # served from cache: not listed

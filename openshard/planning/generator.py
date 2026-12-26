@@ -8,10 +8,6 @@ from openshard.config.settings import get_api_key, load_config
 from openshard.providers.base import BaseProvider, ProviderError, UsageStats
 from openshard.providers.openrouter import OpenRouterClient
 
-# ---------------------------------------------------------------------------
-# System prompt
-# ---------------------------------------------------------------------------
-
 _SYSTEM_PROMPT = """\
 You are a task planning assistant. Respond with valid JSON only — no markdown, \
 no prose, no code fences.
@@ -36,10 +32,6 @@ Tier definitions:
 Use as many stages as the task genuinely requires. Do not pad.\
 """
 
-# ---------------------------------------------------------------------------
-# Return types
-# ---------------------------------------------------------------------------
-
 _VALID_TIERS = {"strong", "medium", "cheap"}
 
 
@@ -56,10 +48,6 @@ class ExecutionPlan:
     stages: list[PlanStage]
     usage: UsageStats | None = None
 
-
-# ---------------------------------------------------------------------------
-# Generator
-# ---------------------------------------------------------------------------
 
 class PlanGenerator:
     """Generate a structured execution plan for a task via a provider."""
@@ -110,10 +98,6 @@ class PlanGenerator:
         plan = self._parse(response.content)
         plan.usage = response.usage
         return plan
-
-    # ------------------------------------------------------------------
-    # Internal
-    # ------------------------------------------------------------------
 
     def _parse(self, raw: str) -> ExecutionPlan:
         # Strip markdown code fences defensively — some models add them

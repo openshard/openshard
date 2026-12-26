@@ -94,10 +94,6 @@ class OnboardingScreen(Screen):
         self._screen_idx = 0
         self._info_mode = False
 
-    # ------------------------------------------------------------------
-    # Compose / mount
-    # ------------------------------------------------------------------
-
     def compose(self) -> ComposeResult:
         yield Static("", id="question")
         yield OptionList(id="choice-set")
@@ -107,10 +103,6 @@ class OnboardingScreen(Screen):
 
     def on_mount(self) -> None:
         self._show_select_screen()
-
-    # ------------------------------------------------------------------
-    # Select-screen rendering
-    # ------------------------------------------------------------------
 
     def _current_choices(self) -> list[tuple[str, str, str, bool]]:
         return self._screen_list[self._screen_idx][2]
@@ -144,10 +136,6 @@ class OnboardingScreen(Screen):
     def _refresh_note(self, index: int) -> None:
         _label, _value, note, _planned = self._current_choices()[index]
         self.query_one("#note", Static).update(f"↳ {note}" if note else "")
-
-    # ------------------------------------------------------------------
-    # Info-screen rendering
-    # ------------------------------------------------------------------
 
     def _show_info(self, body: str, footer: str) -> None:
         self._info_mode = True
@@ -219,10 +207,6 @@ class OnboardingScreen(Screen):
             "Run `openshard doctor` to review your config at any time."
         )
 
-    # ------------------------------------------------------------------
-    # Events
-    # ------------------------------------------------------------------
-
     @on(OptionList.OptionHighlighted, "#choice-set")
     def _on_highlighted(self, event: OptionList.OptionHighlighted) -> None:
         if self._info_mode:
@@ -255,10 +239,6 @@ class OnboardingScreen(Screen):
     def action_info_continue(self) -> None:
         if self._info_mode:
             self._advance()
-
-    # ------------------------------------------------------------------
-    # Navigation
-    # ------------------------------------------------------------------
 
     def _advance(self) -> None:
         self._screen_idx += 1
@@ -295,10 +275,6 @@ class OnboardingScreen(Screen):
         self._result["skipped"] = True
         self._write_config()
         self.dismiss()
-
-    # ------------------------------------------------------------------
-    # Config write
-    # ------------------------------------------------------------------
 
     _INJECTED_KEY_FIELDS = ("openrouter_api_key", "anthropic_api_key", "openai_api_key")
 

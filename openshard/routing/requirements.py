@@ -54,7 +54,6 @@ REQUIREMENTS_VERSION = "requirement_classes_v1"
 PRICE_BANDS: dict[str, float] = {"cheap": 1.0, "mid": 5.0}
 _BAND_ORDER: tuple[str | None, ...] = ("cheap", "mid", None)
 
-COST_SENSITIVITIES = frozenset({"low", "normal", "high"})
 
 # Statuses a fresh run may not select without naming the model. ``unlisted``
 # is handled through the promotion state (retired only on a fresh snapshot).
@@ -463,7 +462,6 @@ def select_all_requirements(
 
 
 __all__ = [
-    "COST_SENSITIVITIES",
     "ESCALATION_TARGET",
     "HISTORY_NOT_USED",
     "HISTORY_USED",

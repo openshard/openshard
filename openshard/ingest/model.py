@@ -30,9 +30,7 @@ from openshard.history.event import (
     EVIDENCE_UNKNOWN,
 )
 
-# Cost derived by OpenShard from a pricing table (not produced in v1).
 EVIDENCE_ESTIMATED = "estimated"
-
 # The only evidence levels a historical fact may carry. ``directly_observed``
 # is deliberately absent: OpenShard never observed an imported session live.
 FACT_EVIDENCE: frozenset[str] = frozenset(

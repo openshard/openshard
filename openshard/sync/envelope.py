@@ -31,7 +31,6 @@ from datetime import UTC, datetime
 
 from openshard.history.receipt_identity import stored_receipt_id
 from openshard.history.shard_contract import build_shard_receipt
-from openshard.history.shard_schema import SHARD_SCHEMA_VERSION
 from openshard.history.tool_calls import tool_calls_block
 from openshard.history.views import receipt_to_dict
 
@@ -298,7 +297,6 @@ __all__ = [
     "CONTRACT",
     "CONTRACT_VERSION",
     "QUIESCENT_SECONDS",
-    "SHARD_SCHEMA_VERSION",
     "SOURCE_PRODUCT",
     "Eligibility",
     "build_envelope",

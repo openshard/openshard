@@ -24,7 +24,6 @@ from openshard.util.home import openshard_home
 BACKOFF_FILENAME = "telemetry.backoff.json"
 _BACKOFF_MIN_SECONDS = 60.0
 _BACKOFF_MAX_SECONDS = 3600.0
-CONNECT_TIMEOUT_SECONDS = 1.0
 TOTAL_TIMEOUT_SECONDS = 3.0
 MAX_BATCH = 50
 

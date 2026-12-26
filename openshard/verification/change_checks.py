@@ -70,11 +70,6 @@ class SelectedCheck:
     override_reason: str = ""
 
 
-# ---------------------------------------------------------------------------
-# JavaScript / TypeScript
-# ---------------------------------------------------------------------------
-
-
 def _package_manager(manifest: dict | None, root: Path) -> list[str]:
     declared = (manifest or {}).get("packageManager")
     name = declared.split("@", 1)[0] if isinstance(declared, str) else ""
@@ -162,11 +157,6 @@ def _js_checks(
                     safety_override=override, override_reason=why_override,
                 ))
     return out
-
-
-# ---------------------------------------------------------------------------
-# Python
-# ---------------------------------------------------------------------------
 
 
 def _main_checkout(root: Path) -> Path | None:
@@ -318,11 +308,6 @@ def docs_only(changed: list[PurePosixPath] | None) -> bool:
     change both return False, so the normal selection and fallback still apply.
     """
     return bool(changed) and all(_is_doc_path(p) for p in changed or [])
-
-
-# ---------------------------------------------------------------------------
-# Entry point
-# ---------------------------------------------------------------------------
 
 
 def _git_show_factory(root: Path) -> GitShow:

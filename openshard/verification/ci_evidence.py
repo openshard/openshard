@@ -456,10 +456,6 @@ def fetch_github_pr_head(repo_root: Path, *, runner: Runner | None = None) -> st
     return _sha(body.get("headRefOid")) if isinstance(body, dict) else None
 
 
-# ---------------------------------------------------------------------------
-# Attestation
-# ---------------------------------------------------------------------------
-
 _CHECK_STATUS = {
     "passed": CHECK_PASSED, "failed": CHECK_FAILED, "skipped": CHECK_SKIPPED,
     "cancelled": CHECK_UNKNOWN, "unknown": CHECK_UNKNOWN, "pending": CHECK_UNKNOWN,

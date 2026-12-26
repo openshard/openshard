@@ -1,5 +1,4 @@
 import json
-import re
 import sys
 import threading
 import time
@@ -269,8 +268,6 @@ _RATIONALE_SHORT: dict[str, str] = {
     "read-only analysis":                                 "read-only analysis",
 }
 
-_ABBREV_WORDS = {"gpt", "llm", "ai", "api", "url", "id", "ui", "ml"}
-
 _PROFILE_LABEL: dict[str, str] = {
     "native_light": "Run",
     "native_deep": "Deep Run",
@@ -284,47 +281,6 @@ _PUBLIC_MODE_LABEL: dict[str, str] = {
     "deep-run": "Deep Run",
     "osn-run":  "OSN Run",
 }
-
-# Maps internal_form_factor to a user-facing executor label for --more display.
-_FF_EXECUTOR_DISPLAY: dict[str, str] = {
-    "native-loop-candidate": "OpenShard Native",
-    "direct":                "OpenShard",
-    "staged":                "OpenShard",
-    "subagent-candidate":    "OpenShard (multi-agent)",
-    "swarm-candidate":       "OpenShard (swarm)",
-}
-
-
-def _format_model_slug(raw: str) -> str:
-    """Format an unknown model ID into a readable label.
-
-    gpt-5.4-nano  -> GPT-5.4 Nano
-    gemini-2.0-flash -> Gemini 2.0 Flash
-    llama-3.3-70b -> Llama 3.3 70B
-    """
-    parts = [p for p in raw.split("/")[-1].split("-") if p]
-    tagged: list[tuple[str, str]] = []
-    for part in parts:
-        lower = part.lower()
-        if lower in _ABBREV_WORDS:
-            tagged.append(("abbrev", part.upper()))
-        elif re.match(r"^v\d", lower):
-            tagged.append(("version", part[0].upper() + part[1:]))
-        elif re.match(r"^\d+[a-z]+$", lower):
-            tagged.append(("version", re.sub(r"[a-z]+$", lambda m: m.group().upper(), part)))
-        elif part[0].isdigit():
-            tagged.append(("version", part))
-        else:
-            tagged.append(("word", part.capitalize()))
-    out = ""
-    for i, (kind, text) in enumerate(tagged):
-        if i == 0:
-            out = text
-        elif kind == "version" and tagged[i - 1][0] == "abbrev":
-            out += "-" + text
-        else:
-            out += " " + text
-    return out
 
 
 def _model_label(model: str) -> str:
@@ -413,8 +369,6 @@ def _truncate_note(text: str, limit: int = 200) -> str:
     cut = line.rfind(" ", 0, limit)
     return line[:cut] + "..." if cut > 0 else line[:limit] + "..."
 
-
-_CHANGE_LABEL = {"create": "created", "update": "updated", "delete": "deleted"}
 
 _SHRINK_CHAR_THRESHOLD = 6_000
 _SHRINK_LINE_THRESHOLD = 1_500

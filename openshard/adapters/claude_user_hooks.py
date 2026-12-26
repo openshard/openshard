@@ -193,12 +193,6 @@ def uninstall_user_hooks(*, settings_path: Path | None = None) -> ClaudeHooksIns
                                         message=f"Failed to update {path}: {type(exc).__name__}")
 
 
-def user_hooks_installed(settings_path: Path | None = None) -> bool:
-    """Whether Openshard's user-level hooks are present. Never raises."""
-    settings, err = _read_settings(settings_path or user_settings_path())
-    return not err and bool(installed_events(settings, is_ours=is_user_hook))
-
-
 def _repo_hooks_can_run(env: Mapping[str, str]) -> bool:
     """Whether a repository's command hooks would find ``openshard``, exactly as their shell does. Never raises.
 
@@ -580,7 +574,6 @@ __all__ = [
     "run_user_scope_hook",
     "uninstall_user_hooks",
     "user_hook_command",
-    "user_hooks_installed",
     "user_scope_skip_reason",
     "user_settings_path",
 ]

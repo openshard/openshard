@@ -69,7 +69,6 @@ KIND_RECEIPT_PENDING = "receipt_pending"
 KIND_UNSUPPORTED = "unsupported"
 
 ACCEPTED_KINDS: frozenset[str] = frozenset({KIND_CREATED, KIND_DUPLICATE})
-TERMINAL_KINDS: frozenset[str] = frozenset({KIND_CONFLICT, KIND_REJECTED})
 LINK_KINDS: frozenset[str] = frozenset({KIND_UNAUTHORIZED, KIND_FORBIDDEN, KIND_NOT_FOUND})
 
 
@@ -87,18 +86,6 @@ class SendResult:
 
 class PlatformTransport(Protocol):
     def send(self, envelope: dict) -> SendResult: ...
-
-
-class EvidenceTransport(Protocol):
-    """A transport that can also send later verification evidence for a hosted Receipt."""
-
-    def send_evidence(self, receipt_id: str, envelope: dict) -> SendResult: ...
-
-
-class UsageTransport(Protocol):
-    """A transport that can also send later usage evidence for a hosted Receipt."""
-
-    def send_usage(self, receipt_id: str, envelope: dict) -> SendResult: ...
 
 
 class RecordingPlatformTransport:

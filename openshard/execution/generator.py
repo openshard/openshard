@@ -14,10 +14,6 @@ if TYPE_CHECKING:
     from openshard.analysis.repo import RepoFacts
     from openshard.security.secret_scan import SecretScanResult
 
-# ---------------------------------------------------------------------------
-# System prompt
-# ---------------------------------------------------------------------------
-
 _SYSTEM_PROMPT = """\
 You are a software execution assistant. Respond with valid JSON only — no markdown, \
 no prose, no code fences.
@@ -140,10 +136,6 @@ class ExecutionResult:
     presend_secret_scan: SecretScanResult | None = None
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 def _extract_json_object(text: str) -> str | None:
     """Return the first top-level {...} substring from *text*, or None.
 
@@ -176,10 +168,6 @@ def _extract_json_object(text: str) -> str | None:
                 return text[start : i + 1]
     return None
 
-
-# ---------------------------------------------------------------------------
-# Generator
-# ---------------------------------------------------------------------------
 
 class ExecutionGenerator:
     """Generate a structured execution result for a task via a provider."""

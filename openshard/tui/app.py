@@ -64,20 +64,6 @@ _GIT_STATE_LABELS = {
     "unknown": "Unknown",
 }
 
-_STATUS_LABELS = {
-    "passed": "Passed",
-    "failed": "Failed",
-    "read-only": "Read-only",
-    "unknown": "Unknown",
-}
-
-_STATUS_COLORS = {
-    "passed": "green",
-    "failed": "red",
-    "read-only": "dim",
-    "unknown": "dim",
-}
-
 _HELP_TEXT = (
     "Supported commands:\n"
     "  /help                    Show this help\n"

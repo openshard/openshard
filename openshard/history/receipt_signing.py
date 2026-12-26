@@ -822,10 +822,6 @@ _INVALID_WORDS = {
 }
 
 
-def signature_line(runs_path: Path, stored_entry: dict, index: int) -> str:
-    return f"Signature  {signature_label(signature_status(runs_path, stored_entry, index))}"
-
-
 __all__ = [
     "COVERAGE",
     "DISABLE_ENV",
@@ -847,7 +843,6 @@ __all__ = [
     "sign_statement",
     "signature_label",
     "statement_bytes",
-    "signature_line",
     "signature_status",
     "signing_enabled",
     "verify_envelope",

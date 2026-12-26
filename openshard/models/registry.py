@@ -1377,17 +1377,6 @@ def is_known_model(model_id: str) -> bool:
     return model_id in _INDEX
 
 
-def require_model(model_id: str) -> str:
-    """Return *model_id* if it is registered, else raise ValueError.
-
-    Useful for asserting at import or startup that a hardcoded constant still
-    points at a real registry entry.
-    """
-    if model_id not in _INDEX:
-        raise ValueError(f"Unknown model id (not in registry): {model_id}")
-    return model_id
-
-
 def registry_ids() -> frozenset[str]:
     """Return the set of all registered model IDs.
 

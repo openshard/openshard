@@ -105,9 +105,6 @@ from openshard.safety.sanitize import sanitize_metadata, sanitize_path, sanitize
 
 EVENT_SCHEMA_VERSION = 1
 
-# ---------------------------------------------------------------------------
-# Status vocabulary
-# ---------------------------------------------------------------------------
 
 STATUS_STARTED = "started"
 STATUS_PASSED = "passed"
@@ -241,10 +238,6 @@ SOURCE_ANTIGRAVITY_HOOKS = "antigravity_hooks"
 SOURCE_GROK_BUILD_HOOKS = "grok_build_hooks"
 # 0.4.7: Hermes Agent shell hooks (``adapters/hermes_hooks.py``).
 SOURCE_HERMES_HOOKS = "hermes_hooks"
-# Grok Bot (``adapters/grok_bot.py``): Cursor's OpenTelemetry export of
-# Action Recording, and the Bot's own self-report.
-SOURCE_GROK_BOT_ACTION_RECORDING = "grok_bot_action_recording"
-SOURCE_GROK_BOT_SELF_REPORT = "grok_bot_self_report"
 SOURCE_NATIVE_RUN = "native_run"
 # Historical Ingestion v1: Events rebuilt from an agent's on-disk history.
 SOURCE_CLAUDE_CODE_HISTORY = "claude_code_history"
@@ -253,11 +246,6 @@ SOURCE_CODEX_HISTORY = "codex_history"
 _ACTION_LIMIT = 120
 _TARGET_LIMIT = 80
 _ACTOR_LIMIT = 60
-
-
-# ---------------------------------------------------------------------------
-# Dataclass
-# ---------------------------------------------------------------------------
 
 
 @dataclass
@@ -398,11 +386,6 @@ def _evidence_from_origin(origin: str | None, capture_depth: str | None) -> str:
     if origin == ORIGIN_EXTERNAL_OBSERVED:
         return EVIDENCE_AGENT_REPORTED
     return EVIDENCE_UNKNOWN
-
-
-# ---------------------------------------------------------------------------
-# Safe constructor
-# ---------------------------------------------------------------------------
 
 
 def make_event(
@@ -997,11 +980,6 @@ def build_event_from_adapter_entry(
         )
     except Exception:
         return None
-
-
-# ---------------------------------------------------------------------------
-# Aggregators
-# ---------------------------------------------------------------------------
 
 
 def _embedded_events_from_entry(raw: object) -> list[Event]:

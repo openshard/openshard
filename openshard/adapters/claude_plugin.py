@@ -42,7 +42,6 @@ from pathlib import Path
 from openshard.adapters.claude_hooks_install import HOOK_SPECS
 
 PLUGIN_NAME = "openshard"
-PLUGIN_FILE = "openshard.plugin"
 CONNECTION_FILE = "connection.env"
 DEFAULT_INSTALL_SPEC = "openshard"
 MAX_SPOOLED = 200
@@ -253,7 +252,6 @@ __all__ = [
     "CONNECTION_FILE",
     "Connection",
     "DEFAULT_INSTALL_SPEC",
-    "PLUGIN_FILE",
     "PLUGIN_NAME",
     "PluginError",
     "build_plugin",

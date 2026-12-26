@@ -288,11 +288,6 @@ def parse_writes(content: str) -> list[FileWriteAction]:
     return actions
 
 
-
-# ---------------------------------------------------------------------------
-# Iterative (turn-based) provider for the agent loop
-# ---------------------------------------------------------------------------
-
 AGENT_SYSTEM_PROMPT = (
     "You are a coding agent working in an isolated copy of a repository under OpenShard "
     "control. Each turn, reply with ONLY a JSON object: "

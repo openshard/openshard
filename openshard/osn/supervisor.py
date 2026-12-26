@@ -64,17 +64,12 @@ MAX_REROUTE_CONSIDERED = 4
 NOT_ACTED_SHADOW = "shadow_mode"
 NOT_ACTED_USER_LADDER = "user_ladder"
 NOT_ACTED_ROUTING_NOT_APPLIED = "adaptive_routing_not_applied"
-NOT_ACTED_PROVIDER = "provider_cannot_switch"
-NOT_ACTED_RUN_ENDED = "run_ended_before_retry"
 NOT_ACTED_USAGE_UNKNOWN = "attempt_usage_unknown"
 
 # The recovery policy's attempt cap is the *plan's* cap (distinct from the
 # loop's --max-attempts and from an Agent Budgets max_attempts); name it so.
 REASON_PLAN_ATTEMPTS = "plan_attempts_exhausted"
 REASON_USAGE_UNKNOWN = "attempt_usage_unknown"
-
-# The loop's stop reason when an applied supervisor halts the run.
-STOP_REASON_PREFIX = "supervisor_stop:"
 
 UsageLookup = Callable[[int], tuple[str | None, float | None]]
 LadderLookup = Callable[[int], str | None]
@@ -271,9 +266,7 @@ __all__ = [
     "ACTION_SWITCH",
     "CAPABILITY",
     "REASON_TRAJECTORY_REROUTE",
-    "NOT_ACTED_PROVIDER",
     "NOT_ACTED_ROUTING_NOT_APPLIED",
-    "NOT_ACTED_RUN_ENDED",
     "NOT_ACTED_SHADOW",
     "NOT_ACTED_USAGE_UNKNOWN",
     "NOT_ACTED_USER_LADDER",
@@ -281,7 +274,6 @@ __all__ = [
     "REASON_USAGE_UNKNOWN",
     "RECORD_APPLIED",
     "RECORD_SHADOW",
-    "STOP_REASON_PREFIX",
     "RecoverySupervisor",
     "SupervisorDecision",
 ]

@@ -180,12 +180,6 @@ class EvidenceCapsule:
 
 _ROLE_ORDER = ["inspected", "finding_source", "changed"]
 
-_ROLE_LABELS: dict[str, str] = {
-    "inspected": "inspected/read context",
-    "finding_source": "finding source",
-    "changed": "changed",
-}
-
 # Directories that are always noisy regardless of depth (e.g. src/__pycache__/x.pyc).
 _NOISY_EVIDENCE_ANY_SEGMENT: frozenset[str] = frozenset({
     "__pycache__", ".pytest_cache", ".venv", "venv", "node_modules",
