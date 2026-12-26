@@ -32,10 +32,6 @@ class Decision:
     supersedes_attachment_id: str | None = None
     live: LiveRecord | None = None
 
-    @property
-    def writes(self) -> bool:
-        return self.action in (WRITE, SUPERSEDE, ATTACH_LIVE)
-
 
 def decide(
     snap: StoreSnapshot,

@@ -10,9 +10,6 @@ from openshard.history.usage import (  # noqa: F401  (re-exported)
 )
 from openshard.security.secret_scan import SecretScanResult, scrub_text_for_secrets
 
-# ---------------------------------------------------------------------------
-# Provider-neutral exceptions
-# ---------------------------------------------------------------------------
 
 class ProviderError(Exception):
     """Base error for all provider failures."""
@@ -33,10 +30,6 @@ class PreSendSecretScanError(ProviderError):
     sent. Messages never contain prompt content.
     """
 
-
-# ---------------------------------------------------------------------------
-# Shared data types
-# ---------------------------------------------------------------------------
 
 @dataclass
 class ModelInfo:
@@ -62,10 +55,6 @@ class ChatResponse:
     # cut off at the output limit and may be incomplete.
     finish_reason: str | None = None
 
-
-# ---------------------------------------------------------------------------
-# Pre-send secret guard
-# ---------------------------------------------------------------------------
 
 # Far beyond any model context window, so realistic prompts always scan in
 # full. Exceeding it is pathological and fails closed (see below). The cap only
@@ -112,10 +101,6 @@ def guard_prompt_before_send(
     return scrubbed, result
 
 
-# ---------------------------------------------------------------------------
-# Abstract base provider
-# ---------------------------------------------------------------------------
-
 class BaseProvider(ABC):
     """Minimal interface that every provider must implement."""
 
@@ -135,7 +120,3 @@ class BaseProvider(ABC):
         (and the call fails closed if scanning cannot complete). Attach the
         returned scan result to ``ChatResponse.presend_secret_scan``.
         """
-
-    @abstractmethod
-    def get_model_info(self, model_id: str) -> ModelInfo | None:
-        """Return info for a single model, or None if not found."""

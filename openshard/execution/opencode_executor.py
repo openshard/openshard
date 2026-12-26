@@ -8,10 +8,6 @@ from pathlib import Path
 from openshard.config.settings import load_config
 from openshard.execution.generator import ChangedFile, ExecutionResult
 
-# ---------------------------------------------------------------------------
-# Constants
-# ---------------------------------------------------------------------------
-
 _OPENCODE_MODEL_PREFIX = "openrouter/"
 
 
@@ -29,10 +25,6 @@ def _resolve_opencode_binary() -> str:
     lines.append("After installing: openshard adapters doctor")
     raise RuntimeError("\n".join(lines))
 
-
-# ---------------------------------------------------------------------------
-# Executor
-# ---------------------------------------------------------------------------
 
 class OpenCodeExecutor:
     """Execute tasks by calling the ``opencode`` CLI as a subprocess.

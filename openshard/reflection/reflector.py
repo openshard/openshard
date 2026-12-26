@@ -15,13 +15,6 @@ _MAX_LIST = 5
 
 
 @dataclass
-class ReflectionSignal:
-    kind: str
-    severity: str  # "positive" | "negative" | "neutral"
-    summary: str
-
-
-@dataclass
 class RunReflection:
     score: int               # 0–100
     level: str               # "strong" | "good" | "fair" | "weak"
@@ -35,10 +28,6 @@ class RunReflection:
     source: str = "shard_receipt"
     version: str = "reflector_v0"
 
-
-# ---------------------------------------------------------------------------
-# Internal helpers
-# ---------------------------------------------------------------------------
 
 def _level(score: int) -> str:
     if score >= 80:
@@ -147,10 +136,6 @@ def _pick_recommended_next_move(
         return "Review any gaps noted above before merging."
     return "Use a staged workflow for the next risky write task."
 
-
-# ---------------------------------------------------------------------------
-# Main builder
-# ---------------------------------------------------------------------------
 
 def build_run_reflection(receipt: ShardReceipt) -> RunReflection:
     """Build a RunReflection from a ShardReceipt.  Pure and deterministic."""
@@ -298,10 +283,6 @@ def build_run_reflection(receipt: ShardReceipt) -> RunReflection:
         recommended_next_move=recommended,
     )
 
-
-# ---------------------------------------------------------------------------
-# Renderer
-# ---------------------------------------------------------------------------
 
 def render_run_reflection(reflection: RunReflection) -> list[str]:
     """Return a list of plain-text lines for CLI display."""

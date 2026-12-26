@@ -32,14 +32,10 @@ ORIGIN_UNKNOWN = "unknown"
 # agent's own on-disk history. OpenShard observed nothing live, so this ranks
 # below ``external_observed`` and its capture depth is always ``partial``.
 ORIGIN_HISTORICAL_IMPORT = "historical_import"
-VALID_ORIGINS = frozenset(
-    {ORIGIN_OPENSHARD_ROUTED, ORIGIN_EXTERNAL_OBSERVED, ORIGIN_HISTORICAL_IMPORT, ORIGIN_UNKNOWN}
-)
 
 CAPTURE_FULL = "full"
 CAPTURE_PARTIAL = "partial"
 CAPTURE_UNKNOWN = "unknown"
-VALID_CAPTURE_DEPTHS = frozenset({CAPTURE_FULL, CAPTURE_PARTIAL, CAPTURE_UNKNOWN})
 
 # Executors OpenShard did not run itself — it only observed the git state an
 # external coding agent left behind, or (for the ``*_hooks`` / ``*_plugin``
@@ -69,8 +65,6 @@ _EXTERNAL_AGENT_LABELS: dict[str, str] = {
     "grok_bot_report": "Grok Bot (external)",
 }
 _EXTERNAL_ADAPTER_EXECUTORS = frozenset(_EXTERNAL_AGENT_LABELS)
-
-_EXTERNAL_AGENT_LABEL = _EXTERNAL_AGENT_LABELS["claude_code_hooks"]
 
 # Historical Ingestion v1: one executor per parser. Same "agent that did the
 # work" rule as above, with its own origin (see ORIGIN_HISTORICAL_IMPORT).

@@ -42,11 +42,6 @@ def _sha(value: str | None) -> str:
     return f"{value[:4]}…" if value else "?"
 
 
-# ---------------------------------------------------------------------------
-# openshard verify --signature
-# ---------------------------------------------------------------------------
-
-
 def _headline(r) -> str:
     sealed = f"sealed by {_short(r.keyid)} ({_SOURCE_WORDS.get(r.key_source or '', 'unknown key')}) at {r.sealed_at}"
     if r.verdict == "verified":
@@ -287,11 +282,6 @@ def signature_mode(command):
     return wrapped
 
 
-# ---------------------------------------------------------------------------
-# openshard keys
-# ---------------------------------------------------------------------------
-
-
 @click.group("keys")
 def keys_group() -> None:
     """The key that seals this install's Receipts, and keys you trust.
@@ -398,11 +388,6 @@ def keys_revoke(keyid: str) -> None:
         sys.exit(1)
     click.echo(f"Revoked {keyid} at {when}. Seals dated earlier still verify, labelled as by a key since revoked; "
                "the date is the sealing machine's own clock.")
-
-
-# ---------------------------------------------------------------------------
-# openshard doctor
-# ---------------------------------------------------------------------------
 
 
 def doctor_state(base_dir: Path) -> dict:

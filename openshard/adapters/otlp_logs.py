@@ -68,11 +68,6 @@ class LogRecord:
     severity_text: str | None = None
 
 
-# ---------------------------------------------------------------------------
-# Protobuf wire decoding
-# ---------------------------------------------------------------------------
-
-
 def _read_varint(buf: bytes, pos: int) -> tuple[int, int]:
     result = 0
     shift = 0
@@ -227,11 +222,6 @@ def decode_logs_protobuf(data: bytes) -> list[LogRecord]:
     return records
 
 
-# ---------------------------------------------------------------------------
-# OTLP/JSON decoding (collector file exporter, hand-written fixtures)
-# ---------------------------------------------------------------------------
-
-
 def _get(obj: Mapping[str, Any], camel: str, snake: str) -> Any:
     return obj.get(camel, obj.get(snake))
 
@@ -313,11 +303,6 @@ def decode_logs_json(doc: Any) -> list[LogRecord]:
                     severity_text=severity_text if isinstance(severity_text, str) else None,
                 ))
     return records
-
-
-# ---------------------------------------------------------------------------
-# Entry point
-# ---------------------------------------------------------------------------
 
 
 def _maybe_gunzip(data: bytes) -> bytes:

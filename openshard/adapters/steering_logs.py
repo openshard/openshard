@@ -84,7 +84,6 @@ _CURSOR_DECISIONS = {"accepted": "allow", "rejected": "deny"}
 _ACP_DECISIONS = {"allow_once": "allow", "allow_always": "always_allow", "reject_once": "deny", "reject_always": "deny"}
 _GROK_AGENT_UPDATES = frozenset({"agent_message_chunk", "agent_thought_chunk", "tool_call", "tool_call_update", "plan"})
 _USER_REQUEST_RE = re.compile(r"<USER_REQUEST>(.*?)</USER_REQUEST>", re.S)
-_USER_QUERY_RE = re.compile(r"<user_query>(.*?)</user_query>", re.S)
 _OUT_OF_BAND_RE = re.compile(r"^\s*\[/?OUT-OF-BAND USER MESSAGE[^\]]*\]\s*$", re.M)
 
 

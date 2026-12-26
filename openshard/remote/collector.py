@@ -131,11 +131,6 @@ class RemoteFlushReport:
                         self.receipts[key] = value
 
 
-# ---------------------------------------------------------------------------
-# Hook path: spool only
-# ---------------------------------------------------------------------------
-
-
 def record(
     repo_root: Path,
     events: list[dict],
@@ -232,11 +227,6 @@ def request_delivery(env: dict | os._Environ | None = None, *, repo_root: Path |
     except Exception as exc:
         note_trouble("cloud_capture", exc, env)
         return False
-
-
-# ---------------------------------------------------------------------------
-# Flush
-# ---------------------------------------------------------------------------
 
 
 def _batch(state: dict, events: list[dict]) -> dict[str, Any]:

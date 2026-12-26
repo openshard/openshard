@@ -17,7 +17,6 @@ from openshard.native.context import (
     NativePlan,
     NativeValidationContract,
     build_native_context_provenance,
-    render_native_context_provenance,
 )
 
 
@@ -357,49 +356,6 @@ class TestWarningsSafety(unittest.TestCase):
     def test_no_gaps_no_warnings(self):
         p = _build()
         self.assertEqual(p.warnings, [])
-
-
-class TestRenderer(unittest.TestCase):
-    def test_renderer_returns_empty_for_none(self):
-        self.assertEqual(render_native_context_provenance(None), "")
-
-    def test_renderer_includes_summary_line(self):
-        obs = NativeObservation(observed_tools=["read"])
-        p = _build(observation=obs)
-        out = render_native_context_provenance(p)
-        self.assertIn("context provenance:", out)
-        self.assertIn("sources", out)
-        self.assertIn("injected", out)
-        self.assertIn("items", out)
-
-    def test_renderer_gaps_line_when_has_gaps(self):
-        cqs = NativeContextQualityScore(level="weak")
-        p = _build(context_quality_score=cqs)
-        out = render_native_context_provenance(p)
-        self.assertIn("context provenance gaps:", out)
-
-    def test_renderer_no_gaps_line_when_no_gaps(self):
-        cqs = NativeContextQualityScore(level="good")
-        p = _build(context_quality_score=cqs)
-        out = render_native_context_provenance(p)
-        self.assertNotIn("context provenance gaps:", out)
-
-    def test_renderer_does_not_expose_raw_content(self):
-        fc = NativeFileContext(files_read=3, paths=["src/secret/config.py", "src/app.py"])
-        p = _build(file_context=fc)
-        out = render_native_context_provenance(p)
-        self.assertNotIn("src/secret", out)
-        self.assertNotIn("config.py", out)
-        self.assertNotIn("app.py", out)
-
-    def test_renderer_shows_only_warning_count_not_text(self):
-        cqs = NativeContextQualityScore(level="weak")
-        vc = NativeValidationContract(strength="weak")
-        p = _build(context_quality_score=cqs, validation_contract=vc)
-        out = render_native_context_provenance(p)
-        self.assertNotIn("context quality weak", out)
-        self.assertNotIn("validation contract weak", out)
-        self.assertIn("warnings", out)
 
 
 class TestRenderNativeDemoBlockProvenance(unittest.TestCase):

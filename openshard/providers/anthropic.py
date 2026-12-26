@@ -50,10 +50,6 @@ class AnthropicProvider(BaseProvider):
             )
         self._client = _sdk.Anthropic(api_key=api_key)
 
-    # ------------------------------------------------------------------
-    # BaseProvider interface
-    # ------------------------------------------------------------------
-
     def list_models(self) -> list[ModelInfo]:
         """Return all models available from the Anthropic API."""
         try:
@@ -117,11 +113,3 @@ class AnthropicProvider(BaseProvider):
             content=content, model=resolved_model, usage=usage,
             presend_secret_scan=_presend_scan,
         )
-
-    def get_model_info(self, model_id: str) -> ModelInfo | None:
-        """Return info for *model_id*, or None if not found."""
-        native = _normalize_model_id(model_id)
-        for m in self.list_models():
-            if m.id == native or m.id == model_id:
-                return m
-        return None

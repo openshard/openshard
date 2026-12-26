@@ -20,7 +20,6 @@ from openshard.native.context import (
     NativeValidationContract,
     NativeVerificationLoop,
     build_native_run_trust_score,
-    render_native_run_trust_score,
 )
 
 
@@ -335,79 +334,6 @@ class TestLevelThresholds(unittest.TestCase):
             verification_loop=NativeVerificationLoop(attempted=True, passed=True),
         )
         self.assertIn(rebuilt.level, ("fair", "good", "strong"))
-
-class TestRenderNativeRunTrustScore(unittest.TestCase):
-
-    def test_none_returns_empty_string(self):
-        self.assertEqual(render_native_run_trust_score(None), "")
-
-    def test_compact_shows_score_and_level(self):
-        s = NativeRunTrustScore(score=82, level="good")
-        out = render_native_run_trust_score(s)
-        self.assertIn("82/100", out)
-        self.assertIn("good", out)
-        self.assertIn("run trust:", out)
-
-    def test_compact_shows_warning_count(self):
-        s = NativeRunTrustScore(score=55, level="fair", warnings=["w1", "w2"])
-        out = render_native_run_trust_score(s)
-        self.assertIn("2 warnings", out)
-        self.assertNotIn("w1", out)
-        self.assertNotIn("w2", out)
-
-    def test_compact_shows_blocker_count(self):
-        s = NativeRunTrustScore(score=20, level="weak", blockers=["b1"])
-        out = render_native_run_trust_score(s)
-        self.assertIn("1 blocker", out)
-        self.assertNotIn("b1", out)
-
-    def test_compact_no_warning_line_when_empty(self):
-        s = NativeRunTrustScore(score=82, level="good")
-        out = render_native_run_trust_score(s)
-        self.assertNotIn("warnings", out)
-        self.assertNotIn("blockers", out)
-
-    def test_full_includes_run_trust_header(self):
-        s = NativeRunTrustScore(
-            score=82,
-            level="good",
-            factors=[NativeRunTrustFactor(name="verification_passed", impact=20, reason="verification passed")],
-        )
-        out = render_native_run_trust_score(s, detail="full")
-        self.assertIn("[run trust]", out)
-        self.assertIn("score: 82/100", out)
-        self.assertIn("level: good", out)
-
-    def test_full_includes_factor_lines(self):
-        s = NativeRunTrustScore(
-            score=82,
-            level="good",
-            factors=[NativeRunTrustFactor(name="verification_passed", impact=20, reason="verification passed")],
-        )
-        out = render_native_run_trust_score(s, detail="full")
-        self.assertIn("verification_passed", out)
-        self.assertIn("+20", out)
-        self.assertIn("verification passed", out)
-
-    def test_full_dict_factors_render_without_crash(self):
-        s = NativeRunTrustScore(score=50, level="fair")
-        s.factors = [{"name": "verification_passed", "impact": 20, "reason": "verification passed"}]  # type: ignore[assignment]
-        out = render_native_run_trust_score(s, detail="full")
-        self.assertIn("verification_passed", out)
-        self.assertIn("+20", out)
-
-    def test_compact_does_not_expose_raw_warning_text(self):
-        s = NativeRunTrustScore(
-            score=30,
-            level="weak",
-            warnings=["verification failed", "blocked commands detected"],
-            blockers=["verification failed"],
-        )
-        out = render_native_run_trust_score(s, detail="compact")
-        self.assertNotIn("verification failed", out)
-        self.assertNotIn("blocked commands detected", out)
-        self.assertIn("2 warnings", out)
-        self.assertIn("1 blocker", out)
 
 
 if __name__ == "__main__":

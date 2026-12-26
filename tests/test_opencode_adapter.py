@@ -1,18 +1,13 @@
 from __future__ import annotations
 
-import json
-import subprocess
 import unittest
-from dataclasses import asdict
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from openshard.execution.opencode_adapter import (
     OpenCodeAvailability,
-    build_opencode_command,
     detect_opencode,
     get_opencode_install_guidance,
-    run_opencode_task,
 )
 
 
@@ -106,99 +101,6 @@ class TestAdapterDoctor(unittest.TestCase):
             runner = CliRunner()
             result = runner.invoke(cli, ["adapters", "doctor"])
         self.assertIn("/usr/local/bin/opencode", result.output)
-
-
-class TestBuildOpenCodeCommand(unittest.TestCase):
-    def test_returns_list(self):
-        cmd = build_opencode_command("fix auth tests", Path("/repo"))
-        self.assertIsInstance(cmd, list)
-
-    def test_task_is_single_argument(self):
-        task = "fix auth tests and update the docs"
-        cmd = build_opencode_command(task, Path("/repo"))
-        self.assertIn(task, cmd)
-        # task must appear as one element, not split across multiple
-        self.assertEqual(cmd.count(task), 1)
-
-    def test_starts_with_opencode_run(self):
-        cmd = build_opencode_command("any task", Path("/repo"))
-        self.assertEqual(cmd[0], "opencode")
-        self.assertEqual(cmd[1], "run")
-
-    def test_not_a_shell_string(self):
-        cmd = build_opencode_command("fix tests", Path("/repo"))
-        self.assertNotIsInstance(cmd, str)
-
-
-class TestRunOpenCodeTask(unittest.TestCase):
-    def _make_proc(self, returncode=0, stdout="done", stderr=""):
-        mock = MagicMock()
-        mock.returncode = returncode
-        mock.stdout = stdout
-        mock.stderr = stderr
-        return mock
-
-    def test_captures_exit_code(self):
-        with patch("shutil.which", return_value="/usr/bin/opencode"):
-            with patch("subprocess.run", return_value=self._make_proc(returncode=0)):
-                result = run_opencode_task("fix tests", Path("/repo"))
-        self.assertEqual(result.exit_code, 0)
-
-    def test_captures_nonzero_exit_code(self):
-        with patch("shutil.which", return_value="/usr/bin/opencode"):
-            with patch("subprocess.run", return_value=self._make_proc(returncode=1, stderr="err")):
-                result = run_opencode_task("fix tests", Path("/repo"))
-        self.assertEqual(result.exit_code, 1)
-
-    def test_truncates_stdout(self):
-        long_output = "x" * 5000
-        with patch("shutil.which", return_value="/usr/bin/opencode"):
-            with patch("subprocess.run", return_value=self._make_proc(stdout=long_output)):
-                result = run_opencode_task("fix tests", Path("/repo"))
-        self.assertLessEqual(len(result.stdout_summary), 1000)
-
-    def test_truncates_stderr(self):
-        long_err = "e" * 5000
-        with patch("shutil.which", return_value="/usr/bin/opencode"):
-            with patch("subprocess.run", return_value=self._make_proc(returncode=1, stderr=long_err)):
-                result = run_opencode_task("fix tests", Path("/repo"))
-        self.assertLessEqual(len(result.stderr_summary), 1000)
-
-    def test_handles_timeout_safely(self):
-        with patch("shutil.which", return_value="/usr/bin/opencode"):
-            with patch("subprocess.run", side_effect=subprocess.TimeoutExpired("opencode", 300)):
-                result = run_opencode_task("fix tests", Path("/repo"), timeout_s=300)
-        self.assertEqual(result.exit_code, -1)
-        self.assertIn("Timed out", result.stderr_summary)
-
-    def test_unavailable_returns_127_without_raising(self):
-        with patch("shutil.which", return_value=None):
-            with patch("openshard.execution.opencode_adapter.sys") as mock_sys:
-                mock_sys.platform = "linux"
-                result = run_opencode_task("fix tests", Path("/repo"))
-        self.assertEqual(result.exit_code, 127)
-
-    def test_unavailable_does_not_call_subprocess(self):
-        with patch("shutil.which", return_value=None):
-            with patch("openshard.execution.opencode_adapter.sys") as mock_sys:
-                mock_sys.platform = "linux"
-                with patch("subprocess.run") as mock_sub:
-                    run_opencode_task("fix tests", Path("/repo"))
-        mock_sub.assert_not_called()
-
-    def test_result_is_json_safe(self):
-        with patch("shutil.which", return_value="/usr/bin/opencode"):
-            with patch("subprocess.run", return_value=self._make_proc(stdout="done")):
-                result = run_opencode_task("fix tests", Path("/repo"))
-        data = asdict(result)
-        serialized = json.dumps(data)
-        self.assertIn("exit_code", serialized)
-
-    def test_executor_field_is_opencode(self):
-        with patch("shutil.which", return_value="/usr/bin/opencode"):
-            with patch("subprocess.run", return_value=self._make_proc()):
-                result = run_opencode_task("fix tests", Path("/repo"))
-        self.assertEqual(result.executor, "OpenCode")
 
 
 class TestShardReceiptLabel(unittest.TestCase):

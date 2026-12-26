@@ -39,12 +39,9 @@ from openshard.osn.model_provider import AttemptUsage, render_plan_context
 ROLE_PLANNER = "planner"
 ROLE_EXECUTOR = "executor"
 ROLE_VERIFIER = "verifier"
-ROLES: tuple[str, ...] = (ROLE_PLANNER, ROLE_EXECUTOR, ROLE_VERIFIER)
 
-ROLES_AUTO = "auto"
 ROLES_EXECUTOR_ONLY = "executor"
 ROLES_FULL = "full"
-ROLE_MODES: tuple[str, ...] = (ROLES_AUTO, ROLES_EXECUTOR_ONLY, ROLES_FULL)
 
 STATUS_RAN = "ran"
 STATUS_SKIPPED = "skipped"
@@ -54,8 +51,6 @@ STATUS_FAILED = "failed"  # the role ran but produced nothing usable
 SKIP_ROLES_EXECUTOR_ONLY = "roles_executor_only"
 SKIP_TASK_TRIVIAL = "task_trivial"
 SKIP_NO_INDEPENDENT_MODEL = "no_independent_model_available"
-SKIP_NOT_VERIFIED = "no_verified_result_to_review"
-SKIP_BUDGET = "budget_exhausted"
 
 # Where a role's model came from.
 SOURCE_EXPLICIT = "explicit"
@@ -74,7 +69,6 @@ MAX_PLAN_FILES = 10
 MAX_REVIEW_SUMMARY = 300
 MAX_REVIEW_CONCERNS = 6
 MAX_REVIEW_DIFF_CHARS = 12_000
-MAX_REVIEWS = 2
 
 PLANNER_SYSTEM_PROMPT = (
     "You are the planning role of OpenShard Native, working read-only in an isolated copy of a "
@@ -114,18 +108,6 @@ class RoleModelChoice:
     requested_class: str | None = None
     resolved_class: str | None = None
     considered: list[str] = field(default_factory=list)
-
-    def to_record(self) -> dict[str, Any]:
-        return {
-            "role": self.role,
-            "model": self.model,
-            "source": self.source,
-            "independent": self.independent,
-            "reason": self.reason or None,
-            "requested_class": self.requested_class,
-            "resolved_class": self.resolved_class,
-            "considered": list(self.considered)[:8],
-        }
 
 
 def _usage_by_model(mine: list[AttemptUsage]) -> list[dict[str, Any]]:
@@ -258,10 +240,6 @@ class RoleRun:
         }
 
 
-# ---------------------------------------------------------------------------
-# Role model selection
-# ---------------------------------------------------------------------------
-
 ROLE_EXPLORER = "explorer"
 ROLE_WORKER = "worker"
 _ROLE_CLASS = {ROLE_PLANNER: "deep_reasoning", ROLE_VERIFIER: "verifier", ROLE_EXPLORER: "fast_control",
@@ -367,11 +345,6 @@ def verifier_wanted(
     return True, None
 
 
-# ---------------------------------------------------------------------------
-# Plan and review parsing (bounded, fail closed)
-# ---------------------------------------------------------------------------
-
-
 def _clean_list(values: Any, *, cap: int, item_cap: int) -> list[str]:
     if not isinstance(values, list):
         return []
@@ -447,10 +420,6 @@ def parse_review(content: str) -> dict[str, Any]:
         "concerns": _clean_list(data.get("concerns"), cap=MAX_REVIEW_CONCERNS, item_cap=MAX_PLAN_ITEM),
     }
 
-
-# ---------------------------------------------------------------------------
-# Planner turns (read-only)
-# ---------------------------------------------------------------------------
 
 MAX_PLANNER_ACTIONS_RECORDED = 12
 
@@ -569,11 +538,6 @@ PLANNER_EXPLORE_NOTE = (
 )
 
 
-# ---------------------------------------------------------------------------
-# Verifier call
-# ---------------------------------------------------------------------------
-
-
 def build_review_prompt(
     task: str, plan: dict[str, Any] | None, diff_text: str, verification: dict[str, Any], changed_files: list[str],
     instructions: str | None = None,
@@ -651,19 +615,13 @@ def run_verifier_call(
 
 
 __all__ = [
-    "MAX_REVIEWS",
     "PLANNER_MAX_TURNS",
     "PLANNER_SYSTEM_PROMPT",
-    "ROLES",
-    "ROLES_AUTO",
     "ROLES_EXECUTOR_ONLY",
     "ROLES_FULL",
     "ROLE_EXECUTOR",
-    "ROLE_MODES",
     "ROLE_PLANNER",
     "ROLE_VERIFIER",
-    "SKIP_BUDGET",
-    "SKIP_NOT_VERIFIED",
     "SKIP_NO_INDEPENDENT_MODEL",
     "SKIP_ROLES_EXECUTOR_ONLY",
     "SKIP_TASK_TRIVIAL",

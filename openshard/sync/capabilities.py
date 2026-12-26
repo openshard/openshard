@@ -357,11 +357,6 @@ def resolve_capabilities(
     return CapabilityState(frozenset(keys), SOURCE_FRESH, None, link.organisation_id)
 
 
-def capability_enabled(key: str, env: dict | os._Environ | None = None, **kwargs) -> bool:
-    """True only when the Platform confirmed *key* is on for the linked organisation."""
-    return resolve_capabilities(env, **kwargs).enabled(key)
-
-
 class LazyCapabilities:
     """One lookup per command, made only when a feature first asks.
 
@@ -393,10 +388,6 @@ class LazyCapabilities:
                 kwargs["fetcher"] = self._fetcher
             self._state = resolve_capabilities(self._env, **kwargs)
         return self._state
-
-    @property
-    def refreshed_at_start(self) -> bool:
-        return self._refresh
 
     def to_record(self, keys: tuple[str, ...] = OSN_RUN_CAPABILITIES) -> dict | None:
         """What governed this run: which of *keys* were on, from where. None if
@@ -436,7 +427,6 @@ __all__ = [
     "CapabilityState",
     "LazyCapabilities",
     "cache_path",
-    "capability_enabled",
     "fetch_enabled_capabilities",
     "resolve_capabilities",
 ]

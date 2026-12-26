@@ -110,15 +110,6 @@ def route_stage(stage: Stage) -> str:
     return MODEL_MAIN
 
 
-def should_use_stages(category: str) -> bool:
-    """Return True when the task category warrants multi-stage execution."""
-    return category in ("security", "complex")
-
-
-# ---------------------------------------------------------------------------
-# Planning call helper
-# ---------------------------------------------------------------------------
-
 def run_planning_stage(
     client, task: str, skills_context: str = "", model: str = MODEL_STRONG
 ) -> tuple[str, object]:

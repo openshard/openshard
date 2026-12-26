@@ -42,7 +42,6 @@ MAX_WARNINGS = 20
 # Sanitisation length caps for untrusted display metadata.
 _BRANCH_CAP = 128
 _WARNING_CAP = 200
-_PATH_DISPLAY_CAP = 200
 
 # Fixed-literal warnings (never raw exception text - that could leak a local path).
 _DIRTY_WARNING = "dirty git tree; repo-map cache was rebuilt instead of reused"

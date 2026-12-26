@@ -27,9 +27,6 @@ __all__ = [
     "MODEL_VISUAL",
 ]
 
-# ---------------------------------------------------------------------------
-# Routing decision
-# ---------------------------------------------------------------------------
 
 @dataclass
 class RoutingDecision:
@@ -40,10 +37,6 @@ class RoutingDecision:
     # the same run; recorded in the Receipt, never used to pick the model.
     adaptive: Any = field(default=None, compare=False, repr=False)
 
-
-# ---------------------------------------------------------------------------
-# Keyword sets (substring match on lowercased task)
-# ---------------------------------------------------------------------------
 
 _SECURITY_KW = {
     "auth", "login", "logout", "password", "token", "jwt", "session",
@@ -71,10 +64,6 @@ _BOILERPLATE_KW = {
     "simple form", "basic", "add simple", "add a simple",
 }
 
-
-# ---------------------------------------------------------------------------
-# Classifier
-# ---------------------------------------------------------------------------
 
 def _matches(lower: str, kw_set: set[str]) -> bool:
     """True if any keyword in *kw_set* appears in *lower* at the start of a word.
@@ -136,10 +125,6 @@ def route(task: str) -> RoutingDecision:
     )
 
 
-# ---------------------------------------------------------------------------
-# Read-only intent detection
-# ---------------------------------------------------------------------------
-
 _READONLY_PREFIXES: tuple[str, ...] = (
     "what does ", "what is ", "what are ", "what's ",
     "explain ", "summarise ", "summarize ",
@@ -177,10 +162,6 @@ def is_readonly_task(task: str) -> bool:
         return False
     return any(t.startswith(p) for p in _READONLY_PREFIXES)
 
-
-# ---------------------------------------------------------------------------
-# Inline read-only instruction detection
-# ---------------------------------------------------------------------------
 
 _INLINE_READONLY_PHRASES: tuple[str, ...] = (
     "do not apply changes",
@@ -222,10 +203,6 @@ def looks_like_review_task(task: str) -> bool:
     return any(term in t for term in _REVIEW_TASK_TERMS)
 
 
-# ---------------------------------------------------------------------------
-# Review domain classification
-# ---------------------------------------------------------------------------
-
 _REVIEW_DOMAIN_SIGNALS: dict[str, tuple[str, ...]] = {
     "cicd": (
         "ci/cd", "cicd", "github actions", "workflow", "pipeline",
@@ -266,14 +243,3 @@ def classify_review_domain(task: str) -> str:
     if any(signal in t for signal in _REVIEW_DOMAIN_SIGNALS["terraform_iac"]):
         return "terraform_iac"
     return "generic_review"
-
-
-# ---------------------------------------------------------------------------
-# Legacy class (preserved for any existing callers)
-# ---------------------------------------------------------------------------
-
-class RoutingEngine:
-    """Select the appropriate model for a given task."""
-
-    def select_model(self, task: str) -> str:
-        return route(task).model

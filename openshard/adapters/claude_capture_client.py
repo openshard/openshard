@@ -1078,11 +1078,6 @@ def run_claude_watchdog(
     return label
 
 
-# Backwards-compatible internal name used by older tests/dev branches.
-def _heal_claude_hook_auth(raw: bytes, env: dict | os._Environ) -> None:
-    _heal_claude_hook_config(raw, env)
-
-
 def cursor_hook_response(raw: bytes, event_override: str | None = None) -> str:
     """The JSON ``openshard hooks cursor`` writes to stdout for one payload.
 

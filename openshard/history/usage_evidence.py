@@ -233,11 +233,6 @@ def price_tokens(model: str | None, tokens: dict[str, Any]) -> dict[str, Any] | 
     return cost
 
 
-# ---------------------------------------------------------------------------
-# What the stored record says
-# ---------------------------------------------------------------------------
-
-
 def _agent(entry: dict) -> str | None:
     capture = _as_dict(entry.get("capture"))
     agent = capture.get("agent")
@@ -338,11 +333,6 @@ def usage_from_record(entry: dict) -> dict[str, Any]:
     except Exception:
         return {"version": USAGE_VERSION, "agent": None, "model": {"id": None, "source": None, "models": []},
                 "tokens": empty_tokens(), "cost": empty_cost(), "reconciled_by": []}
-
-
-# ---------------------------------------------------------------------------
-# Attestations: usage reported later, matched by a strong id
-# ---------------------------------------------------------------------------
 
 
 def parse_usage_block(value: object) -> dict[str, Any] | None:
@@ -451,10 +441,6 @@ def effective_usage(entry: dict, attestations: list[dict] | None = None) -> dict
     return block
 
 
-# ---------------------------------------------------------------------------
-# Storage: ``.openshard/usage.jsonl``, append-only
-# ---------------------------------------------------------------------------
-
 def usage_path(repo_root: Path) -> Path:
     return Path(repo_root) / ".openshard" / USAGE_FILENAME
 
@@ -499,10 +485,6 @@ def record_usage_attestation(repo_root: Path, attestation: dict) -> str:
     append_jsonl(usage_path(repo_root), attestation)
     return OUTCOME_RECORDED
 
-
-# ---------------------------------------------------------------------------
-# Display
-# ---------------------------------------------------------------------------
 
 _RUNTIME_LABEL = {
     SURFACE_CURSOR_AGENTS_API: "Cursor",

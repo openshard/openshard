@@ -23,12 +23,6 @@ STEP_REPAIR = "repair"
 # Every step type a context may carry today.
 STEP_TYPES: frozenset[str] = frozenset({STEP_EXECUTE, STEP_REPAIR})
 
-# What the OSN loop emits, and at which boundary.
-OSN_STEP_TYPES: dict[str, str] = {
-    STEP_EXECUTE: "attempt 1: first proposal",
-    STEP_REPAIR: "attempt n>1: retry after an observed verification failure",
-}
-
 # Failure classifications routing may react to. OSN retries only after an
 # observed verification failure, so that is the only class reaching routing.
 FAILURE_VERIFICATION_FAILED = "verification_failed"
@@ -43,7 +37,6 @@ def step_type_for_attempt(attempt: int) -> str:
 __all__ = [
     "FAILURE_CLASSES",
     "FAILURE_VERIFICATION_FAILED",
-    "OSN_STEP_TYPES",
     "STEP_EXECUTE",
     "STEP_REPAIR",
     "STEP_TYPES",

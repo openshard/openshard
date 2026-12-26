@@ -256,7 +256,6 @@ AGENT_PROFILES: dict[str, AgentProfile] = {
         HERMES_PROFILE, GROK_BUILD_PROFILE,
     )
 }
-CAPTURE_EXECUTORS: frozenset[str] = frozenset(p.executor for p in AGENT_PROFILES.values())
 
 
 def profile_for(agent: object) -> AgentProfile:

@@ -42,8 +42,6 @@ from openshard.history.shard_hash import verify_shard_hash
 BUNDLE_MEDIA_TYPE = "application/vnd.openshard.receipt-bundle+json"
 BUNDLE_VERSION = "1"
 
-VERDICTS = (rs.VERDICT_VERIFIED, rs.VERDICT_NOT_SIGNED, rs.VERDICT_UNKNOWN_KEY, rs.VERDICT_INVALID)
-
 # Exit codes (``--strict`` turns the two weaker verdicts into 2).
 EXIT_CODES = {rs.VERDICT_VERIFIED: 0, rs.VERDICT_NOT_SIGNED: 0, rs.VERDICT_UNKNOWN_KEY: 0, rs.VERDICT_INVALID: 1}
 STRICT_EXIT_CODES = {**EXIT_CODES, rs.VERDICT_NOT_SIGNED: 2, rs.VERDICT_UNKNOWN_KEY: 2}
@@ -428,7 +426,6 @@ __all__ = [
     "BUNDLE_VERSION",
     "EXIT_CODES",
     "STRICT_EXIT_CODES",
-    "VERDICTS",
     "BundleError",
     "SignatureVerdict",
     "attach_signature_status",

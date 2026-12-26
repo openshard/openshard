@@ -866,7 +866,6 @@ def osn_run(task, verify_cmd, model, escalate, provider, context_files, max_atte
         learning_record=learning_record,
     )
     # Only present when a budget was configured / a capability was looked up.
-    # The machine output otherwise gained only the compact ``learning`` summary.
     budget_output = {
         k: entry[k]
         for k in ("agent_budgets", "adaptive_routing", "supervisor_routing", "capability_snapshot", "organisation_policy")
@@ -929,10 +928,6 @@ def osn_run(task, verify_cmd, model, escalate, provider, context_files, max_atte
         "applied": bool(promoted), "files_applied": list(promoted), "files_skipped": list(skipped),
         "how": "promote" if promote and receipt.status == "verified" else None,
     }
-    # The record is stamped when it is built, but the run adds what only it knows at
-    # the end (verification command source, project instructions, repository
-    # state, resume, the commit it created). Stamp last, over the record as
-    # written, or the stored hash reads as "edited after it was written".
     from openshard.history.shard_hash import SHARD_HASH_FIELD, compute_shard_hash
 
     entry[SHARD_HASH_FIELD] = compute_shard_hash(entry)

@@ -34,7 +34,6 @@ URL_ENV = "OPENSHARD_REMOTE_CAPTURE_URL"
 TOKEN_ENV = "OPENSHARD_REMOTE_TOKEN"
 DISABLE_ENV = "OPENSHARD_REMOTE_CAPTURE"  # "off"/"0"/"false" disables; nothing enables
 
-TOKEN_PREFIX = "osr_"
 _TOKEN_RE = re.compile(r"^osr_[A-Za-z0-9]{8}_[A-Za-z0-9_-]{20,200}$")
 _URL_RE = re.compile(
     r"^(?P<endpoint>https?://[^/\s?#]+)/v1/remote-captures/"

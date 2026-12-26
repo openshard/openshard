@@ -149,9 +149,6 @@ def render_controls_row() -> Text:
     return t
 
 
-# ── internal helpers ──────────────────────────────────────────────────────────
-
-
 def _build_cockpit_panel(state: HomeState) -> Panel:
     right_col = Table.grid()
     right_col.add_column()

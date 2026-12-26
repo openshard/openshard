@@ -113,11 +113,6 @@ FAILURE_LABELS = {
 }
 
 
-# ---------------------------------------------------------------------------
-# Observations: one per Receipt
-# ---------------------------------------------------------------------------
-
-
 @dataclass(frozen=True)
 class AttemptObservation:
     n: int
@@ -538,11 +533,6 @@ def _observe(entry: object) -> Observation | None:
         extra_cost_usd=_float(_dict(_dict(entry.get("osn_loop")).get("topology")).get("actual_extra_cost_usd")),
         agents=_agents(entry),
     )
-
-
-# ---------------------------------------------------------------------------
-# Signals
-# ---------------------------------------------------------------------------
 
 
 def strength_for(samples: int) -> str:

@@ -104,11 +104,6 @@ def _is_desired(entry: object) -> bool:
     return isinstance(entry, dict) and entry == _entry()
 
 
-def build_hooks_block() -> dict[str, list[dict[str, Any]]]:
-    """The exact value OpenShard installs under ``hooks:``."""
-    return {event: [_entry()] for event in HOOK_EVENTS}
-
-
 def render_managed_block() -> str:
     lines = [BLOCK_BEGIN, "hooks:"]
     for event in HOOK_EVENTS:
@@ -119,11 +114,6 @@ def render_managed_block() -> str:
         ]
     lines.append(BLOCK_END)
     return "\n".join(lines) + "\n"
-
-
-# ---------------------------------------------------------------------------
-# config.yaml
-# ---------------------------------------------------------------------------
 
 
 def _read_text(path: Path) -> tuple[str | None, str | None]:
@@ -260,11 +250,6 @@ def _backup_once(path: Path, text: str) -> None:
         _write_text(backup, text)
 
 
-# ---------------------------------------------------------------------------
-# shell-hooks-allowlist.json (Hermes' documented consent record)
-# ---------------------------------------------------------------------------
-
-
 def load_allowlist(home: Path | None = None) -> tuple[dict | None, str | None]:
     """Read-only ``(allowlist, error)``; an absent file is ``{"approvals": []}``."""
     path = allowlist_path(home)
@@ -324,11 +309,6 @@ def _without_approvals(allowlist: dict) -> dict:
 
 def _write_allowlist(path: Path, data: dict) -> None:
     _write_text(path, json.dumps(data, indent=2, sort_keys=True) + "\n")
-
-
-# ---------------------------------------------------------------------------
-# Public install / uninstall
-# ---------------------------------------------------------------------------
 
 
 def _error(message: str, path: Path | None = None) -> ClaudeHooksInstallResult:

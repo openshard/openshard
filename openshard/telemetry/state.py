@@ -215,16 +215,6 @@ def consent_after_notice(*, source: str, env: dict | os._Environ | None = None) 
     return state
 
 
-def note_version(version: str, env: dict | os._Environ | None = None) -> tuple[TelemetryState, bool, bool]:
-    """Remember the running version. Returns ``(state, first_run, version_changed)``."""
-    state, created = ensure_state(env)
-    changed = state.last_version != version
-    if changed:
-        state.last_version = version
-        _write(state_path(env), state)
-    return state, created, changed
-
-
 def reset_installation_id(env: dict | os._Environ | None = None) -> TelemetryState:
     """Mint a new installation id; consent is kept as it was."""
     state, _ = ensure_state(env)

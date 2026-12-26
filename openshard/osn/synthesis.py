@@ -33,7 +33,6 @@ MAX_CONFLICTS_IN_CONTEXT = 4
 DECISION_APPLIED = "applied"
 DECISION_CONFLICT = "conflict"
 DECISION_OUT_OF_SCOPE = "rejected_out_of_scope"
-DECISION_WORKER_FAILED = "skipped_worker_failed"
 DECISION_MISSING = "rejected_missing_in_worker_copy"
 
 
@@ -179,7 +178,6 @@ __all__ = [
     "DECISION_CONFLICT",
     "DECISION_MISSING",
     "DECISION_OUT_OF_SCOPE",
-    "DECISION_WORKER_FAILED",
     "SynthesisResult",
     "resolution_advisory",
     "synthesize",

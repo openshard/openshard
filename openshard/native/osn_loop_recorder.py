@@ -11,8 +11,6 @@ from openshard.native.context import (
     normalize_osn_stop_reason,
 )
 
-_DISABLED_VALUES: frozenset[str] = frozenset({"off", "none", "disabled", "false", "0", "no", ""})
-
 
 def should_enable_osn_recorder(native_loop: str | None) -> bool:
     """Return True only for the explicit experimental value."""

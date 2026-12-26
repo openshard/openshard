@@ -27,10 +27,6 @@ from pathlib import Path
 
 from openshard.history.shard_contract import ShardFinding
 
-# ---------------------------------------------------------------------------
-# Regex patterns
-# ---------------------------------------------------------------------------
-
 # 0.0.0.0/0 on a line that also contains a port number or in a security-group context.
 # We flag any cidr_blocks / cidr that contains 0.0.0.0/0.
 _CIDR_WILDCARD = re.compile(r'0\.0\.0\.0/0')
@@ -90,10 +86,6 @@ _SECRET_PATTERNS = [
     re.compile(r'(?:AKIA|ASIA)[A-Z0-9]{16}'),  # AWS access key IDs
 ]
 
-# ---------------------------------------------------------------------------
-# GCP-specific patterns
-# ---------------------------------------------------------------------------
-
 # GCP labels block — distinct from AWS "tags"
 _LABELS_BLOCK = re.compile(r'\blabels\s*=\s*\{', re.IGNORECASE)
 _LABEL_OWNER  = re.compile(r'"?owner"?\s*=', re.IGNORECASE)
@@ -146,10 +138,6 @@ _GCP_STORAGE_PUBLIC = re.compile(
 # Local-only Terraform backend (no remote locking)
 _BACKEND_LOCAL = re.compile(r'backend\s+"local"', re.IGNORECASE)
 
-# ---------------------------------------------------------------------------
-# Provider detection patterns
-# ---------------------------------------------------------------------------
-
 _PROVIDER_GCP   = re.compile(r'provider\s+"google(?:-beta)?"', re.IGNORECASE)
 _PROVIDER_AWS   = re.compile(r'provider\s+"aws"', re.IGNORECASE)
 _PROVIDER_AZURE = re.compile(r'provider\s+"azurerm"', re.IGNORECASE)
@@ -157,10 +145,6 @@ _RESOURCE_GCP   = re.compile(r'\bresource\s+"google_')
 _RESOURCE_AWS   = re.compile(r'\bresource\s+"aws_')
 _RESOURCE_AZURE = re.compile(r'\bresource\s+"azurerm_')
 
-
-# ---------------------------------------------------------------------------
-# Public API
-# ---------------------------------------------------------------------------
 
 def detect_terraform_providers(root: Path) -> frozenset[str]:
     """Return the set of cloud providers detected from .tf files under *root*.
@@ -200,10 +184,6 @@ def scan_terraform(root: Path) -> list[ShardFinding]:
 
     return findings
 
-
-# ---------------------------------------------------------------------------
-# Internal helpers
-# ---------------------------------------------------------------------------
 
 def _rel(path: Path, root: Path) -> str:
     try:

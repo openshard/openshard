@@ -14,10 +14,6 @@ from typing import Any
 
 from openshard.safety.sanitize import sanitize_metadata, sanitize_text
 
-# ---------------------------------------------------------------------------
-# Constants
-# ---------------------------------------------------------------------------
-
 VALID_SOURCE_TYPES: frozenset[str] = frozenset({
     "verification",  # review checks run during the verification phase
     "ci_check",      # reserved for openshard ci check (policy_check.py) outputs
@@ -42,10 +38,6 @@ _SOURCE_NAME_FALLBACK = "unknown"
 _CLAIM_FALLBACK = ""
 
 
-# ---------------------------------------------------------------------------
-# Dataclass
-# ---------------------------------------------------------------------------
-
 @dataclass
 class ProvenanceRecord:
     provenance_id: str
@@ -64,10 +56,6 @@ class ProvenanceRecord:
     def __post_init__(self) -> None:
         self.raw_content_stored = False
 
-
-# ---------------------------------------------------------------------------
-# ID helper
-# ---------------------------------------------------------------------------
 
 def _stable_provenance_id(
     source_type: str,
@@ -88,10 +76,6 @@ def _stable_provenance_id(
     )
     return "prov-" + hashlib.sha256(key.encode()).hexdigest()[:12]
 
-
-# ---------------------------------------------------------------------------
-# Core constructor
-# ---------------------------------------------------------------------------
 
 def make_provenance_record(
     *,
@@ -115,11 +99,9 @@ def make_provenance_record(
     all string fields, and generates a deterministic ID when none is provided.
     Never raises.
     """
-    # source_type
     if source_type not in VALID_SOURCE_TYPES:
         source_type = "unknown"
 
-    # status
     if status not in VALID_STATUSES:
         status = "unknown"
 
@@ -134,10 +116,8 @@ def make_provenance_record(
     clean_produced_at = sanitize_text(produced_at, 40) if produced_at else None
     clean_related_stage = sanitize_text(related_stage, 40) if related_stage else None
 
-    # metadata
     safe_meta = sanitize_metadata(metadata) if metadata else {}
 
-    # provenance ID
     pid = provenance_id or _stable_provenance_id(
         source_type,
         clean_source_name,
@@ -162,10 +142,6 @@ def make_provenance_record(
         raw_content_stored=False,
     )
 
-
-# ---------------------------------------------------------------------------
-# Builders
-# ---------------------------------------------------------------------------
 
 def build_provenance_from_evidence_capsules(
     capsules: list[Any],

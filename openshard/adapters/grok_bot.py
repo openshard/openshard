@@ -85,7 +85,6 @@ SURFACE_GROK_BOT = "grok_bot"
 EXECUTOR_OTEL = "grok_bot_otel"
 EXECUTOR_REPORT = "grok_bot_report"
 AGENT_GROK_BOT = "grok_bot"
-AGENT_LABEL = "Grok Bot"
 AGENT_VENDOR = "Anysphere"
 
 SOURCE_OTEL = "grok_bot_action_recording"
@@ -178,11 +177,6 @@ def _int(value: Any) -> int | None:
 
 def _bool(value: Any) -> bool | None:
     return value if isinstance(value, bool) else None
-
-
-# ---------------------------------------------------------------------------
-# Normalization: OTLP LogRecord -> Observation
-# ---------------------------------------------------------------------------
 
 
 @dataclass
@@ -299,11 +293,6 @@ def normalize_record(rec: LogRecord, *, team_id: int | None = None) -> Observati
     return obs
 
 
-# ---------------------------------------------------------------------------
-# Shared record plumbing
-# ---------------------------------------------------------------------------
-
-
 def _runs_path(repo_root: Path) -> Path:
     return repo_root / ".openshard" / "runs.jsonl"
 
@@ -358,11 +347,6 @@ def _identity_fields(repo_root: Path) -> dict:
         return {REPO_IDENTITY_FIELD: identity} if identity else {}
     except Exception:
         return {}
-
-
-# ---------------------------------------------------------------------------
-# Path A: fold observations into one record per conversation
-# ---------------------------------------------------------------------------
 
 
 def _new_state(conversation_id: str) -> dict:
@@ -760,11 +744,6 @@ def ingest_otlp_bytes(
     return ingest_log_records(decode_logs(data, content_type), repo_root, team_id=team_id)
 
 
-# ---------------------------------------------------------------------------
-# Path B: agent self-report
-# ---------------------------------------------------------------------------
-
-
 class ReportError(ValueError):
     """The self-report is not a valid ``openshard.grok_bot.report/v1`` document."""
 
@@ -1001,10 +980,6 @@ def ingest_report(raw: bytes | str, repo_root: Path) -> dict:
     return {"outcome": outcome, "shard_id": entry.get("shard_id"), "report_id": session_id,
             "evidence": "agent_reported"}
 
-
-# ---------------------------------------------------------------------------
-# The skill that drives Path B
-# ---------------------------------------------------------------------------
 
 SKILL_MARKDOWN = """---
 name: openshard-report

@@ -2,8 +2,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from openshard.execution.stages import Stage
-
 
 @dataclass
 class TaskRequirements:
@@ -25,13 +23,3 @@ def requirements_from_category(category: str) -> TaskRequirements:
     if category == "boilerplate":
         return TaskRequirements(complexity="simple", preferred_max_cost_per_m=2.0)
     return TaskRequirements(preferred_max_cost_per_m=1.5)
-
-
-def requirements_from_stage(stage: Stage) -> TaskRequirements:
-    return TaskRequirements(
-        min_context_window=100_000 if stage.complexity == "complex" else None,
-        needs_vision=False,
-        needs_tools=False,
-        complexity=stage.complexity,
-        security_sensitive=stage.security_sensitive,
-    )

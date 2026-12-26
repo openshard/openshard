@@ -220,11 +220,6 @@ def wire_link(record: object) -> dict[str, Any] | None:
     }
 
 
-# ---------------------------------------------------------------------------
-# State
-# ---------------------------------------------------------------------------
-
-
 def _new_state(capture_id: str) -> dict[str, Any]:
     return {
         "capture_id": capture_id,

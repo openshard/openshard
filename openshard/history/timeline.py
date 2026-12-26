@@ -12,9 +12,6 @@ from dataclasses import dataclass, field
 
 from openshard.safety.sanitize import sanitize_metadata, sanitize_text
 
-# Versioned timeline schema (additive; old receipts without it still render).
-TIMELINE_SCHEMA_VERSION = "1"
-
 # Caps for sanitised timeline strings / sizes.
 _MAX_TIMELINE_EVENTS = 40
 _MAX_LABEL_CHARS = 80
@@ -92,19 +89,6 @@ class RunTimelineEvent:
         if self.metadata:
             d["metadata"] = self.metadata
         return d
-
-    @classmethod
-    def from_dict(cls, d: dict) -> RunTimelineEvent:
-        return cls(
-            event=d.get("event", ""),
-            label=d.get("label", ""),
-            kind=d.get("kind", "run"),
-            status=d.get("status", "completed"),
-            detail=d.get("detail"),
-            target=d.get("target"),
-            count=d.get("count"),
-            metadata=d.get("metadata", {}),
-        )
 
 
 def make_timeline_event(

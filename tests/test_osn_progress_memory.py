@@ -3,7 +3,6 @@
 Covers:
 - OSNProgressMemory dataclass defaults, caps, serialization safety
 - build_osn_progress_memory logic from all four source signals
-- render_osn_progress_context output rules
 - Receipt rendering (OSN PROGRESS section)
 - Integration: NativeRunMeta field, pipeline persistence, history entry mapping
 - Regression: no em dash, no absolute paths, no raw content, no model calls
@@ -405,68 +404,6 @@ class TestBuildOSNProgressMemory(unittest.TestCase):
         json.dumps(d)  # must not raise
         self.assertEqual(d["source"], "osn_progress_memory_v1")
         self.assertFalse(d["raw_content_stored"])
-
-
-# ---------------------------------------------------------------------------
-# 36-43: render_osn_progress_context
-# ---------------------------------------------------------------------------
-
-class TestRenderOSNProgressContext(unittest.TestCase):
-
-    def _render(self, memory: Any) -> str:
-        from openshard.native.progress_memory import render_osn_progress_context
-        return render_osn_progress_context(memory)
-
-    def test_none_returns_empty(self):
-        self.assertEqual(self._render(None), "")
-
-    def test_disabled_returns_empty(self):
-        from openshard.native.progress_memory import OSNProgressMemory
-        self.assertEqual(self._render(OSNProgressMemory(enabled=False)), "")
-
-    def test_enabled_renders_header(self):
-        from openshard.native.progress_memory import OSNProgressMemory
-        m = OSNProgressMemory(enabled=True, summary="test", confidence="low")
-        out = self._render(m)
-        self.assertTrue(out.startswith("[osn progress]"))
-
-    def test_output_contains_expected_lines(self):
-        from openshard.native.progress_memory import OSNProgressMemory
-        m = OSNProgressMemory(
-            enabled=True,
-            summary="repo observed",
-            current_focus=["python"],
-            relevant_files=["openshard/native/executor.py"],
-            unresolved_items=["run tests"],
-            next_safe_step="run pytest",
-        )
-        out = self._render(m)
-        self.assertIn("summary: repo observed", out)
-        self.assertIn("focus: python", out)
-        self.assertIn("files: openshard/native/executor.py", out)
-        self.assertIn("unresolved: run tests", out)
-        self.assertIn("next: run pytest", out)
-
-    def test_no_em_dash(self):
-        from openshard.native.progress_memory import OSNProgressMemory
-        m = OSNProgressMemory(enabled=True, summary="test", next_safe_step="do something")
-        out = self._render(m)
-        self.assertNotIn("—", out)  # em dash
-        self.assertNotIn("–", out)  # en dash
-
-    def test_no_raw_json(self):
-        from openshard.native.progress_memory import OSNProgressMemory
-        m = OSNProgressMemory(enabled=True, summary="test")
-        out = self._render(m)
-        self.assertNotIn("{", out)
-        self.assertNotIn("}", out)
-
-    def test_no_chain_of_thought_phrases(self):
-        from openshard.native.progress_memory import OSNProgressMemory
-        m = OSNProgressMemory(enabled=True, summary="repo observed, verification pending")
-        out = self._render(m)
-        for phrase in ("let me", "i think", "reasoning", "i will", "i need to"):
-            self.assertNotIn(phrase, out.lower())
 
 
 # ---------------------------------------------------------------------------

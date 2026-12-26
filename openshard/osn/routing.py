@@ -47,7 +47,6 @@ CAPABILITY = "adaptive_routing"
 HARNESS = "osn_loop"
 
 REASON_APPLIED = "applied"
-REASON_EXPLICIT_MODEL = "explicit_model"
 REASON_NO_ELIGIBLE_CANDIDATE = "no_eligible_candidate"
 REASON_DECISION_UNAVAILABLE = "decision_unavailable"
 REASON_MODEL_POLICY_INVALID = "model_policy_invalid"
@@ -363,7 +362,6 @@ __all__ = [
     "LADDER_USER",
     "REASON_APPLIED",
     "REASON_DECISION_UNAVAILABLE",
-    "REASON_EXPLICIT_MODEL",
     "REASON_MODEL_POLICY_INVALID",
     "REASON_NO_ELIGIBLE_CANDIDATE",
     "REASON_PROVIDER_MISMATCH",

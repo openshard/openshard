@@ -33,7 +33,6 @@ is treated as auto with a warning; no silent failure.
 """
 from __future__ import annotations
 
-import logging
 import re
 import warnings
 from collections.abc import Iterable
@@ -41,8 +40,6 @@ from dataclasses import dataclass, field
 
 from openshard.models.registry import all_models
 from openshard.routing.provider_availability import ModelAvailability
-
-_log = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Stable reason tokens (recorded in Shard metadata — never change these)
@@ -70,11 +67,6 @@ COST_CLASS_ORDER: dict[str, int] = {
 }
 
 _VALID_MODES = frozenset({"auto", "provider_family", "custom_roster"})
-
-
-# ---------------------------------------------------------------------------
-# Policy dataclass
-# ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -148,11 +140,6 @@ def explicit_selection_ids(policy: ModelPolicyConfig | None) -> frozenset[str]:
     return frozenset(ids)
 
 
-# ---------------------------------------------------------------------------
-# Lifecycle expansion (consumed by build_routable_pool)
-# ---------------------------------------------------------------------------
-
-
 def eligible_lifecycles(policy: ModelPolicyConfig | None) -> frozenset[str]:
     """Return the lifecycle set that build_routable_pool should treat as eligible.
 
@@ -180,11 +167,6 @@ def eligible_lifecycles(policy: ModelPolicyConfig | None) -> frozenset[str]:
     return frozenset(base)
 
 
-# ---------------------------------------------------------------------------
-# Vendor prefix extraction
-# ---------------------------------------------------------------------------
-
-
 def _model_vendor(model_id: str) -> str:
     """Vendor key from a model id; tolerates the ``~`` fallback-alias prefix.
 
@@ -193,11 +175,6 @@ def _model_vendor(model_id: str) -> str:
     display names are inconsistent across registry entries.
     """
     return model_id.lstrip("~").split("/", 1)[0]
-
-
-# ---------------------------------------------------------------------------
-# Config parsing
-# ---------------------------------------------------------------------------
 
 
 def model_policy_from_config(config: dict) -> ModelPolicyConfig:
@@ -434,11 +411,6 @@ def _parse_dogfood_candidates(raw, canonical) -> tuple[tuple[str, str], ...]:
     return tuple(sorted(set(out)))
 
 
-# ---------------------------------------------------------------------------
-# Policy filtering
-# ---------------------------------------------------------------------------
-
-
 def _refusal(
     policy: ModelPolicyConfig, ids: set[str], vendor: str, cost_class: str | None, *, openrouter_only: bool,
 ) -> str | None:
@@ -543,11 +515,6 @@ def apply_model_policy(
             result.append(ma)
 
     return result
-
-
-# ---------------------------------------------------------------------------
-# Policy summary for Shard metadata
-# ---------------------------------------------------------------------------
 
 
 def policy_summary(policy: ModelPolicyConfig) -> dict:

@@ -2,9 +2,7 @@ from __future__ import annotations
 
 import os
 import shutil
-import subprocess
 import sys
-import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -15,16 +13,6 @@ class OpenCodeAvailability:
     path: str | None
     reason: str | None
     install_guidance: list[str]
-
-
-@dataclass
-class OpenCodeRunResult:
-    exit_code: int
-    stdout_summary: str
-    stderr_summary: str
-    duration_ms: int
-    command: list[str]
-    executor: str = "OpenCode"
 
 
 _INSTALL_GUIDANCE_WIN32: list[str] = [
@@ -92,61 +80,3 @@ def get_opencode_install_guidance(platform: str | None = None) -> list[str]:
     if plat.startswith("linux"):
         return list(_INSTALL_GUIDANCE_LINUX)
     return list(_INSTALL_GUIDANCE_ALL)
-
-
-def build_opencode_command(task: str, repo_path: Path) -> list[str]:  # noqa: ARG001
-    """Return the opencode argv list for *task*. Always a list, never a shell string."""
-    return ["opencode", "run", task]
-
-
-def run_opencode_task(
-    task: str,
-    repo_path: Path,
-    timeout_s: int = 300,
-) -> OpenCodeRunResult:
-    """Run opencode for *task* in *repo_path*. Never raises.
-
-    Returns exit_code=127 when opencode is not available.
-    Returns exit_code=-1 on timeout.
-    stdout/stderr summaries are truncated to 1000 characters each.
-    """
-    avail = detect_opencode()
-    if not avail.available:
-        return OpenCodeRunResult(
-            exit_code=127,
-            stdout_summary="",
-            stderr_summary=avail.reason or "opencode not found",
-            duration_ms=0,
-            command=["opencode"],
-        )
-
-    cmd = build_opencode_command(task, repo_path)
-    start = time.monotonic()
-    try:
-        proc = subprocess.run(
-            cmd,
-            cwd=repo_path,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout_s,
-        )
-        duration_ms = int((time.monotonic() - start) * 1000)
-        return OpenCodeRunResult(
-            exit_code=proc.returncode,
-            stdout_summary=(proc.stdout or "")[:1000],
-            stderr_summary=(proc.stderr or "")[:1000],
-            duration_ms=duration_ms,
-            command=cmd,
-        )
-    except subprocess.TimeoutExpired:
-        duration_ms = int((time.monotonic() - start) * 1000)
-        return OpenCodeRunResult(
-            exit_code=-1,
-            stdout_summary="",
-            stderr_summary=f"Timed out after {timeout_s}s",
-            duration_ms=duration_ms,
-            command=cmd,
-        )

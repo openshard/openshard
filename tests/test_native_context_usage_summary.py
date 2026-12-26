@@ -17,7 +17,6 @@ from openshard.native.context import (
     NativePlan,
     NativeVerificationLoop,
     build_native_context_usage_summary,
-    render_native_context_usage_summary,
 )
 
 
@@ -203,56 +202,6 @@ class TestBuildNativeContextUsageSummary(unittest.TestCase):
         cp = NativeContextPacket(compact_paths=["p"] * 3)
         s = _build(context_packet=cp)
         self.assertFalse(s.compacted)
-
-class TestRenderNativeContextUsageSummary(unittest.TestCase):
-
-    def test_none_returns_empty_string(self):
-        self.assertEqual(render_native_context_usage_summary(None), "")
-
-    def test_header_present(self):
-        s = NativeContextUsageSummary()
-        out = render_native_context_usage_summary(s)
-        self.assertIn("[context usage summary]", out)
-
-    def test_repo_summary_yes(self):
-        s = NativeContextUsageSummary(repo_summary_included=True)
-        out = render_native_context_usage_summary(s)
-        self.assertIn("repo summary: yes", out)
-
-    def test_repo_summary_no(self):
-        s = NativeContextUsageSummary(repo_summary_included=False)
-        out = render_native_context_usage_summary(s)
-        self.assertIn("repo summary: no", out)
-
-    def test_truncated_yes_with_components(self):
-        s = NativeContextUsageSummary(any_truncated=True, truncated_components=["evidence"])
-        out = render_native_context_usage_summary(s)
-        self.assertIn("truncated: yes (evidence)", out)
-
-    def test_truncated_no(self):
-        s = NativeContextUsageSummary(any_truncated=False)
-        out = render_native_context_usage_summary(s)
-        self.assertIn("truncated: no", out)
-
-    def test_compacted_yes(self):
-        s = NativeContextUsageSummary(compacted=True)
-        out = render_native_context_usage_summary(s)
-        self.assertIn("compacted: yes", out)
-
-    def test_compacted_no(self):
-        s = NativeContextUsageSummary(compacted=False)
-        out = render_native_context_usage_summary(s)
-        self.assertIn("compacted: no", out)
-
-    def test_total_chars(self):
-        s = NativeContextUsageSummary(total_chars=500)
-        out = render_native_context_usage_summary(s)
-        self.assertIn("total chars: 500", out)
-
-    def test_evidence_line(self):
-        s = NativeContextUsageSummary(evidence_items_count=3, snippet_count=2)
-        out = render_native_context_usage_summary(s)
-        self.assertIn("evidence: 3 items, 2 snippets", out)
 
 
 class TestNativeContextUsageSummarySerializes(unittest.TestCase):

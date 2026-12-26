@@ -18,10 +18,6 @@ try:
 except ImportError:
     _sdk = None  # type: ignore[assignment]
 
-# Default model used when routing selects a non-OpenAI model.
-# Expressed in OpenRouter-style so MODEL_PRICING lookup and _model_label work.
-DEFAULT_MODEL = "openai/gpt-4o-mini"
-
 
 def _normalize_model_id(model: str) -> str:
     """Strip the 'openai/' prefix so the bare ID is sent to the API.
@@ -51,10 +47,6 @@ class OpenAIProvider(BaseProvider):
                 "Obtain a key from https://platform.openai.com/api-keys"
             )
         self._client = _sdk.OpenAI(api_key=api_key)
-
-    # ------------------------------------------------------------------
-    # BaseProvider interface
-    # ------------------------------------------------------------------
 
     def list_models(self) -> list[ModelInfo]:
         """Return all models available from the OpenAI API."""
@@ -120,11 +112,3 @@ class OpenAIProvider(BaseProvider):
             content=content, model=resolved_model, usage=usage,
             presend_secret_scan=_presend_scan,
         )
-
-    def get_model_info(self, model_id: str) -> ModelInfo | None:
-        """Return info for *model_id*, or None if not found."""
-        native = _normalize_model_id(model_id)
-        for m in self.list_models():
-            if m.id == native or m.id == model_id:
-                return m
-        return None

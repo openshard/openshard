@@ -214,25 +214,3 @@ def _safe_dict_get(obj: Any, key: str, default: str) -> str:
     if isinstance(obj, dict):
         return obj.get(key, default) or default
     return default
-
-
-def render_osn_progress_context(memory: OSNProgressMemory | None) -> str:
-    """Render a prompt-safe OSN progress block for context injection.
-
-    Returns empty string when memory is absent or disabled.
-    No raw JSON, no absolute paths, no em dash, no chain-of-thought.
-    """
-    if memory is None or not memory.enabled:
-        return ""
-    lines = ["[osn progress]"]
-    if memory.summary:
-        lines.append(f"summary: {memory.summary}")
-    if memory.current_focus:
-        lines.append(f"focus: {', '.join(memory.current_focus)}")
-    if memory.relevant_files:
-        lines.append(f"files: {', '.join(memory.relevant_files)}")
-    if memory.unresolved_items:
-        lines.append(f"unresolved: {', '.join(memory.unresolved_items[:3])}")
-    if memory.next_safe_step:
-        lines.append(f"next: {memory.next_safe_step}")
-    return "\n".join(lines)

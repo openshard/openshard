@@ -73,15 +73,10 @@ SIGNALS: tuple[str, ...] = (
     KIND_INITIAL, KIND_FOLLOW_UP, KIND_INTERJECTION, KIND_INTERRUPT, KIND_PERMISSION, KIND_MANUAL_EDIT,
 )
 
-AFTER_VALUES: frozenset[str] = frozenset(
-    {"turn_end", "failed_check", "tool_call", "permission_prompt", "none", "unknown"}
-)
 SOURCE_HOOK = "hook"
 SOURCE_TRANSCRIPT = "transcript"
 SOURCE_GIT = "git"
 SOURCE_GITHUB = "github"  # derived from a pull request's reviews and comments (github/steering.py)
-SOURCES: frozenset[str] = frozenset({SOURCE_HOOK, SOURCE_TRANSCRIPT, SOURCE_GIT, SOURCE_GITHUB})
-DECISIONS: frozenset[str] = frozenset({"allow", "deny", "always_allow"})
 
 LIVE_HOOK = "live_hook"
 FROM_LOG = "from_log"

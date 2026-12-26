@@ -53,8 +53,6 @@ ROLE_ADVISORY_ONLY = "advisory_only"
 ROLE_DISPATCHED = "dispatched"
 ROLE_UNAVAILABLE = "unavailable"
 
-_ROLES = ("planner", "executor", "validator")
-
 
 @dataclass
 class RoutingTruth:
@@ -202,8 +200,6 @@ def build_routing_truth(entry: object) -> RoutingTruth:
         routing_mode = ROUTING_TIER_DISPATCH
         selection_source = SOURCE_EXPERIMENTAL
     elif entry.get("user_selected_model"):
-        # No entry field currently sets this; branch reserved for real
-        # user-selected dispatch so the truth stays honest once it exists.
         routing_mode = ROUTING_USER_SELECTED
         selection_source = SOURCE_USER_SELECTED
     elif (

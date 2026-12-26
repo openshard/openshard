@@ -132,8 +132,6 @@ from openshard.run._pipeline_helpers import (
     _pre_run_cost_hint,
     _promote_sandbox_git_metadata,
     _run_verification,  # noqa: F401
-    _safe_git_info,  # noqa: F401
-    _serialize_verification_plan,  # noqa: F401
     _suggest_executor,
     _write_files,
 )

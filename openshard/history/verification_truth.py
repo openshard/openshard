@@ -123,10 +123,6 @@ INTEGRITY_VALID = "valid"
 INTEGRITY_MISMATCH = "mismatch"
 INTEGRITY_MISSING = "missing"
 
-EFFECTIVE_TOKENS: frozenset[str] = frozenset(
-    {"passed", "failed", "partial", "skipped", "manual_review", "not_run", "unknown"}
-)
-
 _LEGACY_STATUS_TOKENS: dict[str, str] = {
     "Passed": "passed",
     "Failed": "failed",
@@ -700,7 +696,6 @@ __all__ = [
     "BASIS_NONE",
     "BASIS_POST_SESSION",
     "BASIS_SESSION",
-    "EFFECTIVE_TOKENS",
     "INTEGRITY_MISMATCH",
     "INTEGRITY_MISMATCH_NOTICE",
     "INTEGRITY_MISSING",

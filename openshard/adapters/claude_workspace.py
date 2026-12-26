@@ -156,14 +156,6 @@ def write_marker(workspace: Path, repos: list[Path]) -> None:
     path.write_text(json.dumps(body, indent=2) + "\n", encoding="utf-8")
 
 
-def remove_marker(workspace: Path) -> bool:
-    try:
-        (workspace / WORKSPACE_MARKER).unlink()
-        return True
-    except FileNotFoundError:
-        return False
-
-
 def _within(path: Path, root: Path) -> bool:
     try:
         return path == root or path.is_relative_to(root)

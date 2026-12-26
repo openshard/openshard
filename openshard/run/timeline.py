@@ -9,13 +9,7 @@ from __future__ import annotations
 import sys
 
 from openshard.history.timeline import (  # noqa: F401  (re-exported)
-    _ALLOWED_KINDS,
-    _ALLOWED_STATUSES,
-    _MAX_DETAIL_CHARS,
-    _MAX_LABEL_CHARS,
-    _MAX_TARGET_CHARS,
     _MAX_TIMELINE_EVENTS,
-    TIMELINE_SCHEMA_VERSION,
     RunTimelineEvent,
     make_timeline_event,
     normalize_timeline,

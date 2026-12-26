@@ -173,10 +173,6 @@ class AttemptOutcome:
     sources: list[str] = field(default_factory=list)
     explorations: list[dict[str, Any]] = field(default_factory=list)  # what each exploration round produced
 
-    @property
-    def finished(self) -> bool:
-        return self.stop == STOP_FINISHED
-
 
 def _now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"

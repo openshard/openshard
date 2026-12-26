@@ -22,8 +22,6 @@ import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
 
-SCHEMA_VERSION = 1
-
 # Action kinds the contract knows. ``run_command`` is deliberately absent: a
 # good first agent does not need arbitrary shell access, and verification is
 # the loop's own command.
@@ -72,10 +70,6 @@ class AgentAction:
     content: str | None = None  # write_file only; never stored in a Receipt
     intent: str = ""
     args: dict[str, Any] = field(default_factory=dict)
-
-    @property
-    def read_only(self) -> bool:
-        return self.kind in READ_ONLY_KINDS
 
 
 @dataclass
@@ -384,7 +378,6 @@ __all__ = [
     "MAX_INTENT_CHARS",
     "MUTATING_KINDS",
     "READ_ONLY_KINDS",
-    "SCHEMA_VERSION",
     "ActionParseError",
     "ActionRecord",
     "AgentAction",

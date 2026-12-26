@@ -109,13 +109,6 @@ def test_settings_path_honours_claude_config_dir(tmp_path):
     assert uh.user_settings_path({}) == Path.home() / ".claude" / "settings.json"
 
 
-def test_user_hooks_installed_reports_presence(tmp_path):
-    path = tmp_path / "settings.json"
-    assert uh.user_hooks_installed(path) is False
-    uh.install_user_hooks(settings_path=path, executable=EXE)
-    assert uh.user_hooks_installed(path) is True
-
-
 # --- which events are delivered ----------------------------------------------------
 
 
@@ -135,8 +128,6 @@ def test_a_folder_that_is_not_a_repository_is_skipped(tmp_path):
     folder.mkdir()
     reason = uh.user_scope_skip_reason(_payload("SessionStart", folder), {"CLAUDE_PROJECT_DIR": str(folder)})
     assert reason == "not inside a git repository"
-
-
 
 
 def test_the_home_directory_is_never_captured(tmp_path, monkeypatch):

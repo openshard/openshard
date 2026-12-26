@@ -44,8 +44,6 @@ from pathlib import Path
 
 from openshard.models.registry import ModelEntry, all_models
 
-CATALOG_SCHEMA_VERSION = "1"
-
 # Cache older than this is refreshed by ``load_catalog(refresh="auto")``.
 DEFAULT_TTL_SECONDS = 24 * 60 * 60
 
@@ -214,9 +212,6 @@ class ModelCatalog:
 
     def is_recognised(self, model_id: str) -> bool:
         return self.resolve(model_id) is not None
-
-    def discovered_only(self) -> list[CatalogEntry]:
-        return [e for e in self.entries if not e.curated]
 
     def family_members(self, family: str) -> list[CatalogEntry]:
         return [e for e in self.entries if e.family == family]
@@ -773,7 +768,6 @@ def _promotion_state(entry: CatalogEntry) -> str:
 
 
 __all__ = [
-    "CATALOG_SCHEMA_VERSION",
     "CatalogEntry",
     "CatalogPricing",
     "CatalogSnapshotInfo",

@@ -76,14 +76,6 @@ class Candidate:
     # Named as a dogfood candidate for this run (any requirement class).
     dogfood: bool = False
 
-    @property
-    def lifecycle(self) -> str:
-        return self.entry.lifecycle
-
-    @property
-    def capability_tags(self) -> tuple[str, ...]:
-        return self.entry.capability_tags
-
 
 @dataclass(frozen=True)
 class CandidateSet:

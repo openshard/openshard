@@ -32,7 +32,6 @@ from openshard.history.event import (
 )
 from openshard.ingest.model import Fact, HistoricalCommit, HistoricalSession, unknown_fact
 
-ENRICHER_ID = "enricher.git_local@1"
 CANDIDATE_GRACE = timedelta(hours=2)
 MAX_CANDIDATES = 20
 

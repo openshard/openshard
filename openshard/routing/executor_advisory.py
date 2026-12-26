@@ -2,10 +2,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-# ---------------------------------------------------------------------------
-# Data structures
-# ---------------------------------------------------------------------------
-
 _EXECUTOR_LABELS: dict[str, str] = {
     "native": "OpenShard Native",
     "opencode": "OpenCode",
@@ -53,10 +49,6 @@ class ExecutorAdvisoryResult:
     version: str = "executor_advisory_v2"
     advisory_only: bool = True
 
-
-# ---------------------------------------------------------------------------
-# Scoring — pure, deterministic, no I/O
-# ---------------------------------------------------------------------------
 
 _BASE_SCORES: dict[str, float] = {
     "native": 70.0,
@@ -195,10 +187,6 @@ def _risk_fit(executor: str, category: str, read_only: bool) -> str:
     return "weak"
 
 
-# ---------------------------------------------------------------------------
-# Public ranking function — pure, no I/O
-# ---------------------------------------------------------------------------
-
 def rank_executors(
     task: str,  # noqa: ARG001  — reserved for future text signals
     *,
@@ -275,10 +263,6 @@ def rank_executors(
         advisory_only=not _for_dispatch,
     )
 
-
-# ---------------------------------------------------------------------------
-# Compact renderer — safe strings only
-# ---------------------------------------------------------------------------
 
 def render_executor_advisory(result: ExecutorAdvisoryResult) -> list[str]:
     """Return compact human-readable lines. No raw prompts or internal data."""
