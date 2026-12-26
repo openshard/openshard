@@ -981,8 +981,8 @@ def _heal_claude_hook_config(
         # and capability may already be correct while this version's async
         # watchdog entry is still missing from an older settings snapshot.
         install_claude_hooks(repo_root=root, port=target_port, env=env)
-    except Exception:
-        pass
+    except Exception as exc:
+        note_trouble("capture", exc, env)
 
 
 def _claude_http_path_ready(
@@ -1073,8 +1073,8 @@ def run_claude_watchdog(
             port = resolve_port(env)
             if _usable_service(port, env):
                 _heal_claude_hook_config(raw, env, desired_port=port)
-        except Exception:
-            pass
+        except Exception as exc:
+            note_trouble("capture", exc, env)
     return label
 
 
@@ -1121,10 +1121,11 @@ def run_cursor_hook(
     reply = cursor_hook_response(raw, event_override)
     try:
         label = _run_hook_raw(raw, env, event_override=event_override, agent="cursor", spawn=spawn)
-    except Exception:
+    except Exception as exc:
         # The reply is owed to Cursor whatever capture did; the in-process
         # fallback is itself never expected to raise, but a blocking hook
         # must not depend on that.
+        note_trouble("capture", exc, env)
         label = "error"
     return label, reply
 
@@ -1170,7 +1171,8 @@ def run_antigravity_hook(
     reply = antigravity_hook_response(raw, event_override)
     try:
         label = _run_hook_raw(raw, env, event_override=event_override, agent="antigravity", spawn=spawn)
-    except Exception:
+    except Exception as exc:
+        note_trouble("capture", exc, env)
         label = "error"
     return label, reply
 
@@ -1193,7 +1195,8 @@ def run_grok_build_hook(
     raw = _read_all(stream)
     try:
         label = _run_hook_raw(raw, env, event_override=event_override, agent="grok_build", spawn=spawn)
-    except Exception:
+    except Exception as exc:
+        note_trouble("capture", exc, env)
         label = "error"
     return label, GROK_BUILD_EMPTY_RESPONSE
 
@@ -1215,7 +1218,8 @@ def run_hermes_hook(
     raw = _read_all(stream)
     try:
         label = _run_hook_raw(raw, env, event_override=event_override, agent="hermes", spawn=spawn)
-    except Exception:
+    except Exception as exc:
+        note_trouble("capture", exc, env)
         label = "error"
     return label, HERMES_EMPTY_RESPONSE
 

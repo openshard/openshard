@@ -122,6 +122,30 @@ def broad_excepts(root: Path = REPO_ROOT, package: str = PACKAGE) -> dict[str, i
     return counts
 
 
+def silent_excepts(root: Path = REPO_ROOT, package: str = PACKAGE) -> dict[str, int]:
+    """Broad handlers per module that hide a failure: they do nothing with it and have no comment saying why."""
+    counts: dict[str, int] = {}
+    for rel, path in iter_modules(root, package):
+        source = path.read_text(encoding="utf-8")
+        lines = source.splitlines()
+        n = sum(
+            1
+            for node in ast.walk(ast.parse(source, filename=str(path)))
+            if isinstance(node, ast.ExceptHandler) and _is_broad(node.type) and _is_silent(node, lines)
+        )
+        if n:
+            counts[rel] = n
+    return counts
+
+
+def _is_silent(handler: ast.ExceptHandler, lines: list[str]) -> bool:
+    for statement in handler.body:
+        for node in ast.walk(statement):
+            if isinstance(node, (ast.Raise, ast.Call)) or (isinstance(node, ast.Name) and node.id == handler.name):
+                return False
+    return not any(" #" in line for line in lines[handler.lineno - 1 : handler.end_lineno])
+
+
 def _is_broad(expr: ast.expr | None) -> bool:
     if expr is None:
         return True
@@ -208,6 +232,8 @@ def budgets(
     ]
     out += ["}", "", "BROAD_EXCEPT_BUDGETS = {"]
     out += [f"    {m!r}: {n}," for m, n in sorted(excepts.items(), key=lambda r: -r[1]) if n > except_ceiling]
+    out += ["}", "", "# every package; the ratchet budgets the recording ones", "SILENT_EXCEPT_BUDGETS = {"]
+    out += [f"    {m!r}: {n}," for m, n in sorted(silent_excepts(root).items(), key=lambda r: -r[1])]
     out += ["}"]
     return "\n".join(out)
 

@@ -915,6 +915,12 @@ USAGE_ELSEWHERE_REASON = "workspace_usage_attributed_to_other_repository"
 TOKENS_INCOMPLETE_FILES_CAPPED = "transcript_files_capped"
 
 
+def _note_unless_missing(exc: Exception) -> None:
+    """A log that is not there yet is normal; anything else is why a Receipt has no tokens."""
+    if not isinstance(exc, FileNotFoundError):
+        note_trouble("capture", exc)
+
+
 def _transcript_usage(buf: dict) -> dict | None:
     """This receipt's transcript usage, using the active agent's runtime log.
 
@@ -943,7 +949,8 @@ def _transcript_usage(buf: dict) -> dict | None:
             from openshard.adapters.codex_transcript import read_codex_transcript_usage
 
             usage = read_codex_transcript_usage(path, str(buf.get("session_id") or ""))
-        except Exception:
+        except Exception as exc:
+            _note_unless_missing(exc)
             return cached
         if usage is None:
             return cached
@@ -985,7 +992,8 @@ def _transcript_usage(buf: dict) -> dict | None:
                 return cached
         buf["transcript_state"] = state
         usage = _summarise_transcript_state(state)
-    except Exception:
+    except Exception as exc:
+        _note_unless_missing(exc)
         return cached
     if usage is None:
         return cached
@@ -2571,8 +2579,8 @@ def _other_sessions_reported_paths(repo_root: Path, buf: dict) -> set[str]:
             hook_files = other.get("hook_files")
             if isinstance(hook_files, dict):
                 found.update(p for p in hook_files if isinstance(p, str))
-    except Exception:
-        pass
+    except Exception as exc:
+        note_trouble("capture", exc)
     return found
 
 
@@ -3043,7 +3051,8 @@ def _session_git_outcome(buf: dict, repo_root: Path, previous: dict | None = Non
             if pr is not None:
                 outcome["pull_request"] = pr
         return outcome
-    except Exception:
+    except Exception as exc:
+        note_trouble("capture", exc)
         return None
 
 
@@ -3077,8 +3086,8 @@ def _refresh_git_outcome_on_stop(buf: dict, repo_root: Path) -> None:
         if merged is not None:
             buf["git_outcome"] = merged
             buf["git_outcome_last_write"] = last_write
-    except Exception:
-        pass
+    except Exception as exc:
+        note_trouble("capture", exc)
 
 
 def _stamp_reported_counts(entry: dict, buf: dict, model_roles: dict[str, str] | None) -> None:
@@ -3498,8 +3507,8 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
         identity = _cached_repo_identity(buf, repo_root)
         if identity:
             entry[REPO_IDENTITY_FIELD] = identity
-    except Exception:
-        pass
+    except Exception as exc:
+        note_trouble("capture", exc)
     from openshard.learning import external
 
     external.stamp(entry, buf, repo_root, profile.key)
@@ -3990,7 +3999,8 @@ def _remote_capture_new_events(buf: dict) -> list[dict] | None:
         start = done if isinstance(done, int) and 0 <= done <= len(events) else 0
         buf["remote_spooled"] = len(events)
         return events[start:]
-    except Exception:
+    except Exception as exc:
+        note_trouble("cloud_capture", exc)
         return None
 
 

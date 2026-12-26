@@ -270,8 +270,10 @@ session's frame (`<relay from="...">`, `<cross-session-message>`) and carries no
 person's message, its event has `origin: agent`. It stays on the timeline, but
 it is not a human input: it adds nothing to `human_inputs`, `intents` or
 `steering_seconds`. A relay that copies in the person's own message counts as
-theirs. No `origin` means "not shown to be an agent's": a scheduled or scripted
-prompt reads like a typed one.
+theirs. T3 Code marks a message one of its agents sent with a first line
+(`[T3 Code: the agent in T3 thread "..." sent this message, not the user.]`), and
+that has `origin: agent` too. No `origin` means "not shown to be an agent's": a
+scheduled or scripted prompt has none, because nothing says who set it up.
 
 ### Manual edits
 

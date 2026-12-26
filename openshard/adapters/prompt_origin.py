@@ -5,15 +5,20 @@ coordinator's or another thread's ``<relay>``, or a ``<cross-session-message>``.
 Claude Code fires ``UserPromptSubmit`` for those as it does for anything a
 person typed, so they were counted as the person stepping in.
 
+T3 Code does the same between its threads, and says so in the prompt's first line.
+
 Only a prompt that *opens* with such a frame and carries no person's message is
 called an agent's. Everything else returns None: not shown to be an agent's.
-That includes a scheduled or scripted prompt, which reads like a typed one.
+That includes a scheduled or scripted prompt. T3 Code marks those too, but its
+line does not say whether a person or an agent set them up.
 Nothing here stores the prompt.
 """
 
 from __future__ import annotations
 
 import re
+
+from openshard.history.task_title import split_t3_sender_line
 
 ORIGIN_AGENT = "agent"
 
@@ -25,12 +30,19 @@ _RE_WRAPPER = re.compile(
 _EXPLAINED = re.compile(r"A message from (?:this project.s coordinator session|another thread of this project)\b")
 # The person's own words, copied into the frame: the prompt then carries what a person asked.
 _RE_PERSON = re.compile(r"<cited\b[^>]*\sauthor=\"user\"|<message\b[^>]*\sfrom=\"human\"")
+# T3 Code joins messages it could not deliver one by one, and heads a person's after an agent's with this.
+_RE_T3_PERSON = re.compile(r"\n\s*\nUser message:\r?\n")
 
 
 def prompt_origin(prompt: object) -> str | None:
     """``agent`` when another agent wrote the whole prompt, else None."""
-    frame = _RE_FRAME.search(prompt) if isinstance(prompt, str) else None
-    if not isinstance(prompt, str) or frame is None:
+    if not isinstance(prompt, str):
+        return None
+    t3_agent, said = split_t3_sender_line(prompt)
+    if t3_agent:
+        return None if _RE_T3_PERSON.search(said) else ORIGIN_AGENT
+    frame = _RE_FRAME.search(prompt)
+    if frame is None:
         return None
     before = _RE_WRAPPER.sub("", prompt[: frame.start()]).strip()
     if before and _EXPLAINED.match(before) is None:

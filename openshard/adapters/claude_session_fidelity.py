@@ -44,6 +44,7 @@ from openshard.history.receipt_evidence import (
     recorded_session_nonce,
     session_nonce_or_none,
 )
+from openshard.util.trouble import note_trouble
 from openshard.verification.gaming_signals import rebuilt_seen
 
 PROMPT_SOURCE_AGENT_NOTIFICATION = "agent_notification"
@@ -305,7 +306,7 @@ def sweep_stale_buffers(
         directory = ch.sessions_dir(repo_root)
         if not directory.is_dir():
             return folded
-        from openshard.history.jsonl_store import history_file_lock
+        from openshard.history.jsonl_store import LockTimeoutError, history_file_lock
 
         candidates = sorted(p for p in directory.glob("*.json") if p.is_file())
         for path in candidates[: MAX_STALE_SWEEP * 4]:
@@ -351,8 +352,10 @@ def sweep_stale_buffers(
                         ch._schedule_post_session_verify(repo_root, swept_entry)
                     path.unlink()
                 folded.append(sid)
-            except Exception:
-                continue
-    except Exception:
-        pass
+            except LockTimeoutError:
+                continue  # its own process is writing it, so it is not stale
+            except Exception as exc:
+                note_trouble("capture", exc)
+    except Exception as exc:
+        note_trouble("capture", exc)
     return folded

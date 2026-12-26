@@ -110,6 +110,11 @@ Plan ─┬─ Lint + types                             ruff, mypy, selector sel
   together are the whole suite.
 * **Dependencies** are installed with `uv` (`astral-sh/setup-uv` with its
   cache) into the interpreter from `actions/setup-python`.
+* **Outside actions** are pinned to a full commit, with the version beside it
+  (`tests/test_workflow_actions_pinned.py`). A tag or branch can be moved to
+  different code after it was reviewed; a commit cannot. To update one, take the
+  commit of the new release tag (`git ls-remote --tags https://github.com/<owner>/<action>`;
+  the `^{}` line when there is one) and change the comment with it.
 * **Runners.** Everything runs on GitHub's own machines, which are free for a
   public repository, except the macOS smoke job and the macOS slices of a
   release. Those run on Blacksmith (paid by the minute), because GitHub is

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import socket
 import stat
 import sys
@@ -855,6 +856,15 @@ class TestFlush:
 
         monkeypatch.setattr(client, "build_envelope", broken)
         assert self._waits(repo, env, monkeypatch, 2) == [300.0, 300.0, 300.0]
+
+    def test_the_kept_history_of_a_deleted_worktree_can_be_sent(self, tmp_path, env, link, recording):
+        """The copy is not a git checkout: sending needs only its files (history/worktree_keep.py)."""
+        repo = _make_repo(tmp_path / "a")
+        _session(repo, _sid(1))
+        shutil.copytree(repo / ".openshard", tmp_path / "kept" / ".openshard")
+        assert client.flush(tmp_path / "kept", env=env).sent == 1
+        assert client.flush(repo, env=env).sent == 1  # the same Receipt, built the same way
+        assert recording.envelopes[0]["receipt"] == recording.envelopes[1]["receipt"]
 
     def test_periodic_sync_is_a_no_op_without_a_link(self, tmp_path, env, recording):
         a = _make_repo(tmp_path / "a")

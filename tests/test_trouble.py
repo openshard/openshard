@@ -7,7 +7,9 @@ import time
 import pytest
 from click.testing import CliRunner
 
+from openshard.adapters import claude_hooks, claude_session_fidelity, steering
 from openshard.cli.main import cli
+from openshard.history.jsonl_store import history_file_lock
 from openshard.remote import collector
 from openshard.sync import client
 from openshard.util import trouble
@@ -114,3 +116,56 @@ def test_doctor_shows_it_and_is_silent_when_nothing_failed(monkeypatch, tmp_path
     assert "sending a cloud session failed once, last just now (OSError)" in shown
     as_json = json.loads(CliRunner().invoke(cli, ["doctor", "--json"]).output)
     assert as_json["trouble"][0]["count"] == 1
+
+
+@pytest.fixture
+def home(monkeypatch, tmp_path):
+    monkeypatch.setenv("OPENSHARD_HOME", str(tmp_path / "home"))
+    return tmp_path
+
+
+def _idle_session(root):
+    path = claude_hooks.sessions_dir(root) / "idle-session-0001.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"session_id": path.stem, "last_activity_at": "2026-01-01T00:00:00Z",
+                                "events": []}))
+    return path
+
+
+def test_an_idle_session_that_cannot_be_closed_is_noted_and_kept(monkeypatch, home):
+    path = _idle_session(home)
+    monkeypatch.setattr(claude_hooks, "_has_activity", _boom)
+    assert claude_session_fidelity.sweep_stale_buffers(home) == []
+    assert path.exists()
+    assert [(r["kind"], r["error"]) for r in trouble.recent_trouble()] == [("capture", "OSError")]
+
+
+def test_a_session_another_process_is_writing_is_not_trouble(monkeypatch, home):
+    path = _idle_session(home)
+    monkeypatch.setattr(claude_session_fidelity, "SWEEP_LOCK_TIMEOUT_SECONDS", 0.05)
+    with history_file_lock(path):
+        assert claude_session_fidelity.sweep_stale_buffers(home) == []
+    assert path.exists() and trouble.recent_trouble() == []
+    assert claude_session_fidelity.sweep_stale_buffers(home) == [path.stem]  # only the lock held it back
+
+
+@pytest.mark.parametrize(("error", "noted"), [(FileNotFoundError, []), (PermissionError, ["PermissionError"])])
+def test_missing_tokens_have_a_reason_unless_the_log_is_not_there_yet(monkeypatch, home, error, noted):
+    def refuse(*_args, **_kwargs):
+        raise error("/home/ann/secret-project")
+
+    monkeypatch.setattr(claude_hooks, "_valid_transcript_path", lambda *_a, **_k: str(home / "log.jsonl"))
+    monkeypatch.setattr(claude_hooks.codex_turn, "refresh", lambda *_a: False)
+    monkeypatch.setattr(claude_hooks.Path, "stat", refuse)
+    usage = claude_hooks._transcript_usage({"agent": claude_hooks.AGENT_CODEX, "session_id": "s"})
+    monkeypatch.undo()
+    assert usage is None
+    assert [r["error"] for r in trouble.recent_trouble({"OPENSHARD_HOME": str(home / "home")})] == noted
+
+
+def test_steering_and_sending_failures_are_noted(monkeypatch, home):
+    monkeypatch.setattr(steering, "_note_prompt", _boom)
+    steering.note_prompt({}, None, home, "2026-01-01T00:00:00Z")
+    monkeypatch.setattr(collector, "resolve_attachment", _boom)
+    assert collector.request_delivery() is False
+    assert {r["kind"] for r in trouble.recent_trouble()} == {"capture", "cloud_capture"}

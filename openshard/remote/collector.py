@@ -55,7 +55,7 @@ from openshard.connected.config import (
 from openshard.connected.config import sink_id as connected_sink_id
 from openshard.remote import spool
 from openshard.remote.config import resolve_attachment
-from openshard.util.trouble import carry_on
+from openshard.util.trouble import carry_on, note_trouble
 
 if TYPE_CHECKING:
     from openshard.history.store import PassRecords
@@ -188,7 +188,8 @@ def record(
         if count or finalized:
             notify(env)
         return count
-    except Exception:
+    except Exception as exc:
+        note_trouble("cloud_capture", exc, env)
         return 0
 
 
@@ -228,7 +229,8 @@ def request_delivery(env: dict | os._Environ | None = None, *, repo_root: Path |
         spool.update_state(env, capture_id, deliver=True, deliver_asked=secrets.token_hex(8))
         notify(env)
         return True
-    except Exception:
+    except Exception as exc:
+        note_trouble("cloud_capture", exc, env)
         return False
 
 
@@ -503,9 +505,9 @@ def flush(
             return report
         finally:
             lock.__exit__(None, None, None)
-    except Exception:
-        report.stopped = report.stopped or "error"
-        report.retry_soon = True
+    except Exception as exc:
+        note_trouble("cloud_capture", exc, env)
+        report.stopped, report.retry_soon = report.stopped or "error", True
         return report
 
 
@@ -703,8 +705,8 @@ def notify(env: dict | os._Environ | None = None) -> None:
             capture_id = raw_capture_id
         spool.update_state(env, capture_id, last_spawn_at=current)
         _spawn_detached_flusher(env)
-    except Exception:
-        return
+    except Exception as exc:
+        note_trouble("cloud_capture", exc, env)
 
 
 def _retryable_work(report: RemoteFlushReport) -> bool:

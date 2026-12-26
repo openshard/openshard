@@ -44,6 +44,7 @@ from openshard.history.verification_truth import (
     turn_status_label,
 )
 from openshard.history.views import receipt_to_dict, relevant_match_to_dict
+from openshard.history.worktree_keep import kept_lines
 
 _INDENT = "  "
 _COL = 15
@@ -195,6 +196,7 @@ def no_history_lines(loc: HistoryLocation) -> list[str]:
         f"{_INDENT}Finish a task with your coding agent here, then run `openshard last`.",
         f"{_INDENT}New to this repo? Run `openshard setup` first.",
         f"{_INDENT}Already finished a task? Run `openshard doctor` to check capture.",
+        *kept_lines(loc.root),
     ]
 
 
@@ -232,7 +234,7 @@ def render_history(page: HistoryPage, loc: HistoryLocation) -> list[str]:
         lines += _history_row_lines(item)
     lines.append("")
     lines.append(f"{_INDENT}Costs are estimates. `openshard last` shows the newest receipt in full.")
-    return lines
+    return lines + kept_lines(loc.root)
 
 
 def history_json_body(page: HistoryPage, loc: HistoryLocation) -> dict:
