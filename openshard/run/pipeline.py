@@ -69,6 +69,7 @@ from openshard.history.run_cost import (
     retry_attempt_record,
     with_other_candidates,
 )
+from openshard.history.store import history_holding
 from openshard.native.context import (
     NativeCandidateSummary,
     NativeEditLoopSummary,
@@ -553,7 +554,7 @@ class RunPipeline:
             pass
         from openshard.history.run_attempt import resolve_shard_for_attempt
         _resolved_shard_id, _resolved_attempt_number = resolve_shard_for_attempt(
-            self._shard_id, load_runs() if self._shard_id else [], _run_id, _receipt_index,
+            self._shard_id, history_holding(_LOG_PATH, self._shard_id) if self._shard_id else [], _run_id, _receipt_index,
         )
 
         opencode_mode = (effective_executor == "opencode")

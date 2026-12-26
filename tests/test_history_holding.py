@@ -14,7 +14,7 @@ import pytest
 from click.testing import CliRunner
 
 from openshard.cli.main import cli
-from openshard.history import store
+from openshard.history import run_attempt, store
 from openshard.history.shard_hash import compute_shard_hash
 from openshard.history.store import history_holding, load_history
 from openshard.history.task_identity import new_task_id
@@ -121,3 +121,32 @@ def test_the_commands_answer_the_same_without_loading_the_history(tmp_path, monk
     whole = CliRunner().invoke(cli, command)
     assert (whole.output, whole.exit_code) == (fast.output, fast.exit_code)
     assert TASK in fast.output or SHARD in fast.output
+
+
+@pytest.mark.parametrize("command", [
+    ["wrap", "claude", "--dry-run", "--task", "t", "--shard", SHARD, "--", "claude"],
+    ["import", "claude", "--dry-run", "--json", "--task", "t", "--shard", SHARD],
+])
+def test_a_new_attempt_finds_its_shard_without_loading_the_history(tmp_path, monkeypatch, command) -> None:
+    def refuse(*_args, **_kwargs):
+        raise AssertionError("the whole history was loaded")
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(store, "load_history", refuse)
+    attempts: list[int] = []
+    resolve = run_attempt.resolve_shard_for_attempt
+
+    def noting(*args):
+        shard_id, number = resolve(*args)
+        attempts.append(number)
+        return shard_id, number
+
+    monkeypatch.setattr(run_attempt, "resolve_shard_for_attempt", noting)
+    earlier = [line for line in (MISS, HIT, MISS, HIT) if json.loads(line).get("shard_id") == SHARD]
+    _write(tmp_path, "\n".join([MISS, HIT, MISS, HIT]) + "\n")
+    result = CliRunner().invoke(cli, command)
+    assert result.exit_code == 0, result.output
+    assert attempts == [len(earlier) + 1] and len(earlier) > 0
+    _write(tmp_path, MISS + "\n")
+    unknown = CliRunner().invoke(cli, command)
+    assert unknown.exit_code == 2 and "No existing Shard" in unknown.output

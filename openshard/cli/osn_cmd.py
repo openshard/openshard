@@ -1770,8 +1770,8 @@ def osn_apply(run_id, commit_result, assume_yes, as_json):
     from types import SimpleNamespace
 
     from openshard.cli.ingest import _repo_root
-    from openshard.history.metrics import load_runs
     from openshard.history.receipt_identity import stored_receipt_id
+    from openshard.history.store import history_holding
     from openshard.osn import checkpoint as ckpt
     from openshard.sync.policies import (
         PolicyUnavailable,
@@ -1805,7 +1805,8 @@ def osn_apply(run_id, commit_result, assume_yes, as_json):
         ckpt.restore_changed(repo_root, run_id, {rel: verified_files[rel] for rel in files}, staging)
     except FileNotFoundError as exc:
         raise click.ClickException(f"Refusing to apply '{run_id}': {exc}.") from None
-    entry = next((e for e in load_runs(repo_root) if cp.receipt_id and stored_receipt_id(e) == cp.receipt_id), None)
+    named = history_holding(repo_root / ".openshard" / "runs.jsonl", cp.receipt_id) if cp.receipt_id else []
+    entry = next((e for e in named if stored_receipt_id(e) == cp.receipt_id), None)
     entry = entry or {"receipt_id": cp.receipt_id, "timestamp": cp.updated_at, "task": cp.task}
     verified = SimpleNamespace(sandbox_path=str(staging), changed_files=files,
                                verified_file_hashes=dict(cp.verified_files or {}))
