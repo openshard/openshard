@@ -37,7 +37,7 @@ from openshard.history.locate import HISTORY_RELPATH
 from openshard.history.receipt_identity import stored_receipt_id
 from openshard.history.seal_batch import batch_for
 from openshard.history.shard_hash import stored_shard_hash
-from openshard.history.store import load_history
+from openshard.history.store import PassRecords, load_history
 from openshard.history.worktree_keep import deleted_worktrees, keep_worktrees
 from openshard.sync import outbox as _outbox
 from openshard.sync import seal as _seal
@@ -165,7 +165,7 @@ def _first_reuse(receipt_ids: frozenset[str] | None, env: dict | os._Environ) ->
     """For a caller that keeps nothing. One named Receipt is read alone, unless asking a provider may compare it with others."""
     if receipt_ids is not None and len(receipt_ids) == 1 and not may_ask_provider(env):
         return OneReceipt(*receipt_ids)
-    return {}
+    return PassRecords()
 
 
 def discover(

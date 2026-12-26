@@ -377,6 +377,13 @@ def _schedule_verify(repo: Path, entry: dict | None) -> None:
         _log(f"{repo}: checks re-run started")
 
 
+def _sync(repo: Path, receipt_ids: frozenset[str] | None = None) -> None:
+    from openshard.sync.client import flush
+
+    result = flush(repo, receipt_ids=receipt_ids)
+    _log(f"{repo}: sync sent {result.sent} ({result.stopped or 'ok'})")
+
+
 def run_after_commit(repo: Path, old_head: str, session_id: str, expected_tree: str, *, wait: float = WAIT_SECONDS,
                      sync: bool = True) -> str | None:
     """Wait for the commit the hook saw being made to land, then record and sync its Receipt.
@@ -411,13 +418,14 @@ def run_after_commit(repo: Path, old_head: str, session_id: str, expected_tree: 
             return None
         report = capture_commit(repo, rev=sha, session_id=session_id, write=True)
         _log(f"{repo}: {report.status} {report.receipt_id} for {sha[:7]}")
-        if sync and report.status == "written":
-            from openshard.sync.client import flush
-
-            result = flush(repo)
-            _log(f"{repo}: sync sent {getattr(result, 'sent', '?')} ({getattr(result, 'stopped', None) or 'ok'})")
         if report.status == "written":
+            # This Receipt, then its checks, then whatever else is waiting: a long history or a
+            # backlog on a slow network must not hold up the verdict a pull request waits for.
+            if sync:
+                _sync(repo, frozenset({report.receipt_id}))
             _schedule_verify(repo, report.entry)
+            if sync:
+                _sync(repo)
         return report.receipt_id
     except CaptureUnavailable as exc:
         _log(f"{repo}: not recorded: {exc}")
