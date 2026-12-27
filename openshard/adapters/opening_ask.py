@@ -129,11 +129,11 @@ def _rank(text: str, *, meta: bool) -> int | None:
 
 def _record(buf: dict, name: str, text: str, at: str) -> None:
     from openshard.adapters import steering
-    from openshard.adapters.claude_hooks import sanitize_task_excerpt
+    from openshard.adapters.claude_hooks import naming_excerpt
 
     buf["prompt_count"] = 1
     buf["first_prompt_at"] = buf.get("first_prompt_at") or at
-    buf["task"] = buf.get("task") or sanitize_task_excerpt(name)
+    buf["task"] = buf.get("task") or naming_excerpt(name)
     steering.note_opening_ask(buf, steering.prompt_facts(text), at)
 
 
