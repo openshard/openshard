@@ -19,6 +19,10 @@ target, when it ended, how long it took and how it ended.
 Arguments, file contents, search text, web addresses and output are never
 sent. A path outside the repository is left out.
 
+For Claude Code, the time is the one it reports for each call, without the
+time spent on a permission prompt, and a call made by a sub-agent names it.
+Older Claude Code versions report neither, so both stay empty.
+
 ## What it leaves out
 
 - At most 200 calls are listed. `total` counts every call.

@@ -30,6 +30,9 @@ SUBAGENT_COST_FIELD = "subagent_cost"
 # Hook-attribute keys the shared subagent fold already reads (``claude_hooks._SUBAGENT_ATTR_KEYS``).
 ATTR_CHILD_ID = "child_subagent_id"
 ATTR_CHILD_ROLE = "child_role"
+# The subagent that made one tool call (Claude Code's ``agent_id`` on a tool hook).
+ATTR_CALL_SUBAGENT = "subagent_id"
+MAX_CALL_MS = 604_800_000
 
 _AGENT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$")
 _AGENT_TYPE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_. :-]{0,63}$")
@@ -57,6 +60,28 @@ def claude_subagent_attrs(event: str, data: Mapping[str, Any]) -> dict[str, Any]
     if (agent_type := _agent_type(data.get("agent_type"))) is not None:
         attrs[ATTR_CHILD_ROLE] = agent_type
     return attrs
+
+
+def claude_tool_attrs(event: str, data: Mapping[str, Any]) -> dict[str, Any]:
+    """What a Claude Code tool hook says about the call itself: how long it took and which subagent made it.
+
+    ``duration_ms`` is Claude Code's own figure (permission prompts and hooks
+    excluded), never worked out from other times. A malformed value is left out.
+    """
+    if event not in ("PostToolUse", "PostToolUseFailure"):
+        return {}
+    attrs: dict[str, Any] = {}
+    duration = data.get("duration_ms")
+    if isinstance(duration, int | float) and not isinstance(duration, bool) and 0 <= duration <= MAX_CALL_MS:
+        attrs["duration_ms"] = round(duration)
+    if (agent_id := _agent_id(data.get("agent_id"))) is not None:
+        attrs[ATTR_CALL_SUBAGENT] = agent_id
+    return attrs
+
+
+def call_subagent(metadata: Mapping[str, Any]) -> str | None:
+    """The subagent id a stored tool Event names, or None."""
+    return _agent_id(metadata.get(ATTR_CALL_SUBAGENT))
 
 
 def _clean_edges(raw: object) -> list[dict[str, Any]]:
