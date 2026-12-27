@@ -360,7 +360,7 @@ _MAX_ATTRS = 12  # small scalar facts one payload may carry (see _clean_attrs)
 _ATTR_KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 # Which ``HookPayload.attrs`` reach an Event's metadata, per event family
 # (``sanitize_metadata`` keeps at most ten keys, so each list is short).
-_TOOL_ATTR_KEYS: tuple[str, ...] = ("duration_ms", "tool_status", "tool_call_id", "turn_id")
+_TOOL_ATTR_KEYS: tuple[str, ...] = ("duration_ms", "tool_status", "tool_call_id", "turn_id", "subagent_id")
 # v0.4.4 change attribution (see _snapshot_baseline / _classify_changed_files).
 _BASELINE_MAX_PATHS = 500  # dirty/untracked paths remembered at session start
 _GIT_DIFF_MAX_FILES = 200  # git diff rows examined at fold (pre-existing ones are then excluded)
@@ -713,7 +713,7 @@ def extract_hook_payload(data: Mapping[str, Any], *, event_override: str | None 
         effort_level=_effort_level(data.get("effort", {}).get("level"))
         if isinstance(data.get("effort"), dict) else None,
         permission_mode=_permission_mode(data.get("permission_mode")),
-        attrs=task_edges.claude_subagent_attrs(event, data),
+        attrs=task_edges.claude_subagent_attrs(event, data) or task_edges.claude_tool_attrs(event, data),
     )
 
 

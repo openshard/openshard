@@ -17,8 +17,9 @@ from collections import Counter
 from datetime import datetime, timedelta
 from typing import Any
 
+from openshard.history.task_edges import MAX_CALL_MS, call_subagent
+
 CAP = 200
-_MAX_DURATION_MS = 604_800_000
 _TOOL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:/ -]{0,79}$")
 _PROGRAM_RE = re.compile(r"^[A-Za-z0-9_.+-]{1,40}(?: [a-z][a-z-]{0,20})?$")
 _STAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$")
@@ -84,11 +85,12 @@ def _call(event: object) -> dict[str, Any] | None:
     at = event.get("occurred_at")
     ended = at if isinstance(at, str) and _STAMP_RE.match(at) else None
     raw = metadata.get("duration_ms")
-    duration = raw if isinstance(raw, int) and not isinstance(raw, bool) and 0 <= raw <= _MAX_DURATION_MS else None
+    duration = raw if isinstance(raw, int) and not isinstance(raw, bool) and 0 <= raw <= MAX_CALL_MS else None
     return {
         "tool": tool, "kind": kind, "target": _target(kind, tool, event.get("target")),
         "started_at": _started(ended, duration) if ended and duration is not None else None,
-        "ended_at": ended, "duration_ms": duration, "status": _status(event, kind, metadata), "subagent": None,
+        "ended_at": ended, "duration_ms": duration, "status": _status(event, kind, metadata),
+        "subagent": call_subagent(metadata),
     }
 
 

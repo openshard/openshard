@@ -12,7 +12,7 @@ import pytest
 from openshard.adapters import claude_turn_receipts, github_rest
 from openshard.adapters.claude_hooks import handle_claude_hook
 from openshard.adapters.command_target import command_target
-from openshard.history import tool_calls
+from openshard.history import task_edges, tool_calls
 from openshard.history.verification import VerificationCheck, _parse_check
 from openshard.sync import client, envelope, evidence, transport
 from openshard.sync.transport import SendResult
@@ -25,12 +25,12 @@ URL = "https://github.com/acme/app/pull/7"
 SECRET = "hunter2-do-not-send"
 
 
-def _capture(repo: Path, **extra) -> dict:
+def _capture(repo: Path, hook: str = "PostToolUse", **extra) -> dict:
     """One Claude session: a prompt, a shell call holding a secret, a file read, and the end."""
     start, prompt, stop, end = _claude_docs(repo, SID1)
-    shell = {**stop, "hook_event_name": "PostToolUse", "tool_name": "Bash",
+    shell = {**stop, "hook_event_name": hook, "tool_name": "Bash",
              "tool_input": {"command": f'cd "{repo}" && git status {SECRET}'}, "tool_response": {"stdout": SECRET}}
-    read = {**shell, "tool_name": "Read", "tool_input": {"file_path": str(repo / "README.md")}}
+    read = {**shell, "hook_event_name": "PostToolUse", "tool_name": "Read", "tool_input": {"file_path": str(repo / "README.md")}}
     for doc in (start, prompt, shell, read, stop, end):
         assert handle_claude_hook({**doc, **extra}, env={"CLAUDE_PROJECT_DIR": str(repo)}).action != "error"
     return _lines(repo)[0]
@@ -86,6 +86,23 @@ def test_an_agent_that_reports_durations_gets_start_times():
     block = tool_calls.tool_calls_block(_entry([_event(5, duration_ms=1500)]))
     assert block["calls"][0]["started_at"] == "2026-12-25T10:00:03.500Z"
     assert block["timing_source"] == "agent_reported" and block["not_recorded"] == {}
+
+
+@pytest.mark.parametrize("event", ["PostToolUse", "PostToolUseFailure"])
+def test_claude_codes_own_duration_and_subagent_reach_the_receipt(repo: Path, event: str):
+    entry = _capture(repo, duration_ms=1026, agent_id="aee2a8ad14c3f5a26", hook=event)
+    doc = envelope.build_envelope(entry, 0, core_version="0.0.0")
+    jsonschema.validate(doc, SCHEMA)
+    block = doc["receipt"]["tool_calls"]
+    call = next(c for c in block["calls"] if c["kind"] == "shell")
+    assert (call["duration_ms"], call["subagent"]) == (1026, "aee2a8ad14c3f5a26")
+    assert call["started_at"] < call["ended_at"]
+    assert block["timing_source"] == "agent_reported" and block["not_recorded"] == {}
+
+
+@pytest.mark.parametrize("bad", [-1, True, "900", None, float("inf"), float("nan"), 10**12])
+def test_a_malformed_duration_or_subagent_is_left_out(bad: object):
+    assert task_edges.claude_tool_attrs("PostToolUse", {"duration_ms": bad, "agent_id": "a b/../c"}) == {}
 
 
 def test_calls_past_the_cap_are_counted_and_not_listed():
