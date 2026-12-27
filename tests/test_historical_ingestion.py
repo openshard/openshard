@@ -1034,3 +1034,13 @@ class TestCli:
         result = CliRunner().invoke(cli, ["--help"])
         integrations = result.output.split("Integrations:")[1].split("Advanced:")[0]
         assert "ingest" in integrations
+
+
+def test_a_claude_message_from_the_app_is_named_by_its_words_not_its_wrapper(tmp_path):
+    from openshard.ingest.parsers.claude_code import ClaudeCodeParser
+
+    wake = ('<wake reason="mention"><message trigger="true" from="human">Fix the &#34;No cost&#34; label</message></wake>')
+    path = tmp_path / "s.jsonl"
+    path.write_text(_claude_line(message={"role": "user", "content": wake}) + "\n", encoding="utf-8")
+    (session,) = _parse(ClaudeCodeParser(), path)
+    assert session.task == 'Fix the "No cost" label'

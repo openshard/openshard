@@ -27,6 +27,7 @@ from datetime import UTC, datetime
 from pathlib import PurePath
 from typing import BinaryIO
 
+from openshard.history.task_title import strip_transport_blocks
 from openshard.ingest.model import (
     OUTCOME_FAILED,
     OUTCOME_NOT_COMPLETED,
@@ -241,10 +242,10 @@ class ClaudeCodeParser:
         if rec.get("isMeta") is True or rec.get("isSidechain") is True:
             return
         text = _content_text(content)
-        if _is_prompt(text):
+        if text and _is_prompt(text):
             s.turns += 1
             if s.task is None:
-                s.task, s.task_ref = text, ref(lineno)
+                s.task, s.task_ref = strip_transport_blocks(text), ref(lineno)
 
     def _assistant(self, msg: dict, rec: dict, lineno: int, s: ParsedSession, calls: dict[str, ToolCall]) -> None:
         content = msg.get("content")

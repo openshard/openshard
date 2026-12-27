@@ -446,9 +446,11 @@ def build_transcript_import_entry(
     from openshard.history.receipt_identity import RECEIPT_ID_FIELD
     from openshard.history.shard_contract import _make_shard_id
     from openshard.history.shard_schema import SHARD_SCHEMA_VERSION, coerce_shard_entry
-    from openshard.history.task_title import derive_task_title
+    from openshard.history.task_title import derive_task_title, strip_transport_blocks
 
-    task = _sanitize_task(facts.first_prompt or "", placeholder="Claude Code session (transcript reconstruction)")
+    # The same words a hooked prompt leaves: Claude's app wraps and escapes what a person said.
+    asked = strip_transport_blocks(facts.first_prompt or "")
+    task = _sanitize_task(asked, placeholder="Claude Code session (transcript reconstruction)")
     started = facts.started_at or ""
     files = _files_detail(facts)
     failures = sum(1 for use in facts.tool_uses if use.failed)
