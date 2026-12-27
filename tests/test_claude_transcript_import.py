@@ -215,3 +215,17 @@ def test_cli_dry_run_reports_and_write_records(tmp_path):
     assert payload["status"] == "written" and payload["entry"]["capture"]["status"] == "reconstructed"
     result = runner.invoke(cli, ["import", "claude-transcript", str(transcript), "--repo", str(repo), "--write"])
     assert result.exit_code == 0 and "already has a Receipt here" in result.output
+
+
+def test_a_message_from_claudes_app_is_named_by_its_words_not_its_wrapper(tmp_path):
+    from openshard.adapters.claude_transcript_import import (
+        TranscriptFacts,
+        build_transcript_import_entry,
+    )
+
+    wake = ('<wake reason="mention" current-time="2026-12-27T09:00:00Z"><thread ts="t"><message trigger="true" from="human">'
+            "Fix the &#34;No cost&#34; label &lt;b&gt;now&lt;/b&gt;</message></thread></wake>")
+    facts = TranscriptFacts(path=tmp_path / "s.jsonl", session_id="s", sha256="0" * 64, first_prompt=wake)
+    entry = build_transcript_import_entry(facts, repo_path=tmp_path)
+    assert entry["task_title"] == 'Fix "No cost" label now'
+    assert "&#34;" not in entry["task"] and "<wake" not in entry["task"]
