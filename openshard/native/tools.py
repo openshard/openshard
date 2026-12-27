@@ -5,6 +5,7 @@ import subprocess
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from itertools import islice
 from pathlib import Path
 
 from openshard.security.paths import UnsafePathError, resolve_safe_repo_path
@@ -190,6 +191,18 @@ def _exec_list_files(repo_root: Path, subdir: str = ".") -> NativeToolResult:
     return NativeToolResult(tool_name="list_files", ok=True, output=output)
 
 
+def _matching_lines(root: Path, query_lower: str) -> Iterator[str]:
+    for dirpath, prefix, names in _walk(root, root, _IGNORE_SUFFIXES | _BINARY_SUFFIXES):
+        for name in names:
+            try:
+                lines = _lines_to_search(os.path.join(dirpath, name), query_lower)
+            except OSError:
+                continue
+            for lineno, line in enumerate(lines, start=1):
+                if query_lower in line.lower():
+                    yield f"{prefix}{name}:{lineno}:{line.rstrip()}"
+
+
 def _exec_search_repo(
     repo_root: Path,
     query: str,
@@ -209,32 +222,14 @@ def _exec_search_repo(
         max_matches_int = 50
     max_matches_int = max(1, max_matches_int)
 
-    query_lower = query.strip().lower()
-    repo_resolved = repo_root.resolve()
-    matches: list[str] = []
-    truncated = False
-
-    for dirpath, prefix, names in _walk(repo_resolved, repo_resolved, _IGNORE_SUFFIXES | _BINARY_SUFFIXES):
-        for name in names:
-            try:
-                lines = _lines_to_search(os.path.join(dirpath, name), query_lower)
-            except OSError:
-                continue
-            for lineno, line in enumerate(lines, start=1):
-                if query_lower in line.lower():
-                    matches.append(f"{prefix}{name}:{lineno}:{line.rstrip()}")
-                    if len(matches) >= max_matches_int:
-                        truncated = True
-                        break
-            if truncated:
-                break
+    matches = list(islice(_matching_lines(repo_root.resolve(), query.strip().lower()), max_matches_int))
 
     output = compact_tool_result("\n".join(matches))
     return NativeToolResult(
         tool_name="search_repo",
         ok=True,
         output=output,
-        metadata={"matches": len(matches), "truncated": truncated},
+        metadata={"matches": len(matches), "truncated": len(matches) >= max_matches_int},
     )
 
 

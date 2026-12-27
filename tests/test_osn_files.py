@@ -25,7 +25,6 @@ def _by_path_objects(root: Path) -> list[str]:
 
 def _search_every_line(root: Path, query: str, max_matches: int) -> tuple[str, dict]:
     matches: list[str] = []
-    truncated = False
     skipped = tools._IGNORE_SUFFIXES | tools._BINARY_SUFFIXES
     for dirpath, dirnames, filenames in os.walk(root.resolve()):
         dirnames[:] = [d for d in dirnames if d not in tools._IGNORE_DIRS]
@@ -40,11 +39,8 @@ def _search_every_line(root: Path, query: str, max_matches: int) -> tuple[str, d
             for number, line in enumerate(text.splitlines(), start=1):
                 if query.strip().lower() in line.lower():
                     matches.append(f"{full.relative_to(root.resolve())}:{number}:{line.rstrip()}")
-                    if len(matches) >= max_matches:
-                        truncated = True
-                        break
-            if truncated:
-                break
+    truncated = len(matches) >= max_matches
+    matches = matches[:max_matches]
     return tools.compact_tool_result("\n".join(matches)), {"matches": len(matches), "truncated": truncated}
 
 

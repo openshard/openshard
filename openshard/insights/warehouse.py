@@ -29,6 +29,7 @@ if TYPE_CHECKING:
 
 _INSERT_CHUNK_ROWS = 100  # rows bound value by value in one statement
 _JSON_CHUNK_ROWS = 1000  # rows sent as one JSON text
+_CREATED_AT = 2  # where created_at stands in a row of the receipts table
 
 
 def _number(value: object) -> float | None:
@@ -45,7 +46,20 @@ def _count(value: object) -> int | None:
 
 
 def _text(value: object) -> str | None:
-    return value.strip() if isinstance(value, str) and value.strip() else None
+    if not isinstance(value, str) or not value.strip():
+        return None
+    # Half of a cut-off emoji is not valid text, and DuckDB refuses it.
+    return value.strip().encode("utf-8", "replace").decode("utf-8")
+
+
+def _drop_bad_dates(conn: duckdb.DuckDBPyConnection, rows: list[tuple[Any, ...]], column: int) -> list[tuple[Any, ...]]:
+    """*rows* with a date DuckDB cannot read made unknown: one bad date must not stop every other Receipt."""
+    dates = json.dumps(sorted({row[column] for row in rows if row[column] is not None}))
+    bad = {value for (value,) in conn.execute(
+        "SELECT v FROM (SELECT unnest(from_json_strict(?, '[\"VARCHAR\"]')) AS v) WHERE TRY_CAST(v AS TIMESTAMP) IS NULL",
+        [dates],
+    ).fetchall()}
+    return [(*row[:column], None, *row[column + 1:]) if row[column] in bad else row for row in rows] if bad else rows
 
 
 def _dict(value: object) -> dict[str, Any]:
@@ -235,7 +249,7 @@ class ReceiptWarehouse:
             learning = _dict(entry.get("learning"))
             adaptive = _dict(control_evidence_view(entry).get("adaptive_routing"))
             routing_applied = outcome.record_mode == "applied" or adaptive.get("applied") is True
-            model = outcome.final_model or _text(entry.get("execution_model"))
+            model = _text(outcome.final_model) or _text(entry.get("execution_model"))
             if model is None:
                 shown = _text(projected.get("model"))
                 model = shown if shown not in {"Unknown", "Not recorded"} else None
@@ -302,7 +316,7 @@ class ReceiptWarehouse:
                 if rid and decision:
                     policy_rows.append((rid, decision, area))
 
-        _insert_rows(self.conn, "receipts", receipt_rows)
+        _insert_rows(self.conn, "receipts", _drop_bad_dates(self.conn, receipt_rows, _CREATED_AT))
         _insert_rows(self.conn, "files", file_rows)
         _insert_rows(self.conn, "checks", check_rows)
         _insert_rows(self.conn, "policies", policy_rows)

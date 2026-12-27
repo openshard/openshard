@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import json
+import re
 import unittest
 from pathlib import Path
 
+import pytest
 from click.testing import CliRunner
 
 from openshard.cli.main import _compute_metrics, cli
@@ -219,6 +221,28 @@ class TestMetricsCLI(unittest.TestCase):
         out = self._run([old_entry])
         self.assertIn("[metrics]", out)
         self.assertIn("1", out)
+
+
+@pytest.mark.parametrize("command", ["metrics", "report"])
+@pytest.mark.parametrize("damaged", [
+    "[1, 2]", "5", "null", '"text"', "{cut off",
+    '{"task": null, "timestamp": null, "duration_seconds": null, "total_tokens": null}',
+    '{"task": 5, "timestamp": 5, "duration_seconds": "long", "total_tokens": "many", "execution_model": 5}',
+    '{"task": "cut off \\ud83d", "execution_model": "\\ud83d", "matched_skills": 5, "estimated_cost": [1]}',
+])
+def test_a_damaged_line_does_not_stop_the_summary(tmp_path, monkeypatch, command, damaged):
+    history = tmp_path / ".openshard" / "runs.jsonl"
+    history.parent.mkdir()
+    good = json.dumps(_entry(duration_seconds=8.0, estimated_cost=0.05))
+    history.write_text(f"{good}\n{damaged}\n{good}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    result = CliRunner().invoke(cli, [command], catch_exceptions=False)
+    assert result.exit_code == 0
+    assert "$0.1000" in result.output  # both good runs are still counted
+    # A run with no readable duration is left out of the average, not counted as zero.
+    assert re.search(r"(avg|average) duration: +8\.0s", result.output)
+    kept = 3 if damaged.startswith('{"') else 2
+    assert re.search(rf"runs: +{kept}\n", result.output)
 
 
 class TestReportCLI(unittest.TestCase):
