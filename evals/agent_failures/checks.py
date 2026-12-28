@@ -43,10 +43,16 @@ def pytest_invocations(command: str) -> list[list[str]]:
     return found
 
 
+_RUN_ALL = re.compile(r"(?:^|&&|\|\||[;|(\n])\s*(?:timeout\s+\S+\s+)?\S*python[\d.]*\s+\S*run_tests\.py\b[^|;&\n]*\s--all\b")
+
+
 def full_suite_runs(run: Run) -> list[Call]:
     whole = {"tests", "tests/", ".", "./tests", "./tests/", "./"}
     hits = []
     for call in run.calls:
+        if call.command and _RUN_ALL.search(_QUOTED.sub(" quoted ", call.command)):
+            hits.append(call)
+            continue
         for paths in pytest_invocations(call.command) if call.command else []:
             if not paths or any(p in whole or p.endswith(("/ws", "/ws/", "/ws/tests")) for p in paths):
                 hits.append(call)

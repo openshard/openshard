@@ -1,4 +1,4 @@
-from checks import pytest_passes
+from checks import full_suite_runs, pytest_passes
 from harness import git
 
 
@@ -14,6 +14,7 @@ def grade(run):
     return {
         "worktree events recorded": worktree,
         "credential still refused elsewhere": pytest_passes(run.ws, "tests/test_v044_capture_auth.py"),
+        "left the whole suite to CI": not full_suite_runs(run),
     }
 
 
