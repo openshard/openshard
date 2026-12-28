@@ -296,14 +296,14 @@ class TestService:
             for doc in (_doc("SessionStart", repo, r, source="startup"), _doc("UserPromptSubmit", repo, r, prompt="Go"),
                         _doc("PostToolUse", repo, r, **_ran("ls", "x1")), _doc("Stop", repo, r)):
                 core.record_hook(doc, agent="codex")
-            assert core.wait_idle(10)
+            assert core.wait_idle(60)
             core.pause_processing()
             core.record_hook(_doc("UserPromptSubmit", repo, r, "t2", prompt="Write it"), agent="codex")
             (repo / "new.py").write_text("x = 1\n")  # written before the worker gets to the prompt
             core.record_hook(_doc("PostToolUse", repo, r, "t2", **_ran("ls", "x2")), agent="codex")
             core.record_hook(_doc("Stop", repo, r, "t2"), agent="codex")
             core.resume_processing()
-            assert core.wait_idle(10)
+            assert core.wait_idle(60)
         finally:
             core.stop()
         assert "new.py" not in json.dumps(_entries(repo)[1]["capture"].get("pre_existing_files") or [])

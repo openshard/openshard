@@ -58,6 +58,13 @@ def _commit(repo: Path, message: str, author: str = "Head Hana") -> str:
     return _git(repo, "rev-parse", "HEAD")
 
 
+@pytest.fixture(autouse=True)
+def _time_for_git(monkeypatch):
+    """These tests check what git found. The product stops after BUDGET_SECONDS and leaves the rest unknown, which
+    a slow machine reaches; ``TestBudget`` covers that limit with budgets of its own."""
+    monkeypatch.setitem(mc.check.__kwdefaults__, "budget", 120.0)
+
+
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
     root = tmp_path / "widget"
