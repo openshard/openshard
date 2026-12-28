@@ -308,6 +308,25 @@ def _collect_garbage_less_often() -> None:
     gc.set_threshold(*_GC_THRESHOLDS)
 
 
+def _run_cli(argv: list[str]) -> None:
+    """Run the full CLI. A hook command this version can't parse must not stop the agent.
+
+    Click exits 2 on a usage error, and to Claude Code a hook that
+    exits 2 means "block this". So settings written by a newer Openshard made an
+    older one drop every message. Exit 1 shows the same error and blocks nothing,
+    and still tells a caller that probes for a command that it is missing.
+    ``control hook`` is left alone: it exists to stop things.
+    """
+    from openshard.cli.main import cli
+
+    try:
+        cli()
+    except SystemExit as exc:
+        if exc.code == 2 and (argv[:1] == ["hooks"] or argv[:2] == ["learn", "hook"]):
+            raise SystemExit(1) from None
+        raise
+
+
 def main() -> None:
     _harden_stdio_encoding()
     if sys.argv[1:] == ["--version"]:
@@ -320,9 +339,7 @@ def main() -> None:
     if _try_fast_path(sys.argv[1:]) or _try_git_hook(sys.argv[1:]) or _try_commit_capture(sys.argv[1:]):
         return
     _collect_garbage_less_often()
-    from openshard.cli.main import cli
-
-    cli()
+    _run_cli(sys.argv[1:])
 
 
 if __name__ == "__main__":
