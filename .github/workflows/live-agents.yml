@@ -1,14 +1,12 @@
 name: Live agent check
 
 # Gives the newest Claude Code small jobs and checks that its Receipts are
-# right: see evals/live_capture/README.md. It spends real tokens (about one
-# cent a run), so it only runs when somebody starts it. To run it every night,
-# add this under "on":
-#
-#   schedule:
-#     - cron: "17 3 * * *"
+# right: see evals/live_capture/README.md. It spends real tokens, about one
+# cent a run.
 
 on:
+  schedule:
+    - cron: "17 3 * * *"
   workflow_dispatch:
 
 permissions:
