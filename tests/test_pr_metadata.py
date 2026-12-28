@@ -52,7 +52,7 @@ SCRIPT
 })().then(() => console.log(added));
 """.replace("BODY", json.dumps(BODY)).replace("SCRIPT", HYGIENE["jobs"]["check"]["steps"][0]["with"]["script"])
     result = subprocess.run(["node", "-e", harness], text=True, capture_output=True, encoding="utf-8",
-                            input=json.dumps({"head": head, "assigned": assigned}), timeout=10)
+                            input=json.dumps({"head": head, "assigned": assigned}), timeout=60)
     assert result.returncode == (0 if valid else 1), result.stderr
     assert result.stdout.strip() == str(added).lower()
 
@@ -89,7 +89,7 @@ def test_gate_format(title, body, valid):
 const core = {setFailed: message => {console.error(message); process.exitCode = 1;}};
 """
     result = subprocess.run(["node", "-e", harness + SCRIPT], text=True, capture_output=True,
-                            input=json.dumps({"title": title, "body": body}), timeout=10)
+                            input=json.dumps({"title": title, "body": body}), timeout=60)
     assert result.returncode == (0 if valid else 1), result.stderr
     assert "Error:" not in result.stderr
 

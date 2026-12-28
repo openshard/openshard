@@ -91,7 +91,8 @@ def test_a_push_starts_the_job():
 
 def run(body, sender="User", minutes=0, queued=0):
     event = json.dumps({"body": body, "sender": sender, "minutes": minutes, "queued": queued})
+    # The limit only stops a script that never ends. Starting Node can take over 10 seconds on a busy Windows machine.
     result = subprocess.run(["node", "-e", HARNESS % SCRIPT], input=event, text=True,
-                            capture_output=True, encoding="utf-8", timeout=10)
+                            capture_output=True, encoding="utf-8", timeout=60)
     assert result.returncode == 0, result.stderr
     return json.loads(result.stdout)
