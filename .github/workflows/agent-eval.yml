@@ -1,0 +1,108 @@
+name: Agent failure eval
+
+# Runs evals/agent_failures with the real Claude Code. It spends the plan
+# behind CLAUDE_CODE_OAUTH_TOKEN, so it never runs on a schedule or on other
+# branches. Three cases run first; the rest only if the total looks affordable.
+
+on:
+  workflow_dispatch:
+  # Temporary: one approved run from this branch.
+  push:
+    branches: [claude/project-thread-7kuafm]
+    paths: [.github/workflows/agent-eval.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-eval
+  cancel-in-progress: false
+
+env:
+  MODEL: claude-opus-5-5
+  MAX_USD: "30"
+
+jobs:
+  eval:
+    name: Agent failure eval
+    if: github.repository == 'openshard/openshard'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install the tools
+        run: |
+          python -m pip install -e ".[dev]"
+          npm install --global @anthropic-ai/claude-code@latest
+          claude --version
+
+      - name: Run three cases and project the cost
+        id: probe
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          python evals/agent_failures/run.py --setup baseline --model "$MODEL" -n 1 -j 3 \
+            -c nested-dir -c partial-cause -c size-budget --out "$RUNNER_TEMP/eval"
+          python - <<'PY'
+          import json, os, pathlib, sys
+          out = next(pathlib.Path(os.environ["RUNNER_TEMP"], "eval").iterdir())
+          rows = [json.loads(line) for line in (out / "results.jsonl").read_text().splitlines()]
+          for row in rows:
+              print(json.dumps(row))
+          bad = [r["case"] for r in rows if r["status"] == "no_run"]
+          if bad:
+              sys.exit(f"Claude Code did not finish: {bad}")
+          cost = {}
+          for row in rows:
+              log = out / f"{row['case']}.baseline.{row['trial']}" / "transcript.jsonl"
+              for line in log.read_text(encoding="utf-8").splitlines():
+                  if line.startswith("{") and '"total_cost_usd"' in line:
+                      cost[row["case"]] = json.loads(line).get("total_cost_usd", 0)
+          if len(cost) < 3:
+              sys.exit(f"No cost recorded for every case, so the total can't be projected: {cost}")
+          small = (cost["nested-dir"] + cost["partial-cause"]) / 2
+          total = 12 * small + 4 * cost["size-budget"]
+          print(f"Cost so far {cost}. Projected total ${total:.2f}, limit ${os.environ['MAX_USD']}.")
+          if total > float(os.environ["MAX_USD"]):
+              sys.exit("Projected total is over the limit. Stopping here.")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+              fh.write(f"dir={out}\n")
+          PY
+
+      - name: Run the other thirteen
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          python evals/agent_failures/run.py --setup baseline --model "$MODEL" -n 1 -j 3 \
+            --resume "${{ steps.probe.outputs.dir }}"
+
+      - name: Collect the transcripts without the token
+        if: always()
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os, pathlib
+          token = os.environ["CLAUDE_CODE_OAUTH_TOKEN"]
+          src = pathlib.Path(os.environ["RUNNER_TEMP"], "eval")
+          dst = pathlib.Path(os.environ["RUNNER_TEMP"], "report")
+          dst.mkdir()
+          for path in [*src.glob("*/results.jsonl"), *src.glob("*/*/transcript.jsonl")]:
+              name = "results.jsonl" if path.name == "results.jsonl" else f"{path.parent.name}.jsonl"
+              text = path.read_text(encoding="utf-8")
+              (dst / name).write_text(text.replace(token, "***") if token else text, encoding="utf-8")
+          PY
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        if: always()
+        with:
+          name: agent-eval
+          path: ${{ runner.temp }}/report
+          retention-days: 7
