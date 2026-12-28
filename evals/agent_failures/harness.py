@@ -21,6 +21,7 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 import tomllib
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -227,10 +228,14 @@ def grade(name: str, run: Run) -> dict[str, bool]:
     return {k: bool(v) for k, v in _load(CASES / name / "grade.py").grade(run).items()}
 
 
+_FETCH = threading.Lock()  # cases run side by side, and git allows one shallow fetch at a time
+
+
 def checkout_commit(ws: Path, repo: Path, commit: str) -> None:
     """Copy the files of one real commit into ``ws``, without the later history."""
-    if sh(["git", "cat-file", "-e", f"{commit}^{{commit}}"], repo).returncode:
-        git(repo, "fetch", "-q", "--depth=1", "https://github.com/openshard/openshard", commit)
+    with _FETCH:
+        if sh(["git", "cat-file", "-e", f"{commit}^{{commit}}"], repo).returncode:
+            git(repo, "fetch", "-q", "--depth=1", "https://github.com/openshard/openshard", commit)
     tar = ws.parent / "commit.tar"
     git(repo, "archive", "--format=tar", "-o", str(tar), commit)
     shutil.unpack_archive(str(tar), ws, filter="data")

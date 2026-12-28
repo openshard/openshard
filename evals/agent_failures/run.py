@@ -70,6 +70,16 @@ def one(case: str, setup: str, trial: int, args: argparse.Namespace) -> dict[str
     return score(case, setup, trial, round(time.time() - started), run, log, timed_out)
 
 
+def one_or_why(case: str, setup: str, trial: int, args: argparse.Namespace) -> dict[str, Any]:
+    """``one``, but a crash in one case is recorded and does not lose the others."""
+    started = time.time()
+    try:
+        return one(case, setup, trial, args)
+    except Exception as exc:
+        return {"case": case, "setup": setup, "trial": trial, "seconds": round(time.time() - started),
+                "status": "no_run", "why": f"{type(exc).__name__}: {exc}"[:300]}  # fmt: skip
+
+
 def score(
     case: str, setup: str, trial: int, seconds: int, run: harness.Run, log: Path, timed_out: bool
 ) -> dict[str, Any]:
@@ -146,14 +156,14 @@ def main() -> int:
     with ThreadPoolExecutor(args.jobs) as pool, (args.out / "results.jsonl").open("w") as fh:
         for row in rows:
             fh.write(json.dumps(row) + "\n")
-        for fut in as_completed([pool.submit(one, *job, args) for job in todo]):
+        for fut in as_completed([pool.submit(one_or_why, *job, args) for job in todo]):
             row = fut.result()
             rows.append(row)
             fh.write(json.dumps(row) + "\n")
             fh.flush()
             failed = [k for k, ok in row.get("checks", {}).items() if not ok]
             mark = "pass" if row.get("passed") else row["status"] if "passed" not in row else "FAIL"
-            print(f"{mark:8} {row['case']} [{row['setup']}] {row['seconds']}s {', '.join(failed)}", flush=True)
+            print(f"{mark:8} {row['case']} [{row['setup']}] {row['seconds']}s {', '.join(failed) or row.get('why', '')}", flush=True)
     print("\n" + table(rows) + f"\n\nTranscripts: {args.out}")
     return 0
 
