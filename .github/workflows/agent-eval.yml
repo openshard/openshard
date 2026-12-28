@@ -1,15 +1,26 @@
 name: Agent failure eval
 
 # Runs evals/agent_failures with the real Claude Code. It spends the plan
-# behind CLAUDE_CODE_OAUTH_TOKEN, so it never runs on a schedule or on other
-# branches.
+# behind CLAUDE_CODE_OAUTH_TOKEN, so it only runs when a person starts it. All
+# sixteen cases once on Opus 5.5 cost about $4.40 at API prices (28 December 2026).
 
 on:
   workflow_dispatch:
-  # Temporary: one approved run from this branch.
-  push:
-    branches: [claude/project-thread-7kuafm]
-    paths: [.github/workflows/agent-eval.yml]
+    inputs:
+      setup:
+        description: Which instructions the agent gets
+        type: choice
+        options: [repo, baseline]
+        default: repo
+      model:
+        description: Model
+        default: claude-opus-5-5
+      cases:
+        description: Case names with spaces between them. Empty means all
+        default: ""
+      trials:
+        description: Tries of each case
+        default: "1"
 
 permissions:
   contents: read
@@ -17,9 +28,6 @@ permissions:
 concurrency:
   group: agent-eval
   cancel-in-progress: false
-
-env:
-  MODEL: claude-opus-5-5
 
 jobs:
   eval:
@@ -42,14 +50,17 @@ jobs:
           npm install --global @anthropic-ai/claude-code@latest
           claude --version
 
-      # nested-dir, partial-cause and size-budget ran in run 52289351696: about $0.73,
-      # which projects to about $4 for all sixteen.
-      - name: Run the other thirteen
+      - name: Run the cases
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          SETUP: ${{ inputs.setup }}
+          MODEL: ${{ inputs.model }}
+          CASES: ${{ inputs.cases }}
+          TRIALS: ${{ inputs.trials }}
         run: |
-          cases=$(ls evals/agent_failures/cases | grep -vxE 'nested-dir|partial-cause|size-budget' | sed 's/^/-c /')
-          python evals/agent_failures/run.py --setup baseline --model "$MODEL" -n 1 -j 3 $cases --out "$RUNNER_TEMP/eval"
+          args=(--setup "$SETUP" --model "$MODEL" -n "$TRIALS" -j 3 --out "$RUNNER_TEMP/eval")
+          for name in $CASES; do args+=(-c "$name"); done
+          python evals/agent_failures/run.py "${args[@]}"
           cat "$RUNNER_TEMP"/eval/*/results.jsonl
 
       - name: Show what each agent did

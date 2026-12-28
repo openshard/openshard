@@ -12,6 +12,8 @@ python evals/agent_failures/run.py --regrade DIR      # score saved runs again, 
 
 Run it from the development environment in `CONTRIBUTING.md`. It calls the `claude` command, so it uses the account Claude Code is signed in to. `ANTHROPIC_API_KEY` is dropped unless you pass `--allow-api-key`.
 
+Or run it on GitHub: **Actions, Agent failure eval, Run workflow**. It uses the plan behind the `CLAUDE_CODE_OAUTH_TOKEN` secret, and the log ends with each agent's commands and final message.
+
 ## What to edit
 
 | To change | Edit |

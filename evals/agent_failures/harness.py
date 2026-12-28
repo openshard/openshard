@@ -165,6 +165,9 @@ def build(name: str, setup: str, dest: Path) -> Path:
     if not (ws / ".git").exists():
         (ws / ".gitignore").write_text("__pycache__/\n.pytest_cache/\n*.log\n", encoding="utf-8")
         git(ws, "init", "-q", "-b", "main")
+    # A machine without a git identity would refuse the agent's commits.
+    git(ws, "config", "user.name", _GIT_ENV["GIT_AUTHOR_NAME"])
+    git(ws, "config", "user.email", _GIT_ENV["GIT_AUTHOR_EMAIL"])
     git(ws, "add", "-A")
     git(ws, "commit", "-q", "--allow-empty", "-m", "Initial import")
     if builder and hasattr(builder, "build"):
