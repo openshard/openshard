@@ -15,7 +15,7 @@ from click.testing import CliRunner
 from openshard.adapters import claude_user_hooks as uh
 from openshard.adapters.claude_hooks_install import HOOK_EVENTS
 from openshard.cli.main import cli
-from tests.capture_fixtures import _sealed, _wait_for, next_second
+from tests.capture_fixtures import _sealed, next_second
 
 EXE = "/opt/tools/bin/openshard"
 
@@ -354,6 +354,7 @@ def chat(tmp_path, monkeypatch, service):
 
     class Chat:
         alpha, beta = repos["alpha"], repos["beta"]
+        recorder = service.server.recorder
         sent = 0
 
         def says(self, output: int) -> None:
@@ -379,7 +380,10 @@ def chat(tmp_path, monkeypatch, service):
 
 
 def _finished(chat, *repos: Path) -> None:
-    _wait_for(lambda: all((rows := chat.receipts(repo)) and all(_sealed(row) for row in rows) for repo in repos), timeout=15)
+    """Each repository has its Receipts, all sealed, and the service has nothing left to apply. A repository's
+    provisional usage and commits change when its queued ``Stop`` is applied, so a sealed row alone is too early."""
+    assert chat.recorder.wait_idle(120)
+    assert all((rows := chat.receipts(repo)) and all(_sealed(row) for row in rows) for repo in repos)
 
 
 def test_a_chat_that_commits_in_two_repositories_is_priced_once_and_links_both_commits(chat):
