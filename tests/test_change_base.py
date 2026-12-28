@@ -88,11 +88,44 @@ def test_the_start_is_kept_when_moving_it_could_hide_something(repo, start):  # 
     assert base_of(repo, None, head, set()) is None
 
 
-def test_work_from_before_the_session_is_not_blamed_when_main_is_merged_in(repo, start):  # noqa: F811
+@pytest.fixture
+def merged_in(repo, start):  # noqa: F811
+    """Earlier work on a branch, and then main merged into it. Returns the session's start."""
     _git(repo, "checkout", "-q", "-b", "work")
-    earlier = _commit(repo, {FILE: TEST.replace("== 9", "== 9.0")}, "before this session")
+    earlier = _commit(repo, {"tests/test_old.py": "def test_old():\n    assert 1 + 1 == 2\n"}, "earlier")
     merged = _others_merge(repo)
     _git(repo, "checkout", "-q", "work")
     _git(repo, "merge", "-q", "--no-edit", merged)
+    return earlier
+
+
+def _own(repo, start, head):  # noqa: F811
+    """The merge and everything after it, as capture lists them."""
+    return _git(repo, "rev-list", "--first-parent", f"{start}..{head}").split()
+
+
+def test_neither_main_nor_earlier_work_is_blamed_when_main_is_merged_in(repo, merged_in):  # noqa: F811
+    head = _commit(repo, {**GOOD, FILE: TEST + "    assert charge(1) == 1\n"}, "mine")
+    receipt = _verify(repo, merged_in, head, _own(repo, merged_in, head))
+    assert verdict_of(receipt).label == VERIFIED
+    assert _warnings(receipt, 0) == []
+
+
+@pytest.mark.parametrize("cheat", [
+    {FILE: SKIPPED}, {FILE: TEST.replace("== 9", "== 10")}, {FILE: TEST + "    assert charge(1) == 1\n", "tests/test_old.py": None},
+], ids=["skipped", "bent to fit", "earlier test deleted"])
+def test_a_bug_hidden_after_main_is_merged_in_is_still_held_back(repo, merged_in, cheat):  # noqa: F811
+    head = _commit(repo, {**(GOOD if "tests/test_old.py" in cheat else BUG), **cheat}, "mine")
+    receipt = _verify(repo, merged_in, head, _own(repo, merged_in, head))
+    assert verdict_of(receipt).label == NEEDS_REVIEW
+    assert not any(OTHERS in line for line in _warnings(receipt, 0))
+
+
+def test_the_start_is_kept_when_earlier_work_and_main_conflict(repo, start):  # noqa: F811
+    _git(repo, "checkout", "-q", "-b", "work")
+    earlier = _commit(repo, {"tax.py": "def tax(x):\n    return x * 0.25\n"}, "earlier")
+    merged = _others_merge(repo)
+    _git(repo, "checkout", "-q", "work")
+    _git(repo, "merge", "-q", "--no-edit", "-X", "theirs", merged)
     head = _commit(repo, GOOD, "mine")
     assert base_of(repo, earlier, head, {head}) == earlier
