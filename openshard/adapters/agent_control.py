@@ -5,7 +5,8 @@ install claude`` or ``codex``): it answers the agent's ``PreToolUse`` with
 ``deny`` or ``ask`` when an organisation rule applies, and with nothing
 otherwise. It never answers ``allow``, which would skip the agent's own prompt.
 Codex cannot be answered ``ask`` (it ignores the answer and runs the step), so
-for Codex everything that needs a person is refused, with the reason.
+for Codex everything that needs a person is refused, with the reason. When the
+rules can't be read at all, every step is refused, for both agents.
 
 Each answer is one line in ``.openshard/control/`` and becomes
 ``capture.agent_control`` on the Receipt. The block says what Openshard told
@@ -39,7 +40,8 @@ from openshard.sync.policies import (
     organisation_permissions,
 )
 
-UNAVAILABLE_REASON = "your organisation's rules could not be read, so Openshard can't check this"
+UNAVAILABLE_REASON = ("your organisation's rules could not be read, so every edit and command here is stopped. "
+                      "The user needs to fix this: `openshard control status` in their own terminal says how")
 
 
 def decide(
@@ -50,7 +52,7 @@ def decide(
     try:
         state = current_policy(env)
     except PolicyUnavailable:
-        return make_ask("policy_check", None, UNAVAILABLE_REASON, source="organisation_policy"), None
+        return make_deny("policy_check", None, UNAVAILABLE_REASON, source="organisation_policy", severity="high"), None
     rules = organisation_permissions(state)
     return evaluate_tool_call(payload.get("tool_name"), payload.get("tool_input"), cwd, rules, deadline), state
 

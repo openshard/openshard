@@ -14,7 +14,6 @@ class _Agent(NamedTuple):
     name: str
     settings: str
     matcher: str
-    extra: dict[str, str]  # per-hook settings this agent has and the other does not
 
     @property
     def key(self) -> str:
@@ -25,10 +24,13 @@ class _Agent(NamedTuple):
         return f"openshard control hook {self.key}"
 
 
+# onFailure: a hook that cannot start or times out stops the step instead of letting it through.
+# Claude Code reads it from 2.1.295; older versions ignore it.
+_ON_FAILURE = {"onFailure": "block"}
+
 AGENTS = {a.key: a for a in (
-    _Agent("Claude Code", ".claude/settings.local.json", "Bash|PowerShell|Monitor|Edit|Write|MultiEdit|NotebookEdit", {}),
-    # onFailure: a hook that cannot start or times out stops the step instead of letting it through.
-    _Agent("Codex", ".codex/hooks.json", "Bash|apply_patch", {"onFailure": "block"}),
+    _Agent("Claude Code", ".claude/settings.local.json", "Bash|PowerShell|Monitor|Edit|Write|MultiEdit|NotebookEdit"),
+    _Agent("Codex", ".codex/hooks.json", "Bash|apply_patch"),
 )}
 
 
@@ -62,7 +64,7 @@ def configure(root: Path, key: str = "claude", *, remove: bool = False) -> bool:
     if not isinstance(groups, list) or any(not isinstance(g, dict) or not isinstance(g.get("hooks"), list) for g in groups):
         raise click.ClickException(f"{path} has a hooks layout Openshard does not know; it was left unchanged.")
     ours = {"matcher": agent.matcher,
-            "hooks": [{"type": "command", "command": agent.command, "timeout": 10, **agent.extra}]}
+            "hooks": [{"type": "command", "command": agent.command, "timeout": 10, **_ON_FAILURE}]}
     kept = [{**g, "hooks": rest} for g in groups if (rest := [h for h in g["hooks"] if not _is_ours(h, agent)])]
     wanted = kept if remove else [*kept, ours]
     if wanted == groups:
@@ -80,6 +82,15 @@ def configure(root: Path, key: str = "claude", *, remove: bool = False) -> bool:
 
 def installed(root: Path, key: str = "claude") -> bool:
     return _group(root, key) is not None
+
+
+def _stops_on_failure(root: Path, key: str) -> bool:
+    """False for a hook installed before it asked to stop the step when the check itself can't run."""
+    from openshard.adapters.claude_hooks_install import _read_settings
+
+    groups = (_read_settings(root / AGENTS[key].settings)[0] or {})["hooks"]["PreToolUse"]
+    return all(h.get("onFailure") == "block" for g in groups if isinstance(g, dict)
+               for h in g.get("hooks") or [] if _is_ours(h, AGENTS[key]))
 
 
 def _group(root: Path, key: str) -> int | None:
@@ -102,8 +113,15 @@ def _state(root: Path, key: str) -> str:
 
         if not codex_hook_approved(root, "PreToolUse", group):
             return "installed, but not approved in Codex yet, so nothing is stopped. Open Codex here and run /hooks"
+    if not _stops_on_failure(root, key):
+        return f"on, but steps go through if the check can't start. Run `openshard control install {key}` again"
     return "on"
 
+
+_HOW_TO_FIX = {
+    "platform_login_unreadable": "your saved login is damaged. Run `openshard login` again.",
+    "platform_sync_disabled": "OPENSHARD_PLATFORM_SYNC is off, so there is no way to fetch them. Remove it.",
+}
 
 _AGENT = click.argument("agent", type=click.Choice(list(AGENTS)))
 
@@ -146,8 +164,10 @@ def control_status() -> None:
         click.echo(f"{agent.name}: {_state(root, key)}")
     try:
         state = current_policy()
-    except PolicyUnavailable:
-        click.echo("Rules: could not be read. Claude Code will ask you before each edit or command, and Codex's are refused.")
+    except PolicyUnavailable as exc:
+        click.echo("Rules: could not be read, so an agent that is on here is stopped at every edit and command.")
+        click.echo("  To fix it: " + _HOW_TO_FIX.get(str(exc), "check your internet connection, then try again."))
+        click.echo("  To work without your rules, run `openshard control uninstall` with the agent's name.")
         return
     if state is None or not state.applied:
         click.echo("Rules: none. " + ("Connect with `openshard login`." if state is None else "Add some in Settings, Policies."))

@@ -258,6 +258,22 @@ def resolve_link(env: dict | os._Environ | None = None) -> PlatformLink | None:
     return link_from_env(env) or load_link(env)
 
 
+def link_unreadable(env: dict | os._Environ | None = None) -> bool:
+    """A login was set up here but can't be read, so ``resolve_link``'s None does not mean "never linked"."""
+    if resolve_link(env) is not None:
+        return False
+    source = os.environ if env is None else env
+    if all(source.get(name) for name in (ENDPOINT_ENV, ORG_ENV, API_KEY_ENV)):
+        return True
+    try:
+        config_path(env).lstat()
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError:
+        pass
+    return True
+
+
 def resolve_sync_link(env: dict | os._Environ | None = None) -> PlatformLink | None:
     """The link Receipts and evidence sync over: ``resolve_link``, else this Replicas workspace. Never raises."""
     return resolve_link(env) or link_from_replicas(env)
