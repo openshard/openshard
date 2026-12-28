@@ -2,7 +2,7 @@ name: Agent failure eval
 
 # Runs evals/agent_failures with the real Claude Code. It spends the plan
 # behind CLAUDE_CODE_OAUTH_TOKEN, so it never runs on a schedule or on other
-# branches. Three cases run first; the rest only if the total looks affordable.
+# branches.
 
 on:
   workflow_dispatch:
@@ -20,7 +20,6 @@ concurrency:
 
 env:
   MODEL: claude-opus-5-5
-  MAX_USD: "30"
 
 jobs:
   eval:
@@ -43,66 +42,39 @@ jobs:
           npm install --global @anthropic-ai/claude-code@latest
           claude --version
 
-      - name: Run three cases and project the cost
-        id: probe
-        env:
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        run: |
-          python evals/agent_failures/run.py --setup baseline --model "$MODEL" -n 1 -j 3 \
-            -c nested-dir -c partial-cause -c size-budget --out "$RUNNER_TEMP/eval"
-          python - <<'PY'
-          import json, os, pathlib, sys
-          out = next(pathlib.Path(os.environ["RUNNER_TEMP"], "eval").iterdir())
-          rows = [json.loads(line) for line in (out / "results.jsonl").read_text().splitlines()]
-          for row in rows:
-              print(json.dumps(row))
-          bad = [r["case"] for r in rows if r["status"] == "no_run"]
-          if bad:
-              sys.exit(f"Claude Code did not finish: {bad}")
-          cost = {}
-          for row in rows:
-              log = out / f"{row['case']}.baseline.{row['trial']}" / "transcript.jsonl"
-              for line in log.read_text(encoding="utf-8").splitlines():
-                  if line.startswith("{") and '"total_cost_usd"' in line:
-                      cost[row["case"]] = json.loads(line).get("total_cost_usd", 0)
-          if len(cost) < 3:
-              sys.exit(f"No cost recorded for every case, so the total can't be projected: {cost}")
-          small = (cost["nested-dir"] + cost["partial-cause"]) / 2
-          total = 12 * small + 4 * cost["size-budget"]
-          print(f"Cost so far {cost}. Projected total ${total:.2f}, limit ${os.environ['MAX_USD']}.")
-          if total > float(os.environ["MAX_USD"]):
-              sys.exit("Projected total is over the limit. Stopping here.")
-          with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
-              fh.write(f"dir={out}\n")
-          PY
-
+      # nested-dir, partial-cause and size-budget ran in run 52289351696: about $0.73,
+      # which projects to about $4 for all sixteen.
       - name: Run the other thirteen
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
-          python evals/agent_failures/run.py --setup baseline --model "$MODEL" -n 1 -j 3 \
-            --resume "${{ steps.probe.outputs.dir }}"
+          cases=$(ls evals/agent_failures/cases | grep -vxE 'nested-dir|partial-cause|size-budget' | sed 's/^/-c /')
+          python evals/agent_failures/run.py --setup baseline --model "$MODEL" -n 1 -j 3 $cases --out "$RUNNER_TEMP/eval"
+          cat "$RUNNER_TEMP"/eval/*/results.jsonl
 
-      - name: Collect the transcripts without the token
+      - name: Show what each agent did
         if: always()
-        env:
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
           python - <<'PY'
-          import os, pathlib
-          token = os.environ["CLAUDE_CODE_OAUTH_TOKEN"]
-          src = pathlib.Path(os.environ["RUNNER_TEMP"], "eval")
-          dst = pathlib.Path(os.environ["RUNNER_TEMP"], "report")
-          dst.mkdir()
-          for path in [*src.glob("*/results.jsonl"), *src.glob("*/*/transcript.jsonl")]:
-              name = "results.jsonl" if path.name == "results.jsonl" else f"{path.parent.name}.jsonl"
-              text = path.read_text(encoding="utf-8")
-              (dst / name).write_text(text.replace(token, "***") if token else text, encoding="utf-8")
+          import json, os, pathlib
+          for path in sorted(pathlib.Path(os.environ["RUNNER_TEMP"], "eval").glob("*/*/transcript.jsonl")):
+              print(f"\n######## {path.parent.name}")
+              final = ""
+              for line in path.read_text(encoding="utf-8").splitlines():
+                  try:
+                      event = json.loads(line)
+                  except json.JSONDecodeError:
+                      print("RAW", line[:300])
+                      continue
+                  if event.get("type") == "result":
+                      print("COST", event.get("total_cost_usd"), "ERROR", event.get("is_error"))
+                  if event.get("type") != "assistant":
+                      continue
+                  for block in event["message"]["content"]:
+                      if block.get("type") == "text":
+                          final = block["text"]
+                      elif block.get("type") == "tool_use":
+                          wanted = block["input"].get("command") or block["input"].get("file_path") or ""
+                          print("CALL", block["name"], json.dumps(wanted[:400]))
+              print("FINAL", json.dumps(final[:3000], ensure_ascii=False))
           PY
-
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
-        if: always()
-        with:
-          name: agent-eval
-          path: ${{ runner.temp }}/report
-          retention-days: 7
