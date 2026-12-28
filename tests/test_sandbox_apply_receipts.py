@@ -285,7 +285,7 @@ class TestApplyLastIntegration(unittest.TestCase):
             sandbox = Path("wt")
             self._make_setup(runner, sandbox, ["a.py"])
             with patch("openshard.native.sandbox_apply.list_sandbox_changed_files", return_value=["a.py"]):
-                with patch("openshard.cli.main.log_sandbox_apply_receipt", side_effect=logged.append) as mock_log:
+                with patch("openshard.cli.sandbox_cmd.log_sandbox_apply_receipt", side_effect=logged.append) as mock_log:
                     runner.invoke(cli, ["apply-last", "--dry-run"])
                     self.assertEqual(mock_log.call_count, 1)
                     receipt: SandboxApplyReceipt = logged[0]
@@ -299,7 +299,7 @@ class TestApplyLastIntegration(unittest.TestCase):
             sandbox = Path("wt")
             self._make_setup(runner, sandbox, ["b.py"])
             with patch("openshard.native.sandbox_apply.list_sandbox_changed_files", return_value=["b.py"]):
-                with patch("openshard.cli.main.log_sandbox_apply_receipt", side_effect=logged.append) as mock_log:
+                with patch("openshard.cli.sandbox_cmd.log_sandbox_apply_receipt", side_effect=logged.append) as mock_log:
                     runner.invoke(cli, ["apply-last"])
                     self.assertEqual(mock_log.call_count, 1)
                     receipt: SandboxApplyReceipt = logged[0]
@@ -315,7 +315,7 @@ class TestApplyLastIntegration(unittest.TestCase):
                 sandbox=_make_sandbox_meta(worktree_path=str(sandbox.resolve())),
             )])
             with patch("openshard.native.sandbox_apply.list_sandbox_changed_files", return_value=[]):
-                with patch("openshard.cli.main.log_sandbox_apply_receipt", side_effect=logged.append) as mock_log:
+                with patch("openshard.cli.sandbox_cmd.log_sandbox_apply_receipt", side_effect=logged.append) as mock_log:
                     runner.invoke(cli, ["apply-last"])
                     self.assertEqual(mock_log.call_count, 1)
                     receipt: SandboxApplyReceipt = logged[0]
@@ -328,7 +328,7 @@ class TestApplyLastIntegration(unittest.TestCase):
             sandbox = Path("wt")
             self._make_setup(runner, sandbox, ["c.py"])
             with patch("openshard.native.sandbox_apply.list_sandbox_changed_files", return_value=["c.py"]):
-                with patch("openshard.cli.main.log_sandbox_apply_receipt", side_effect=logged.append):
+                with patch("openshard.cli.sandbox_cmd.log_sandbox_apply_receipt", side_effect=logged.append):
                     runner.invoke(cli, ["apply-last"])
                     self.assertEqual(logged[0].source_run_id, "2025-01-01T00:00:00Z")
 
@@ -339,7 +339,7 @@ class TestApplyLastIntegration(unittest.TestCase):
             sandbox = Path("wt")
             self._make_setup(runner, sandbox, ["d.py"])
             with patch("openshard.native.sandbox_apply.list_sandbox_changed_files", return_value=["d.py"]):
-                with patch("openshard.cli.main.log_sandbox_apply_receipt", side_effect=logged.append):
+                with patch("openshard.cli.sandbox_cmd.log_sandbox_apply_receipt", side_effect=logged.append):
                     runner.invoke(cli, ["apply-last"])
                     self.assertTrue(logged[0].sandbox_path)
 
@@ -350,7 +350,7 @@ class TestApplyLastIntegration(unittest.TestCase):
             sandbox = Path("wt")
             self._make_setup(runner, sandbox, ["e.py"])
             with patch("openshard.native.sandbox_apply.list_sandbox_changed_files", return_value=["e.py"]):
-                with patch("openshard.cli.main.log_sandbox_apply_receipt", side_effect=logged.append):
+                with patch("openshard.cli.sandbox_cmd.log_sandbox_apply_receipt", side_effect=logged.append):
                     runner.invoke(cli, ["apply-last"])
                     self.assertIn("e.py", logged[0].files_applied)
 
@@ -361,7 +361,7 @@ class TestApplyLastIntegration(unittest.TestCase):
             sandbox = Path("wt")
             self._make_setup(runner, sandbox, ["f.py"])
             with patch("openshard.native.sandbox_apply.list_sandbox_changed_files", return_value=["f.py"]):
-                with patch("openshard.cli.main.log_sandbox_apply_receipt", side_effect=logged.append):
+                with patch("openshard.cli.sandbox_cmd.log_sandbox_apply_receipt", side_effect=logged.append):
                     runner.invoke(cli, ["apply-last"])
                     receipt = logged[0]
                     self.assertFalse(receipt.raw_content_stored)
