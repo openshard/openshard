@@ -48,7 +48,7 @@ BROAD_EXCEPT_CEILING = 5
 MODULE_LINE_BUDGETS = {
     # +7: `setup --no-commit-trailers` and the setup/doctor lines for agent commit trailers;
     # the logic lives in adapters/agent_commit_trailer.py.
-    "openshard/cli/main.py": 5041,
+    "openshard/cli/main.py": 4171,
     "openshard/adapters/claude_hooks.py": 4524,
     "openshard/native/context.py": 3742,
     # +3: the compact Receipt says agent-reported files are also in git's diff (ShardReceipt.agent_reported_in_git).
@@ -78,7 +78,7 @@ FUNCTION_LINE_BUDGETS = {
     ("openshard/osn/run_entry.py", "build_osn_run_entry"): 234,
     ("openshard/native/context.py", "build_native_context_provenance"): 218,
     ("openshard/native/executor.py", "NativeAgentExecutor.generate"): 212,
-    ("openshard/cli/main.py", "doctor"): 198,
+    ("openshard/cli/doctor_cmd.py", "doctor"): 198,
     ("openshard/cli/osn_cmd.py", "_resolve_workers"): 191,
     ("openshard/adapters/claude_capture_service.py", "serve"): 177,
     ("openshard/adapters/grok_bot.py", "build_report_entry"): 175,
@@ -110,7 +110,7 @@ COMPLEXITY_BUDGETS = {
     ("openshard/history/receipt_render.py", "_render_osn_compact_receipt"): 49,
     ("openshard/native/context.py", "build_native_context_provenance"): 48,
     ("openshard/history/receipt_render.py", "_render_osn_parallel"): 44,
-    ("openshard/cli/main.py", "doctor"): 41,
+    ("openshard/cli/doctor_cmd.py", "doctor"): 41,
     ("openshard/adapters/claude_hooks.py", "_buffer_from_entry"): 39,
     ("openshard/native/progress_memory.py", "build_osn_progress_memory"): 38,
     ("openshard/history/verification_truth.py", "interpret_evidence"): 33,
@@ -142,7 +142,7 @@ BROAD_EXCEPT_BUDGETS = {
     "openshard/run/pipeline.py": 25,
     "openshard/adapters/claude_capture_client.py": 19,
     "openshard/run/_pipeline_helpers.py": 17,
-    "openshard/cli/main.py": 13,
+    "openshard/cli/main.py": 9,
     "openshard/history/event.py": 15,
     "openshard/sync/client.py": 13,
     "openshard/adapters/claude_capture_service.py": 11,

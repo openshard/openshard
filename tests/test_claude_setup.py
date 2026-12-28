@@ -623,12 +623,12 @@ class TestHistoryStateIgnored(unittest.TestCase):
         self.assertFalse((root / ".gitignore").exists())  # still never a committed file
 
     def test_setup_output_reports_the_git_ignore_rule(self):
-        from openshard.cli.main import _render_setup_components
+        from openshard.cli.setup_output import render_components as _render_setup_components
 
         result = MagicMock(is_git=False, history_writable=True, mcp=None, hooks=None, statusline=None,
                            capture_service=None, agents={}, history_ignore={"status": "added", "warning": None})
-        with patch("openshard.cli.main._telemetry_status", return_value={}), \
-             patch("openshard.cli.main._telemetry_line", return_value="off"), \
+        with patch("openshard.cli.telemetry_cmd._telemetry_status", return_value={}), \
+             patch("openshard.cli.telemetry_cmd._telemetry_line", return_value="off"), \
              patch("openshard.cli.main.click.echo") as echo:
             _render_setup_components(result)
         text = "\n".join(str(c.args[0]) for c in echo.call_args_list)

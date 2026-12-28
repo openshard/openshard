@@ -43,7 +43,7 @@ def render_components(result, link: PlatformLinkStatus | None = None) -> None:
     link = link if link is not None else platform_link(getattr(result, "repo_root", None))
     from openshard.adapters import agent_commit_trailer
     from openshard.adapters.claude_setup import HISTORY_RELPATH
-    from openshard.cli.main import _telemetry_line, _telemetry_status
+    from openshard.cli.telemetry_cmd import _telemetry_line, _telemetry_status
 
     click.echo(f"  Repository:    {'git repository' if result.is_git else 'not a git repository'}")
     if result.is_git:
