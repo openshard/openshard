@@ -126,7 +126,8 @@ def login_cmd(endpoint: str | None, no_browser: bool, repo_path: Path | None, as
     the link is verified and agent capture is set up, as `openshard connect`
     does.
     """
-    from openshard.cli.main import _finish_connect, _store_platform_link
+    from openshard.cli.setup_cmd import _finish_connect
+    from openshard.cli.sync_cmd import _store_platform_link
     from openshard.sync import device_auth
     from openshard.sync.config import ENDPOINT_ENV, link_from_env, normalise_endpoint
 

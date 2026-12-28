@@ -154,8 +154,8 @@ class TestSetupOutput:
         from openshard.onboarding.platform_link import KIND_NONE, PlatformLinkStatus
 
         link = PlatformLinkStatus(KIND_NONE, "none", "not linked; Receipts stay on this machine")
-        with patch("openshard.cli.main._telemetry_status", return_value={}), \
-             patch("openshard.cli.main._telemetry_line", return_value="off"), \
+        with patch("openshard.cli.telemetry_cmd._telemetry_status", return_value={}), \
+             patch("openshard.cli.telemetry_cmd._telemetry_line", return_value="off"), \
              patch("openshard.cli.setup_output.click.echo") as echo:
             render_components(result, link)
             _render_readiness(result, link)

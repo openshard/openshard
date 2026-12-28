@@ -382,12 +382,12 @@ class TestConnectSetupLifecycle:
 
     def test_connect_and_setup_share_the_one_post_setup_helper(self, repo, home, server, monkeypatch):
         _Handler.routes[f"/v1/orgs/{ORG}/capabilities"] = (200, _caps_body(ORG))
-        with patch("openshard.cli.main._after_setup") as after:
+        with patch("openshard.cli.setup_cmd._after_setup") as after:
             out = _run(
                 ["connect", "--endpoint", _endpoint(server), "--org", ORG, "--api-key", KEY], repo, monkeypatch)
         assert out.exit_code == 0, out.output
         after.assert_called_once_with(READY)
-        with patch("openshard.cli.main._after_setup") as after:
+        with patch("openshard.cli.setup_cmd._after_setup") as after:
             out = _run(["setup", "--yes"], repo, monkeypatch)
         after.assert_called_once_with(READY)
 
