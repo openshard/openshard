@@ -48,7 +48,7 @@ BROAD_EXCEPT_CEILING = 5
 MODULE_LINE_BUDGETS = {
     # +7: `setup --no-commit-trailers` and the setup/doctor lines for agent commit trailers;
     # the logic lives in adapters/agent_commit_trailer.py.
-    "openshard/cli/main.py": 4171,
+    "openshard/cli/main.py": 2901,
     "openshard/adapters/claude_hooks.py": 4524,
     "openshard/native/context.py": 3742,
     # +3: the compact Receipt says agent-reported files are also in git's diff (ShardReceipt.agent_reported_in_git).
@@ -142,7 +142,7 @@ BROAD_EXCEPT_BUDGETS = {
     "openshard/run/pipeline.py": 25,
     "openshard/adapters/claude_capture_client.py": 19,
     "openshard/run/_pipeline_helpers.py": 17,
-    "openshard/cli/main.py": 9,
+    "openshard/cli/main.py": 6,
     "openshard/history/event.py": 15,
     "openshard/sync/client.py": 13,
     "openshard/adapters/claude_capture_service.py": 11,
