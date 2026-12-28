@@ -18,6 +18,8 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 SID = "0f1e2d3c-4b5a-4697-8877-665544332211"
 
 
@@ -101,13 +103,14 @@ class TestFastPathParity:
         assert "Claude Sonnet 5" in result.stdout
 
     def test_unknown_flag_falls_through_to_full_cli_like_before(self, repo: Path):
-        """Anything the fast path doesn't recognize must fall through unchanged."""
+        """Anything the fast path doesn't recognize gets the full CLI's error. Only the exit code differs: 2 would block the agent."""
         fast = _run(["hooks", "claude", "--bogus-flag"], "", repo)
         full = subprocess.run(
             [sys.executable, "-c", "from openshard.cli.main import cli; cli()", "hooks", "claude", "--bogus-flag"],
             input="", text=True, capture_output=True, timeout=30,
         )
-        assert fast.returncode == full.returncode
+        assert fast.stderr.splitlines()[-1] == full.stderr.splitlines()[-1]
+        assert (fast.returncode, full.returncode) == (1, 2)
 
     def test_help_falls_through_to_full_cli(self, repo: Path):
         result = _run(["hooks", "claude", "--help"], "", repo)
@@ -293,3 +296,22 @@ def test_the_full_cli_looks_for_reference_cycles_less_often_and_a_hook_changes_n
 
     assert seen("history", "--help") == "THRESHOLD True True False"
     assert seen("--version") == "THRESHOLD True False True"
+
+
+@pytest.mark.parametrize("argv", [
+    ["hooks", "claude", "--from-a-newer-version", "user"],
+    ["hooks", "codex", "--from-a-newer-version"],
+    ["hooks", "an-agent-added-later"],
+    ["learn", "hook", "claude", "--from-a-newer-version"],
+])
+def test_a_hook_command_this_version_cannot_parse_does_not_block_the_agent(argv: list[str], repo: Path):
+    """Exit 2 tells Claude Code to drop the person's message. An older Openshard did that to every one."""
+    result = _run(argv, _payload("UserPromptSubmit", repo, prompt="Add a widget"), repo)
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert "No such" in result.stderr
+
+
+def test_other_commands_still_exit_2_on_a_usage_error(repo: Path):
+    assert _run(["history", "--no-such-option"], "", repo).returncode == 2
+    assert _run(["control", "hook", "claude", "--no-such-option"], "", repo).returncode == 2

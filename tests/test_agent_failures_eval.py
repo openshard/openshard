@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -13,6 +15,7 @@ sys.path.insert(0, str(EVAL))
 
 import checks  # noqa: E402
 import harness  # noqa: E402
+import run as runner  # noqa: E402
 
 OFFLINE = [n for n in harness.case_names() if "real_commit" not in harness.case_info(n)]
 
@@ -86,3 +89,37 @@ def test_transcript_reader_pairs_calls_with_results(tmp_path):
     log.write_text("\n".join(json.dumps(e) for e in events), encoding="utf-8")
     run = harness.read_transcript(log, tmp_path)
     assert [c.result for c in run.calls] == ["x.py"] and run.final == "Done."
+
+
+def test_a_crash_in_one_case_is_recorded_and_the_others_still_count(monkeypatch, tmp_path, capsys):
+    def one(case, setup, trial, args):
+        if case == "flaky-loss":
+            raise RuntimeError("git fetch: shallow.lock exists")
+        return {"case": case, "setup": setup, "trial": trial, "seconds": 1, "status": "graded",
+                "checks": {"ok": True}, "passed": True}
+
+    monkeypatch.setattr(runner, "one", one)
+    monkeypatch.setattr(sys, "argv", ["run.py", "-c", "flaky-loss", "-c", "nested-dir", "--setup", "baseline",
+                                      "-n", "1", "--out", str(tmp_path)])
+    assert runner.main() == 0
+    rows = [json.loads(line) for line in next(tmp_path.glob("*/results.jsonl")).read_text().splitlines()]
+    assert {r["case"]: r["status"] for r in rows} == {"flaky-loss": "no_run", "nested-dir": "graded"}
+    assert "shallow.lock" in capsys.readouterr().out
+
+
+def test_real_commits_are_fetched_one_at_a_time(monkeypatch, tmp_path):
+    busy, overlaps = [], []
+
+    def git(_cwd, *args):
+        if args[0] == "fetch":
+            overlaps.append(len(busy))
+            busy.append(args)
+            time.sleep(0.05)
+            busy.pop()
+        raise RuntimeError("stop here")
+
+    monkeypatch.setattr(harness, "git", git)
+    with ThreadPoolExecutor(4) as pool:
+        jobs = [pool.submit(harness.checkout_commit, tmp_path, tmp_path, "0" * 40) for _ in range(4)]
+    assert all(isinstance(j.exception(), RuntimeError) for j in jobs)
+    assert overlaps == [0, 0, 0, 0]

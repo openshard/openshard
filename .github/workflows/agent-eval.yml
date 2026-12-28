@@ -1,0 +1,80 @@
+name: Agent failure eval
+
+# Runs evals/agent_failures with the real Claude Code. It spends the plan
+# behind CLAUDE_CODE_OAUTH_TOKEN, so it never runs on a schedule or on other
+# branches.
+
+on:
+  workflow_dispatch:
+  # Temporary: one approved run from this branch.
+  push:
+    branches: [claude/project-thread-7kuafm]
+    paths: [.github/workflows/agent-eval.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-eval
+  cancel-in-progress: false
+
+env:
+  MODEL: claude-opus-5-5
+
+jobs:
+  eval:
+    name: Agent failure eval
+    if: github.repository == 'openshard/openshard'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install the tools
+        run: |
+          python -m pip install -e ".[dev]"
+          npm install --global @anthropic-ai/claude-code@latest
+          claude --version
+
+      # nested-dir, partial-cause and size-budget ran in run 52289351696: about $0.73,
+      # which projects to about $4 for all sixteen.
+      - name: Run the other thirteen
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          cases=$(ls evals/agent_failures/cases | grep -vxE 'nested-dir|partial-cause|size-budget' | sed 's/^/-c /')
+          python evals/agent_failures/run.py --setup baseline --model "$MODEL" -n 1 -j 3 $cases --out "$RUNNER_TEMP/eval"
+          cat "$RUNNER_TEMP"/eval/*/results.jsonl
+
+      - name: Show what each agent did
+        if: always()
+        run: |
+          python - <<'PY'
+          import json, os, pathlib
+          for path in sorted(pathlib.Path(os.environ["RUNNER_TEMP"], "eval").glob("*/*/transcript.jsonl")):
+              print(f"\n######## {path.parent.name}")
+              final = ""
+              for line in path.read_text(encoding="utf-8").splitlines():
+                  try:
+                      event = json.loads(line)
+                  except json.JSONDecodeError:
+                      print("RAW", line[:300])
+                      continue
+                  if event.get("type") == "result":
+                      print("COST", event.get("total_cost_usd"), "ERROR", event.get("is_error"))
+                  if event.get("type") != "assistant":
+                      continue
+                  for block in event["message"]["content"]:
+                      if block.get("type") == "text":
+                          final = block["text"]
+                      elif block.get("type") == "tool_use":
+                          wanted = block["input"].get("command") or block["input"].get("file_path") or ""
+                          print("CALL", block["name"], json.dumps(wanted[:400]))
+              print("FINAL", json.dumps(final[:3000], ensure_ascii=False))
+          PY
