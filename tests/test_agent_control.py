@@ -21,10 +21,12 @@ from openshard.history.store import load_history
 from openshard.policy import agent_policy
 from openshard.policy.agent_gate import TIME_LIMIT, evaluate_tool_call
 from openshard.sync import envelope
+from openshard.sync.config import save_link
 from openshard.sync.policies import (
     OrganisationPermissions,
     OrganisationPolicyState,
     PolicyUnavailable,
+    resolve_organisation_policy,
 )
 from tests.capture_fixtures import _make_repo
 from tests.test_steering_capture import SCHEMA
@@ -130,7 +132,7 @@ def test_a_network_that_never_answers_does_not_hold_up_the_check(repo, env, monk
     monkeypatch.setattr(agent_policy, "FETCH_TIMEOUT_SECONDS", 0.1)
     monkeypatch.setattr(agent_policy, "fetch_organisation_policy", lambda link, **_: never.wait(30))
     started = time.monotonic()
-    assert _answer(repo, env, command="ls") == "ask"  # no saved copy: the rules are unknown
+    assert _answer(repo, env, command="ls") == "deny"  # no saved copy: the rules are unknown
     assert time.monotonic() - started < 5
     never.set()
 
@@ -180,7 +182,7 @@ def test_no_platform_link_means_no_rules(repo, tmp_path):
     assert _answer(repo, {"OPENSHARD_HOME": str(tmp_path / "home")}, command="terraform apply") is None
 
 
-def test_unknown_rules_ask_a_person_and_a_saved_copy_keeps_applying(env):
+def test_unknown_rules_are_never_no_rules_and_a_saved_copy_keeps_applying(env):
     with pytest.raises(PolicyUnavailable):
         agent_policy.current_policy(env, fetcher=lambda link: None, now=1000.0)
     assert agent_policy.current_policy(env, fetcher=lambda link: STATE, now=2000.0) == STATE
@@ -193,12 +195,46 @@ def test_unknown_rules_ask_a_person_and_a_saved_copy_keeps_applying(env):
     assert len(calls) == 1  # a Platform that is down is asked once a minute, not on every edit
 
 
-def test_an_unreadable_payload_or_unknown_rules_ask(repo, env, monkeypatch):
+def test_an_unreadable_payload_asks_and_unknown_rules_stop_the_step(repo, env, monkeypatch):
     out = io.StringIO()
     agent_control.run_hook(io.StringIO("not json"), out, env)
     assert '"ask"' in out.getvalue()
     monkeypatch.setattr(agent_policy, "fetch_organisation_policy", lambda link, **_: None)
-    assert _answer(repo, env, command="ls") == "ask"
+    assert _answer(repo, env, command="ls") == "deny"
+
+
+@pytest.mark.parametrize("damaged", ['{"endpoint": "http', "{}", "", None], ids=["cut off", "no key", "empty", "a folder"])
+def test_a_damaged_login_stops_the_agent_and_logging_in_again_frees_it(repo, tmp_path, monkeypatch, damaged):
+    home = tmp_path / "home"
+    home.mkdir()
+    only_file = {"OPENSHARD_HOME": str(home)}
+    monkeypatch.setattr(agent_policy, "fetch_organisation_policy", lambda link, **_: STATE)
+    monkeypatch.chdir(repo)
+    assert _answer(repo, only_file, command="ls") is None  # never logged in: no rules to apply
+    if damaged is None:
+        (home / "platform.json").mkdir()
+    else:
+        (home / "platform.json").write_text(damaged)
+    assert _answer(repo, only_file, command="ls") == "deny"
+    assert _codex(repo, only_file, monkeypatch, "ls")["permissionDecision"] == "deny"
+    with pytest.raises(PolicyUnavailable):  # `openshard run` stops as well
+        resolve_organisation_policy(only_file, fetcher=lambda link: STATE)
+    monkeypatch.setenv("OPENSHARD_HOME", str(home))
+    assert "Run `openshard login` again" in CliRunner().invoke(control_group, ["status"]).output
+    if damaged is not None:
+        save_link(endpoint="https://platform.example.test", organisation_id=ORG, api_key="osk_" + "a" * 24, env=only_file)
+        assert _answer(repo, only_file, command="ls") is None
+
+
+def test_a_wrong_key_in_the_environment_is_not_no_login(repo, env):
+    assert _answer(repo, {**env, "OPENSHARD_PLATFORM_API_KEY": "wrong"}, command="ls") == "deny"
+
+
+def test_the_agent_is_not_told_how_to_switch_the_rules_off(repo, env, monkeypatch):
+    monkeypatch.setattr(agent_policy, "fetch_organisation_policy", lambda link, **_: None)
+    for agent in AGENTS:
+        reason = _codex(repo, env, monkeypatch, "ls", agent=agent)["permissionDecisionReason"]
+        assert "openshard control status" in reason and "uninstall" not in reason
 
 
 def test_the_receipt_says_what_was_refused_without_the_path_or_command(repo, env):
@@ -261,13 +297,13 @@ def test_a_later_turn_does_not_repeat_an_earlier_turns_refusal(repo, env):
     assert list(by_receipt.values())[0] is True and list(by_receipt.values())[-1] is False
 
 
-def _codex(repo, env, monkeypatch, command, tool="Bash", session="c-1", **extra):
+def _codex(repo, env, monkeypatch, command, tool="Bash", session="c-1", agent="codex", **extra):
     monkeypatch.chdir(repo)
     out = io.StringIO()
     payload = {"hook_event_name": "PreToolUse", "session_id": session, "cwd": str(repo), "tool_name": tool,
                "tool_input": {"command": command}, **extra}
     codex_env = {k: v for k, v in env.items() if k != "CLAUDE_PROJECT_DIR"}
-    agent_control.run_hook(io.StringIO(json.dumps(payload)), out, codex_env, agent="codex")
+    agent_control.run_hook(io.StringIO(json.dumps(payload)), out, codex_env, agent=agent)
     return json.loads(out.getvalue())["hookSpecificOutput"] if out.getvalue() else None
 
 
@@ -313,11 +349,25 @@ def test_a_codex_receipt_names_the_codex_hook_and_counts_a_review_once(repo, env
     assert (block["enforced_by"], block["denied"], block["asked"]) == ("codex_pretooluse_hook", 1, 0)
 
 
-def test_codex_install_stops_the_step_when_the_check_itself_fails(repo):
-    assert configure(repo, "codex") is True and configure(repo, "codex") is False
-    group = json.loads((repo / ".codex/hooks.json").read_text())["hooks"]["PreToolUse"][0]
-    assert group["hooks"][0]["onFailure"] == "block" and installed(repo, "codex") and not installed(repo)
-    assert configure(repo, "codex", remove=True) is True and not installed(repo, "codex")
+@pytest.mark.parametrize(("agent", "other"), [("claude", "codex"), ("codex", "claude")])
+def test_install_stops_the_step_when_the_check_itself_fails(repo, agent, other):
+    assert configure(repo, agent) is True and configure(repo, agent) is False
+    group = json.loads((repo / AGENTS[agent].settings).read_text())["hooks"]["PreToolUse"][0]
+    assert group["hooks"][0]["onFailure"] == "block" and installed(repo, agent) and not installed(repo, other)
+    assert configure(repo, agent, remove=True) is True and not installed(repo, agent)
+
+
+def test_a_hook_from_an_older_openshard_is_pointed_out_and_replaced(repo, monkeypatch):
+    monkeypatch.chdir(repo)
+    configure(repo)
+    path = repo / AGENTS["claude"].settings
+    settings = json.loads(path.read_text())
+    del settings["hooks"]["PreToolUse"][0]["hooks"][0]["onFailure"]
+    path.write_text(json.dumps(settings))
+    assert "Run `openshard control install claude` again" in CliRunner().invoke(control_group, ["status"]).output
+    assert configure(repo) is True
+    assert "Claude Code: on\n" in CliRunner().invoke(control_group, ["status"]).output
+    assert len(json.loads(path.read_text())["hooks"]["PreToolUse"]) == 1
 
 
 def test_install_keeps_other_settings_and_uninstall_restores_them(repo, monkeypatch):

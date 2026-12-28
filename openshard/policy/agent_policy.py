@@ -4,7 +4,8 @@ A hook runs before every edit and command, so it cannot ask the Platform each
 time. The last policy the Platform sent is kept in
 ``<OPENSHARD_HOME>/policy_cache/<organisation>.json``. When the Platform cannot
 be reached, that copy still applies, however old, and is called ``stale_cache``.
-With no copy at all the rules are unknown: ``PolicyUnavailable``, never "no rules".
+With no copy at all, or a damaged login, the rules are unknown: ``PolicyUnavailable``,
+never "no rules".
 """
 
 from __future__ import annotations
@@ -17,14 +18,16 @@ from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
 
-from openshard.sync.config import PlatformLink, resolve_link, sync_disabled
+from openshard.sync.config import PlatformLink, sync_disabled
 from openshard.sync.policies import (
+    REASON_SYNC_DISABLED,
     REASON_UNAVAILABLE,
     OrganisationPolicyState,
     PolicyFetcher,
     PolicyUnavailable,
     fetch_organisation_policy,
     parse_policy_response,
+    policy_link,
 )
 from openshard.util.home import openshard_home
 
@@ -80,7 +83,7 @@ def current_policy(
     env: Mapping[str, str] | None = None, *, fetcher: PolicyFetcher = _fetch, now: float | None = None,
 ) -> OrganisationPolicyState | None:
     """The policy that applies now; None with no Platform link. Raises ``PolicyUnavailable`` when it is unknown."""
-    link = resolve_link(dict(env) if env is not None else None)
+    link = policy_link(dict(env) if env is not None else None)
     if link is None:
         return None
     now = time.time() if now is None else now
@@ -88,14 +91,15 @@ def current_policy(
     state, fetched_at, tried_at = _read(path, link)
     if state is not None and 0 <= now - fetched_at < REFRESH_SECONDS:
         return state
-    if not 0 <= now - tried_at < REFRESH_SECONDS and sync_disabled(dict(env) if env is not None else None, None) is None:
+    disabled = sync_disabled(dict(env) if env is not None else None, None) is not None
+    if not 0 <= now - tried_at < REFRESH_SECONDS and not disabled:
         fresh = fetcher(link)
         if fresh is not None and fresh.organisation_id == link.organisation_id:
             _write(path, fresh, now, now)
             return fresh
         _write(path, state, fetched_at, now)
     if state is None:
-        raise PolicyUnavailable(REASON_UNAVAILABLE)
+        raise PolicyUnavailable(REASON_SYNC_DISABLED if disabled else REASON_UNAVAILABLE)
     return replace(state, source=SOURCE_STALE)
 
 

@@ -31,9 +31,23 @@ command. This is its `PreToolUse` hook, in `.claude/settings.local.json` or
 Rules come only from the organisation's Policies page, not from a file in the
 repository. They are fetched at most once a minute and kept in
 `<OPENSHARD_HOME>/policy_cache/`. If Openshard can't be reached, the saved copy
-still applies. If there is no saved copy the rules are unknown: Claude Code asks
-you before each edit or command, and Codex's are refused. With no Openshard
-login there are no rules to apply.
+still applies. If you never logged in to Openshard, there are no rules to apply.
+
+## When the rules can't be read
+
+The agent is stopped at every edit and command, never let through. This happens when:
+
+- Openshard can't be reached and there is no saved copy yet.
+- The saved login is damaged. `openshard run` stops too.
+- The check itself can't start, fails or takes too long, for example because
+  Openshard was uninstalled. This needs Claude Code 2.1.295 or later. Older
+  versions carry on without the check.
+
+Run `openshard control status` in your own terminal. It says what is wrong and
+how to fix it. `openshard control uninstall claude` (or `codex`) turns the check off.
+
+If you turned this on with Openshard 0.6.3, run `openshard control install claude`
+again to stop the agent when the check can't start. `status` reminds you.
 
 ## On the Receipt
 
@@ -69,8 +83,8 @@ This is a guard rail, not a sandbox.
   check: Claude Code asks you and Codex's is refused.
 - The check gives itself 4 seconds, reading the rules included. A step it can't
   finish checking by then is treated the same way.
-- If the hook can't start, or takes over 10 seconds, Claude Code carries on
-  without it. Codex 0.180.0 stops the step; Codex 0.162.1 carries on.
+- If the hook can't start, or takes over 10 seconds, Codex 0.180.0 stops the
+  step; Codex 0.162.1 carries on.
 - Cloud agents and other agents are not covered.
 
 Checked with Claude Code 2.1.358 and Codex 0.180.0 and 0.162.1 on Linux, with a

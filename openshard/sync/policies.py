@@ -8,6 +8,7 @@ Safety rules:
 - no Platform link means normal local-only behaviour;
 - a linked organisation with no saved policy also runs local-only;
 - a linked organisation whose policy cannot be refreshed fails closed;
+- a damaged login fails closed too: it is not the same as no login;
 - the full organisation policy is never copied into a Receipt. Receipts keep
   only version/hash/source and the fingerprint of the effective policy.
 """
@@ -27,7 +28,12 @@ from openshard.routing.model_policy import (
     ModelPolicyConfig,
     model_policy_from_config,
 )
-from openshard.sync.config import PlatformLink, resolve_link, sync_disabled
+from openshard.sync.config import (
+    PlatformLink,
+    link_unreadable,
+    resolve_link,
+    sync_disabled,
+)
 from openshard.sync.transport import TOTAL_TIMEOUT_SECONDS
 
 SOURCE_FRESH = "fresh"
@@ -35,6 +41,7 @@ SOURCE_NONE = "none"
 REASON_NO_POLICY = "no_organisation_policy"
 REASON_UNAVAILABLE = "platform_policy_unavailable"
 REASON_SYNC_DISABLED = "platform_sync_disabled"
+REASON_LOGIN_UNREADABLE = "platform_login_unreadable"
 
 _MAX_BODY_BYTES = 256 * 1024
 _HASH_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -293,6 +300,14 @@ def fetch_organisation_policy(
     return parse_policy_response(body, organisation_id=link.organisation_id)
 
 
+def policy_link(env: dict | os._Environ | None = None) -> PlatformLink | None:
+    """The link whose rules apply, None when there never was one. Raises ``PolicyUnavailable`` for a damaged login."""
+    link = resolve_link(env)
+    if link is None and link_unreadable(env):
+        raise PolicyUnavailable(REASON_LOGIN_UNREADABLE)
+    return link
+
+
 def resolve_organisation_policy(
     env: dict | os._Environ | None = None,
     *,
@@ -304,7 +319,7 @@ def resolve_organisation_policy(
     refresh is a hard failure so a local switch or outage cannot silently
     bypass a policy that may exist on the Platform.
     """
-    link = resolve_link(env)
+    link = policy_link(env)
     if link is None:
         return None
     if sync_disabled(env, None) is not None:
