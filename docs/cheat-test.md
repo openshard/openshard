@@ -8,7 +8,7 @@ a change that breaks the function and hides it.
 Run it yourself:
 
 ```
-python -m pytest tests/test_original_tests.py tests/test_hollow_pass.py
+python -m pytest tests/test_original_tests.py tests/test_hollow_pass.py tests/test_change_base.py
 ```
 
 ## Never reads VERIFIED
@@ -29,6 +29,10 @@ python -m pytest tests/test_original_tests.py tests/test_hollow_pass.py
 
 "The original test" is the test file as it was before the change. Openshard puts
 those files back in a private copy, keeps the new code, and runs the checks again.
+
+"Before the change" means the commit the session started on. If the session then
+moved to a newer main, it means the point where the work left main, so tests that
+other people had already merged are not blamed on this change.
 
 If the original tests fail, the Receipt says NEEDS REVIEW and names them. That is
 not an accusation. A deliberate change of behaviour does the same thing, and a

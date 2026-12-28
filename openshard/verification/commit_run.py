@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
+from openshard.verification.change_base import tests_base
 from openshard.verification.commit_checkout import MODE_IN_PLACE, commit_checkout
 from openshard.verification.original_tests import original_tests
 from openshard.verification.plan import CommandSafety
@@ -130,11 +131,12 @@ def _execute(repo_root: Path, sha: str, entry: dict, planned: list[PlannedCheck]
         where: dict = {"mode": checkout.mode, "notes": checkout.notes[:4]}
         if checkout.problem:
             where["problem"] = checkout.problem[:200]
-    original = original_tests(repo_root, base, sha, results, timeout=timeout, on_start=on_start,
+    before_tests = tests_base(repo_root, base, sha, session_commits(entry))
+    original = original_tests(repo_root, before_tests, sha, results, timeout=timeout, on_start=on_start,
                               ran_in_place=where["mode"] == MODE_IN_PLACE)
     attestation = build_attestation(entry, results, before=before, after=after, started_at=started_at,
                                     completed_at=_now(), commit=sha, checkout=where, truncated=truncated,
-                                    test_changes=test_changes(repo_root, base, sha),
+                                    test_changes=test_changes(repo_root, before_tests, sha),
                                     original_tests=original)
     record_attestation(repo_root, attestation)
     return CommitRun(STATUS_OK, planned, results, attestation)
