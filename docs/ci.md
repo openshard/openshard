@@ -140,6 +140,14 @@ Plan ─┬─ Lint + types                             ruff, mypy, selector sel
   older waiting push is shown as cancelled. A red run therefore covers every
   commit since the last run that finished.
 
+## The Receipt's test run
+
+`openshard-cloud-receipts.yml` runs the whole suite on each pushed commit, and
+the Openshard gate waits for the Receipt it makes. On branches three jobs share
+that run (`scripts/ci/suite_parts.py`). The capture job uses their results only
+when together they ran every test file on that exact commit. Otherwise, and on
+`main`, it runs the suite itself.
+
 ## Expected timings
 
 Measured baseline (September 2026, runs 35922708973 through 36003345568):
