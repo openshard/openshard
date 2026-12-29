@@ -143,10 +143,12 @@ def setup_failure_metadata(
 # without saying anything about the change. Those runs are ``unknown`` with a
 # reason, never ``failed``.
 #
-# Two tiers, both conservative:
+# Three tiers, all conservative:
 #
 # * an *incomplete install* (Electron or a native addon missing its install
 #   step) is the environment whatever else the output says;
+# * a pytest report in which *every* failure is an async test pytest refused to
+#   start, because the async add-on the tests name is not installed here;
 # * every other "could not start" signature counts only when the output shows
 #   no test results at all. Once a runner has reported results, a non-zero
 #   exit stays ``failed``: a test that raises ``Cannot find module`` is a real
@@ -192,6 +194,13 @@ _NPM_MISSING_SCRIPT = re.compile(r"^npm (?:ERR!|error) Missing script", re.MULTI
 _NPM_ENOENT = re.compile(r"^npm (?:ERR!|error) (?:code ENOENT|enoent )", re.MULTILINE | re.IGNORECASE)
 _SPAWN_ENOENT = re.compile(r"\bspawn \S+ ENOENT\b")
 
+# pytest's own refusal to start one ``async def`` test, once per test.
+_ASYNC_NOT_STARTED = re.compile(r"^(?:E[^\S\n]+)?(?:Failed: )?async def functions are not natively supported\.", re.MULTILINE)
+# The tests or the project's pytest settings name an async add-on this interpreter does not have.
+_ASYNC_ADDON_ABSENT = re.compile(
+    r"Unknown pytest\.mark\.(?:asyncio|anyio|trio|twisted)\b|Unknown config option: (?:asyncio|anyio|trio)_"
+)
+
 _SCAN_HEAD = 16_000
 _SCAN_TAIL = 48_000
 
@@ -211,6 +220,18 @@ def reports_test_results(output: str | None) -> bool:
     return any(p.search(text) for p in _TEST_RESULTS) or bool(failing_test_ids(text))
 
 
+def _async_addon_missing(text: str) -> bool:
+    """Every failure pytest reported is an async test it could not start for want of its add-on.
+
+    One failure of any other kind, or a report cut too short to count, is a real failure.
+    """
+    not_started = len(_ASYNC_NOT_STARTED.findall(text))
+    if not not_started or not _ASYNC_ADDON_ABSENT.search(text):
+        return False
+    summaries = [_counts(m.group("body")) for m in _PYTEST_FINAL.finditer(text)]
+    return len(summaries) == 1 and "error" not in summaries[0] and summaries[0].get("failed") == not_started
+
+
 def rerun_setup_failure(exit_code: int | None, output: str | None) -> str | None:
     """Why a re-run check that exited non-zero could not run here, or ``None`` when it is a real failure.
 
@@ -224,6 +245,8 @@ def rerun_setup_failure(exit_code: int | None, output: str | None) -> str | None
     for pattern, reason in _INCOMPLETE_INSTALL:
         if pattern.search(text):
             return reason
+    if _async_addon_missing(text):
+        return "pytest's add-on for async tests is not installed"
     if reports_test_results(text):
         return None
     kind = detect_setup_failure(exit_code, text)

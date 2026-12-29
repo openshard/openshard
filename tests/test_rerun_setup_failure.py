@@ -63,6 +63,24 @@ PYTEST_FAILED_ON_IMPORT = (
     "=========================== 1 error in 0.10s ===========================\n"
 )
 
+_NOT_STARTED = (
+    "____________________________ test_{0} ____________________________\n"
+    "async def functions are not natively supported.\n"
+    "You need to install a suitable plugin for your async framework, for example:\n"
+    "  - anyio\n  - pytest-asyncio\n  - pytest-tornasync\n  - pytest-trio\n  - pytest-twisted\n"
+)
+_UNKNOWN_MARK = (
+    "  tests/test_app.py:9: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?\n"
+)
+
+
+def _async_report(*, refused: int = 2, summary: str = "2 failed, 2 passed, 1 warning in 1.15s", named: str = _UNKNOWN_MARK) -> str:
+    """What ``pytest -q`` prints without the async add-on (pull request 815's re-run)."""
+    body = "".join(_NOT_STARTED.format(n) for n in range(refused))
+    return (f"FF..  [100%]\n=================================== FAILURES ===================================\n{body}"
+            f"=============================== warnings summary ===============================\n{named}"
+            f"FAILED tests/test_app.py::test_0\n{summary}\n")
+
 
 class TestClassification:
     @pytest.mark.parametrize("output, needle", [
@@ -99,6 +117,24 @@ class TestClassification:
     ])
     def test_once_results_are_reported_a_failure_stays_failed(self, output):
         assert reports_test_results(output)
+        assert rerun_setup_failure(1, output) is None
+
+    def test_missing_async_addon_is_could_not_run(self):
+        for output in (
+            _async_report(),
+            _async_report(named="  PytestConfigWarning: Unknown config option: asyncio_mode\n"),
+            _async_report(summary="=========== 2 failed, 2 passed in 1.15s ==========="),
+        ):
+            assert rerun_setup_failure(1, output) == "pytest's add-on for async tests is not installed"
+
+    @pytest.mark.parametrize("output", [
+        _async_report(summary="3 failed, 1 passed in 1.15s"),  # one failure is about something else
+        _async_report(summary="2 failed, 1 error in 1.15s"),
+        _async_report(named=""),  # nothing says the project uses an add-on: the tests never could run
+        _async_report(refused=0),
+        _async_report(summary=""),  # cut off before the count
+    ])
+    def test_any_other_failure_beside_a_missing_async_addon_stays_failed(self, output):
         assert rerun_setup_failure(1, output) is None
 
     @pytest.mark.parametrize("output", [
@@ -163,6 +199,19 @@ class TestRerunRecording:
         assert block["reason"].startswith("OpenShard couldn't set up the project to re-run the check")
         assert att["checks"][0]["note"].startswith("OpenShard couldn't set up")
         assert ps.display_line(ps.summarize_attestation(att)).startswith("Could not run (project setup failed)")
+
+    def test_real_async_tests_without_their_addon_did_not_run(self, tmp_path):
+        """The real runner: async tests are not failures of the change, and a plain failure beside them still is."""
+        started = "import pytest\n\n@pytest.mark.asyncio\nasync def test_later():\n    pass\n"
+        argv = [sys.executable, "-m", "pytest", "-q", "-p", "no:asyncio", "-p", "no:anyio", "-p", "no:cacheprovider"]
+        for name, body, status in (("ok", "", "unknown"), ("bad", "\ndef test_now():\n    assert False\n", "failed")):
+            root = tmp_path / name
+            root.mkdir()
+            (root / "pytest.ini").write_text("[pytest]\n")
+            (root / "test_app.py").write_text(started + body)
+            check = ps.PlannedCheck(name="pytest", argv=argv, kind="test", origin="change", safety="safe", reason="")
+            (r,) = ps.run_checks([check], root, stream=False)
+            assert (r.status, r.exit_code, r.setup_failed) == (status, 1, status == "unknown")
 
     def test_tests_that_ran_and_failed_are_still_failed(self, tmp_path):
         results = ps.run_checks([_check("npm")], tmp_path, runner=_runner({"npm": _Proc(1, VITEST_FAILED)}),
