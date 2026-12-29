@@ -922,6 +922,9 @@ can be closed and independently verified in one step.
   record, and `openshard doctor` gives it as the reason capture is not
   verified (`--json`: `codex.hooks_trust`, `codex.hooks_review`). Openshard
   never approves a hook for the person, and does not recompute Codex's hash.
+* **Every repository**: `openshard capture install codex --global` writes the same
+  hooks, with `--scope user`, into `$CODEX_HOME/hooks.json`. They stand aside only
+  where Codex has the repository's own hooks trusted and approved.
 * **Commands**: `openshard setup` (when `codex` is on PATH),
   `openshard capture install codex`, `openshard capture uninstall codex`.
 

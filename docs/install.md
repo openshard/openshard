@@ -167,6 +167,25 @@ code, Claude Code on the web) do not read your computer's user settings: add
 the Openshard plugin to your Claude account ([claude-plugin.md](claude-plugin.md)),
 or see [claude-cloud-prelaunch.md](claude-cloud-prelaunch.md).
 
+## Capture every repository at once (Codex)
+
+`openshard setup` puts Codex's hooks in one checkout and keeps them out of git,
+so a new `git worktree` or clone has none and Codex sessions there leave no
+Receipt. To cover every repository and worktree, install once for your user
+account, then open Codex and approve them when it asks, or under `/hooks`:
+
+```sh
+openshard capture install codex --global
+```
+
+This writes Openshard's hooks into `~/.codex/hooks.json` (or
+`$CODEX_HOME/hooks.json`). Until you approve them Codex skips them, and
+`codex exec` gives no warning. Where a repository's own Openshard hooks are
+already approved, those are used and nothing is recorded twice. If you start
+Codex with `--dangerously-bypass-hook-trust`, both sets run and that session's
+prompts and tool calls are counted twice. A session started outside a git repository is not
+recorded. `openshard capture uninstall codex --global` removes only these hooks.
+
 ## Upgrade
 
 ```sh
