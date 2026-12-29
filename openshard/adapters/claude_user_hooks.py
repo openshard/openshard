@@ -64,7 +64,7 @@ import re
 import shutil
 import sys
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -236,8 +236,14 @@ def project_has_openshard_hooks(repo_root: Path, env: Mapping[str, str] | None =
     return False
 
 
-def user_scope_skip_reason(raw: bytes, env: Mapping[str, str]) -> str | None:
-    """Why a user-level event must not be delivered, or None to deliver it. Never raises."""
+def user_scope_skip_reason(
+    raw: bytes, env: Mapping[str, str],
+    own_hooks: Callable[[Path, Mapping[str, str]], bool] = project_has_openshard_hooks,
+) -> str | None:
+    """Why a user-level event must not be delivered, or None to deliver it. Never raises.
+
+    *own_hooks* says whether the repository's own hooks will deliver the event (Codex has its own answer).
+    """
     from openshard.adapters.claude_hooks import _is_forbidden_capture_root, parse_hook_payload
     from openshard.adapters.claude_mcp_install import find_repo_root
 
@@ -255,7 +261,7 @@ def user_scope_skip_reason(raw: bytes, env: Mapping[str, str]) -> str | None:
             return "not inside a git repository"
         if _is_forbidden_capture_root(root):
             return "the home directory is never captured"
-        if project_has_openshard_hooks(root, env):
+        if own_hooks(root, env):
             return "this repository has its own Openshard hooks"
         return None
     except Exception as exc:

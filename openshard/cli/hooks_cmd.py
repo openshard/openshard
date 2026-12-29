@@ -63,7 +63,12 @@ def hooks_claude(event_override: str | None, scope: str) -> None:
     default=False,
     help="Never start the capture service from this hook (used for Codex's short-timeout events).",
 )
-def hooks_codex(event_override: str | None, no_spawn: bool) -> None:
+@click.option(
+    "--scope", type=click.Choice(["repo", "user"]), default="repo", show_default=True,
+    help="user: the hook comes from Codex's user folder (`capture install codex --global`); events outside a git "
+         "repository, or in one whose own Openshard hooks Codex runs, are not delivered.",
+)
+def hooks_codex(event_override: str | None, no_spawn: bool, scope: str) -> None:
     """Codex hook entrypoint: read one Codex hook payload (JSON) from stdin and record it.
 
     Installed into this repository's .codex/hooks.json by `openshard setup`
@@ -72,6 +77,11 @@ def hooks_codex(event_override: str | None, no_spawn: bool) -> None:
     never prints to stdout (Codex reads hook stdout as a decision); always
     exits 0. Evidence lands in .openshard/runs.jsonl as normal Shard records.
     """
+    if scope == "user":
+        from openshard.adapters.codex_user_hooks import run_codex_user_hook
+
+        run_codex_user_hook(sys.stdin, env=os.environ, event_override=event_override, spawn=not no_spawn)
+        return
     from openshard.adapters.claude_capture_client import run_hook_via_service
 
     run_hook_via_service(sys.stdin, env=os.environ, event_override=event_override, agent="codex", spawn=not no_spawn)

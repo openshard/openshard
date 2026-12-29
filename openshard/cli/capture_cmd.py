@@ -63,8 +63,8 @@ def _render_agent_result(result, *, verb: str) -> None:
               help="claude/codex: also install the hosted prompt-learning hook (`openshard learn hook <agent> --hosted`), "
                    "so each prompt receives bounded verified check history for this repository before the agent starts.")
 @click.option("--global", "global_scope", is_flag=True, default=False,
-              help="claude only: install once in Claude Code's user settings, so every git repository Claude Code "
-                   "works in is captured with no per-repository setup.")
+              help="claude and codex: install once in the agent's user settings, so every git repository and worktree "
+                   "it works in is captured with no per-repository setup.")
 def capture_install(
     agent: str, repo_path: Path | None, as_json: bool, defer_service: bool, workspace: Path | None, learn: bool,
     global_scope: bool,
@@ -104,13 +104,13 @@ def capture_install(
         raise click.ClickException("--learn is supported for claude and codex only.")
 
     if global_scope:
-        if agent.lower() != "claude":
-            raise click.ClickException("--global is supported for claude only.")
+        if agent.lower() not in ("claude", "codex"):
+            raise click.ClickException("--global is supported for claude and codex only.")
         if workspace is not None or repo_path is not None or learn:
             raise click.ClickException("--global cannot be combined with --workspace, --repo-path or --learn.")
         from openshard.cli.capture_global import run as capture_global
 
-        capture_global(install=True, as_json=as_json)
+        capture_global(agent.lower(), install=True, as_json=as_json)
         return
 
     if workspace is not None:
@@ -202,7 +202,7 @@ def _render_hosted_learning(learning: dict | None) -> None:
 )
 @click.option("--json", "as_json", is_flag=True, default=False, help="Machine-readable output.")
 @click.option("--global", "global_scope", is_flag=True, default=False,
-              help="claude only: remove the hooks `capture install claude --global` put in Claude Code's user settings.")
+              help="claude and codex: remove the hooks `capture install <agent> --global` put in that agent's user settings.")
 def capture_uninstall(agent: str, repo_path: Path | None, as_json: bool, global_scope: bool) -> None:
     """Remove OpenShard's Claude, Codex, OpenCode, Cursor, Antigravity, Hermes or Grok Build capture integration.
 
@@ -216,13 +216,13 @@ def capture_uninstall(agent: str, repo_path: Path | None, as_json: bool, global_
     from openshard.adapters.claude_mcp_install import find_repo_root
 
     if global_scope:
-        if agent.lower() != "claude":
-            raise click.ClickException("--global is supported for claude only.")
+        if agent.lower() not in ("claude", "codex"):
+            raise click.ClickException("--global is supported for claude and codex only.")
         if repo_path is not None:
             raise click.ClickException("--global cannot be combined with --repo-path.")
         from openshard.cli.capture_global import run as capture_global
 
-        capture_global(install=False, as_json=as_json)
+        capture_global(agent.lower(), install=False, as_json=as_json)
         return
     root = find_repo_root(repo_path)
     if root is None and agent.lower() != "hermes":

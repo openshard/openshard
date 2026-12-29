@@ -48,6 +48,11 @@ HOOKS_TRUST_NEXT_STEP = (
     "Open Codex in this repository, trust the folder if it asks, then run `/hooks` and approve them."
 )
 
+GLOBAL_HOOKS_NEXT_STEP = (
+    "Codex makes no Receipts until you approve these hooks, and `codex exec` gives no warning. "
+    "Open Codex in any folder and approve them when it asks, or under `/hooks`: once covers every repository."
+)
+
 _EVENT_KEYS = {
     "SessionStart": "session_start",
     "UserPromptSubmit": "user_prompt_submit",

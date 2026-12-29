@@ -503,9 +503,9 @@ def test_cli_install_global_plain_output_says_what_it_does(tmp_path, monkeypatch
 
 
 @pytest.mark.parametrize("args, message", [
-    (["capture", "install", "codex", "--global"], "--global is supported for claude only."),
+    (["capture", "install", "opencode", "--global"], "--global is supported for claude and codex only."),
     (["capture", "install", "claude", "--global", "--learn"], "cannot be combined"),
-    (["capture", "uninstall", "cursor", "--global"], "--global is supported for claude only."),
+    (["capture", "uninstall", "cursor", "--global"], "--global is supported for claude and codex only."),
 ])
 def test_cli_global_refuses_unsupported_combinations(tmp_path, monkeypatch, args, message):
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))

@@ -100,6 +100,27 @@ def _parse_hooks_codex_argv(rest: list[str]) -> tuple[str | None, bool] | None:
     return event, spawn
 
 
+def _run_codex_hook(rest: list[str]) -> bool:
+    """``hooks codex``: every Codex event pays a process start, so it stays on the fast path to keep that small."""
+    user_scope = rest[:2] == ["--scope", "user"]
+    parsed = _parse_hooks_codex_argv(rest[2:] if user_scope else rest)
+    if parsed is None:
+        return False
+    import os
+
+    if user_scope:
+        from openshard.adapters.codex_user_hooks import run_codex_user_hook
+
+        run_codex_user_hook(sys.stdin, env=os.environ, event_override=parsed[0], spawn=parsed[1])
+        return True
+    from openshard.adapters.claude_capture_client import run_hook_via_service
+
+    run_hook_via_service(  # type: ignore[arg-type]
+        sys.stdin, env=os.environ, event_override=parsed[0], agent="codex", spawn=parsed[1],
+    )
+    return True
+
+
 def _try_answering_hook(argv: list[str]) -> bool:
     """The hooks whose output the agent reads: learned context, and the organisation's rules."""
     if len(argv) in (3, 4) and argv[:2] == ["learn", "hook"] and argv[2] in ("claude", "codex") and (len(argv) == 3 or argv[3] == "--hosted"):
@@ -174,20 +195,7 @@ def _try_fast_path(argv: list[str]) -> bool:
         return True
 
     if sub == "codex":
-        # Codex only has command hooks, so every Codex event pays a
-        # process start; keeping it on the fast path is what keeps that
-        # start small.
-        parsed = _parse_hooks_codex_argv(rest)
-        if parsed is None:
-            return False
-        import os
-
-        from openshard.adapters.claude_capture_client import run_hook_via_service
-
-        run_hook_via_service(  # type: ignore[arg-type]
-            sys.stdin, env=os.environ, event_override=parsed[0], agent="codex", spawn=parsed[1],
-        )
-        return True
+        return _run_codex_hook(rest)
 
     if sub == "cursor":
         # 0.4.2: Cursor, like Codex, only has command hooks; unlike Codex it
