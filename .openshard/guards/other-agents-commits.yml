@@ -4,7 +4,7 @@ status: active
 kind: test
 title: "Another agent's committed files are not counted as this agent's work"
 scope:
-  paths: ["openshard/adapters/claude_*.py"]
+  paths: ["openshard/adapters/claude_*.py", "openshard/ci/agent_marks.py"]
 check:
   command: "python -m pytest tests/guards/test_other_agents_commits.py -q"
 origin:

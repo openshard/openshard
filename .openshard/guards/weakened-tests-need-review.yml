@@ -4,7 +4,7 @@ status: active
 kind: test
 title: "A switched-off test still needs review, even after the commands are approved"
 scope:
-  paths: ["openshard/verification/**", "openshard/history/receipt_card.py"]
+  paths: ["openshard/verification/**", "openshard/history/receipt_card.py", "openshard/history/verification_truth.py"]
 check:
   command: "python -m pytest tests/guards/test_weakened_tests_need_review.py -q"
 origin:
