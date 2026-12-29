@@ -547,3 +547,70 @@ def test_workspace_from_transcript_only_names_an_opted_in_workspace(workspace, t
     plain = tmp_path / "plain"
     plain.mkdir()
     assert ws.workspace_from_transcript(str(folder.parent / ws._project_folder_name(plain) / "s.jsonl"), str(plain)) is None
+
+
+def test_a_cloud_thread_messaged_during_its_first_turn_sends_a_priced_receipt_per_turn(workspace):
+    """The live failure: a thread woken by a status event, messaged again before it finished, sent nothing.
+
+    Its ask was only in the transcript. That and the second message made two
+    prompts, so its Receipts passed for one long session: never sealed, and
+    each repository said the other held the usage.
+    """
+    from tests.test_opening_ask import CONTEXT, HUMAN, RELAY, STATUS
+
+    service = _Service({**os.environ})
+    try:
+        ws.install_workspace(workspace, port=service.port)
+        claude = _CloudClaude(workspace)
+        core, platform = (workspace / "core").resolve(), (workspace / "platform").resolve()
+        rows = [{"type": "user", "isMeta": meta, "timestamp": _now(), "message": {"role": "user", "content": text}}
+                for text, meta in ((CONTEXT + RELAY, True), (HUMAN, False), (STATUS, True))]
+        claude.transcript.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+        claude.command_start()
+        claude.send("UserPromptSubmit", prompt=STATUS)
+        claude.reply(input_tokens=100, output_tokens=10)
+        _edit(claude, core / "a.py", "A = 1\n")
+        next_second()
+        claude.send("UserPromptSubmit", prompt="Also check the refunds")
+        claude.reply(input_tokens=200, output_tokens=20)
+        _edit(claude, platform / "b.py", "B = 1\n")
+        claude.send("Stop")
+        assert _wait_for(lambda: _sealed(core, 1) and _sealed(platform, 1))
+        next_second()
+        claude.send("UserPromptSubmit", prompt="Now fix the refunds page")
+        claude.reply(input_tokens=1000, output_tokens=100)
+        _edit(claude, platform / "c.py", "C = 1\n")
+        claude.send("Stop")
+        assert _wait_for(lambda: _sealed(platform, 2))
+    finally:
+        service.stop()
+
+    receipts = _receipts(core) + _receipts(platform)
+    assert [r["capture"]["receipt_scope"] for r in receipts] == ["turn"] * 3
+    # Every token of the thread is on exactly one Receipt.
+    assert sorted(r.get("prompt_tokens") or 0 for r in receipts) == [0, 300, 1000]
+    assert sum(1 for r in receipts if r.get("estimated_cost")) == 2
+
+
+def test_a_compaction_inside_a_turn_still_closes_every_checkout_it_touched(workspace):
+    service = _Service({**os.environ})
+    try:
+        ws.install_workspace(workspace, port=service.port)
+        claude = _CloudClaude(workspace)
+        core, platform = (workspace / "core").resolve(), (workspace / "platform").resolve()
+        claude.command_start()
+        claude.send("UserPromptSubmit", prompt="Change both repositories")
+        claude.reply(input_tokens=100, output_tokens=10)
+        _edit(claude, core / "a.py", "A = 1\n")
+        next_second()
+        claude.command_start("compact")
+        claude.reply(input_tokens=200, output_tokens=20)
+        _edit(claude, platform / "b.py", "B = 1\n")
+        claude.send("Stop")
+        assert _wait_for(lambda: _sealed(core, 1) and _sealed(platform, 1))
+    finally:
+        service.stop()
+    receipts = _receipts(core) + _receipts(platform)
+    assert [r["task"] for r in receipts] == ["Change both repositories"] * 2
+    assert sorted(r.get("prompt_tokens") or 0 for r in receipts) == [0, 300]
