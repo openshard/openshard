@@ -346,7 +346,7 @@ echo "$delivery_rc $session_wait_attempts $unattributed $payload"
 def test_untagged_push_payload_before_pr_creation(ref, expected, tmp_path):
     path = Path(__file__).parents[1] / ".github/workflows/openshard-cloud-receipts.yml"
     job = yaml.safe_load(path.read_text())["jobs"]["capture"]
-    assert job["if"] == "github.event.deleted != true"
+    assert job["if"] == "${{ !cancelled() && github.event.deleted != true }}"
     script = job["steps"][-1]["run"]
     choose = script[script.index("  unattributed=false"):script.index('  cost_provenance=""')]
     build = script[script.index("  payload=$(jq -cn"):script.index("  # A cloud session's Receipt")]

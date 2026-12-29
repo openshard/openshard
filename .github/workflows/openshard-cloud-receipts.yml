@@ -24,8 +24,56 @@ env:
   UV_SYSTEM_PYTHON: "1"
 
 jobs:
+  # The pushed commit's tests, split over machines so the merge gate waits less.
+  # Not on main: no gate waits there, and Full Main Validation needs the machines.
+  test:
+    if: github.event_name == 'push' && github.event.deleted != true && github.ref != 'refs/heads/main'
+    name: Tests for the Receipt (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["1/3", "2/3", "3/3"]
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7  # v10.2.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
+
+      - name: Install
+        run: uv pip install -e ".[dev]"
+
+      # A failing test doesn't fail this job: the capture job records it and goes red.
+      - name: Test
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          python scripts/ci/suite_parts.py run pytest-part --sha "$GITHUB_SHA" --part "$PART" -- -n auto --durations=15 ||
+            echo "::warning::Tests failed in part $PART. The next job records it."
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: pytest-part-${{ strategy.job-index }}
+          path: pytest-part/
+          retention-days: 1
+          overwrite: true
+
   capture:
-    if: github.event.deleted != true
+    needs: test
+    # Also after a skipped or broken test job: it then runs the suite itself.
+    if: ${{ !cancelled() && github.event.deleted != true }}
     name: Verify and capture cloud-agent commits
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -47,8 +95,17 @@ jobs:
       - name: Install
         run: uv pip install -e ".[dev]"
 
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
+        if: needs.test.result != 'skipped'
+        continue-on-error: true
+        with:
+          pattern: pytest-part-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/pytest-parts
+
       - name: Verify and create hosted Receipts
         env:
+          OPENSHARD_PYTEST_PARTS: ${{ runner.temp }}/pytest-parts
           GH_TOKEN: ${{ github.token }}
           OPENSHARD_API_BASE: https://api.openshard.dev
           OPENSHARD_OIDC_AUDIENCE: openshard-cloud-capture
@@ -437,7 +494,15 @@ jobs:
 
             run_check "Ruff" "lint" python -m ruff check .
             run_check "mypy" "typecheck" python -m mypy openshard/ --ignore-missing-imports
-            run_check "pytest" "test" env PYTHONPATH="$evidence_plugin${PYTHONPATH:+:$PYTHONPATH}" python -m pytest -p pytest_evidence -n auto --durations=15
+            # The test jobs ran the pushed commit's suite already. Anything less than all of it is run here.
+            if [[ "$sha" == "${GITHUB_SHA:-}" && -d "${OPENSHARD_PYTEST_PARTS:-}" ]] &&
+               parts_started=$(python scripts/ci/suite_parts.py check "$OPENSHARD_PYTEST_PARTS" --sha "$sha"); then
+              verify_started="$parts_started"
+              start_epoch=$(date -d "$parts_started" +%s)
+              run_check "pytest" "test" python scripts/ci/suite_parts.py report "$OPENSHARD_PYTEST_PARTS" --sha "$sha"
+            else
+              run_check "pytest" "test" env PYTHONPATH="$evidence_plugin${PYTHONPATH:+:$PYTHONPATH}" python -m pytest -p pytest_evidence -n auto --durations=15
+            fi
 
             verify_completed=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
             duration=$(( $(date +%s) - start_epoch ))
