@@ -106,7 +106,7 @@ from openshard.adapters.agent_env import parse_agent_env
 from openshard.adapters.capture_agents import AGENT_CLAUDE_CODE, profile_for
 from openshard.adapters.claude_capture_routing import (
     CheckoutResolver,
-    drop_from_baseline,
+    drop_own_work,
     event_file_paths,
 )
 from openshard.adapters.claude_hooks import (
@@ -567,7 +567,8 @@ class CaptureRecorder:
             return self._record_project_hook(
                 root, payload, t0=t0, correlation=correlation, task_id=task_id, agent_env=agent_env,
             )
-        return self._record_resolved(root, payload, t0=t0, correlation=correlation, task_id=task_id, agent_env=agent_env)
+        return self._record_resolved(root, payload, t0=t0, correlation=correlation, task_id=task_id, agent_env=agent_env,
+                                     at=(getattr(payload, "attrs", None) or {}).get("observed_at"))
 
     def _record_project_hook(
         self, home: Path, payload: Any, *, t0: float, correlation: dict | None,
@@ -666,11 +667,7 @@ class CaptureRecorder:
             # checkout had then: the opening tool event may already have
             # committed, and that commit is the session's work.
             reduced.start_head = (head_at(root, at) if at else None) or _snapshot_start_head(root)
-            if baseline_exclude:
-                # The session is opened in this checkout by a tool event that
-                # already wrote these files (PostToolUse fires after the
-                # write): they are the session's own work, not pre-existing.
-                drop_from_baseline(reduced.baseline, baseline_exclude, root)
+            drop_own_work(reduced.baseline, baseline_exclude, root, at)
         line = {"id": self._next_id(), "kind": "hook", "at": at or _now(), "data": reduced.to_dict()}
         held = self._held.takes(root, key, reduced.agent, payload.event)  # before a worker can read the line
         self._queue_line(root, key, line)

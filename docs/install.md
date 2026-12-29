@@ -183,8 +183,8 @@ This writes Openshard's hooks into `~/.codex/hooks.json` (or
 `codex exec` gives no warning. Where a repository's own Openshard hooks are
 already approved, those are used and nothing is recorded twice. If you start
 Codex with `--dangerously-bypass-hook-trust`, both sets run and that session's
-prompts and tool calls are counted twice. A session started outside a git repository is not
-recorded. `openshard capture uninstall codex --global` removes only these hooks.
+prompts and tool calls are counted twice. A session started outside a git
+repository is followed into the ones it works in, as for Claude Code. `openshard capture uninstall codex --global` removes only these hooks.
 
 ## Upgrade
 

@@ -73,6 +73,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
+from datetime import UTC, datetime
 from typing import Any
 
 from openshard.adapters.capture_agents import AGENT_CODEX
@@ -87,6 +88,7 @@ from openshard.adapters.claude_hooks import (
     TOOL_KIND_COMMAND,
     TOOL_KIND_FILE,
     TOOL_KIND_OTHER,
+    USAGE_ELSEWHERE_REASON,
     HookPayload,
     _str_or_none,
 )
@@ -115,6 +117,11 @@ _PATCH_HEADER_RE = re.compile(r"^\*\*\*\s+(Add|Update|Delete)\s+File:\s*(.+?)\s*
 _PATCH_MOVE_RE = re.compile(r"^\*\*\*\s+Move\s+to:\s*(.+?)\s*$")
 _MAX_PATCH_SCAN_LINES = 5_000
 _MAX_PATCH_FILES = 20
+# Set by the user-level hook for a session that works in several repositories, never by Codex:
+# another repository's Receipt counts this session's tokens.
+USAGE_ELSEWHERE_KEY = "openshard_usage_elsewhere"
+# When a start or prompt delivered late was really seen (same hook, same reason).
+OBSERVED_AT_KEY = "openshard_observed_at"
 
 
 def parse_apply_patch_files(patch: object) -> list[tuple[str, str]]:
@@ -152,6 +159,11 @@ def _command_text(value: object) -> str | None:
     return None
 
 
+def patch_files(tool_input: Mapping[str, Any]) -> list[tuple[str, str]]:
+    """``(path, change_type)`` for each file an ``apply_patch`` call names."""
+    return next((files for key in _PATCH_INPUT_KEYS if (files := parse_apply_patch_files(tool_input.get(key)))), [])
+
+
 def classify_codex_tool(tool_name: str | None) -> str:
     name = (tool_name or "").lower()
     if name in COMMAND_TOOL_NAMES:
@@ -159,6 +171,15 @@ def classify_codex_tool(tool_name: str | None) -> str:
     if name in FILE_TOOL_NAMES:
         return TOOL_KIND_FILE
     return TOOL_KIND_OTHER
+
+
+def _observed_at(value: object) -> str | None:
+    """*value* when it is a past UTC stamp in the capture service's own form."""
+    try:
+        seen = datetime.strptime(str(value), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+    except ValueError:
+        return None
+    return str(value) if seen <= datetime.now(UTC) else None
 
 
 def extract_codex_payload(data: Mapping[str, Any], *, event_override: str | None = None) -> HookPayload | None:
@@ -185,6 +206,10 @@ def extract_codex_payload(data: Mapping[str, Any], *, event_override: str | None
     # A sub-agent's hook carries the parent's session id with its own turn and its own file.
     subagent = isinstance(data.get("agent_id"), str)
     attrs: dict[str, Any] = {k: v for k in ("turn_id", "tool_use_id") if (v := _str_or_none(data.get(k), 80))}
+    if data.get(USAGE_ELSEWHERE_KEY) is True:
+        attrs["usage_elsewhere"] = USAGE_ELSEWHERE_REASON
+    if event in (EVENT_SESSION_START, EVENT_USER_PROMPT_SUBMIT) and (seen := _observed_at(data.get(OBSERVED_AT_KEY))):
+        attrs["observed_at"] = seen
     if subagent:
         if event != EVENT_POST_TOOL_USE:
             return None  # only what it did is the turn's; a sub-agent never opens or ends one
@@ -213,9 +238,5 @@ def extract_codex_payload(data: Mapping[str, Any], *, event_override: str | None
         if kind == TOOL_KIND_COMMAND:
             payload.command = _command_text(tool_input.get("command"))
         elif kind == TOOL_KIND_FILE:
-            for key in _PATCH_INPUT_KEYS:
-                files = parse_apply_patch_files(tool_input.get(key))
-                if files:
-                    payload.file_paths = files
-                    break
+            payload.file_paths = patch_files(tool_input) or payload.file_paths
     return payload

@@ -38,6 +38,8 @@ before the first binding are held (a few, briefly) and delivered to a
 repository when the session first binds to it, in their original order:
 they are the session's real events, delivered late, never invented.
 
+Codex sessions are followed by ``codex_follow``, on the same evidence.
+
 A file merely *read* never binds a session: reading a repository is not work
 in it. The binding lives in ``~/.openshard/sessions-followed/`` (``OPENSHARD_HOME``
 applies) and is deleted
@@ -272,6 +274,26 @@ def project_has_openshard_hooks(repo_root: Path, env: Mapping[str, str] | None =
     return False
 
 
+def main_checkout_delivers(env: Mapping[str, str]) -> bool:
+    """Whether a committed hook in a linked worktree must stand aside for the main checkout's own hooks.
+
+    The committed hook looks for local hooks in its own folder before it runs, and a worktree has none.
+    Claude Code still runs the main checkout's there, so both reported every event. Never raises.
+    """
+    from openshard.adapters.repo_setup import REPO_HOOK_MARKER
+
+    name, _, value = REPO_HOOK_MARKER.partition("=")
+    root = Path((env.get("CLAUDE_PROJECT_DIR") or "").strip() or ".")
+    if env.get(name) != value or not (root / ".git").is_file() or not _shares_local_settings(env):
+        return False
+    main = main_checkout_of(root)
+    try:
+        settings, err = _read_settings(main / SETTINGS_RELPATH) if main else (None, None)
+    except (OSError, ValueError):
+        return False
+    return not err and settings is not None and bool(installed_events(settings, is_ours=is_openshard_hook))
+
+
 def user_scope_skip_reason(
     raw: bytes, env: Mapping[str, str],
     own_hooks: Callable[[Path, Mapping[str, str]], bool] = project_has_openshard_hooks,
@@ -356,7 +378,7 @@ def _sweep_stale(folder: Path) -> None:
     """Delete bindings of sessions that never sent ``SessionEnd``. Best effort."""
     try:
         cutoff = time.time() - _STALE_SECONDS
-        for item in folder.glob("*.json"):
+        for item in folder.glob("*.json*"):
             if item.stat().st_mtime < cutoff:
                 item.unlink(missing_ok=True)
     except OSError:
@@ -393,6 +415,10 @@ def _work_places(data: Mapping[str, object]) -> list[Path]:
         target = tool_input.get("file_path") or tool_input.get("notebook_path")
         if isinstance(target, str) and target.strip():
             places.append(target)
+    elif tool == "apply_patch":  # Codex's edit tool names its files in the patch
+        from openshard.adapters.codex_hooks import patch_files
+
+        places += [name for name, _change in patch_files(tool_input)]
     elif tool in _SHELL_TOOLS:
         command = tool_input.get("command")
         if isinstance(command, str):
@@ -417,7 +443,7 @@ def _work_places(data: Mapping[str, object]) -> list[Path]:
     return out
 
 
-def _work_repos(data: Mapping[str, object]) -> list[Path]:
+def work_repos(data: Mapping[str, object]) -> list[Path]:
     """The capturable repositories this event worked in, first seen first. Never raises."""
     from openshard.adapters.claude_hooks import _is_forbidden_capture_root
     from openshard.adapters.claude_mcp_install import find_repo_root
@@ -449,7 +475,7 @@ class Delivery:
     kind: str
 
 
-def _placed_copy(raw: bytes, data: Mapping[str, object], repo: Path, first: bool) -> bytes:
+def placed_copy(raw: bytes, data: Mapping[str, object], repo: Path, first: bool) -> bytes:
     """*raw* as *repo* sees it, so every reader puts it in the same repository.
 
     A command that committed in several folders reaches each folder after the
@@ -465,7 +491,7 @@ def _placed_copy(raw: bytes, data: Mapping[str, object], repo: Path, first: bool
     changed = dict(data)
     if not first:
         for place, part in _commit_parts(command).items():
-            if _work_repos({**data, "tool_input": {"command": part}, "cwd": None})[:1] == [repo]:
+            if work_repos({**data, "tool_input": {"command": part}, "cwd": None})[:1] == [repo]:
                 command = part
                 changed["tool_input"] = {**tool_input, "command": part}  # type: ignore[dict-item]
                 break
@@ -491,7 +517,7 @@ def follow_session(raw: bytes, env: Mapping[str, str]) -> tuple[list[Delivery], 
         path = _state_path(env, session_id.strip())
         state = _load_state(path)
         deliveries: list[Delivery] = []
-        here = _work_repos(data)
+        here = work_repos(data)
         for repo in here:
             if str(repo) in state["repos"] or len(state["repos"]) >= _MAX_REPOS:
                 continue
@@ -507,7 +533,7 @@ def follow_session(raw: bytes, env: Mapping[str, str]) -> tuple[list[Delivery], 
                 path.unlink(missing_ok=True)
             return [], "not inside a git repository", None
         followed = [repo for repo in targets if str(repo) in state["repos"]]
-        deliveries += [Delivery(repo, _placed_copy(raw, data, repo, i == 0) if here else raw, "placed" if here else "everywhere")
+        deliveries += [Delivery(repo, placed_copy(raw, data, repo, i == 0) if here else raw, "placed" if here else "everywhere")
                        for i, repo in enumerate(followed)]
         if event == "SessionEnd":
             path.unlink(missing_ok=True)
@@ -523,7 +549,7 @@ def follow_session(raw: bytes, env: Mapping[str, str]) -> tuple[list[Delivery], 
         return [], f"could not follow the session ({type(exc).__name__})", None
 
 
-def _session_started_in_a_repo(raw: bytes, env: Mapping[str, str]) -> bool:
+def session_started_in_a_repo(raw: bytes, env: Mapping[str, str]) -> bool:
     """Whether the session's own project folder is a capturable repository (the original rule). Never raises."""
     from openshard.adapters.claude_hooks import _is_forbidden_capture_root, parse_hook_payload
     from openshard.adapters.claude_mcp_install import find_repo_root
@@ -581,7 +607,7 @@ def run_user_scope_hook(
 
     env = os.environ if env is None else env
     raw = _read_all(stream)
-    if _session_started_in_a_repo(raw, env):
+    if session_started_in_a_repo(raw, env):
         reason = user_scope_skip_reason(raw, env)
         if reason is not None:
             return f"skipped: {reason}"
@@ -611,9 +637,11 @@ __all__ = [
     "USER_SCOPE_ARGS",
     "follow_session",
     "install_user_hooks",
+    "main_checkout_delivers",
     "is_user_hook",
     "project_has_openshard_hooks",
     "run_user_scope_hook",
+    "session_started_in_a_repo",
     "uninstall_user_hooks",
     "user_hook_command",
     "user_scope_skip_reason",

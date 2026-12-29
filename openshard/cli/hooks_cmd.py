@@ -44,6 +44,11 @@ def hooks_claude(event_override: str | None, scope: str) -> None:
         if os.environ.get("OPENSHARD_HOOK_DEBUG"):
             click.echo(f"openshard: user-level hook: {outcome}", err=True)
         return
+    if os.environ.get("OPENSHARD_REPO_HOOK"):
+        from openshard.adapters.claude_user_hooks import main_checkout_delivers
+
+        if main_checkout_delivers(os.environ):
+            return
     from openshard.adapters.claude_capture_client import run_hook_via_service
 
     run_hook_via_service(sys.stdin, env=os.environ, event_override=event_override)
@@ -65,8 +70,8 @@ def hooks_claude(event_override: str | None, scope: str) -> None:
 )
 @click.option(
     "--scope", type=click.Choice(["repo", "user"]), default="repo", show_default=True,
-    help="user: the hook comes from Codex's user folder (`capture install codex --global`); events outside a git "
-         "repository, or in one whose own Openshard hooks Codex runs, are not delivered.",
+    help="user: the hook comes from Codex's user folder (`capture install codex --global`); a session outside "
+         "every git repository, or in one whose own Openshard hooks Codex runs, are not delivered.",
 )
 def hooks_codex(event_override: str | None, no_spawn: bool, scope: str) -> None:
     """Codex hook entrypoint: read one Codex hook payload (JSON) from stdin and record it.

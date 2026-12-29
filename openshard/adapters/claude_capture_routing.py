@@ -23,6 +23,7 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -139,6 +140,39 @@ def drop_from_baseline(baseline: dict | None, raw_paths: list[str], root: Path) 
             baseline["paths"].pop(rel, None)
     if "dirty_paths" in baseline:
         baseline["dirty_paths"] = len(baseline["paths"])
+
+
+def drop_own_work(baseline: dict | None, written: list[str] | None, root: Path, at: str | None) -> None:
+    """Remove the session's own work from the baseline of a Receipt it opened late, in place.
+
+    *written*: files the opening tool event says it wrote (PostToolUse fires after the write).
+    *at*: when the session really started, if the Receipt is opened after that.
+    """
+    if at:
+        drop_changed_since(baseline, root, at)
+    if written:
+        drop_from_baseline(baseline, written, root)
+
+
+def drop_changed_since(baseline: dict | None, root: Path, at: str) -> None:
+    """Remove files written since *at* from a baseline taken later than that, in place.
+
+    A Receipt opened late snapshots a tree the session has already worked in. A file written after
+    the session started was not there before it; git's diff still says nothing about who wrote it.
+    """
+    try:
+        since = datetime.fromisoformat(at.replace("Z", "+00:00")).timestamp()
+        paths = list((baseline or {}).get("paths") or {})
+    except (ValueError, TypeError, AttributeError):
+        return
+    changed = []
+    for rel in paths:
+        try:
+            if (root / rel).stat().st_mtime >= since:
+                changed.append(rel)
+        except OSError:
+            continue  # deleted: nothing says when
+    drop_from_baseline(baseline, [str(root / rel) for rel in changed], root)
 
 
 class CheckoutResolver:
