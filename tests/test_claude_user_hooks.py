@@ -180,6 +180,60 @@ def test_committed_repo_hooks_that_cannot_find_openshard_do_not_silence_capture(
     assert uh.user_scope_skip_reason(_payload("Stop", repo), env) is None
 
 
+def _local_http_hooks(folder: Path) -> None:
+    path = folder / ".claude" / "settings.local.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"hooks": {"Stop": [{"hooks": [
+        {"type": "http", "url": "http://127.0.0.1:47811/hooks/claude"}]}]}}), encoding="utf-8")
+
+
+def _openshard_on_path(tmp_path: Path) -> dict[str, str]:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    exe = bin_dir / ("openshard.exe" if os.name == "nt" else "openshard")
+    exe.write_text("#!/bin/sh\n", encoding="utf-8")
+    exe.chmod(0o755)
+    return {"PATH": str(bin_dir), "HOME": str(tmp_path / "nohome")}
+
+
+def _agent(version: str) -> str:
+    return f"claude-code_{version.replace('.', '-')}_harness"
+
+
+@pytest.mark.parametrize("version", ["2.1.210", "2.1.358"])
+def test_a_session_started_in_a_subfolder_is_not_left_to_committed_hooks_it_never_loads(tmp_path, version):
+    """Claude Code started in ``repo/src`` does not read ``repo/.claude/settings.json``, so nothing recorded it."""
+    repo = _git_repo(tmp_path / "alpha")
+    _commit_repo_hooks(repo)
+    (repo / "src").mkdir()
+    env = {**_openshard_on_path(tmp_path), "AI_AGENT": _agent(version)}
+    at_root = {**env, "CLAUDE_PROJECT_DIR": str(repo)}
+    in_subfolder = {**env, "CLAUDE_PROJECT_DIR": str(repo / "src")}
+    assert uh.user_scope_skip_reason(_payload("Stop", repo), at_root) == "this repository has its own Openshard hooks"
+    assert uh.user_scope_skip_reason(_payload("Stop", repo / "src"), in_subfolder) is None
+    # The session moving into a subfolder later changes nothing: its hooks were loaded at the root.
+    assert uh.user_scope_skip_reason(_payload("Stop", repo / "src"), at_root) == "this repository has its own Openshard hooks"
+
+
+@pytest.mark.parametrize(("agent", "loaded"), [
+    (_agent("2.1.210"), False), (_agent("2.1.211"), True), (_agent("2.2.0"), True), ("", True)])
+@pytest.mark.parametrize("place", ["subfolder", "worktree"])
+def test_the_main_checkouts_local_hooks_count_where_claude_code_loads_them(tmp_path, place, agent, loaded):
+    repo = _git_repo(tmp_path / "alpha")
+    _local_http_hooks(repo)
+    start = repo / "src"
+    if place == "subfolder":
+        start.mkdir()
+    else:
+        start = tmp_path / "alpha-wt"
+        git = ["git", "-c", "user.name=T", "-c", "user.email=t@example.invalid"]
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "Start"], cwd=repo, check=True)
+        subprocess.run([*git, "worktree", "add", "-q", str(start), "-b", "wt"], cwd=repo, check=True)
+    env = {**_no_openshard_on_path(tmp_path), "CLAUDE_PROJECT_DIR": str(start), "AI_AGENT": agent}
+    reason = uh.user_scope_skip_reason(_payload("Stop", start), env)
+    assert reason == ("this repository has its own Openshard hooks" if loaded else None)
+
+
 def test_the_users_own_level_hook_in_a_project_file_is_not_mistaken_for_repo_hooks(tmp_path):
     repo = _git_repo(tmp_path / "alpha")
     uh.install_user_hooks(settings_path=repo / ".claude" / "settings.json", executable=EXE)

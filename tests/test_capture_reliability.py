@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import json
+import subprocess
 from pathlib import Path
 from unittest.mock import patch
 
@@ -49,6 +50,40 @@ def test_watchdog_is_noop_when_http_path_is_healthy(service, capture_env, repo):
         )
 
     assert label == "healthy"
+
+
+def _linked_worktree(repo: Path, path: Path) -> Path:
+    git = ["git", "-c", "user.name=T", "-c", "user.email=t@example.invalid"]
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "Start"], cwd=repo, check=True)
+    subprocess.run([*git, "worktree", "add", "-q", str(path), "-b", "linked"], cwd=repo, check=True)
+    return path
+
+
+def test_watchdog_is_noop_in_a_worktree_that_runs_the_main_checkouts_hooks(service, capture_env, repo, tmp_path):
+    """Claude Code loads the main checkout's hooks in a linked worktree; forwarding too counted every event twice."""
+    _write_claude_settings(repo, service.port, capture_env)
+    linked = _linked_worktree(repo, tmp_path / "linked")
+    env = {**capture_env, "CLAUDE_PROJECT_DIR": str(linked)}
+
+    with patch.object(client, "_run_hook_raw", side_effect=AssertionError("the HTTP hook already recorded this event")):
+        label = client.run_claude_watchdog(
+            io.BytesIO(_payload("PostToolUse", linked, tool_name="Bash", tool_input={"command": "echo ok"})),
+            env=env,
+        )
+
+    assert label == "healthy"
+
+
+def test_a_worktree_session_heals_the_main_checkouts_hooks_it_runs_on(service, capture_env, repo, tmp_path):
+    stale_port = service.port + 1 if service.port < 65535 else service.port - 1
+    path = _write_claude_settings(repo, stale_port, capture_env)
+    linked = _linked_worktree(repo, tmp_path / "linked")
+    env = {**capture_env, "CLAUDE_PROJECT_DIR": str(linked)}
+
+    client._heal_claude_hook_config(_payload("SessionStart", linked, source="startup"), env, desired_port=service.port)
+
+    assert installed_hook_port(json.loads(path.read_text(encoding="utf-8"))) == service.port
+    assert not (linked / ".claude").exists()
 
 
 def test_watchdog_recovers_when_service_is_unavailable(capture_env, repo):
