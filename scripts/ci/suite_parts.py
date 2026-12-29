@@ -66,13 +66,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("cmd", choices=("run", "check", "report"))
     parser.add_argument("folder", type=Path)
     parser.add_argument("--sha", required=True)
-    parser.add_argument("--part", help="for run: which part, as I/N")
-    parser.add_argument("pytest_args", nargs="*", help="for run: options for pytest, after --")
-    args = parser.parse_args(argv)
+    parser.add_argument("--part", help="for run: which part, as I/N; options for pytest follow --")
+    # Split by hand: argparse in Python 3.11 refuses a trailing list that comes after options.
+    given = sys.argv[1:] if argv is None else argv
+    cut = given.index("--") if "--" in given else len(given)
+    own, pytest_args = given[:cut], given[cut + 1:]
+    args = parser.parse_args(own)
 
     if args.cmd == "run":
         index, _, total = (args.part or "").partition("/")
-        return run_part(int(index), int(total), args.sha, args.folder, args.pytest_args)
+        return run_part(int(index), int(total), args.sha, args.folder, pytest_args)
     try:
         parts = load_parts(args.folder, args.sha)
     except (ValueError, KeyError, TypeError, OSError) as exc:
