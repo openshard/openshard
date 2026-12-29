@@ -16,7 +16,8 @@ never into the parent:
   replayed, with their original observation time: the start into a checkout
   the first time the session touches it, the prompt into each checkout the
   turn touches, so every Receipt keeps its task and start;
-* ``Stop`` and ``SessionEnd`` go only to checkouts the turn touched;
+* ``Stop`` and ``SessionEnd`` go only to checkouts the turn touched, also before
+  a message sent while it worked or a compaction: neither starts a new turn;
 * a turn's transcript usage (and status-line cost) is attributed to exactly one
   checkout: the first one the turn touched. Every other checkout's Receipt has
   no transcript and records why, so a turn is never counted twice.
@@ -301,6 +302,35 @@ class _Turn:
     # (a sub-agent finishing, a blocked Stop) counts usage from here, not from the
     # previous turn's prompt, which that turn's Receipt already counted.
     ended_at: str | None = None
+    # When the running turn began, and the checkouts it touched before a message sent
+    # while it worked. That message starts no turn: its one Stop must reach them all.
+    began: str | None = None
+    earlier: list[Path] = field(default_factory=list)
+
+    def hold_start(self, payload: Any, at: str) -> None:
+        self.turn_owner, self.worked, self.changed, self.earlier = None, set(), [], []
+        self.session_start, self.prompt, self.touched, self.opened = (payload, at), None, [], set()
+        self.began = self.ended_at = self.task_prompt = None
+
+    def hold_prompt(self, payload: Any, at: str) -> None:
+        """One sent before the turn's Stop joins that turn."""
+        if self.turn_scoped and self.began is not None:
+            self.earlier += [repo for repo in self.touched if repo not in self.earlier]
+        else:
+            self.turn_owner, self.worked, self.changed, self.earlier = None, set(), [], []
+            self.began = at
+        self.prompt, self.touched = (payload, at), []
+        if _is_user_prompt(payload):
+            self.task_prompt = (payload, at)
+
+    def finish(self) -> None:
+        """The Stop goes to every checkout of the turn, in the order it touched them."""
+        self.touched = self.earlier + [repo for repo in self.touched if repo not in self.earlier]
+        self.began, self.earlier = None, []
+
+    def compacted(self, payload: Any) -> bool:
+        """The session's context was compacted: the same session and turn go on."""
+        return payload.source == "compact" and self.session_start is not None
 
 
 class WorkspaceRouter:
@@ -364,16 +394,10 @@ class WorkspaceRouter:
             if isinstance(getattr(payload, "attrs", None), dict):
                 # Every checkout this session reaches shares its Task (claude_cross_checkout).
                 payload.attrs = {**payload.attrs, claude_cross_checkout.ATTR: True}
+            if event == EVENT_SESSION_START and turn.compacted(payload):
+                return []  # nothing starts, and forgetting the turn would leave its checkouts' Receipts open
             if event in (EVENT_SESSION_START, EVENT_USER_PROMPT_SUBMIT):
-                turn.turn_owner, turn.worked, turn.changed = None, set(), []
-                if event == EVENT_SESSION_START:
-                    turn.session_start, turn.prompt, turn.touched, turn.opened = (payload, at), None, [], set()
-                    turn.ended_at = None
-                    turn.task_prompt = None
-                else:
-                    turn.prompt, turn.touched = (payload, at), []
-                    if _is_user_prompt(payload):
-                        turn.task_prompt = (payload, at)
+                (turn.hold_start if event == EVENT_SESSION_START else turn.hold_prompt)(payload, at)
                 if not home_is_checkout or checkout is None:
                     return []
                 if event == EVENT_USER_PROMPT_SUBMIT:
@@ -389,6 +413,7 @@ class WorkspaceRouter:
                 return self._deliver(turn, checkout, payload, at)
             if event in (EVENT_STOP, EVENT_SESSION_END):
                 moved_to = None
+                turn.finish()
                 if turn.turn_scoped and turn.changed and turn.changed[0] != turn.turn_owner:
                     turn.turn_owner = moved_to = turn.changed[0]
                 targets = list(turn.touched)
@@ -497,7 +522,7 @@ def _owning(payload: Any) -> Any:
 
 def _window_start(turn: _Turn) -> str | None:
     """When this turn began: its prompt, or the previous turn's Stop for a turn opened without one."""
-    starts = [t for t in (turn.prompt[1] if turn.prompt else None, turn.ended_at) if t]
+    starts = [t for t in (turn.began, turn.ended_at) if t]
     return max(starts) if starts else None
 
 
