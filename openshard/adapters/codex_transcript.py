@@ -22,6 +22,7 @@ from typing import Any
 _MAX_BYTES = 64 * 1024 * 1024
 _MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._:/@()+-]{0,199}$")
 _PROVIDER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,79}$")
+_LONG_DRIVE_PATH_RE = re.compile(r"^\\\\\?\\(?=[A-Za-z]:\\)")
 
 
 def _codex_home(env: Mapping[str, str] | None = None) -> Path:
@@ -42,9 +43,13 @@ def valid_codex_transcript_path(
     Codex can expose a workspace-local ``.codex/rollout.jsonl`` path, so that
     documented shape is accepted too. The file still has to prove its own
     session id before any usage is trusted.
+
+    Codex on Windows keeps a session's path as ``\\\\?\\C:\\...``. That is the same local file,
+    so the prefix is dropped; a network path, ``\\\\?\\UNC\\...`` included, is still refused.
     """
     if not isinstance(raw, str) or not raw or len(raw) > 2_000 or not isinstance(session_id, str) or not session_id:
         return None
+    raw = _LONG_DRIVE_PATH_RE.sub("", raw)
     if raw.startswith(("\\\\", "//")):
         return None
     try:
