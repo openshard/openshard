@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import threading
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -37,9 +38,36 @@ from openshard.history.usage_evidence import (
     record_usage_attestation,
 )
 
+_UNAVAILABLE = "Codex usage unavailable. Check Codex sign-in and update the CLI."
+
 
 def _read(thread: str) -> dict:
-    """One read, no turn/resume, no account-wide fallback or server logs."""
+    """One thread's usage. Never falls back to the account's."""
+    usage = _ask_app_server({"threadId": thread}).get("threadUsage")
+    if not isinstance(usage, dict):
+        raise ValueError(_UNAVAILABLE)
+    return dict(usage)
+
+
+def read_account_days() -> list[dict[str, Any]]:
+    """``{date, tokens}`` for each day of the whole signed-in ChatGPT account: every model and app together.
+
+    It says nothing about any one thread or task, so it never becomes a Receipt's usage.
+    """
+    buckets = _ask_app_server({}).get("dailyUsageBuckets")
+    if not isinstance(buckets, list) or not buckets:
+        raise ValueError("Codex returned no daily account usage. Check Codex sign-in and update the CLI.")
+    days = {}
+    for bucket in buckets:
+        day = bucket.get("startDate") if isinstance(bucket, dict) else None
+        if not isinstance(day, str):
+            raise ValueError("Codex returned account usage Openshard can't read.")
+        days[date.fromisoformat(day[:10]).isoformat()] = _number(bucket.get("tokens"))
+    return [{"date": day, "tokens": tokens} for day, tokens in sorted(days.items())]
+
+
+def _ask_app_server(params: dict) -> dict:
+    """One ``account/usage/read``, no turn/resume or server logs."""
     exe = shutil.which("codex")
     if not exe or not os.path.isabs(exe):
         raise ValueError("Install Codex and sign in to read thread usage.")
@@ -70,18 +98,18 @@ def _read(thread: str) -> dict:
                     continue
                 if reply.get("id") == 1 and not ready and "result" in reply:
                     send({"method": "initialized"})
-                    send({"id": 2, "method": "account/usage/read", "params": {"threadId": thread}})
+                    send({"id": 2, "method": "account/usage/read", "params": params})
                     ready = True
                 elif ready and reply.get("id") == 2:
                     result = reply.get("result")
-                    if isinstance(result, dict) and isinstance(result.get("threadUsage"), dict):
-                        return dict(result["threadUsage"])
+                    if isinstance(result, dict):
+                        return result
                     break
         finally:
             timer.cancel()
             if proc.poll() is None:
                 proc.kill()
-    raise ValueError("Thread usage unavailable. Check Codex sign-in and update the CLI.")
+    raise ValueError(_UNAVAILABLE)
 
 
 def _number(value: object) -> int:

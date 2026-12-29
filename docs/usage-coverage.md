@@ -34,4 +34,6 @@ On a machine with a signed-in Codex CLI, set `OPENSHARD_CODEX_USAGE=1` in the pr
 
 For a completed session outside its original process, run `openshard usage reconcile codex --receipt ID`, then `openshard sync now`. An unavailable runtime or an ambiguous ID leaves usage unchanged. Account totals cannot establish a task price.
 
+`openshard usage account` shows the tokens a whole signed-in ChatGPT account used each day, ChatGPT Work included. OpenAI names no model or task for them, so they never change a Receipt. `--send` sends the dates and token counts, and nothing else, to your organisation.
+
 Native dollar usage is a runtime figure. A runtime estimate takes priority over a list-price calculation. Calculations need one model and a known rate tier. An aggregate exceeding the short context limit cannot establish the length of each request. No conversation content is added to usage evidence.
