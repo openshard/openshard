@@ -2202,6 +2202,7 @@ def _bind_verification(repo_root: Path, entry: dict, argv: list[str], *, as_json
     from openshard.cli.main import _utc_stamp
     from openshard.history.verification import CHECK_FAILED, CHECK_PASSED, CHECK_UNKNOWN
     from openshard.osn.loop import _run_verification
+    from openshard.verification.checkout_tests import checkout_comparison
     from openshard.verification.plan import VerificationSource
     from openshard.verification.post_session import (
         CheckRun,
@@ -2231,7 +2232,8 @@ def _bind_verification(repo_root: Path, entry: dict, argv: list[str], *, as_json
                             exit_code=observed.exit_code, duration_seconds=duration)]
     after = tree_state(repo_root)
     attestation = build_attestation(entry, results, before=before, after=after, started_at=started,
-                                    completed_at=_utc_stamp())
+                                    completed_at=_utc_stamp(),
+                                    **checkout_comparison(repo_root, entry, before, results, timeout=600.0))
     record_attestation(repo_root, attestation)
     summary = summarize_attestation(attestation)
     verification = summary.get("verification") if isinstance(summary, dict) else {}

@@ -47,7 +47,8 @@ stronger source for the same artifact) unless the re-run *failed* -- a
 failure is never hidden by a pass. Nor is a re-run held back over the tests
 themselves (``TESTS_NOT_TRUSTED``: the change weakened them, or they fail as
 they were before it): CI ran the same edited tests, so its pass on that commit
-does not answer it, whichever came first. Evidence that concluded nothing (nothing
+does not answer it, whichever came first; nor does a later re-run of the same
+work that never compared the tests. Evidence that concluded nothing (nothing
 ran, CI cancelled) overrides nothing. The Receipt bytes are never touched.
 
 ``integrity`` is the record's checksum state (``valid`` / ``mismatch`` /
@@ -286,6 +287,21 @@ def _held_over_tests(block: dict[str, Any]) -> bool:
     return not TESTS_NOT_TRUSTED.isdisjoint(block.get("incomplete_reasons") or [])
 
 
+def _standing(rerun: dict[str, Any], held: dict[str, Any] | None, *, compared: bool) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """The re-run to go by, and the held-back one still unanswered after it.
+
+    A pass that never looked at what the change did to its tests (*compared*)
+    says nothing new about a re-run of the same work that was held back over them.
+    """
+    if _held_over_tests(rerun):
+        return rerun, rerun
+    if rerun.get("status") != STATUS_PASSED or held is None:
+        return rerun, held
+    if not compared and rerun.get("artifact_sha") in (None, held.get("artifact_sha")):
+        return held, held
+    return rerun, None
+
+
 def _current(conclusive: list[tuple[str, dict[str, Any]]], rerun: dict[str, Any] | None) -> tuple[str, dict[str, Any]] | None:
     """The (kind, block) that describes the state now, per the precedence in the module docstring."""
     if not conclusive:
@@ -302,6 +318,24 @@ def _current(conclusive: list[tuple[str, dict[str, Any]]], rerun: dict[str, Any]
         if same_commit:
             return "ci", same_commit[-1]
     return kind, block
+
+
+def _later_evidence(raw: object) -> tuple[list[dict[str, Any]], list[tuple[str, dict[str, Any]]]]:
+    """Every later item as a history row, and the conclusive ones as (kind, block), oldest first."""
+    rows: list[dict[str, Any]] = []
+    conclusive: list[tuple[str, dict[str, Any]]] = []
+    held: dict[str, Any] | None = None
+    for item in _evidence_items(raw):
+        raw_block = item.get("verification")
+        kind = "ci" if item.get("kind") == "ci_verification" else "rerun"
+        if isinstance(raw_block, dict):
+            rows.append(_history_row(kind, parse_verification_block(raw_block).to_dict(), item.get("created_at")))
+        found = _ci_block(item) if kind == "ci" else _post_session_block(item)
+        if found is not None and kind == "rerun":
+            found, held = _standing(found, held, compared=item.get("tests_compared") is not False)
+        if found is not None:
+            conclusive.append((kind, found))
+    return rows, conclusive
 
 
 def interpret_evidence(
@@ -346,15 +380,8 @@ def interpret_evidence(
     history: list[dict[str, Any]] = []
     if session_recorded:
         history.append(_history_row("session", block, block.get("completed_at") or block.get("started_at")))
-    conclusive: list[tuple[str, dict[str, Any]]] = []
-    for item in _evidence_items(post_session_verification):
-        raw_block = item.get("verification")
-        kind = "ci" if item.get("kind") == "ci_verification" else "rerun"
-        if isinstance(raw_block, dict):
-            history.append(_history_row(kind, parse_verification_block(raw_block).to_dict(), item.get("created_at")))
-        found = _ci_block(item) if kind == "ci" else _post_session_block(item)
-        if found is not None:
-            conclusive.append((kind, found))
+    later, conclusive = _later_evidence(post_session_verification)
+    history.extend(later)
     reruns = [b for k, b in conclusive if k == "rerun"]
     rerun = reruns[-1] if reruns else None
     current = _current(conclusive, rerun)
