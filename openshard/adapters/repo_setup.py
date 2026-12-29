@@ -169,7 +169,7 @@ def hook_command(
     clone's local install already delivers the event). *missing_reply*: the
     stdout reply the agent expects when OpenShard is missing.
     """
-    parts = [REPO_HOOK_MARKER]
+    parts = [("export " if defer_if else "") + REPO_HOOK_MARKER]
     if defer_if:
         parts.append(f'grep -qs "{defer_if[0]}" "{defer_if[1]}" && exit 0')
     parts.append(_RESOLVE)

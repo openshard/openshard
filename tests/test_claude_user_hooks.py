@@ -234,6 +234,26 @@ def test_the_main_checkouts_local_hooks_count_where_claude_code_loads_them(tmp_p
     assert reason == ("this repository has its own Openshard hooks" if loaded else None)
 
 
+@pytest.mark.parametrize(("marker", "agent", "local", "stands_aside"), [
+    ("1", _agent("2.1.358"), True, True),
+    ("1", _agent("2.1.210"), True, False),  # this version never runs the main checkout's hooks there
+    ("1", _agent("2.1.358"), False, False),
+    (None, _agent("2.1.358"), True, False),  # not the committed hook
+])
+def test_a_committed_hook_in_a_worktree_leaves_events_to_the_main_checkouts_hooks(
+    tmp_path, marker, agent, local, stands_aside
+):
+    repo = _git_repo(tmp_path / "alpha")
+    if local:
+        _local_http_hooks(repo)
+    git = ["git", "-c", "user.name=T", "-c", "user.email=t@example.invalid"]
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "Start"], cwd=repo, check=True)
+    subprocess.run([*git, "worktree", "add", "-q", str(tmp_path / "wt"), "-b", "wt"], cwd=repo, check=True)
+    env = {"AI_AGENT": agent, "CLAUDE_PROJECT_DIR": str(tmp_path / "wt"), **({"OPENSHARD_REPO_HOOK": marker} if marker else {})}
+    assert uh.main_checkout_delivers(env) is stands_aside
+    assert uh.main_checkout_delivers({**env, "CLAUDE_PROJECT_DIR": str(repo)}) is False
+
+
 def test_the_users_own_level_hook_in_a_project_file_is_not_mistaken_for_repo_hooks(tmp_path):
     repo = _git_repo(tmp_path / "alpha")
     uh.install_user_hooks(settings_path=repo / ".claude" / "settings.json", executable=EXE)
@@ -528,7 +548,7 @@ def test_only_a_few_early_events_are_held(tmp_path, scratch):
 def test_which_shell_commands_name_a_place(tmp_path, command, expected):
     repo = _git_repo(tmp_path / "r")
     data = {"tool_name": "Bash", "tool_input": {"command": command.format(r=repo)}, "cwd": str(tmp_path)}
-    assert (repo.resolve() in uh._work_repos(data)) is expected
+    assert (repo.resolve() in uh.work_repos(data)) is expected
 
 
 # --- CLI ----------------------------------------------------------------------

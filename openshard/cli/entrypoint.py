@@ -168,6 +168,11 @@ def _try_fast_path(argv: list[str]) -> bool:
             return False
         import os
 
+        if os.environ.get("OPENSHARD_REPO_HOOK"):
+            from openshard.adapters.claude_user_hooks import main_checkout_delivers
+
+            if main_checkout_delivers(os.environ):
+                return True
         from openshard.adapters.claude_capture_client import run_hook_via_service
 
         run_hook_via_service(sys.stdin, env=os.environ, event_override=event_override)  # type: ignore[arg-type]

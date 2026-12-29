@@ -5,8 +5,8 @@ it out of git, so a new ``git worktree`` or clone has no hooks: Codex works ther
 is recorded. Codex also reads ``$CODEX_HOME/hooks.json`` (default ``~/.codex/hooks.json``) in
 every folder, and asks for one approval under ``/hooks`` instead of one per checkout.
 
-A user-level event is delivered only for a session inside a git repository, never for the home
-directory, and not where the repository's own Openshard hooks already deliver it. Those count
+A session started outside every git repository is followed into the ones it works in, as Claude
+Code's is (``codex_follow``). An event is never delivered for the home directory, and not where the repository's own Openshard hooks already deliver it. Those count
 only when Codex trusts the project *and* has an approval on record for each of them: Codex
 skips an unapproved hook without a warning, so standing aside for one would lose the session.
 """
@@ -112,11 +112,17 @@ def run_codex_user_hook(
 ) -> str:
     """Body of ``openshard hooks codex --scope user``. Never raises, never prints to stdout."""
     from openshard.adapters.claude_capture_client import _read_all, run_hook_via_service
-    from openshard.adapters.claude_user_hooks import user_scope_skip_reason
+    from openshard.adapters.claude_user_hooks import (
+        session_started_in_a_repo,
+        user_scope_skip_reason,
+    )
+    from openshard.adapters.codex_follow import follow
 
     # A Codex started from inside Claude Code inherits that session's project; Codex's own is its cwd.
     env = {k: v for k, v in (os.environ if env is None else env).items() if k != "CLAUDE_PROJECT_DIR"}
     raw = _read_all(stream)
+    if not session_started_in_a_repo(raw, env):
+        return follow(raw, env, event_override=event_override, spawn=spawn)
     reason = user_scope_skip_reason(raw, env, own_hooks=repo_hooks_deliver)
     if reason is not None:
         return f"skipped: {reason}"

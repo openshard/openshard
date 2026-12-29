@@ -924,7 +924,9 @@ can be closed and independently verified in one step.
   never approves a hook for the person, and does not recompute Codex's hash.
 * **Every repository**: `openshard capture install codex --global` writes the same
   hooks, with `--scope user`, into `$CODEX_HOME/hooks.json`. They stand aside only
-  where Codex has the repository's own hooks trusted and approved.
+  where Codex has the repository's own hooks trusted and approved. A session started
+  outside every repository is followed into the ones it works in (`codex_follow`); one
+  started in a repository is recorded there, even where a command edits another.
 * **Commands**: `openshard setup` (when `codex` is on PATH),
   `openshard capture install codex`, `openshard capture uninstall codex`.
 
