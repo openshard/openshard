@@ -3257,7 +3257,7 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
         if priced is not None:
             estimated_cost, cost_provenance = priced, COST_PROVENANCE_OFFICIAL_RATE
         elif estimated_cost is None:
-            cost_not_recorded = "no_official_rate_for_usage"
+            cost_not_recorded = fidelity.unpriced_reason(transcript_usage)
     if tokens_current:
         prompt_tokens = int(tokens_current.get("input") or 0)
         completion_tokens = int(tokens_current.get("output") or 0)

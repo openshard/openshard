@@ -2069,16 +2069,17 @@ class TestModelTokenCostCapture:
         assert projected["cost_usd"] == pytest.approx(0.255) and projected["cost_is_estimate"] is True
         assert projected["cost_provenance"] == "official_rate_estimate"
 
-    @pytest.mark.parametrize("records", [
+    @pytest.mark.parametrize(("records", "why"), [
         # A model with no official rate: unknown, never the priced part alone.
-        [_assistant_line("o1", output_tokens=1_000), _assistant_line("x1", output_tokens=1, model="claude-new-9")],
+        ([_assistant_line("o1", output_tokens=1_000), _assistant_line("x1", output_tokens=1, model="claude-new-9")],
+         "no_official_rate_for_usage"),
         # Cache writes with no 5m/1h split: their rate is unknown.
-        [_assistant_line("o1", output_tokens=1_000, cache_creation=5_000)],
+        ([_assistant_line("o1", output_tokens=1_000, cache_creation=5_000)], "cache_write_duration_not_reported"),
     ])
-    def test_headless_cost_is_unknown_rather_than_a_partial_sum(self, repo: Path, records):
+    def test_headless_cost_is_unknown_rather_than_a_partial_sum(self, repo: Path, records, why):
         entry = self._headless(repo, records)
         assert "estimated_cost" not in entry
-        assert entry["capture"]["cost_not_recorded_reason"] == "no_official_rate_for_usage"
+        assert entry["capture"]["cost_not_recorded_reason"] == why
         assert build_shard_receipt(entry).cost_raw is None  # no aggregate-rate fallback either
 
     def test_transcript_price_wins_over_the_status_line_window(self, repo: Path):
@@ -2115,7 +2116,7 @@ class TestModelTokenCostCapture:
         line["message"]["usage"]["speed"] = "fast"
         entry = self._headless(repo, [line])
         assert "estimated_cost" not in entry
-        assert entry["capture"]["cost_not_recorded_reason"] == "no_official_rate_for_usage"
+        assert entry["capture"]["cost_not_recorded_reason"] == "usage_billed_beyond_list_rates"
 
     def test_a_transcript_path_for_another_session_is_never_read(self, repo: Path):
         other = _transcript(repo, [_assistant_line("x", output_tokens=7)], session_id=SID2)

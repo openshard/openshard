@@ -156,3 +156,42 @@ def test_a_session_that_never_replied_says_so(repo: Path):
     receipt = receipt_payload(json.loads(line), 1)
     assert receipt["tokens_not_recorded_reason"] == receipt["cost_not_recorded_reason"] == "no_agent_reply_seen"
     assert receipt.get("tokens_input") is None and receipt.get("cost_usd") is None
+
+
+def _codex_receipt(repo: Path, records: list[dict] | None, *, stop: bool = True) -> dict:
+    path = "" if records is None else _write(repo.parent / ".codex/sessions/2026/12/29" / f"rollout-1-{SID}.jsonl", records)
+    base = {"session_id": SID, "cwd": str(repo), "transcript_path": path, "model": GPT, "turn_id": "t1"}
+    events = [("SessionStart", {"source": "startup"}), ("UserPromptSubmit", {"prompt": "Fix it"})]
+    for event, extra in [*events, *([("Stop", {})] if stop else []), ("SessionEnd", {"reason": "other"})]:
+        handle_hook({**base, **extra, "hook_event_name": event}, agent="codex")
+    (line,) = (repo / ".openshard" / "runs.jsonl").read_text(encoding="utf-8").splitlines()
+    return receipt_payload(json.loads(line), 1)
+
+
+def _codex_records(*models: str, counted: bool = True) -> list[dict]:
+    total = {"input_tokens": 1000, "cached_input_tokens": 0, "output_tokens": 200, "total_tokens": 1200}
+    return [{"type": "session_meta", "payload": {"id": SID, "model_provider": "openai"}},
+            *({"type": "turn_context", "payload": {"model": model}} for model in models),
+            *([{"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": total}}}] if counted else [])]
+
+
+@pytest.mark.parametrize(("records", "stop", "why"), [
+    (None, True, "transcript_unavailable"),
+    (_codex_records(GPT, counted=False), False, "no_agent_reply_seen"),
+    (_codex_records(GPT, counted=False), True, "transcript_has_no_usage"),
+])
+def test_a_codex_receipt_without_usage_says_why(repo: Path, records, stop: bool, why: str):
+    """The real case: a Codex prompt with no reply had no tokens, no cost and no reason for either."""
+    receipt = _codex_receipt(repo, records, stop=stop)
+    assert receipt["tokens_not_recorded_reason"] == receipt["cost_not_recorded_reason"] == why
+    assert receipt.get("tokens_input") is None and receipt.get("cost_usd") is None
+
+
+@pytest.mark.parametrize(("models", "why"), [
+    ((GPT, "gpt-6.2"), "model_not_identified"),
+    (("gpt-with-no-list-price",), "no_official_rate_for_usage"),
+])
+def test_codex_tokens_without_a_cost_say_which_part_is_missing(repo: Path, models, why: str):
+    receipt = _codex_receipt(repo, _codex_records(*models))
+    assert receipt["tokens_input"] == 1000 and receipt.get("tokens_not_recorded_reason") is None
+    assert receipt.get("cost_usd") is None and receipt["cost_not_recorded_reason"] == why

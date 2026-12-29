@@ -108,7 +108,7 @@ def test_reconstruction_keeps_counts_timestamps_and_usage_and_labels_itself(tmp_
     # Nothing invented.
     assert entry["git_branch"] is None and entry["git_head_commit_hash"] is None
     # Cache writes without their 5m/1h split cannot be priced: unknown, never a guess.
-    assert "estimated_cost" not in entry and capture["cost_not_recorded_reason"] == cti.COST_REASON_CACHE_TTL_UNKNOWN
+    assert "estimated_cost" not in entry and capture["cost_not_recorded_reason"] == "cache_write_duration_not_reported"
     assert entry["verification"]["status"] == "unknown" and entry["verification_attempted"] is False
     assert capture["reconstructed"]["branches_reported"] == ["wt-branch"]
     assert capture["reconstructed"]["checkouts"] == ["platform", "plat-wt"]
