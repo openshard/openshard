@@ -113,7 +113,7 @@ COMPLEXITY_BUDGETS = {
     ("openshard/cli/doctor_cmd.py", "doctor"): 41,
     ("openshard/adapters/claude_hooks.py", "_buffer_from_entry"): 39,
     ("openshard/native/progress_memory.py", "build_osn_progress_memory"): 38,
-    ("openshard/history/verification_truth.py", "interpret_evidence"): 33,
+    ("openshard/history/verification_truth.py", "interpret_evidence"): 28,
     ("openshard/cli/main.py", "report"): 36,
     ("openshard/cli/run_output.py", "render_post_run"): 35,
     ("openshard/remote/collector.py", "flush"): 28,

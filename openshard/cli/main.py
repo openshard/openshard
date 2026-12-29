@@ -1432,8 +1432,8 @@ def verify(receipt_ref: str | None, from_observed: bool, approve: bool, dry_run:
     (or a bundle's, with --file) and the verdict says what they prove.
     """
     from openshard.config.settings import load_config_safe
+    from openshard.verification.checkout_tests import attest_checkout
     from openshard.verification.post_session import (
-        build_attestation,
         display_line,
         plan_checks,
         record_attestation,
@@ -1496,10 +1496,7 @@ def verify(receipt_ref: str | None, from_observed: bool, approve: bool, dry_run:
         planned, repo_root, approve=approve, timeout=timeout, stream=not as_json,
         on_start=None if as_json else (lambda c: click.echo(f"\n[verify] running {c.name}")),
     )
-    after = tree_state(repo_root)
-    attestation = build_attestation(
-        entry, results, before=before, after=after, started_at=started_at, completed_at=_utc_stamp(),
-    )
+    attestation = attest_checkout(repo_root, entry, results, before=before, started_at=started_at, timeout=timeout)
     if compare_base:
         from openshard.verification.baseline import run_baseline_comparison
 

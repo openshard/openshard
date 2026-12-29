@@ -783,6 +783,7 @@ def build_attestation(
     no_checks_applicable: bool = False,
     test_changes: dict | None = None,
     original_tests: dict | None = None,
+    tests_compared: bool = False,
 ) -> dict:
     """One ``verifications.jsonl`` line: what OpenShard ran, saw, and against which tree.
 
@@ -796,6 +797,8 @@ def build_attestation(
     is bound or verified. *test_changes* keeps a would-be pass
     ``partial`` when the change weakened its own tests; so does
     *original_tests* when the tests as they were before the change fail on it.
+    *tests_compared* says both were looked at (a run of a commit or a snapshot
+    always looks), so a pass can answer an earlier one that was held back.
     """
     checks = [_attested_check(r) for r in results]
     incomplete: list[str] = []
@@ -863,6 +866,7 @@ def build_attestation(
         **_snapshot_fields(snapshot),
         **_optional("test_changes", test_changes),
         **_optional("original_tests", original_tests),
+        **({"tests_compared": True} if tests_compared else {}),
         "raw_output_stored": False,
         "verification": block,
     }
@@ -1139,7 +1143,15 @@ def summarize_attestation(item: dict) -> dict:
         summary["test_changes"] = _test_changes_summary(item["test_changes"])
     if kind == KIND_POST_SESSION and isinstance(item.get("original_tests"), dict):
         summary["original_tests"] = _original_tests_summary(item["original_tests"])
+    if kind == KIND_POST_SESSION and ev.status == STATUS_PASSED and not _compared_tests(item, summary):
+        summary["tests_compared"] = False
     return summary
+
+
+def _compared_tests(item: dict, summary: dict) -> bool:
+    """Whether this run asked what the change did to its tests, and got an answer."""
+    asked = item.get("tests_compared") is True or bool(item.get("commit")) or isinstance(item.get("snapshot"), dict)
+    return asked and (summary.get("original_tests") or {}).get("status") != "not_run"
 
 
 def _original_tests_summary(raw: dict) -> dict:
@@ -1216,6 +1228,8 @@ def display_line(summary: dict) -> str:
         text = f"{passed}/{attempted} passed"
         if status == "partial" and REASON_TESTS_WEAKENED in (v.get("incomplete_reasons") or []):
             text += ", but the change weakened its own tests"
+        elif status == "partial" and REASON_ORIGINAL_TESTS_FAILED in (v.get("incomplete_reasons") or []):
+            text += ", but the tests as they were before the change fail"
         elif status == "partial":
             text += ", rest not completed"
     elif REASON_HOLLOW_PASS in (v.get("incomplete_reasons") or []):

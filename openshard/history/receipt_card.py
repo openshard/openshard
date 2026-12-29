@@ -35,6 +35,7 @@ from openshard.history.verification_truth import (
     STATE_AGENT_REPORTED_FAILED,
     STATE_AGENT_REPORTED_PASSED,
     STATE_VERIFIED_FAILED,
+    STATE_VERIFIED_PARTIAL,
     STATE_VERIFIED_PASSED,
     VerificationTruth,
     interpret_receipt,
@@ -301,7 +302,11 @@ def _settled_verdict(receipt: ShardReceipt) -> Verdict:
 
 
 def _rerun_reasons(receipt: ShardReceipt) -> list[str]:
-    return _dict(_dict(receipt.post_session_verification).get("verification")).get("incomplete_reasons") or []
+    return _incomplete_reasons(_dict(receipt.post_session_verification))
+
+
+def _incomplete_reasons(rerun: dict[str, Any]) -> list[str]:
+    return _dict(rerun.get("verification")).get("incomplete_reasons") or []
 
 
 def _hollow(receipt: ShardReceipt, truth: VerificationTruth) -> bool:
@@ -314,6 +319,8 @@ def _unproven_reason(receipt: ShardReceipt, truth: VerificationTruth) -> str | N
     if truth.basis == BASIS_CI:
         return None
     reasons = _rerun_reasons(receipt)
+    if truth.state == STATE_VERIFIED_PARTIAL:  # a later pass may not have answered the one that was held back
+        reasons = [r for item in _dict(receipt.post_session_verification).get("evidence") or [] for r in _incomplete_reasons(_dict(item))] + reasons
     if "tests_weakened" in reasons:
         return "Checks passed · but this change weakened its own tests"
     if "original_tests_failed" in reasons:
