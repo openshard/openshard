@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import json
 import subprocess
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 import pytest
 
-from openshard.adapters import codex_turn
+from openshard.adapters import codex_transcript, codex_turn
 from openshard.adapters.claude_capture_service import CaptureRecorder
 from openshard.adapters.claude_hooks import handle_hook
 from openshard.adapters.claude_queue_lines import decode_queue_text
@@ -329,3 +329,21 @@ class TestService:
         text = "\n".join([line("Stop", "t1"), line("UserPromptSubmit", "t2"), line("PostToolUse", "t1"), line("PostToolUse", "t2")])
         got = [(i.payload.event, i.payload.attrs["turn_id"]) for i in decode_queue_text(text)]
         assert got == [("PostToolUse", "t1"), ("Stop", "t1"), ("UserPromptSubmit", "t2"), ("PostToolUse", "t2")]
+
+
+class _WindowsPath(PureWindowsPath):
+    def resolve(self):
+        return self
+
+
+@pytest.mark.parametrize(("given", "kept"), [
+    ("C:\\Users\\m\\.codex\\sessions\\r.jsonl", "C:\\Users\\m\\.codex\\sessions\\r.jsonl"),
+    ("\\\\?\\C:\\Users\\m\\.codex\\sessions\\r.jsonl", "C:\\Users\\m\\.codex\\sessions\\r.jsonl"),
+    ("\\\\?\\UNC\\host\\share\\.codex\\r.jsonl", None),
+    ("\\\\host\\share\\.codex\\r.jsonl", None),
+    ("\\\\?\\C:\\Users\\m\\elsewhere\\r.jsonl", None),
+])
+def test_a_windows_long_path_is_the_same_local_file(given, kept, monkeypatch):
+    """Codex stores a session's path as ``\\\\?\\C:\\...`` on Windows, so a resumed turn lost its tokens."""
+    monkeypatch.setattr(codex_transcript, "Path", _WindowsPath)
+    assert codex_transcript.valid_codex_transcript_path(given, SID, env={"CODEX_HOME": "C:\\codex"}) == kept

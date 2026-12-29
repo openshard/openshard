@@ -2618,3 +2618,12 @@ def test_half_an_emoji_or_a_nul_never_costs_the_event(repo):
     json.dumps(record, ensure_ascii=False).encode("utf-8")  # raises on a lone half
     assert "\\u0000" not in raw and "\\ud83d" not in raw
     assert record["verification_attempted"] is True
+
+
+@pytest.mark.skipif(os.name != "nt", reason="only Windows has \\\\?\\ paths")
+def test_codex_long_path_reads_the_same_file_on_windows(tmp_path, monkeypatch):
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    rollout = tmp_path / "rollout-s1.jsonl"
+    rollout.write_text("{}\n", encoding="utf-8")
+    kept = ctu._valid_transcript_path("\\\\?\\" + str(rollout), "s1", agent="codex")
+    assert kept == str(rollout) and Path(kept).read_text(encoding="utf-8") == "{}\n"
