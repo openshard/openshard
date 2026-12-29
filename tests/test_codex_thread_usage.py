@@ -161,3 +161,45 @@ def test_usd_without_token_split_and_rate_fallback_are_distinct():
     assert cost["rate"]["model_id"] == "gpt-6.3-astra"
     data["groups"][0]["model"] = "gpt-6.2-sol"
     assert lookup._estimate(data, THREAD)["cost"]["usd"] is None
+
+
+BUCKETS = [{"startDate": "2026-12-28", "tokens": 1400}, {"startDate": "2026-12-27", "tokens": 600}]
+
+
+def _account(monkeypatch, *args, reply=None):
+    monkeypatch.setattr(lookup, "_ask_app_server", lambda params: reply if reply is not None else {"dailyUsageBuckets": BUCKETS})
+    return CliRunner().invoke(usage_cmd.usage_group, ["account", *args])
+
+
+def test_account_totals_stay_on_the_computer_without_send(monkeypatch):
+    monkeypatch.setattr(usage_cmd, "_send_account_days", lambda _: pytest.fail("nothing was asked to be sent"))
+    result = _account(monkeypatch)
+    assert result.exit_code == 0, result.output
+    assert "2,000 tokens on 2 days, 2026-12-27 to 2026-12-28." in result.output and "Not sent" in result.output
+    assert "$" not in result.output
+
+
+@pytest.mark.parametrize("status,text", [(200, "Sent to your organisation."), (404, "can't take account usage yet"), (401, "Not sent")])
+def test_send_posts_only_dates_and_tokens(monkeypatch, status, text):
+    from openshard.sync import config, transport
+
+    posted = []
+    monkeypatch.setattr(config, "resolve_sync_link", lambda: config.PlatformLink(
+        endpoint="https://api.example.test", organisation_id="org-1", api_key="osk_x", source="file", linked_at=None))
+    monkeypatch.setattr(transport.HttpsPlatformTransport, "_post",
+                        lambda self, url, body, classify: posted.append((url, body)) or classify(status))
+    result = _account(monkeypatch, "--send")
+    assert text in result.output and (result.exit_code == 0) == (status == 200)
+    assert posted == [("https://api.example.test/v1/orgs/org-1/account-usage", {
+        "contract": "openshard.account-usage", "contract_version": "1", "provider": "openai",
+        "days": [{"date": "2026-12-27", "tokens": 600}, {"date": "2026-12-28", "tokens": 1400}]})]
+
+
+@pytest.mark.parametrize("reply", [
+    {}, {"dailyUsageBuckets": []}, {"dailyUsageBuckets": [{"startDate": "soon", "tokens": 1}]},
+    {"dailyUsageBuckets": [{"startDate": "2026-12-28", "tokens": None}]}, {"dailyUsageBuckets": ["x"]},
+])
+def test_an_unreadable_account_reply_is_an_error_not_zero(monkeypatch, reply):
+    monkeypatch.setattr(usage_cmd, "_send_account_days", lambda _: pytest.fail("unreadable usage must not be sent"))
+    result = _account(monkeypatch, "--send", reply=reply)
+    assert result.exit_code == 1 and "tokens on" not in result.output

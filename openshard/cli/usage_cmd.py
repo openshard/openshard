@@ -131,6 +131,54 @@ def usage_show(receipt_ref: str | None, as_json: bool) -> None:
         click.echo(line)
 
 
+@usage_group.command("account")
+@click.option("--send", is_flag=True, help="Send the daily totals to your organisation's Spend tab.")
+@click.option("--json", "as_json", is_flag=True, default=False)
+def usage_account(send: bool, as_json: bool) -> None:
+    """Tokens your whole ChatGPT account used each day, as Codex reports them.
+
+    Every model and app on the account counts, not only work Openshard
+    recorded. OpenAI names no model, task or price here, so none is shown and
+    no Receipt changes. Nothing leaves this computer without --send, and then
+    only dates and token counts.
+    """
+    import subprocess
+
+    from openshard.adapters.codex_thread_usage import read_account_days
+
+    try:
+        days = read_account_days()
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    except (OSError, RecursionError, subprocess.SubprocessError) as exc:
+        raise click.ClickException("Codex did not return readable usage.") from exc
+    if send:
+        _send_account_days(days)
+    if as_json:
+        click.echo(json.dumps({"days": days, "sent": send}, indent=2))
+        return
+    recent = days[-30:]
+    click.echo(f"{sum(d['tokens'] for d in recent):,} tokens on {len(recent)} days, {recent[0]['date']} to {recent[-1]['date']}.")
+    click.echo("Sent to your organisation." if send else "Not sent. Add --send to show it on the Spend tab.")
+
+
+def _send_account_days(days: list[dict[str, Any]]) -> None:
+    from openshard import __version__
+    from openshard.sync.config import resolve_sync_link
+    from openshard.sync.transport import KIND_UNSUPPORTED, HttpsPlatformTransport
+
+    link = resolve_sync_link()
+    if link is None:
+        raise click.ClickException("This computer isn't connected to an organisation. Run `openshard login` first.")
+    result = HttpsPlatformTransport(link, user_agent=f"openshard/{__version__}").send_account_usage({
+        "contract": "openshard.account-usage", "contract_version": "1", "provider": "openai", "days": days[-400:],
+    })
+    if result.kind == KIND_UNSUPPORTED:
+        raise click.ClickException("Your organisation's Openshard can't take account usage yet. Nothing was saved.")
+    if not result.accepted:
+        raise click.ClickException(f"Not sent: {result.code or result.kind}.")
+
+
 @usage_group.command("trailers")
 @click.option("--since", default=None, metavar="COMMIT|TIME",
               help="Start of the window (default: every message no commit has claimed yet).")
