@@ -115,7 +115,7 @@ def test_a_model_without_a_list_rate_leaves_the_cost_unknown_never_zero(tmp_path
     entry = _entry(tmp_path, sub_model="claude-mystery-9")
     capture = entry["capture"]
     assert "estimated_cost" not in entry and "cost_provenance" not in entry
-    assert capture["cost_not_recorded_reason"] == cti.COST_REASON_NO_RATE
+    assert capture["cost_not_recorded_reason"] == "no_official_rate_for_usage"
     assert capture["usage_by_model"][OPUS]["cost_usd"] == pytest.approx(0.4268)
     assert capture["usage_by_model"]["claude-mystery-9"]["cost_usd"] is None
     receipt = build_shard_receipt(entry, index=0)

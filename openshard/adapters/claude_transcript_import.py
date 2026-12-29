@@ -57,11 +57,6 @@ REASON_NO_USAGE = "transcript_has_no_usage"
 REASON_NO_GIT = "git_state_not_observed"
 REASON_NO_END = "session_end_not_observed"
 REASON_USAGE_INCOMPLETE = "transcript_usage_incomplete"
-# Why a list-rate estimate could not be made (the hook path's reasons where they exist).
-COST_REASON_NO_RATE = "no_official_rate_for_usage"
-COST_REASON_INCOMPLETE = "usage_incomplete"
-COST_REASON_SURCHARGED = "usage_billed_beyond_list_rates"
-COST_REASON_CACHE_TTL_UNKNOWN = "cache_write_duration_not_reported"  # 5m vs 1h rate unknown
 # A transcript idle this long when imported is treated as an ended session.
 IDLE_END_SECONDS = 30 * 60
 ENDED_BY_IDLE = "idle_threshold"
@@ -377,6 +372,7 @@ def _stamp_usage(entry: dict, usage: dict | None) -> bool:
 def _stamp_cost(entry: dict, usage: dict) -> None:
     """Price the usage per model at official list rates (the hook path's pricing); unknown stays unknown."""
     from openshard.adapters.claude_hooks import _transcript_cost
+    from openshard.adapters.claude_session_fidelity import unpriced_reason
     from openshard.models.pricing import COST_PROVENANCE_OFFICIAL_RATE
 
     capture = entry["capture"]
@@ -386,24 +382,13 @@ def _stamp_cost(entry: dict, usage: dict) -> None:
         row["cost_usd"] = None if surcharged else _transcript_cost({"complete": True, "by_model": {model: row}})
     total = _transcript_cost(usage)
     if total is None:
-        capture["cost_not_recorded_reason"] = _cost_gap_reason(usage)
+        capture["cost_not_recorded_reason"] = unpriced_reason(usage)
         return
     entry["estimated_cost"] = total
     entry["cost_provenance"] = COST_PROVENANCE_OFFICIAL_RATE
     entry["cost_is_estimate"] = True
     capture.pop("cost_not_recorded_reason", None)
     capture["completeness"]["reasons"].remove(REASON_NO_COST)
-
-
-def _cost_gap_reason(usage: dict) -> str:
-    if not usage.get("complete", True):
-        return COST_REASON_INCOMPLETE
-    if usage.get("surcharged"):
-        return COST_REASON_SURCHARGED
-    rows = (usage.get("by_model") or {}).values()
-    if any(isinstance(row, dict) and int(row.get("cache_creation_unsplit") or 0) for row in rows):
-        return COST_REASON_CACHE_TTL_UNKNOWN
-    return COST_REASON_NO_RATE
 
 
 def _stamp_end(entry: dict, ended_by: str | None) -> None:

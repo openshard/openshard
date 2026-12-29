@@ -90,20 +90,38 @@ def _is_project_status(prompt: str) -> bool:
 def no_usage_reason(buf: Mapping[str, Any], tokens_current: object) -> str | None:
     """Why the session's token totals can't be known, or None when nothing hides them.
 
-    ``transcript_unavailable``: only the status line's last call was seen, or Claude Code named no
-    transcript at all (some cloud sessions send an empty path). ``no_agent_reply_seen``: Claude Code
+    ``transcript_unavailable``: only the status line's last call was seen, or the agent named no
+    transcript at all (some cloud sessions send an empty path). ``no_agent_reply_seen``: the agent
     was asked, but no reply, finished tool call or finished turn ever reached Openshard, so there is
-    no usage to read and no model to name.
+    no usage to read and no model to name. Codex only: ``earlier_usage_not_separable``, a session picked
+    up partway whose earlier total was not read or no longer fits, so this part can't be told apart; and
+    ``transcript_has_no_usage``, a transcript with no token count Openshard can read.
     """
     if buf.get("tokens_scope") == "last_call":
         return "transcript_unavailable"
-    if buf.get("agent") != "claude_code" or tokens_current:
+    if buf.get("agent") not in ("claude_code", "codex") or tokens_current:
         return None
     if not buf.get("transcript_path"):
         return "transcript_unavailable"
     if buf.get("prompt_count") and not any(buf.get(k) for k in ("turn_count", "tool_call_count", "tool_failure_count")):
         return "no_agent_reply_seen"
+    if buf.get("agent") == "codex":
+        return "earlier_usage_not_separable" if buf.get("codex_usage_baseline_required") else "transcript_has_no_usage"
     return None
+
+
+def unpriced_reason(usage: Mapping[str, Any]) -> str:
+    """Why recorded token usage has no list-price estimate."""
+    if not usage.get("complete", True):
+        return "usage_incomplete"
+    if usage.get("surcharged"):
+        return "usage_billed_beyond_list_rates"
+    by_model = usage.get("by_model") or {}
+    if "unknown" in by_model:
+        return "model_not_identified"  # no model named, or several behind one total
+    if any(isinstance(row, dict) and int(row.get("cache_creation_unsplit") or 0) for row in by_model.values()):
+        return "cache_write_duration_not_reported"  # the 5m and 1h rates differ
+    return "no_official_rate_for_usage"
 
 
 def reported_cost(buf: Mapping[str, Any], total: float, baseline: float) -> float | None:
