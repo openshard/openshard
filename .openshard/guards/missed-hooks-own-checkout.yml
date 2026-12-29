@@ -4,7 +4,7 @@ status: active
 kind: test
 title: "A Receipt counts only its own checkout's missed tool calls"
 scope:
-  paths: ["openshard/adapters/claude_hook*.py", "openshard/adapters/claude_session_fidelity.py"]
+  paths: ["openshard/adapters/claude_*.py"]
 check:
   command: "python -m pytest tests/guards/test_missed_hooks_own_checkout.py -q"
 origin:

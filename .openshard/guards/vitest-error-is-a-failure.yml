@@ -4,7 +4,7 @@ status: active
 kind: test
 title: "A piped vitest run with an unhandled error counts as failed"
 scope:
-  paths: ["openshard/verification/check_command.py", "openshard/adapters/claude_hook_checks.py"]
+  paths: ["openshard/verification/check_command.py", "openshard/adapters/claude_hook*.py"]
 check:
   command: "python -m pytest tests/guards/test_vitest_error_is_a_failure.py -q"
 origin:
