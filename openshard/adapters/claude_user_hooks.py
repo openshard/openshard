@@ -21,6 +21,8 @@ event is delivered, never what is recorded. Before delivering, it requires:
   (``.claude/settings.json`` from ``openshard setup --repo``, or
   ``.claude/settings.local.json`` from ``openshard setup``) captures through
   those, so the user-level hook stands aside and nothing is recorded twice.
+  It stands aside only for hooks this session loads: Claude Code started in a
+  subfolder does not read the repository's ``.claude/settings.json``.
 
 Sessions that move
 ------------------
@@ -81,6 +83,7 @@ from openshard.adapters.claude_hooks_install import (
     merge_openshard_hooks,
     remove_openshard_hooks,
 )
+from openshard.util.git import main_checkout_of
 
 USER_SCOPE_ARGS = "hooks claude --scope user"
 _PROJECT_SETTINGS: tuple[Path, ...] = (Path(".claude") / "settings.json", SETTINGS_RELPATH)
@@ -209,8 +212,41 @@ def _repo_hooks_can_run(env: Mapping[str, str]) -> bool:
         return False
 
 
+# The first Claude Code that reads the main checkout's settings.local.json from a subfolder or a
+# linked worktree. Tried on real versions 2.1.150 to 2.1.358: 2.1.210 does not, 2.1.211 does.
+_SHARES_LOCAL_SETTINGS = (2, 1, 211)
+_AGENT_VERSION_RE = re.compile(r"^claude-code_(\d+)-(\d+)-(\d+)(?:_|$)")
+
+
+def _shares_local_settings(env: Mapping[str, str]) -> bool:
+    """Whether this Claude Code reads the main checkout's local settings wherever in the repository it starts.
+
+    Claude Code names its version to every hook in ``AI_AGENT``. An unknown one counts as current.
+    """
+    match = _AGENT_VERSION_RE.match((env.get("AI_AGENT") or "").strip())
+    return match is None or tuple(int(part) for part in match.groups()) >= _SHARES_LOCAL_SETTINGS
+
+
+def _session_settings_files(repo_root: Path, env: Mapping[str, str]) -> list[Path]:
+    """The project settings files Claude Code reads for this session.
+
+    Both files of the folder the session started in, and no others from the folders above it: a
+    session started in ``repo/web`` never reads ``repo/.claude/settings.json``. The main checkout's
+    ``settings.local.json`` is the exception, from the version ``_shares_local_settings`` knows.
+    """
+    project = (env.get("CLAUDE_PROJECT_DIR") or "").strip()
+    start = Path(project) if project else repo_root
+    files = [start / rel for rel in _PROJECT_SETTINGS]
+    if _shares_local_settings(env):
+        linked = (repo_root / ".git").is_file()
+        files.append(((main_checkout_of(repo_root) if linked else None) or repo_root) / SETTINGS_RELPATH)
+    return files
+
+
 def project_has_openshard_hooks(repo_root: Path, env: Mapping[str, str] | None = None) -> bool:
     """Whether *repo_root*'s own Openshard hooks will deliver this session's events. Never raises.
+
+    Only the settings files this session reads count (``_session_settings_files``).
 
     HTTP hooks post to the local capture service and always count. Command
     hooks count only when they can find ``openshard``: otherwise they record
@@ -226,9 +262,9 @@ def project_has_openshard_hooks(repo_root: Path, env: Mapping[str, str] | None =
             return is_openshard_hook(hook)
         return commands_run and (is_openshard_hook(hook) or is_repo_hook(hook))
 
-    for rel in _PROJECT_SETTINGS:
+    for path in _session_settings_files(repo_root, env):
         try:
-            settings, err = _read_settings(repo_root / rel)
+            settings, err = _read_settings(path)
         except Exception:
             continue
         if not err and installed_events(settings, is_ours=delivers):

@@ -948,6 +948,21 @@ def _claude_repo_root(raw: bytes, env: dict | os._Environ):
         return None
 
 
+def _claude_config_root(root: Path) -> Path:
+    """The checkout whose ``settings.local.json`` holds this session's HTTP hooks. Never raises.
+
+    That is *root*, except in a linked worktree with none of its own: Claude Code (2.1.211 and
+    later) loads the main checkout's there.
+    """
+    from openshard.adapters.claude_hooks_install import installed_hook_port, load_settings
+    from openshard.util.git import main_checkout_of
+
+    settings, err = load_settings(root)
+    if (err is None and installed_hook_port(settings) is not None) or not (root / ".git").is_file():
+        return root
+    return main_checkout_of(root) or root
+
+
 def _heal_claude_hook_config(
     raw: bytes,
     env: dict | os._Environ,
@@ -972,6 +987,7 @@ def _heal_claude_hook_config(
         root = _claude_repo_root(raw, env)
         if root is None:
             return
+        root = _claude_config_root(root)
         settings, err = load_settings(root)
         installed_port = installed_hook_port(settings) if err is None and settings is not None else None
         if installed_port is None:
@@ -1013,6 +1029,7 @@ def _claude_http_path_ready(
         root = _claude_repo_root(raw, env)
         if root is None:
             return False
+        root = _claude_config_root(root)
         settings, err = load_settings(root)
         if err or settings is None:
             return False
