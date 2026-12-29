@@ -60,7 +60,7 @@ jobs:
         env:
           PART: ${{ matrix.part }}
         run: |
-          python scripts/ci/suite_parts.py run pytest-part --sha "$GITHUB_SHA" --part "$PART" ||
+          python scripts/ci/suite_parts.py run pytest-part --sha "$GITHUB_SHA" --part "$PART" -- -n auto --durations=15 ||
             echo "::warning::Tests failed in part $PART. The next job records it."
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2

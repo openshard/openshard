@@ -74,7 +74,7 @@ def test_a_part_records_what_it_ran_and_how_it_ended(parts, tmp_path, monkeypatc
     test_file = tmp_path / "test_sample.py"
     test_file.write_text("def test_one():\n    assert False\n")
     monkeypatch.setattr(parts.select_tests, "full_suite_shard", lambda *_: ([str(test_file)], []))
-    assert parts.main(["run", str(tmp_path / "out"), "--sha", SHA, "--part", "1/1"]) == 1
+    assert parts.main(["run", str(tmp_path / "out"), "--sha", SHA, "--part", "1/1", "--", "-q"]) == 1
     record = json.loads((tmp_path / "out" / "part-1.json").read_text())
     assert (record["sha"], record["files"], record["exit_code"]) == (SHA, [str(test_file)], 1)
     assert "1 failed" in (tmp_path / "out" / "part-1.txt").read_text()
@@ -85,6 +85,7 @@ def test_the_workflow_asks_for_a_complete_set_and_falls_back_to_the_whole_suite(
     jobs = yaml.safe_load(text)["jobs"]
     asked = jobs["test"]["strategy"]["matrix"]["part"]
     assert asked == [f"{i}/{len(asked)}" for i in range(1, len(asked) + 1)]
+    assert "-- -n auto" in jobs["test"]["steps"][4]["run"]
     assert jobs["test"]["permissions"] == {"contents": "read"}
     assert jobs["capture"]["needs"] == "test" and "!cancelled()" in jobs["capture"]["if"]
     script = jobs["capture"]["steps"][-1]["run"]

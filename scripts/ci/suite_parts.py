@@ -24,12 +24,12 @@ def _now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def run_part(index: int, total: int, sha: str, out: Path) -> int:
+def run_part(index: int, total: int, sha: str, out: Path, pytest_args: list[str]) -> int:
     parallel_safe, service = select_tests.full_suite_shard(index, total, "linux")
     files = [*parallel_safe, *service]
     out.mkdir(parents=True, exist_ok=True)
     started = _now()
-    command = [sys.executable, "-m", "pytest", "-p", "openshard.ci.pytest_evidence", "-n", "auto", "--durations=15", *files]
+    command = [sys.executable, "-m", "pytest", "-p", "openshard.ci.pytest_evidence", *pytest_args, *files]
     with (out / f"part-{index}.txt").open("wb") as log:
         process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         assert process.stdout is not None
@@ -67,11 +67,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("folder", type=Path)
     parser.add_argument("--sha", required=True)
     parser.add_argument("--part", help="for run: which part, as I/N")
+    parser.add_argument("pytest_args", nargs="*", help="for run: options for pytest, after --")
     args = parser.parse_args(argv)
 
     if args.cmd == "run":
         index, _, total = (args.part or "").partition("/")
-        return run_part(int(index), int(total), args.sha, args.folder)
+        return run_part(int(index), int(total), args.sha, args.folder, args.pytest_args)
     try:
         parts = load_parts(args.folder, args.sha)
     except (ValueError, KeyError, TypeError, OSError) as exc:
