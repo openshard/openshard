@@ -139,3 +139,21 @@ def test_a_hooked_first_prompt_is_left_alone(repo):
     _turn(repo, STATUS, path)
     assert _rows(repo)[0]["task"] == "Rename the config file"
     assert "billing" not in json.dumps(_rows(repo))
+
+
+def test_a_prompt_sent_while_the_first_turn_is_working_keeps_one_receipt_per_turn(repo):
+    # The ask found in the transcript and the queued prompt made two prompts at once, so the buffer passed for an
+    # older session Receipt: it stayed open for the whole thread and was never sent.
+    path = _transcript(repo, (CONTEXT + RELAY, True), (HUMAN, False), (STATUS, True))
+    _hook(repo, "SessionStart", path, source="startup")
+    _hook(repo, "UserPromptSubmit", path, prompt=STATUS)
+    _hook(repo, "UserPromptSubmit", path, prompt="Also check the refunds")
+    _hook(repo, "PostToolUse", path, tool_name="Bash", tool_input={"command": "ls"},
+          tool_response={"stdout": "x", "stderr": "", "interrupted": False})
+    _hook(repo, "Stop", path)
+    _turn(repo, "Now fix the refunds page", path)
+    rows = _rows(repo)
+    assert [r["capture"].get("receipt_scope") for r in rows] == ["turn", "turn"]
+    assert all(r["capture"].get("turn_sealed_at") for r in rows)
+    assert rows[0]["task"] == "Check the billing totals"
+    assert rows[0]["capture"]["prompt_count"] == 2

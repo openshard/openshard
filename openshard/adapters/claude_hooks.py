@@ -1799,6 +1799,8 @@ def _apply_prompt(buf: dict, payload: ReducedHookPayload, repo_root: Path, now: 
                       metadata={"hook": payload.event, "notification_index": fidelity.note_agent_notification(buf)})
         opening_ask.note_status_opening(buf)
         return "agent notification buffered", False, False
+    if not buf.get("prompt_count"):
+        turns.turn_scoped(buf, repo_root)  # decided now: an ask adopted from the transcript is not an earlier prompt
     opening_ask.adopt(buf)
     buf["prompt_count"] = int(buf.get("prompt_count") or 0) + 1
     buf["first_prompt_at"] = buf.get("first_prompt_at") or now
