@@ -133,8 +133,10 @@ recorded session as `Configured but unverified` with what to check. A Receipt
 rebuilt from a transcript or imported from history does not count: no hook
 delivered it. Claude's cloud containers set `CLAUDE_CODE_IGNORE_PERSISTED_TRUST`,
 which makes Claude Code skip a repository's own hooks; `setup` and `doctor` say
-so. Such a session's commits still get Receipts, rebuilt from Claude Code's
-transcript and labelled that way, and Openshard re-runs their checks itself.
+so. The hook from `openshard capture install claude --global` still runs there
+and records the session. Without it, such a session's commits still get
+Receipts, rebuilt from Claude Code's transcript and labelled that way, and
+Openshard re-runs their checks itself.
 
 **Agents stay fail-open.** A refused or unreachable service never blocks
 the agent: command hooks exit 0 (Cursor still receives its decision reply),
