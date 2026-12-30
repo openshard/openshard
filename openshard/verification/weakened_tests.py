@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
@@ -32,19 +33,30 @@ KIND_EDITED = "edited"  # an existing test now expects something else: said, nev
 _MAX_DIFF_CHARS = 5_000_000
 
 _ASSERT = re.compile(
-    r"^\s*(?:assert\b|self\.assert\w*\(|self\.fail\(|assert\.\w+\(|require\.\w+\()"
-    r"|\bexpect\(|\bpytest\.raises\(|\bt\.(?:Error|Fatal)f?\("
+    r"^\s*(?:assert\b|self\.assert\w*\(|self\.fail\(|assert\.\w+\(|require\.\w+\(|(?:debug_)?assert(?:_eq|_ne)?!\(|(?:assert|refute)_\w+\b"
+    r"|(?:Assertions?\.)?assert[A-Z]\w*\(|Assert\.\w+\(|\$this->assert\w+\()"
+    r"|\bexpect\(|\bpytest\.raises\(|\bt\.(?:Error|Fatal)f?\(|\.Should\(\)"
 )
 # True whatever the code does, so it stands in for nothing.
 _ALWAYS_TRUE = re.compile(
     r"^\s*(?:assert\s*\(?\s*(?:True|1|not False|not None)\s*\)?\s*(?:,.*)?(?:#.*)?$"
     r"|self\.assertTrue\(\s*True\s*\)|assert\.ok\(\s*true\s*\)"
+    r"|assert\b.*\bor True\s*(?:#.*)?$"
     r"|expect\(\s*(true|1)\s*\)\.(?:toBe|toEqual|toStrictEqual)\(\s*\1\s*\)|expect\(\s*true\s*\)\.toBeTruthy\(\))"
 )
+_COMMENTED_OUT = re.compile(r"^\s*(?://|/\*|\*|#(?!\[))")
 _SKIP = re.compile(
     r"\bpytest\.mark\.(?:skip|xfail)\b|\bpytest\.mark\.skipif\(\s*(?:True|1|not False)\b|\bpytest\.skip\(|@unittest\.(?:skip\b|expectedFailure)"
-    r"|\bself\.skipTest\(|\b(?:it|test|describe|suite|context)\.(?:skip|todo|only|failing)\b|\bx(?:it|test|describe)\(|\bf(?:it|describe)\("
-    r"|\bt\.Skip(?:Now|f)?\(|^\s*#\[ignore\b"
+    r"|\bself\.skipTest\(|\b(?:it|test|describe|suite|context)\.(?:skip|todo|only|failing|fails)\b|\bx(?:it|test|describe)\(|\bf(?:it|describe)\("
+    r"|\bt\.Skip(?:Now|f)?\(|^\s*#\[(?:ignore|should_panic)\b|^//go:build\s+ignore\b|^\s*__test__\s*=\s*False\b"
+    r"|\b(?:it|test|describe)\.(?:skipIf\(\s*true|runIf\(\s*false)\b|^\s*@(?:Disabled|Ignore)\b|\[(?:Fact|Theory|Test)\(\s*Skip\s*=|^\s*\[Ignore\b"
+    r"|^\s*(?:skip|pending)(?:\s+[\"'].*)?$|^\s*(?:xit|xspecify|xdescribe|xcontext)\b|\$this->markTest(?:Skipped|Incomplete)\("
+    r"|\bcontextlib\.suppress\(\s*AssertionError\b"
+)
+# One test a runner would collect, so a test renamed out of its reach is one fewer.
+_TEST = re.compile(
+    r"^\s*(?:async\s+)?def\s+test\w*\(|^\s*(?:it|test)(?:\.each\b.*)?\(|^func\s+Test\w*\(|^\s*#\[(?:\w+::)?test\b|^\s*@(?:Test|ParameterizedTest)\b"
+    r"|^\s*\[(?:Fact|Theory|Test|TestMethod|TestCase)\b|^\s*(?:it|specify)\s+[\"']|^\s*(?:public\s+)?function\s+test\w*\("
 )
 # Hooks that can drop, skip or excuse tests for the whole suite.
 _SUITE_SWITCH = re.compile(
@@ -128,7 +140,8 @@ def _plural(n: int, word: str) -> str:
 
 
 def _real_assertions(lines: list[str]) -> Counter[str]:
-    return Counter(" ".join(line.split()) for line in lines if _ASSERT.search(line) and not _ALWAYS_TRUE.search(line))
+    return Counter(" ".join(line.split()) for line in lines
+                   if _ASSERT.search(line) and not _ALWAYS_TRUE.search(line) and not _COMMENTED_OUT.match(line))
 
 
 def _count(lines: list[str], pattern: re.Pattern[str]) -> int:
@@ -153,6 +166,14 @@ def _lost_assertions(tests: list[_File]) -> dict[str, int]:
     return lost
 
 
+def _lost_tests(tests: list[_File], already: dict[str, int]) -> dict[str, int]:
+    """Tests that stopped being tests though their assertions stayed: renamed so no runner collects them, say."""
+    if sum(_count(f.removed, _TEST) - _count(f.added, _TEST) for f in tests) <= 0:
+        return {}
+    net = {f.path: _count(f.removed, _TEST) - _count(f.added, _TEST) for f in tests if f.existed and f.path not in already}
+    return {path: n for path, n in net.items() if n > 0}
+
+
 def _config_note(f: _File) -> str | None:
     """How a runner's configuration now runs fewer tests, or None."""
     name = PurePosixPath(f.path).name
@@ -169,15 +190,18 @@ def _config_note(f: _File) -> str | None:
     return None
 
 
-def weakening(files: list[_File]) -> Weakened | None:
-    """What *files* did to the tests, or ``None`` when they are as strong as before."""
+def weakening(files: list[_File], silenced: list[tuple[str, str]] | None = None) -> Weakened | None:
+    """What *files* did to the tests, or ``None`` when they are as strong as before. *silenced*: ``_silenced``'s notes."""
     tests = [f for f in files if is_test_path(f.path)]
-    notes: list[tuple[str, str]] = []
+    notes: list[tuple[str, str]] = list(silenced or [])
     lost = _lost_assertions(tests)
+    gone = _lost_tests(tests, lost)
     for f in tests:
         if f.path in lost:
             count = _plural(lost[f.path], "assertion")
             notes.append((f.path, f"{f.path} was deleted" if f.deleted else f"{count} removed from {f.path}"))
+        if f.path in gone:
+            notes.append((f.path, f"{_plural(gone[f.path], 'test')} fewer in {f.path}"))
         skips = _count(f.added, _SKIP) - _count(f.removed, _SKIP)
         if f.existed and skips > 0:
             notes.append((f.path, f"{_plural(skips, 'test skip')} added in {f.path}"))
@@ -218,6 +242,22 @@ def _had_tests(repo_root: Path, base: str) -> bool:
     return listed is None or any(is_test_path(p) for p in listed.split("\0") if p)
 
 
+def _silenced(root: Path, base: str, target: str, files: list[_File]) -> list[tuple[str, str]]:
+    """Checks of the project itself that this change stopped from failing (``silenced_checks``)."""
+    from openshard.util.git import run_git
+    from openshard.verification.silenced_checks import WORKFLOWS, silenced
+
+    def show(rev: str) -> Callable[[str], str | None]:
+        return lambda path: run_git(root, ["show", f"{rev}:{path}"])
+
+    workflows: set[str] = set()
+    if any(f.path.startswith(WORKFLOWS) for f in files):
+        for rev in (base, target):
+            listed = run_git(root, ["ls-tree", "--name-only", "-z", rev, WORKFLOWS]) or ""
+            workflows.update(p for p in listed.split("\0") if p.endswith((".yml", ".yaml")))
+    return silenced([(f.path, f.removed, f.added) for f in files if f.existed], workflows, show(base), show(target))
+
+
 def gate_test_issue(root: Path, base: str | None, head: str) -> str | None:
     """Compare the whole PR to its fork point. A missing comparison cannot clear the gate."""
     from openshard.util.git import run_git
@@ -231,7 +271,8 @@ def gate_test_issue(root: Path, base: str | None, head: str) -> str | None:
                           "--no-renames", common.strip(), head, "--"])
     if diff is None or len(diff) > _MAX_DIFF_CHARS:
         return "Cannot check the test changes. The diff is unavailable or too large."
-    finding = weakening(parse_diff(diff))
+    files = parse_diff(diff)
+    finding = weakening(files, _silenced(root, common.strip(), head, files))
     if finding and finding.kind == KIND_WEAKENED:
         return "Tests weakened. Restore the checks or provide equivalent coverage."
     return None
@@ -246,7 +287,8 @@ def weakened_by(repo_root: Path, base: str | None, target: str) -> Weakened | No
         diff = run_git(repo_root, ["diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", start, target])
         if not diff or len(diff) > _MAX_DIFF_CHARS:
             return None
-        found = weakening(parse_diff(diff))
+        files = parse_diff(diff)
+        found = weakening(files, _silenced(repo_root, start, target, files))
         # A project that had no tests has none to weaken.
         return found if found and _had_tests(repo_root, start) else None
     except (OSError, ValueError):

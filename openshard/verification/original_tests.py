@@ -16,7 +16,7 @@ were, and run the same checks again.
 
 Only runs when a check passed and the change touched something the existing
 tests depend on: a test file that was there before, a helper beside the tests,
-or the test runner's own settings. A change that only adds new test files
+a recorded answer (a snapshot or golden file), or the test runner's own settings. A change that only adds new test files
 costs nothing extra. Always in an isolated copy, never the user's checkout.
 Keeps test names, never output. Never raises.
 """
@@ -46,6 +46,10 @@ MAX_FILES = 40
 _PY_SETTINGS = frozenset({"pyproject.toml", "pytest.ini", ".pytest.ini", "setup.cfg", "tox.ini"})
 _JS_SETTINGS = ("vitest.config.", "vitest.workspace.", "jest.config.", "playwright.config.", ".mocharc.")
 _JS_TOOLS = frozenset({"pnpm", "yarn", "npm", "bun"})
+# Recorded answers a test compares with. Rewriting one hides a bug as well as rewriting the test does.
+_ANSWER_DIRS = frozenset({"__snapshots__", "snapshots", "testdata", "golden", "goldens", "expected"})
+_ANSWER_NAMES = (".snap", ".golden", ".ambr", ".approved.txt")
+_CODE_NAMES = (".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".go")
 _USAGE_ERRORS = frozenset({4, 5})  # pytest: bad arguments, nothing collected
 
 
@@ -73,6 +77,11 @@ def _is_settings(root: Path, base: str, target: str, path: str) -> bool:
     return before != after
 
 
+def _is_answer(path: str) -> bool:
+    parts = PurePosixPath(path).parts
+    return path.endswith(_ANSWER_NAMES) or (not path.endswith(_CODE_NAMES) and not _ANSWER_DIRS.isdisjoint(parts[:-1]))
+
+
 def touched(root: Path, base: str, target: str) -> tuple[list[str], list[str]] | None:
     """``(files to put back, files to take away)``, or ``None`` when the existing tests were left alone."""
     out = run_git(root, ["diff", "--name-status", "--no-renames", "-z", base, target, "--"])
@@ -83,11 +92,12 @@ def touched(root: Path, base: str, target: str) -> tuple[list[str], list[str]] |
     away: list[str] = []
     matters = False
     for status, path in zip(parts[::2], parts[1::2], strict=False):
-        if not is_test_path(path) and not _is_settings(root, base, target, path):
+        answer = _is_answer(path)
+        if not answer and not is_test_path(path) and not _is_settings(root, base, target, path):
             continue
         (away if status == "A" else back).append(path)
-        # A new, ordinary test file changes nothing about the tests that were already there.
-        plain_new_test = status == "A" and PurePosixPath(path).name != "conftest.py" and _names_a_test(path)
+        # A new, ordinary test file, or a new recorded answer, changes nothing about the tests that were already there.
+        plain_new_test = status == "A" and PurePosixPath(path).name != "conftest.py" and (answer or _names_a_test(path))
         matters = matters or not plain_new_test
     return (back, away) if matters else None
 
