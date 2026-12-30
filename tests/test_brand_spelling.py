@@ -19,7 +19,6 @@ ALLOWED_PATHS = (
     ".github/workflows/openshard-cloud-receipts.yml",
     "openshard/adapters/hook_approvals.py",
     "openshard/security/secret_scan.py",
-    "tests/test_claude_permission_mode.py",
 )
 # Names other programs already rely on: HTTP headers and the OpenCode plugin's
 # export of installed versions, the agent labels of stored Receipts, the Copilot step
