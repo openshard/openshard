@@ -38,7 +38,7 @@ from openshard.history.event import (
 )
 from openshard.history.query import get_receipt, list_shards, relevant_context, search_history
 from openshard.history.shard import ORIGIN_EXTERNAL_OBSERVED
-from tests.capture_fixtures import _make_repo, _sealed
+from tests.capture_fixtures import _lines, _make_repo, _sealed
 
 CLAUDE_SID = "11111111-1111-4111-8111-111111111111"
 CODEX_SID = "22222222-2222-4222-8222-222222222222"
@@ -49,17 +49,6 @@ SHARED_SID = "44444444-4444-4444-8444-444444444444"
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
     return _make_repo(tmp_path / "shared repo")
-
-
-def _lines(repo: Path) -> list[dict]:
-    path = repo / ".openshard" / "runs.jsonl"
-    if not path.exists():
-        return []
-    try:
-        text = path.read_text(encoding="utf-8")
-    except PermissionError:
-        return []
-    return [json.loads(ln) for ln in text.splitlines() if ln.strip()]
 
 
 # -- per-agent session scripts, expressed as the raw documents each agent sends -----------------

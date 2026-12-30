@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import subprocess
 from pathlib import Path
 
@@ -33,16 +32,10 @@ def load_git_info(path: Path) -> dict:
 
 
 def load_last_run_entry(path: Path) -> dict | None:
-    jsonl_path = path / ".openshard" / "runs.jsonl"
-    if not jsonl_path.exists():
-        return None
-    lines = [ln.strip() for ln in jsonl_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
-    if not lines:
-        return None
-    try:
-        return json.loads(lines[-1])
-    except json.JSONDecodeError:
-        return None
+    from openshard.history.store import newest_record
+
+    newest = newest_record(path / ".openshard" / "runs.jsonl")
+    return newest[1] if newest else None
 
 
 def get_guardrails() -> dict:

@@ -520,7 +520,8 @@ def osn_run(task, verify_cmd, model, escalate, provider, context_files, max_atte
     import uuid
 
     from openshard.cli.ingest import _repo_root
-    from openshard.history.jsonl_store import append_jsonl_with
+    from openshard.history.jsonl_store import append_jsonl_with, count_lines
+    from openshard.history.store import settled_read
     from openshard.osn import checkpoint as ckpt
     from openshard.osn.loop import OperatorStopped, create_isolated_copy, run_bounded_loop
     from openshard.osn.model_provider import IterativeModelProvider, ModelActionProvider
@@ -845,7 +846,7 @@ def osn_run(task, verify_cmd, model, escalate, provider, context_files, max_atte
         snapshot=snapshot.record() if snapshot is not None else None,
     )
     runs_path = repo_root / ".openshard" / "runs.jsonl"
-    run_index = sum(1 for _ in runs_path.open(encoding="utf-8")) if runs_path.exists() else 0
+    run_index = settled_read(runs_path, count_lines) if runs_path.exists() else 0
     entry = build_osn_run_entry(
         receipt, task=task, usage=all_usage, duration_seconds=duration,
         repo_path=repo_root, task_id=task_id, run_index=run_index,

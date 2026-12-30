@@ -46,7 +46,7 @@ from openshard.history.event import SOURCE_OPENCODE_PLUGIN, events_from_entry
 from openshard.history.query import list_shards
 from openshard.history.shard import CAPTURE_PARTIAL, ORIGIN_EXTERNAL_OBSERVED
 from openshard.history.shard_contract import build_shard_receipt, render_compact_shard_receipt
-from tests.capture_fixtures import _git, _make_repo, untimed_steering
+from tests.capture_fixtures import _git, _lines, _make_repo, untimed_steering
 
 SID = "ses_8b1f2c3d4e5f60718293a4b5c6d7e8f9"
 SID2 = "ses_ffffffffffffffffffffffffffffffff"
@@ -89,17 +89,6 @@ def _drive_inline(repo: Path, session_id: str = SID) -> None:
     handle_hook(_usage(repo, "msg_2", 0.0077, 500, 100, session_id), env={}, agent="opencode")
     _run(repo, "session.idle", session_id)
     _run(repo, "session.deleted", session_id)
-
-
-def _lines(repo: Path) -> list[dict]:
-    path = repo / ".openshard" / "runs.jsonl"
-    if not path.exists():
-        return []
-    try:
-        text = path.read_text(encoding="utf-8")
-    except PermissionError:
-        return []
-    return [json.loads(ln) for ln in text.splitlines() if ln.strip()]
 
 
 # ---------------------------------------------------------------------------
