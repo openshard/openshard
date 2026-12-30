@@ -76,14 +76,16 @@ def _plan(data: dict[str, Any], state: dict[str, Any]) -> list[tuple[str, bytes]
         return [(repo, _for_repo(data, repo, repos[0])) for repo in repos]
     out: list[tuple[str, bytes]] = []
     for i, found in enumerate(work_repos(data)):
+        placed = placed_copy(json.dumps(data).encode("utf-8"), data, found, i == 0)
+        if placed is None:
+            continue
         repo, new = str(found), str(found) not in repos
         if new:
             if len(repos) >= _MAX_REPOS:
                 continue
             repos.append(repo)
             out += [(repo, _for_repo(e, repo, repos[0], late=True)) for e in state["opening"]]
-        placed = json.loads(placed_copy(json.dumps(data).encode("utf-8"), data, found, i == 0))
-        out.append((repo, _for_repo(placed, repo, repos[0])))
+        out.append((repo, _for_repo(json.loads(placed), repo, repos[0])))
         if new and state["ended"]:
             out.append((repo, _for_repo(state["ended"], repo, repos[0])))
     return out

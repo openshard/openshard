@@ -389,16 +389,28 @@ def _arg(match: re.Match[str]) -> str:
     return next(g for g in match.groups() if g)
 
 
+def _moves(command: str) -> list[tuple[str, str]]:
+    """``(folder, what ran there)`` for each ``cd`` in *command*, in order, up to the next ``cd``.
+    A relative folder is read from the ``cd`` before it, as the shell read it."""
+    found = [(m, next(g for g in m.groups()[1:] if g)) for m in _ANY_CD_RE.finditer(command)]
+    out: list[tuple[str, str]] = []
+    here = ""
+    for i, (match, place) in enumerate(found):
+        end = found[i + 1][0].start("cd") if i + 1 < len(found) else len(command)
+        part = command[match.start("cd"):end].strip(" \t\n;&|(")
+        if here and not Path(place).is_absolute() and place[:1] not in ("~", "$", "-"):
+            place = os.path.normpath(os.path.join(here, place))
+            part = f'cd "{place}"{command[match.end():end]}'.strip(" \t\n;&|(")
+        here = place
+        out.append((place, part))
+    return out
+
+
 def _commit_parts(command: str) -> dict[str, str]:
-    """Each folder *command* committed in, with the part of it that ran there: from the
-    ``cd`` into the folder up to the next ``cd``. In order, each folder once."""
-    moves = [(m.start("cd"), next(g for g in m.groups()[1:] if g)) for m in _ANY_CD_RE.finditer(command)]
-    commits = [m.start() for m in _COMMITS_RE.finditer(command)]
+    """Each folder *command* committed in, with the part of it that ran there. In order, each folder once."""
     parts: dict[str, str] = {}
-    for i, (start, place) in enumerate(moves):
-        end = moves[i + 1][0] if i + 1 < len(moves) else len(command)
-        if any(start < at < end for at in commits):
-            part = command[start:end].strip(" \t\n;&|(")
+    for place, part in _moves(command):
+        if _COMMITS_RE.search(part):
             parts[place] = f"{parts[place]}\n{part}" if place in parts else part
     return parts
 
@@ -475,12 +487,30 @@ class Delivery:
     kind: str
 
 
-def placed_copy(raw: bytes, data: Mapping[str, object], repo: Path, first: bool) -> bytes:
-    """*raw* as *repo* sees it, so every reader puts it in the same repository.
+def _part_run_in(command: str, data: Mapping[str, object], repo: Path) -> str | None:
+    """The part of *command* that ran in *repo*, starting with a ``cd`` into it, else None."""
+    def there(part: str) -> bool:
+        return work_repos({**data, "tool_input": {"command": part}, "cwd": None})[:1] == [repo]
 
-    A command that committed in several folders reaches each folder after the
-    first as the part that ran there. A command that names its folder some other
-    way (``git -C``) gets that folder as its ``cwd``. Everything else is unchanged.
+    for part in [*_commit_parts(command).values(), *(part for _place, part in _moves(command))]:
+        if there(part):
+            return part
+    for match in _GIT_C_RE.finditer(command):
+        if there(match.group(0)):
+            step = re.split(r"[;&|\n]", command[match.start():], maxsplit=1)[0].strip()
+            return f'cd "{repo}" && {step}'
+    return None
+
+
+def placed_copy(raw: bytes, data: Mapping[str, object], repo: Path, first: bool) -> bytes | None:
+    """*raw* as *repo* sees it, so every reader puts it in the same repository; None when nothing ran there.
+
+    A command that worked in several folders reaches each folder after the
+    first as the part that ran there. The ``cwd`` Claude Code reports is where
+    the command left the shell, so a repository named by it alone, after a
+    ``cd`` into another one, did none of the work: sent there, the whole
+    command would be read as the first repository's a second time. A command
+    that names no folder gets *repo* as its ``cwd``. Everything else is unchanged.
     """
     from openshard.adapters.claude_capture_routing import command_directory_hint
 
@@ -490,11 +520,12 @@ def placed_copy(raw: bytes, data: Mapping[str, object], repo: Path, first: bool)
         return raw
     changed = dict(data)
     if not first:
-        for place, part in _commit_parts(command).items():
-            if work_repos({**data, "tool_input": {"command": part}, "cwd": None})[:1] == [repo]:
-                command = part
-                changed["tool_input"] = {**tool_input, "command": part}  # type: ignore[dict-item]
-                break
+        part = _part_run_in(command, data, repo)
+        if part is not None:
+            command = part
+            changed["tool_input"] = {**tool_input, "command": part}  # type: ignore[dict-item]
+        elif command_directory_hint(command, None) is not None:
+            return None
     if command_directory_hint(command, None) is None:
         changed["cwd"] = str(repo)
     return raw if changed == data else json.dumps(changed).encode("utf-8")
@@ -517,7 +548,8 @@ def follow_session(raw: bytes, env: Mapping[str, str]) -> tuple[list[Delivery], 
         path = _state_path(env, session_id.strip())
         state = _load_state(path)
         deliveries: list[Delivery] = []
-        here = work_repos(data)
+        copies = {repo: placed_copy(raw, data, repo, i == 0) for i, repo in enumerate(work_repos(data))}
+        here = [repo for repo, copy in copies.items() if copy is not None]
         for repo in here:
             if str(repo) in state["repos"] or len(state["repos"]) >= _MAX_REPOS:
                 continue
@@ -533,8 +565,7 @@ def follow_session(raw: bytes, env: Mapping[str, str]) -> tuple[list[Delivery], 
                 path.unlink(missing_ok=True)
             return [], "not inside a git repository", None
         followed = [repo for repo in targets if str(repo) in state["repos"]]
-        deliveries += [Delivery(repo, placed_copy(raw, data, repo, i == 0) if here else raw, "placed" if here else "everywhere")
-                       for i, repo in enumerate(followed)]
+        deliveries += [Delivery(repo, copies.get(repo) or raw, "placed" if here else "everywhere") for repo in followed]
         if event == "SessionEnd":
             path.unlink(missing_ok=True)
             _sweep_stale(path.parent)
