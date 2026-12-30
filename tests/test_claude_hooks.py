@@ -2070,9 +2070,8 @@ class TestModelTokenCostCapture:
         assert projected["cost_provenance"] == "official_rate_estimate"
 
     @pytest.mark.parametrize(("records", "why"), [
-        # A model with no official rate: unknown, never the priced part alone.
-        ([_assistant_line("o1", output_tokens=1_000), _assistant_line("x1", output_tokens=1, model="claude-new-9")],
-         "no_official_rate_for_usage"),
+        # Only a model with no official rate: unknown, never zero.
+        ([_assistant_line("x1", output_tokens=1, model="claude-new-9")], "no_official_rate_for_usage"),
         # Cache writes with no 5m/1h split: their rate is unknown.
         ([_assistant_line("o1", output_tokens=1_000, cache_creation=5_000)], "cache_write_duration_not_reported"),
     ])

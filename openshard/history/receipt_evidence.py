@@ -1054,6 +1054,14 @@ def cost_not_recorded_reason_value(entry: dict) -> str | None:
     return _reason_code(_dict(entry.get("capture")).get("cost_not_recorded_reason"))
 
 
+def unpriced_models_value(entry: dict) -> list[str] | None:
+    """The models a recorded cost leaves out (``capture.unpriced_models``), so it is a lower bound; None without a cost."""
+    models = _dict(entry.get("capture")).get("unpriced_models")
+    if not isinstance(models, list) or _number(entry.get("estimated_cost")) is None:
+        return None
+    return [m for m in (_text(x, 256) for x in models[:8]) if m] or None
+
+
 def git_files_unknown_reason_value(entry: dict) -> str | None:
     """Why git could not say which files changed (``capture.git_files_unknown_reason``), as a reason code.
 
@@ -1350,6 +1358,7 @@ def project_entry_evidence(entry: Any) -> dict[str, Any]:
         "surface": surface_value,
         "tokens_not_recorded_reason": tokens_not_recorded_reason_value,
         "cost_not_recorded_reason": cost_not_recorded_reason_value,
+        "unpriced_models": unpriced_models_value,
         "git_files_unknown_reason": git_files_unknown_reason_value,  # local only; never synced
         "commit": commit_value,
         "pr_url": pr_url_value,
@@ -1386,6 +1395,7 @@ __all__ = [
     "cost_not_recorded_reason_value",
     "git_files_unknown_reason_value",
     "tokens_not_recorded_reason_value",
+    "unpriced_models_value",
     "execution_loop_block",
     "multi_agent_block",
     "learning_block",

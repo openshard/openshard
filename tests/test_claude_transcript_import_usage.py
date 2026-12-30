@@ -111,15 +111,16 @@ def test_cost_is_priced_per_model_at_official_rates_and_labelled_an_estimate(tmp
     assert view["cost_provenance"] == "official_rate_estimate"
 
 
-def test_a_model_without_a_list_rate_leaves_the_cost_unknown_never_zero(tmp_path):
+def test_a_model_without_a_list_rate_is_named_beside_the_part_that_is_known(tmp_path):
     entry = _entry(tmp_path, sub_model="claude-mystery-9")
     capture = entry["capture"]
-    assert "estimated_cost" not in entry and "cost_provenance" not in entry
-    assert capture["cost_not_recorded_reason"] == "no_official_rate_for_usage"
+    assert entry["estimated_cost"] == pytest.approx(0.4268) and entry["cost_provenance"] == "official_rate_estimate"
+    assert capture["unpriced_models"] == ["claude-mystery-9"] and "cost_not_recorded_reason" not in capture
+    assert cti.REASON_NO_COST not in capture["completeness"]["reasons"]
     assert capture["usage_by_model"][OPUS]["cost_usd"] == pytest.approx(0.4268)
     assert capture["usage_by_model"]["claude-mystery-9"]["cost_usd"] is None
     receipt = build_shard_receipt(entry, index=0)
-    assert receipt.cost_display == "Not recorded" and receipt.cost_raw is None
+    assert receipt.cost_display == "at least $0.43 est."
     assert receipt.tokens_input == 1_500  # tokens stay known
 
 

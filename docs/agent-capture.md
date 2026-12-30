@@ -538,10 +538,13 @@ never invented evidence.
 * **Cost without a status line** (headless `claude -p`): the transcript
   usage is priced per model at the official list rate, 5-minute and
   1-hour cache writes each at their own published rate
-  (`cost_provenance: official_rate_estimate`). A model without a rate,
-  cache writes without the 5m/1h split, or incomplete usage (subagent
-  transcripts capped, `capture.tokens_incomplete_reason`) leave the cost
-  unknown (`capture.cost_not_recorded_reason`) -- never a partial sum.
+  (`cost_provenance: official_rate_estimate`). Cache writes without the
+  5m/1h split, or incomplete usage (subagent transcripts capped,
+  `capture.tokens_incomplete_reason`) leave the cost unknown
+  (`capture.cost_not_recorded_reason`). So does a model without a rate when
+  it did all the work. When it did only part (Codex's "Codex Auto Review"),
+  the cost is what the other models came to, shown as "at least", and
+  `capture.unpriced_models` names the one left out.
   Transcripts are read incrementally and only under `~/.claude/projects`
   (or `$CLAUDE_CONFIG_DIR/projects`).
 * **Owner**: `owner` is stamped only from an explicit `identity.owner`

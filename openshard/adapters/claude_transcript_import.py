@@ -372,7 +372,7 @@ def _stamp_usage(entry: dict, usage: dict | None) -> bool:
 def _stamp_cost(entry: dict, usage: dict) -> None:
     """Price the usage per model at official list rates (the hook path's pricing); unknown stays unknown."""
     from openshard.adapters.claude_hooks import _transcript_cost
-    from openshard.adapters.claude_session_fidelity import unpriced_reason
+    from openshard.adapters.claude_session_fidelity import stamp_cost_gap, unpriced_reason
     from openshard.models.pricing import COST_PROVENANCE_OFFICIAL_RATE
 
     capture = entry["capture"]
@@ -382,10 +382,12 @@ def _stamp_cost(entry: dict, usage: dict) -> None:
         row["cost_usd"] = None if surcharged else _transcript_cost({"complete": True, "by_model": {model: row}})
     total = _transcript_cost(usage)
     if total is None:
-        capture["cost_not_recorded_reason"] = unpriced_reason(usage)
-        return
-    entry["estimated_cost"] = total
-    entry["cost_provenance"] = COST_PROVENANCE_OFFICIAL_RATE
+        stamp_cost_gap(entry, usage, unpriced_reason(usage))
+        if entry.get("estimated_cost") is None:
+            return
+    else:
+        entry["estimated_cost"] = total
+        entry["cost_provenance"] = COST_PROVENANCE_OFFICIAL_RATE
     entry["cost_is_estimate"] = True
     capture.pop("cost_not_recorded_reason", None)
     capture["completeness"]["reasons"].remove(REASON_NO_COST)
