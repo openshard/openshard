@@ -23,7 +23,7 @@ A model name can be supplied by a commit author. Check the original source befor
 | Hermes | Model, provider and usage on an identified API request | Missing request ID or usage |
 | Grok Build desktop app (formerly Cursor) | Hook model and later matched usage | Hook alone lacks tokens and a price |
 | Antigravity | Invocation model and hook activity | Hook has no token counts or cost |
-| Grok Build terminal | Hook activity; model and tokens per turn from the session's `usage.json` | A price: Openshard has no official rate for Grok models yet |
+| Grok Build terminal | Hook activity; model and tokens per turn from the session's `usage.json` | A price when one turn used over 200,000 input tokens (Grok charges long requests double, and the file doesn't say how long each was), or for a model other than Grok 4.7 |
 | Goose | Model, provider and tokens from Goose's session database | A price, when Goose has no rate for the model |
 | Pi | Model, provider, tokens and price for each reply | A price, when Pi has no rate for the model |
 | Deep Agents Code | Model | Tokens and price: neither its hooks nor its session file carries them |

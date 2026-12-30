@@ -24,7 +24,7 @@ from click.testing import CliRunner
 from openshard.adapters import agent_setup, session_usage
 from openshard.adapters import claude_capture_client as client
 from openshard.adapters import more_agent_hooks_install as install
-from openshard.adapters.claude_hooks import handle_hook
+from openshard.adapters.claude_hooks import _transcript_cost, handle_hook
 from openshard.cli.main import cli
 from openshard.history.shard import derive_shard_identity
 from openshard.sync.envelope import build_envelope
@@ -360,3 +360,13 @@ def test_grok_build_tokens_come_from_its_session_file(tmp_path, monkeypatch):
     assert usage["totals"] == {"input": 246, "output": 40, "cache_read": 160, "cache_creation": 0}
     assert list(usage["by_model"]) == ["grok-4.5"]
     assert session_usage.read_session_usage("grok_build", {**buffer, "session_id": "another"}) is None
+
+
+@pytest.mark.parametrize(("prompt", "model", "price"), [
+    (150_000, "grok-4.7", 0.156),  # 50k new at $2, 100k cached at $0.50 and 1k out at $6 per million
+    (200_001, "grok-4.7", None),  # one request may have been over 200k, where every rate doubles
+    (150_000, "grok-9", None),
+])
+def test_grok_price_only_when_no_request_can_be_a_long_one(prompt, model, price):
+    row = {"input": prompt - 100_000, "output": 1_000, "cache_read": 100_000}
+    assert _transcript_cost({"complete": True, "by_model": {model: row}}) == (price and pytest.approx(price))
