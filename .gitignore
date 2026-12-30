@@ -71,4 +71,3 @@ yc-*.md
 evals/pr13/results/
 
 # OSN acceptance suite output (local benchmark runs)
-evals/osn_acceptance/results/

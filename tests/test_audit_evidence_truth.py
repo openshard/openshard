@@ -13,7 +13,7 @@ Scenario (the hostile-audit case, driven through the real Cursor hook fold):
 7. the checksum is recomputed over the edited record
 
 At each step the surfaces -- receipt rows, ``last``, ``last --json``,
-``proof last``, ``trust last``, the Home screen, ``stats routing`` -- must
+``proof last``, ``trust last``, the Home screen, -- must
 never claim more than the evidence supports, and must agree with each other
 because they all read ``history/verification_truth``.
 """
@@ -121,11 +121,10 @@ def _surfaces(runner: CliRunner) -> dict:
     trust = runner.invoke(cli, ["trust", "last"], catch_exceptions=False)
     trust_json = json.loads(runner.invoke(cli, ["trust", "last", "--json"], catch_exceptions=False).output)
     home = runner.invoke(cli, [], catch_exceptions=False)
-    routing = runner.invoke(cli, ["stats", "routing"], catch_exceptions=False)
     return {
         "last": last.output, "last_json": last_json, "proof": proof.output,
         "proof_json": json.loads(proof_json_res.output), "proof_exit": proof_json_res.exit_code,
-        "trust": trust.output, "trust_json": trust_json, "home": home.output, "routing": routing.output,
+        "trust": trust.output, "trust_json": trust_json, "home": home.output,
     }
 
 
@@ -164,8 +163,6 @@ class TestScenarioSurfacesAgree:
         assert "agent reported a pass" in s["last_json"]["shard_quality"]["summary"]
         assert "verification passed" not in s["last_json"]["shard_quality"]["summary"]
         assert _verify_cell(s["home"]) == "reported"
-        # Routing statistics never counted it as verified either.
-        assert "verified known: 0" in s["routing"]
         # Every JSON surface carries the same effective token.
         assert s["last_json"]["run"]["verification"]["status"] == "unknown"
         assert s["last_json"]["shard_quality"]["verification"] == "unknown"
@@ -368,11 +365,11 @@ class TestFirstRunAndSmallBugs:
         assert "config found: no" in doctor
         agent = json.loads(runner.invoke(cli, ["setup", "--agent"], catch_exceptions=False).output)
         assert agent["config_found"] is False
-        # With a real config file, Home says Configured and names that model.
+        # With a real config file, Home says Configured.
         (repo / ".openshard").mkdir()
         (repo / ".openshard" / "config.yml").write_text("execution_model: anthropic/claude-sonnet-4.6\n")
         home = runner.invoke(cli, [], catch_exceptions=False).output
-        assert "Mode:  Configured" in home and "Claude Sonnet 4.6" in home
+        assert "Mode:  Configured" in home
 
     def test_no_color_is_not_an_agent_environment(self, monkeypatch, tmp_path):
         from openshard.config.settings import is_agent_environment, load_config

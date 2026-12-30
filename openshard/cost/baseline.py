@@ -1,6 +1,21 @@
 from __future__ import annotations
 
-from openshard.providers.openrouter import compute_cost
+# Dollars per million tokens, (prompt, completion), for the models a run is compared with.
+_PRICES: dict[str, tuple[float, float]] = {
+    "anthropic/claude-opus-4.8": (5.00, 25.00),
+    "anthropic/claude-sonnet-4.6": (3.00, 15.00),
+    "openai/gpt-5.5": (5.00, 30.00),
+    "openai/gpt-5.6-sol": (2.00, 10.00),
+}
+
+
+def compute_cost(model: str, prompt_tokens: int, completion_tokens: int) -> float | None:
+    """Estimated cost in USD from token counts, or None if the model has no price here."""
+    price = _PRICES.get(model)
+    if price is None:
+        return None
+    return (prompt_tokens * price[0] + completion_tokens * price[1]) / 1_000_000
+
 
 BASELINE_MODELS: list[tuple[str, str]] = [
     ("GPT-5.6 Sol", "openai/gpt-5.6-sol"),

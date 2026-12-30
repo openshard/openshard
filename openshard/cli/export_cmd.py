@@ -5,10 +5,10 @@ from pathlib import Path
 
 import click
 
+from openshard.cli.run_entries import _LOG_PATH
 from openshard.cli.run_entries import load_run_entries as _load_run_entries
 from openshard.cli.run_output import _model_label, _profile_display_label
 from openshard.history.run_cost import run_cost_usd
-from openshard.run.pipeline import _LOG_PATH
 
 
 def _baseline_export_fields(
@@ -157,7 +157,7 @@ def _export_run_entry(entry: dict, include_notes: bool = False, include_timeline
     if include_notes:
         row["notes"] = entry.get("notes") or []
     if include_timeline:
-        from openshard.run.timeline import project_timeline_for_export
+        from openshard.history.timeline import project_timeline_for_export
         row["timeline"] = project_timeline_for_export(entry.get("run_timeline") or [])
     if receipt is not None:
         from dataclasses import asdict as _asdict
@@ -204,7 +204,7 @@ def export_runs(output: str | None, limit: int | None, with_notes: bool, preview
         raise click.UsageError("--preview and --output cannot be used together; preview is terminal-only.")
     log_path = Path.cwd() / _LOG_PATH
     if not log_path.exists():
-        click.echo("No run history found. Run a task first with 'openshard run'.")
+        click.echo("No run history found. Run 'openshard setup', then use your coding agent.")
         return
     entries = _load_run_entries(log_path, limit)
     if not entries:

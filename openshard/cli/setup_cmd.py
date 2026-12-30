@@ -77,18 +77,6 @@ def setup_cmd(ctx: click.Context, as_agent: bool, as_json: bool, assume_yes: boo
     if as_agent:
         # Machine-readable path: no interactive UI, no configuration writes.
         state = _current_state()
-        keys_present = ob.api_key_present()
-        detected_providers = [p for p, present in keys_present.items() if present]
-        # Clearer, additive fields. provider_route/provider are kept for back-compat.
-        selected_route = state.get("provider_route") or "demo"
-        selected_provider = state.get("provider") or "none"
-        available_routes = [*detected_providers, "demo"]
-        # Surface a next action when a provider key exists but the route is demo/skip.
-        recommended_next_action = None
-        if detected_providers and selected_route in ("demo", "skip"):
-            recommended_next_action = (
-                f"Run `openshard setup` to switch from demo to {detected_providers[0]}."
-            )
         from openshard.adapters.agent_setup import detect_agent_integrations
         from openshard.adapters.claude_mcp_install import find_repo_root
         from openshard.adapters.claude_setup import detect_claude_integration
@@ -104,15 +92,7 @@ def setup_cmd(ctx: click.Context, as_agent: bool, as_json: bool, assume_yes: boo
             "repo_detected": ob.detect_git_repo(),
             "config_found": state["config_found"],
             "onboarding_completed": not ob.is_first_run(),
-            "recommended_executor": state.get("executor") or "native",
-            "detected_providers": detected_providers,
-            "available_routes": available_routes,
-            "selected_route": selected_route,
-            "selected_provider": selected_provider,
-            "recommended_next_action": recommended_next_action,
-            "provider_route": state.get("provider_route"),
-            "provider": state.get("provider"),
-            "safety_profile": state.get("safety_profile"),
+            "executor": state.get("executor"),
             "receipts": {
                 "enabled": True,
                 "storage": ".openshard/",
@@ -128,14 +108,13 @@ def setup_cmd(ctx: click.Context, as_agent: bool, as_json: bool, assume_yes: boo
             "telemetry": _telemetry_status_for_agents(),
             "next_actions": [
                 "openshard env --json",
-                'openshard run "explain this repo"',
                 "openshard last --json",
             ],
         }
         click.echo(json.dumps(payload, indent=2))
         return
 
-    # Real setup: offer the provider onboarding wizard first (unchanged UX),
+    # Real setup: offer the first-run questions first (unchanged UX),
     # then configure Claude Code capture -- this is the part PR8 adds so a
     # new user never needs to discover `mcp install claude` on their own.
     from openshard.cli.ui.onboarding import _should_run_onboarding, run_onboarding_flow
@@ -348,14 +327,14 @@ def _render_connect_result(link, stored: bool, check, result, next_steps: list[s
 @click.option("--json", "as_json", is_flag=True, default=False, help="Machine-readable output.")
 @click.option("--yes", "-y", "assume_yes", is_flag=True, default=False,
               help="Non-interactive: apply defaults/flags without prompting.")
-@click.option("--mode", "mode", default=None, help="Usage mode (see options).")
-@click.option("--provider", "provider", default=None, help="Provider preference (see options).")
-@click.option("--model-mode", "model_mode", default=None, help="Model mode (see options).")
+@click.option("--mode", "mode", default=None, hidden=True, help="Retired: accepted, and does nothing.")
+@click.option("--provider", "provider", default=None, hidden=True, help="Retired: accepted, and does nothing.")
+@click.option("--model-mode", "model_mode", default=None, hidden=True, help="Retired: accepted, and does nothing.")
 @click.option("--output-mode", "output_mode", default=None, help="Output mode (see options).")
 @click.option("--force", is_flag=True, default=False, help="Overwrite existing onboarding without prompting.")
 def init(as_json: bool, assume_yes: bool, mode: str | None, provider: str | None,
          model_mode: str | None, output_mode: str | None, force: bool) -> None:
-    """Set OpenShard's onboarding preferences (mode/provider/model-mode/output-mode).
+    """Set OpenShard's onboarding preferences (output mode).
 
     Kept for compatibility and scripting. New users should run `openshard
     setup` instead -- it covers this same onboarding step plus coding-agent
@@ -363,9 +342,6 @@ def init(as_json: bool, assume_yes: bool, mode: str | None, provider: str | None
     """
     from openshard.config import onboarding as ob
 
-    mode_keys = [k for k, _, _ in ob.MODES]
-    provider_keys = [k for k, _, _ in ob.PROVIDERS]
-    model_mode_keys = [k for k, _, _ in ob.MODEL_MODES]
     output_mode_keys = [k for k, _, _ in ob.OUTPUT_MODES]
 
     def _validate(name: str, value: str | None, allowed: list[str]) -> None:
@@ -374,9 +350,8 @@ def init(as_json: bool, assume_yes: bool, mode: str | None, provider: str | None
                 f"'{value}' is not a valid {name}. Choose from: {', '.join(allowed)}.",
             )
 
-    _validate("mode", mode, mode_keys)
-    _validate("provider", provider, provider_keys)
-    _validate("model-mode", model_mode, model_mode_keys)
+    if mode or provider or model_mode:
+        click.echo("--mode, --provider and --model-mode are retired and do nothing.", err=True)
     _validate("output-mode", output_mode, output_mode_keys)
 
     # --json without --yes: read-only discovery. Never writes.
@@ -394,15 +369,8 @@ def init(as_json: bool, assume_yes: bool, mode: str | None, provider: str | None
                             show_choices=False)
 
     if assume_yes:
-        sel_mode = mode or ("native" if ob.any_api_key_present() else "local_only")
-        sel_provider = provider or ob.default_provider()
-        sel_model_mode = model_mode or "balanced"
         sel_output_mode = output_mode or "human"
     else:
-        sel_mode = mode or _prompt("Usage mode", ob.MODES,
-                                   "native" if ob.any_api_key_present() else "local_only")
-        sel_provider = provider or _prompt("Provider", ob.PROVIDERS, ob.default_provider())
-        sel_model_mode = model_mode or _prompt("Model mode", ob.MODEL_MODES, "balanced")
         sel_output_mode = output_mode or _prompt("Output mode", ob.OUTPUT_MODES, "human")
 
         click.echo("\nSafety:")
@@ -415,12 +383,12 @@ def init(as_json: bool, assume_yes: bool, mode: str | None, provider: str | None
         if assume_yes:
             overwrite_warning = (
                 "Existing config found; onboarding settings were replaced "
-                "(model settings preserved)."
+                "(other settings preserved)."
             )
         else:
             if not click.confirm(
                 "\nConfig already exists. Overwrite onboarding settings? "
-                "(existing model settings are preserved)",
+                "(other settings are preserved)",
                 default=True,
             ):
                 click.echo("Aborted; no changes made.")
@@ -428,14 +396,11 @@ def init(as_json: bool, assume_yes: bool, mode: str | None, provider: str | None
 
     onboarding_block = {
         "schema_version": ob.SCHEMA_VERSION,
-        "mode": sel_mode,
-        "provider": sel_provider,
-        "model_mode": sel_model_mode,
         "output_mode": sel_output_mode,
         "completed_at": datetime.datetime.now(datetime.UTC).isoformat(),
     }
 
-    # Merge over the full loaded base so model_tiers and friends are preserved.
+    # Merge over the full loaded base so every other setting is preserved.
     base = load_config_safe()[0]
     base["onboarding"] = onboarding_block
     written_path = save_config(base)
@@ -456,8 +421,5 @@ def init(as_json: bool, assume_yes: bool, mode: str | None, provider: str | None
         return
 
     click.echo(f"\nWrote {state['config_path_display']}")
-    click.echo(f"  mode:        {sel_mode}")
-    click.echo(f"  provider:    {sel_provider}")
-    click.echo(f"  model_mode:  {sel_model_mode}")
     click.echo(f"  output_mode: {sel_output_mode}")
     _echo_warnings_next_steps(state)

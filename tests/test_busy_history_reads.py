@@ -13,10 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from openshard.history.jsonl_store import count_lines, history_file_lock
-from openshard.history.store import load_history, newest_record, settled_read
-from openshard.routing.adaptive.history_evidence import load_history_evidence
-from openshard.tui.state import load_last_run_entry
+from openshard.history.jsonl_store import history_file_lock
+from openshard.history.store import load_history, newest_record
 from tests import capture_fixtures
 
 RECORD = {"receipt_id": "a" * 32, "task": "Fix a thing", "execution_model": "m"}
@@ -57,17 +55,6 @@ def _being_replaced(runs: Path, monkeypatch, seconds: float = 0.2):
         writer.join()
 
 
-@pytest.mark.parametrize("read", [
-    pytest.param(lambda p: len(load_history(p)), id="receipt-list"),
-    pytest.param(lambda p: 1 if newest_record(p) else 0, id="newest-receipt"),
-    pytest.param(lambda p: 1 if load_last_run_entry(p.parent.parent) else 0, id="terminal-app"),
-    pytest.param(lambda p: load_history_evidence(p).entries_scanned, id="model-choice"),
-    pytest.param(lambda p: settled_read(p, count_lines), id="osn-run-number"),
-    pytest.param(lambda p: len(capture_fixtures._lines(p.parent.parent)), id="test-helper"),
-])
-def test_a_history_being_replaced_is_waited_for(runs, monkeypatch, read):
-    with _being_replaced(runs, monkeypatch):
-        assert read(runs) == 1
 
 
 def test_the_test_helper_reports_a_file_that_stays_denied():
@@ -78,6 +65,11 @@ def test_the_test_helper_reports_a_file_that_stays_denied():
         capture_fixtures._when_not_busy(denied, timeout=0.02)
 
 
-def test_looking_for_past_results_creates_no_history(tmp_path):
-    load_history_evidence(tmp_path / ".openshard" / "runs.jsonl")
-    assert not (tmp_path / ".openshard").exists()
+@pytest.mark.parametrize("read", [
+    pytest.param(lambda p: len(load_history(p)), id="receipt-list"),
+    pytest.param(lambda p: 1 if newest_record(p) else 0, id="newest-receipt"),
+    pytest.param(lambda p: len(capture_fixtures._lines(p.parent.parent)), id="test-helper"),
+])
+def test_a_history_being_replaced_is_waited_for(runs, monkeypatch, read):
+    with _being_replaced(runs, monkeypatch):
+        assert read(runs) == 1

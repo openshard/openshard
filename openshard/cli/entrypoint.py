@@ -122,11 +122,9 @@ def _run_codex_hook(rest: list[str]) -> bool:
 
 
 def _try_answering_hook(argv: list[str]) -> bool:
-    """The hooks whose output the agent reads: learned context, and the organisation's rules."""
+    """The hook whose output the agent reads (the organisation's rules), and one that is retired."""
     if len(argv) in (3, 4) and argv[:2] == ["learn", "hook"] and argv[2] in ("claude", "codex") and (len(argv) == 3 or argv[3] == "--hosted"):
-        from openshard.learning.external import emit_hook
-
-        emit_hook(sys.stdin, sys.stdout, argv[2], hosted=len(argv) == 4)
+        # Older versions wrote this command into agents' settings. It adds nothing now, and must never stop a message.
         return True
     if len(argv) == 3 and argv[:2] == ["control", "hook"] and argv[2] in ("claude", "codex"):
         from openshard.adapters.agent_control import run_hook

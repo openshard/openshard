@@ -134,12 +134,6 @@ The history lives in `.openshard/` inside the repository; `setup` keeps that run
 git through the repository's local `.git/info/exclude` (only `.openshard/config.yml`, the
 verification contract, stays committable). `openshard doctor` answers "is Openshard actually working here?", and `openshard mcp uninstall claude` removes Openshard's Claude Code configuration again (local history is never deleted).
 
-Or run the TUI:
-
-```sh
-openshard tui
-```
-
 ## Capture every repository at once (Claude Code)
 
 To have every Claude Code session get Receipts, in whichever repository it

@@ -136,12 +136,6 @@ def test_only_sync_sees_the_replicas_link(tmp_path):
     assert link is not None and link.source == cfg.SOURCE_REPLICAS
 
 
-def test_organisation_policy_is_absent_not_unavailable(tmp_path):
-    from openshard.sync.policies import resolve_organisation_policy
-
-    calls: list[object] = []
-    assert resolve_organisation_policy(_replicas_env(tmp_path), fetcher=lambda link: calls.append(link)) is None
-    assert calls == []  # no request, and no PolicyUnavailable: `openshard run` works as with no link
 
 
 def test_capabilities_are_off_without_a_request(tmp_path):
@@ -158,27 +152,6 @@ def test_connected_capture_gets_no_empty_bearer(tmp_path):
     assert resolve_connection(_replicas_env(tmp_path)) is None
 
 
-def test_hosted_learning_sends_nothing(tmp_path):
-    import subprocess
-
-    from openshard.learning import hosted
-
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
-    subprocess.run(["git", "remote", "add", "origin", "https://github.com/openshard/demo.git"], cwd=repo, check=True)
-    import httpx
-
-    sent: list[str] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        sent.append(f"{request.url} {request.headers.get('authorization')}")
-        return httpx.Response(403)
-
-    env = _replicas_env(tmp_path, OPENSHARD_PLATFORM_ENDPOINT="https://api.openshard.dev")
-    _context, record = hosted.retrieve(repo, "fix the pricing discount rounding bug", env=env,
-                                       transport=httpx.MockTransport(handler))
-    assert sent == [] and record["status"] == "unavailable"
 
 
 def test_signing_key_registration_is_skipped_without_a_request(tmp_path, monkeypatch, server):

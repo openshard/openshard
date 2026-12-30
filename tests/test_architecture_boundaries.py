@@ -8,11 +8,7 @@ it makes -- module level, inside functions, under ``TYPE_CHECKING`` and
 ``importlib.import_module("openshard...")`` -- and fails on any edge a rule
 forbids.
 
-Existing violations are recorded in ``KNOWN_EXCEPTIONS`` with the reason
-they exist. The list is a ratchet: a new violation fails, and so does an
-exception that no longer occurs, so fixing one forces the entry out and it
-can never silently come back. Shrink the list; do not grow it without a
-reason a reviewer can accept.
+There are no exceptions today; keep it that way.
 """
 
 from __future__ import annotations
@@ -28,8 +24,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = "openshard"
 
 ROOT = "(root)"  # ``openshard/__init__.py`` itself
-INTERFACES = frozenset({"cli", "tui"})
-RUNTIMES = frozenset({"run", "osn", "native", "execution", "planning"})
+INTERFACES = frozenset({"cli"})
 FOUNDATIONS = frozenset({ROOT, "util", "safety", "security", "analysis"})
 
 
@@ -55,8 +50,8 @@ RULES: tuple[Rule, ...] = (
         "interfaces-are-leaves",
         sources=frozenset(),  # filled in below: every non-interface package
         forbidden=INTERFACES,
-        why="The CLI and TUI present results. Nothing below them may depend on "
-        "how a result is rendered or on Click/Textual being importable.",
+        why="The CLI presents results. Nothing below them may depend on "
+        "how a result is rendered or on Click being importable.",
     ),
     Rule(
         "foundations-are-leaves",
@@ -69,77 +64,49 @@ RULES: tuple[Rule, ...] = (
         "evidence-core-is-independent",
         sources=frozenset({"history"}),
         forbidden=INTERFACES
-        | RUNTIMES
         | frozenset(
             {
-                "providers",
                 "adapters",
                 "sync",
                 "remote",
                 "connected",
                 "mcp",
-                "learning",
-                "insights",
-                "routing",
                 "evals",
             }
         ),
-        why="Shards and Receipts are the system of record. Capture, runtimes, "
-        "delivery and intelligence produce or consume them; the record must "
+        why="Shards and Receipts are the system of record. Capture, "
+        "delivery and evals produce or consume them; the record must "
         "not depend on any of them.",
     ),
     Rule(
         "capture-does-not-execute",
         sources=frozenset({"adapters"}),
-        forbidden=INTERFACES | RUNTIMES | frozenset({"providers", "scoring", "evals"}),
+        forbidden=INTERFACES | frozenset({"evals"}),
         why="Capture observes external agents. It never dispatches a model or "
-        "runs an OSN task, so hooks stay cheap and observation is never "
+        "runs a task, so hooks stay cheap and observation is never "
         "mistaken for execution.",
     ),
     Rule(
         "mcp-is-read-only",
         sources=frozenset({"mcp"}),
-        forbidden=INTERFACES
-        | RUNTIMES
-        | frozenset({"providers", "adapters", "remote", "connected", "evals"}),
+        forbidden=INTERFACES | frozenset({"adapters", "remote", "connected", "evals"}),
         why="MCP supplies context to agents. It is not an evidence source and "
         "never executes or captures.",
     ),
     Rule(
-        "intelligence-does-not-dispatch",
-        sources=frozenset({"learning", "routing", "insights", "reflection", "policy"}),
-        forbidden=INTERFACES | frozenset({"providers", "execution", "run", "native"}),
-        why="Learning, routing and policy decide; only the execution layer "
-        "talks to model providers, so every model call goes through the one "
-        "dispatch path that records it.",
+        "policy-does-not-present",
+        sources=frozenset({"reflection", "policy"}),
+        forbidden=INTERFACES,
+        why="Policy and reflection read evidence; neither depends on how it is shown.",
     ),
     Rule(
-        "delivery-does-not-run-agents",
+        "delivery-does-not-present",
         sources=frozenset({"sync", "remote", "connected"}),
-        forbidden=INTERFACES | RUNTIMES | frozenset({"providers"}),
-        why="Cloud delivery moves finished evidence. It must not start or "
-        "depend on an agent runtime.",
+        forbidden=INTERFACES,
+        why="Cloud delivery moves finished evidence. It must not "
+        "depend on how a result is shown.",
     ),
 )
-
-# (rule, importer module, imported module) -> why the edge exists today.
-KNOWN_EXCEPTIONS: dict[tuple[str, str, str], str] = {
-    (
-        "interfaces-are-leaves",
-        "openshard.run.pipeline",
-        "openshard.cli.run_output",
-    ): "RunPipeline renders its own progress and summary through cli.run_output.",
-    (
-        "evidence-core-is-independent",
-        "openshard.history.jsonl_store",
-        "openshard.learning.worker",
-    ): "Appending to runs.jsonl schedules a learning refresh (best-effort, lazy import).",
-    (
-        "delivery-does-not-run-agents",
-        "openshard.sync.policies",
-        "openshard.osn.budget",
-    ): "Synced organisation policy is parsed into OSN BudgetLimits.",
-}
 
 # Module-level import cycles that exist today. There are none; keep it that way.
 KNOWN_CYCLES: frozenset[frozenset[str]] = frozenset()
@@ -344,9 +311,12 @@ def test_every_rule_names_real_packages(packages: set[str]) -> None:
         assert not missing, f"rule {rule.name!r} names unknown packages {sorted(missing)}"
 
 
+
+
+
+
 def test_no_new_boundary_violations(edges: list[Edge], packages: set[str]) -> None:
-    violations = find_violations(edges, _resolved_rules(packages))
-    new = {key: hits for key, hits in violations.items() if key not in KNOWN_EXCEPTIONS}
+    new = find_violations(edges, _resolved_rules(packages))
     if new:
         why = {rule.name: rule.why for rule in RULES}
         lines = []
@@ -357,15 +327,6 @@ def test_no_new_boundary_violations(edges: list[Edge], packages: set[str]) -> No
             "New architecture boundary violations. Move the code to the layer that "
             "owns it, or invert the dependency:\n" + "\n".join(lines)
         )
-
-
-def test_known_exceptions_still_occur(edges: list[Edge], packages: set[str]) -> None:
-    violations = find_violations(edges, _resolved_rules(packages))
-    stale = sorted(set(KNOWN_EXCEPTIONS) - set(violations))
-    assert not stale, (
-        "These boundary exceptions no longer occur. Delete them from "
-        f"KNOWN_EXCEPTIONS so they cannot come back: {stale}"
-    )
 
 
 def test_no_new_import_cycles(edges: list[Edge]) -> None:

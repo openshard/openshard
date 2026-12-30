@@ -140,7 +140,7 @@ def test_haiku_55_tier_rates(alias):
 
 
 def test_haiku_55_registry_display():
-    from openshard.models.registry import display_name_for
+    from openshard.models.display_names import display_name_for
     assert display_name_for("anthropic/claude-haiku-5.5") == "Claude Haiku 5.5"
 
 

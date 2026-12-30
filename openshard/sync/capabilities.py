@@ -13,14 +13,6 @@ an entry written under another key (or edited by hand) is ignored without
 the key ever being stored. A failed read is remembered for one minute so an
 offline Platform does not cost every run a full timeout.
 
-Run-level snapshot: a new OSN run must see a dashboard toggle immediately,
-not after the cache expires, and must not change policy half-way through
-if the toggle flips again. ``LazyCapabilities(refresh=True)`` therefore
-skips the positive cache on its first lookup (one fresh read, which also
-rewrites the cache for other commands), then freezes that answer for the
-rest of the process. The negative cache still applies: a Platform that just
-failed is not asked again for a minute, and everything stays off.
-
 Everything that is not a fresh or validly cached answer -- no link, the
 ``OPENSHARD_PLATFORM_SYNC`` kill switch, 401/403/404/5xx, a timeout, bad
 JSON, a body for a different organisation, an expired or foreign cache --
@@ -57,22 +49,10 @@ CACHE_TTL_SECONDS = 600.0
 NEGATIVE_TTL_SECONDS = 60.0
 _MAX_BODY_BYTES = 256 * 1024
 
-CAPABILITY_AGENT_BUDGETS = "agent_budgets"
-CAPABILITY_ADAPTIVE_ROUTING = "adaptive_routing"
-CAPABILITY_SUPERVISOR_ROUTING = "supervisor_routing"
 # Whether the Platform accepts (and the organisation wants) the ``multi_agent``
 # Receipt block: topology, parallel workers / candidates, synthesis, economics,
 # resume. Off, that evidence stays in the local Receipt only.
 CAPABILITY_ADVANCED_OSN = "advanced_osn"
-# The capabilities an OSN run snapshots at its start.
-OSN_RUN_CAPABILITIES: tuple[str, ...] = (
-    CAPABILITY_AGENT_BUDGETS,
-    CAPABILITY_ADAPTIVE_ROUTING,
-    CAPABILITY_SUPERVISOR_ROUTING,
-)
-# Not snapshotted on the run: the hosted ``capability_snapshot`` block is
-# validated strictly by the Platform and does not list this key. The sync
-# layer reads it when it builds an envelope (``openshard.sync.client``).
 
 SOURCE_FRESH = "fresh"
 SOURCE_CACHE = "cache"
@@ -362,8 +342,7 @@ class LazyCapabilities:
 
     A command that never asks makes no request; several features asking in
     the same process share one answer. With ``refresh=True`` the one lookup
-    bypasses the positive cache (a run-start snapshot: the newest grant
-    applies to this run and this run only sees that one answer).
+    bypasses the positive cache, so it sees the newest grant.
     """
 
     def __init__(
@@ -389,19 +368,6 @@ class LazyCapabilities:
             self._state = resolve_capabilities(self._env, **kwargs)
         return self._state
 
-    def to_record(self, keys: tuple[str, ...] = OSN_RUN_CAPABILITIES) -> dict | None:
-        """What governed this run: which of *keys* were on, from where. None if
-        nothing ever asked (no lookup was made, nothing to record)."""
-        if self._state is None:
-            return None
-        st = self._state
-        return {
-            "source": st.source,
-            "reason": st.reason,
-            "refreshed_at_run_start": self._refresh,
-            "enabled": {k: st.enabled(k) for k in keys},
-        }
-
     @property
     def looked_up(self) -> bool:
         return self._state is not None
@@ -413,10 +379,6 @@ class LazyCapabilities:
 __all__ = [
     "CACHE_FILENAME",
     "CACHE_TTL_SECONDS",
-    "CAPABILITY_ADAPTIVE_ROUTING",
-    "CAPABILITY_AGENT_BUDGETS",
-    "CAPABILITY_SUPERVISOR_ROUTING",
-    "OSN_RUN_CAPABILITIES",
     "NEGATIVE_TTL_SECONDS",
     "REASON_NO_LINK",
     "REASON_SYNC_DISABLED",

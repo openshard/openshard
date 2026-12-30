@@ -6,8 +6,6 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from openshard.history.jsonl_store import append_jsonl
-
 _CHECKPOINT_PATH = Path(".openshard") / "run_checkpoints.jsonl"
 
 
@@ -77,11 +75,6 @@ def _dict_to_event(d: dict) -> NativeRunCheckpointEvent:
     )
 
 
-def log_run_checkpoint_event(event: NativeRunCheckpointEvent) -> None:
-    path = Path.cwd() / _CHECKPOINT_PATH
-    append_jsonl(path, _event_to_dict(event))
-
-
 def load_run_checkpoint_events() -> list[NativeRunCheckpointEvent]:
     path = Path.cwd() / _CHECKPOINT_PATH
     if not path.exists():
@@ -100,8 +93,3 @@ def load_run_checkpoint_events() -> list[NativeRunCheckpointEvent]:
 
 def run_checkpoints_for_run(run_id: str) -> list[NativeRunCheckpointEvent]:
     return [e for e in load_run_checkpoint_events() if e.run_id == run_id]
-
-
-def recent_run_checkpoints(limit: int = 10) -> list[NativeRunCheckpointEvent]:
-    events = load_run_checkpoint_events()
-    return events[-limit:] if len(events) > limit else events

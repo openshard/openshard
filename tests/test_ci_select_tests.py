@@ -133,10 +133,9 @@ class TestClassify:
             ("openshard/history/shard.py", "sensitive"),
             ("openshard/adapters/claude_hooks.py", "sensitive"),
             ("openshard/verification/plan.py", "sensitive"),
-            ("openshard/security/paths.py", "sensitive"),
+            ("openshard/security/secret_scan.py", "sensitive"),
             ("openshard/sync/envelope.py", "sensitive"),
             ("openshard/util/git.py", "sensitive"),
-            ("openshard/native/sandbox_apply.py", "sensitive"),
             (".github/workflows/ci.yml", "ci"),
             ("pyproject.toml", "ci"),
             ("tests/conftest.py", "ci"),
@@ -454,11 +453,10 @@ class TestRealRepository:
             "openshard/history/shard.py",
             "openshard/adapters/claude_capture_service.py",
             "openshard/adapters/capture_auth.py",
-            "openshard/verification/executor.py",
+            "openshard/verification/plan.py",
             "openshard/security/secret_scan.py",
             "openshard/sync/envelope.py",
             "openshard/util/home.py",
-            "openshard/native/sandbox_apply.py",
         ):
             plan = st.make_plan([rel], graph, REPO_ROOT)
             assert plan.tier == "full", (rel, plan.reasons)

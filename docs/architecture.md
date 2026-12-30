@@ -43,7 +43,7 @@ Shard / Receipt record         .openshard/runs.jsonl (one JSON line per record)
         ▼
 Local history + rendering      history/query.py, views.py, shard_contract.py
                                cli: last · history · context · stats · doctor
-                               mcp/server.py (read-only evidence + authority tools for agents)
+                               mcp/server.py (read-only evidence tools for agents)
 ```
 
 ### The stages
@@ -103,13 +103,8 @@ trust or use receipts, and the receipt path does not depend on them.
 
 | System | Where | What it is |
 |---|---|---|
-| Native run pipeline | `run/`, `native/` | OpenShard executing a task itself (planner / executor / validator), producing `origin = openshard_routed` records with real verification. |
-| Routing and model registry | `routing/`, `models/` | Model selection and policy for the native pipeline. Advisory for external-agent receipts. |
-| OSN (proof pipeline) | `osn/`, `history/proof_contract.py` | Proof-contract sections and status for native runs; surfaces as `Proof:` and `openshard proof`. |
 | Trust Score | `history/trust_score.py`, `openshard trust` | A heuristic over recorded proof signals. Diagnostic only; not a receipt signal. |
-| Evals | `evals/`, `openshard eval` | Local eval harness for the native pipeline. `python -m openshard.evals.receipt_honesty` checks that Receipts claim only what their evidence supports. |
-| Workflow packs, review domains | `packs/`, `review/` | Repeatable review prompts for native runs. |
-| TUI | `tui/` | Interactive front-end over the same history. |
+| Evals | `evals/` | `python -m openshard.evals.receipt_honesty` checks that Receipts claim only what their evidence supports. |
 | Telemetry | `telemetry/` | Privacy-safe counters (`docs/telemetry.md`); never receipt contents. |
 | Platform sync | `sync/`, `openshard sync` | Sends copies of the `history --json` projection to a hosted organisation, keyed by `receipt_id` (`docs/platform-sync.md`). The local record stays canonical. |
 
@@ -122,17 +117,15 @@ module-level import cycle.
 
 | Rule | Packages | May not import |
 |---|---|---|
-| Interfaces are leaves | everything except `cli/`, `tui/` | `cli/`, `tui/` |
+| Interfaces are leaves | everything except `cli/` | `cli/` |
 | Foundations are leaves | `util/`, `safety/`, `security/`, `analysis/` | anything outside that set |
-| Evidence core is independent | `history/` | interfaces, runtimes (`run/`, `osn/`, `native/`, `execution/`, `planning/`), `providers/`, capture, delivery, MCP, learning, insights, routing, evals |
-| Capture does not execute | `adapters/` | interfaces, runtimes, `providers/`, `scoring/`, `evals/` |
-| MCP is read-only | `mcp/` | interfaces, runtimes, `providers/`, capture, `remote/`, `connected/`, `evals/` |
-| Intelligence does not dispatch | `learning/`, `routing/`, `insights/`, `reflection/`, `policy/` | interfaces, `providers/`, `execution/`, `run/`, `native/` |
-| Delivery does not run agents | `sync/`, `remote/`, `connected/` | interfaces, runtimes, `providers/` |
+| Evidence core is independent | `history/` | interfaces, capture, delivery, MCP, evals |
+| Capture does not execute | `adapters/` | interfaces, `evals/` |
+| MCP is read-only | `mcp/` | interfaces, capture, `remote/`, `connected/`, `evals/` |
+| Policy does not present | `reflection/`, `policy/` | interfaces |
+| Delivery does not present | `sync/`, `remote/`, `connected/` | interfaces |
 
-Edges that predate a rule are listed in `KNOWN_EXCEPTIONS` with the reason
-they exist. The list only shrinks: an exception that stops occurring fails
-the test until it is deleted, so a fixed boundary cannot regress.
+There are no exceptions to these rules.
 
 ## Where to read next
 

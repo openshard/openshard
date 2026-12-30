@@ -26,7 +26,6 @@ from openshard.sync.policies import (
     OrganisationPermissions,
     OrganisationPolicyState,
     PolicyUnavailable,
-    resolve_organisation_policy,
 )
 from tests.capture_fixtures import _make_repo
 from tests.test_steering_capture import SCHEMA
@@ -203,27 +202,6 @@ def test_an_unreadable_payload_asks_and_unknown_rules_stop_the_step(repo, env, m
     assert _answer(repo, env, command="ls") == "deny"
 
 
-@pytest.mark.parametrize("damaged", ['{"endpoint": "http', "{}", "", None], ids=["cut off", "no key", "empty", "a folder"])
-def test_a_damaged_login_stops_the_agent_and_logging_in_again_frees_it(repo, tmp_path, monkeypatch, damaged):
-    home = tmp_path / "home"
-    home.mkdir()
-    only_file = {"OPENSHARD_HOME": str(home)}
-    monkeypatch.setattr(agent_policy, "fetch_organisation_policy", lambda link, **_: STATE)
-    monkeypatch.chdir(repo)
-    assert _answer(repo, only_file, command="ls") is None  # never logged in: no rules to apply
-    if damaged is None:
-        (home / "platform.json").mkdir()
-    else:
-        (home / "platform.json").write_text(damaged)
-    assert _answer(repo, only_file, command="ls") == "deny"
-    assert _codex(repo, only_file, monkeypatch, "ls")["permissionDecision"] == "deny"
-    with pytest.raises(PolicyUnavailable):  # `openshard run` stops as well
-        resolve_organisation_policy(only_file, fetcher=lambda link: STATE)
-    monkeypatch.setenv("OPENSHARD_HOME", str(home))
-    assert "Run `openshard login` again" in CliRunner().invoke(control_group, ["status"]).output
-    if damaged is not None:
-        save_link(endpoint="https://platform.example.test", organisation_id=ORG, api_key="osk_" + "a" * 24, env=only_file)
-        assert _answer(repo, only_file, command="ls") is None
 
 
 def test_a_wrong_key_in_the_environment_is_not_no_login(repo, env):
@@ -395,3 +373,24 @@ def test_status_does_not_call_codex_on_until_codex_approved_the_hook(repo, tmp_p
     key = f"{(repo / '.codex/hooks.json').resolve()}:pre_tool_use:0:0"
     (tmp_path / "codex/config.toml").write_text(f"[hooks.state.'{key}']\ntrusted_hash = 'sha256:ab'\n")
     assert "Codex: on" in CliRunner().invoke(control_group, ["status"]).output
+
+
+@pytest.mark.parametrize("damaged", ['{"endpoint": "http', "{}", "", None], ids=["cut off", "no key", "empty", "a folder"])
+def test_a_damaged_login_stops_the_agent_and_logging_in_again_frees_it(repo, tmp_path, monkeypatch, damaged):
+    home = tmp_path / "home"
+    home.mkdir()
+    only_file = {"OPENSHARD_HOME": str(home)}
+    monkeypatch.setattr(agent_policy, "fetch_organisation_policy", lambda link, **_: STATE)
+    monkeypatch.chdir(repo)
+    assert _answer(repo, only_file, command="ls") is None  # never logged in: no rules to apply
+    if damaged is None:
+        (home / "platform.json").mkdir()
+    else:
+        (home / "platform.json").write_text(damaged)
+    assert _answer(repo, only_file, command="ls") == "deny"
+    assert _codex(repo, only_file, monkeypatch, "ls")["permissionDecision"] == "deny"
+    monkeypatch.setenv("OPENSHARD_HOME", str(home))
+    assert "Run `openshard login` again" in CliRunner().invoke(control_group, ["status"]).output
+    if damaged is not None:
+        save_link(endpoint="https://platform.example.test", organisation_id=ORG, api_key="osk_" + "a" * 24, env=only_file)
+        assert _answer(repo, only_file, command="ls") is None

@@ -17,7 +17,6 @@ from openshard.policy.command_execution import (
     evaluate_command,
     run_gated_command,
 )
-from openshard.verification.executor import run_verification_plan
 from openshard.verification.plan import (
     CommandSafety,
     VerificationCommand,
@@ -241,72 +240,18 @@ def _patch_run(monkeypatch, runner):
     monkeypatch.setattr("openshard.policy.command_execution.subprocess.run", runner)
 
 
-def test_plan_blocked_never_runs_even_with_pre_approval(monkeypatch, tmp_path: Path):
-    r = Runner()
-    _patch_run(monkeypatch, r)
-    code, out = run_verification_plan(_plan(DENY), tmp_path, capture=True, pre_approved_by="anything")
-    assert code == 1 and "blocked" in out and r.calls == []
 
 
-def test_plan_needs_approval_without_gate_fails_closed(monkeypatch, tmp_path: Path):
-    r = Runner()
-    _patch_run(monkeypatch, r)
-    sink: list = []
-    code, out = run_verification_plan(_plan(ASK), tmp_path, capture=True, outcome_sink=sink)
-    assert code == 1 and r.calls == []
-    assert sink[0].approval_status == APPROVAL_UNAVAILABLE and not sink[0].executed
 
 
-def test_plan_stale_safe_label_is_not_trusted(monkeypatch, tmp_path: Path):
-    r = Runner()
-    _patch_run(monkeypatch, r)
-    code, _ = run_verification_plan(_plan(ASK, CommandSafety.safe), tmp_path, capture=True)
-    assert code == 1 and r.calls == []
 
 
-def test_plan_explicit_pre_approval_runs_and_is_recorded(monkeypatch, tmp_path: Path):
-    r = Runner(stdout="ok")
-    _patch_run(monkeypatch, r)
-    sink: list = []
-    code, out = run_verification_plan(
-        _plan(ASK), tmp_path, capture=True, pre_approved_by="eval_task_config", outcome_sink=sink,
-    )
-    assert (code, out) == (0, "ok")
-    assert sink[0].approval_source == "eval_task_config" and sink[0].executed
-    assert sink[0].verification == "not_run"
 
 
-def test_plan_gate_not_required_runs_gate_required_prompts(monkeypatch, tmp_path: Path):
-    r = Runner()
-    _patch_run(monkeypatch, r)
-    auto = SimpleNamespace(check_shell_command=lambda c: SimpleNamespace(required=False, reason=""))
-    assert run_verification_plan(_plan(ASK), tmp_path, gate=auto, capture=True)[0] == 0
-
-    asked = SimpleNamespace(check_shell_command=lambda c: SimpleNamespace(required=True, reason="r"))
-    monkeypatch.setattr("openshard.verification.executor.confirm_or_abort", lambda reason: (_ for _ in ()).throw(SystemExit(0)))
-    r.calls.clear()
-    with pytest.raises(SystemExit):
-        run_verification_plan(_plan(ASK), tmp_path, gate=asked, capture=True)
-    assert r.calls == []
 
 
-def test_plan_gate_error_fails_closed(monkeypatch, tmp_path: Path):
-    r = Runner()
-    _patch_run(monkeypatch, r)
-
-    def boom(c):
-        raise RuntimeError("gate broke")
-
-    gate = SimpleNamespace(check_shell_command=boom)
-    code, _ = run_verification_plan(_plan(ASK), tmp_path, gate=gate, capture=True)
-    assert code == 1 and r.calls == []
 
 
-def test_plan_safe_runs_and_old_shape_preserved(monkeypatch, tmp_path: Path):
-    r = Runner(returncode=3, stdout="fail")
-    _patch_run(monkeypatch, r)
-    assert run_verification_plan(_plan(SAFE), tmp_path, capture=True) == (3, "fail")
-    assert run_verification_plan(VerificationPlan(), tmp_path) == 0
 
 
 def test_old_records_without_command_fields_still_load():
@@ -356,12 +301,3 @@ def test_batch_extension_variants_denied(exe):
     assert evaluate_command([exe, "&calc"]).decision == "deny"
 
 
-def test_native_tool_reports_refusal_as_not_attempted(monkeypatch, tmp_path: Path):
-    from openshard.native.tools import _exec_run_verification
-
-    plan = _plan(ASK)
-    plan.commands[0].safety = CommandSafety.safe  # stale label; fresh check asks
-    monkeypatch.setattr("openshard.analysis.repo.analyze_repo", lambda p: None)
-    monkeypatch.setattr("openshard.verification.plan.build_verification_plan", lambda c, f: plan)
-    r = _exec_run_verification(tmp_path, approved=False)
-    assert r.ok is False and r.metadata["attempted"] is False

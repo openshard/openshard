@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from openshard.cost.baseline import (
     compute_baseline_comparison,
+    compute_cost,
     format_baseline_line,
     format_cost_difference,
     format_full_comparison_lines,
@@ -97,8 +98,7 @@ class TestFormatBaselineLine(unittest.TestCase):
         def fake_compute(model, pt, ct):
             if "gpt" in model:
                 return None
-            from openshard.providers.openrouter import compute_cost as real
-            return real(model, pt, ct)
+            return compute_cost(model, pt, ct)
 
         with patch("openshard.cost.baseline.compute_cost", side_effect=fake_compute):
             result = format_baseline_line(1_000_000, 1_000_000)
@@ -205,8 +205,7 @@ class TestFormatFullComparisonLines(unittest.TestCase):
         def fake_compute(model_id, pt, ct):
             if "gpt" in model_id:
                 return None
-            from openshard.providers.openrouter import compute_cost as real
-            return real(model_id, pt, ct)
+            return compute_cost(model_id, pt, ct)
 
         with patch("openshard.cost.baseline.compute_cost", side_effect=fake_compute):
             result = format_full_comparison_lines(500_000, 500_000, 1.0)

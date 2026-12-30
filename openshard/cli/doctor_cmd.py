@@ -71,13 +71,7 @@ def doctor(as_json: bool, repo_path: Path | None) -> None:
     click.echo(f"  git repo:     {'yes' if state['git_repo'] else 'no'}")
     click.echo(f"  telemetry:    {'on' if telemetry.get('enabled') else 'off'} ({telemetry.get('reason')})")
     click.echo("\n  Onboarding:")
-    click.echo(f"    mode:        {state['mode'] or '-'}")
-    click.echo(f"    provider:    {state['provider'] or '-'}")
-    click.echo(f"    model_mode:  {state['model_mode'] or '-'}")
     click.echo(f"    output_mode: {state['output_mode'] or '-'}")
-    click.echo("\n  API keys (environment):")
-    for prov, present in ob.api_key_present().items():
-        click.echo(f"    {prov:<12} {'yes' if present else 'no'}")
     _echo_warnings_next_steps(state)
 
     # Claude Code hooks fail open: installed hooks that are switched off or

@@ -12,7 +12,6 @@ from openshard.cli.capture_cmd import (
 )
 from openshard.cli.demo_cmd import (
     demo,
-    demo_run,
 )
 from openshard.cli.doctor_cmd import doctor
 from openshard.cli.export_cmd import (
@@ -32,6 +31,9 @@ from openshard.cli.feedback_cmd import (
 from openshard.cli.grok_bot_cmd import grok_bot_group
 from openshard.cli.hooks_cmd import hooks_group
 from openshard.cli.run_entries import (
+    _LOG_PATH,
+)
+from openshard.cli.run_entries import (
     load_latest_run as _load_latest_run,
 )
 from openshard.cli.run_entries import (
@@ -40,31 +42,11 @@ from openshard.cli.run_entries import (
 from openshard.cli.run_output import (
     _PUBLIC_MODE_LABEL,
     _RATIONALE_SHORT,
+    _is_native_run,
     _model_label,
-    _native_meta_from_entry,
     _profile_display_label,
-    _render_native_inspection,
+    _render_repo_map,
     _truncate_note,
-)
-from openshard.cli.run_output import (
-    _build_model_line as _build_model_line,
-)
-from openshard.cli.run_output import (
-    _render_repo_map as _render_repo_map,
-)
-from openshard.cli.run_output import (
-    _render_repo_plan as _render_repo_plan,
-)
-from openshard.cli.run_output import (
-    _render_repo_summary as _render_repo_summary,
-)
-from openshard.cli.sandbox_cmd import (
-    apply_last,
-    apply_receipts_cmd,
-    candidates_last,
-    checkpoints_cmd,
-    diff_last,
-    resume_last,
 )
 from openshard.cli.setup_cmd import connect_cmd, init, setup_cmd
 from openshard.cli.shared import (
@@ -83,32 +65,13 @@ from openshard.config.settings import (
     load_config_safe,
 )
 from openshard.history.run_cost import run_cost_usd
-from openshard.planning.generator import PlanGenerator
-from openshard.providers.base import ProviderAuthError, ProviderError, ProviderRateLimitError
-from openshard.run.pipeline import (
-    _LOG_PATH,
-    RunPipeline,
-)
-from openshard.run.pipeline import (
-    _log_run as _log_run,
-)
-from openshard.run.pipeline import (
-    _run_verification as _run_verification,
-)
-from openshard.run.pipeline import (
-    _run_verification_plan as _run_verification_plan,
-)
-from openshard.run.pipeline import (
-    _write_files as _write_files,
-)
 
 _HELP_SECTIONS: list[tuple[str, tuple[str, ...]]] = [
     ("Getting Started", ("login", "connect", "setup", "doctor")),
-    ("Receipts", ("last", "history", "usage", "report", "context", "learn", "insights", "guard", "control")),
+    ("Receipts", ("last", "history", "usage", "report", "context", "guard", "control")),
     ("Diagnostics", ("env", "stats", "trust", "proof")),
     ("Integrations", ("mcp", "capture", "sync", "remote", "import", "ingest", "wrap", "adapters", "telemetry")),
-    # Everything else (run, plan, models, roster, eval, packs, ...) falls
-    # into "Advanced" below rather than needing to be named here.
+    # Everything else falls into "Advanced" below rather than needing to be named here.
 ]
 
 
@@ -160,205 +123,9 @@ def cli(ctx: click.Context):
         render_home()
 
 
-@cli.command()
-@click.argument("task")
-def plan(task: str):
-    """Analyse TASK and produce a structured execution plan."""
-    try:
-        generator = PlanGenerator()
-    except ValueError as exc:
-        raise click.ClickException(str(exc))
-
-    try:
-        result = generator.generate(task)
-    except ProviderAuthError:
-        raise click.ClickException(
-            "Authentication failed. Check that your provider API key is valid."
-        )
-    except ProviderRateLimitError:
-        raise click.ClickException("Rate limit exceeded. Wait a moment then try again.")
-    except ProviderError as exc:
-        raise click.ClickException(f"API error: {exc}")
-
-    click.echo(f"\nTask: {task}\n")
-    click.echo(f"Summary: {result.summary}\n")
-    for i, stage in enumerate(result.stages, 1):
-        click.echo(f"Stage {i}: {stage.name} [{stage.tier}]")
-        click.echo(f"  {stage.reasoning}")
-
-
-@cli.command()
-@click.argument("task")
-@click.option("--write", is_flag=True, default=False, help="Write generated files to disk.")
-@click.option("--verify", is_flag=True, default=False, help="Run verification after writing (requires --write).")
-@click.option("--dry-run", is_flag=True, default=False, help="Preview files without writing.")
-@click.option("--more", is_flag=True, default=False, help="Show file list, retry info, model names, and token breakdown.")
-@click.option("--full", is_flag=True, default=False, help="Show all details: workspace, verification command, retry prompt, raw output.")
-@click.option("--no-shrink", is_flag=True, default=False, hidden=True, help="Disable output shrinking for long results.")
-@click.option(
-    "--workflow",
-    type=click.Choice(
-        ["auto", "direct", "staged", "native", "opencode", "claude-code", "codex"],
-        case_sensitive=False,
-    ),
-    default=None,
-    help=(
-        "Execution workflow: auto (default, policy-driven), direct (single-pass API call), "
-        "staged (planning then implementation), native (native agent), "
-        "opencode (OpenCode CLI)."
-    ),
-)
-@click.option(
-    "--profile",
-    type=click.Choice(["native_light", "native_deep", "native_swarm"], case_sensitive=False),
-    default=None,
-    hidden=True,
-    help="Execution profile: native_light (fast/simple), native_deep (thorough/complex), native_swarm (experimental, never auto-selected).",
-)
-@click.option(
-    "--executor",
-    type=click.Choice(["direct", "opencode"], case_sensitive=False),
-    default=None,
-    hidden=True,
-    help="[DEPRECATED] Use --workflow instead. Execution backend: direct or opencode.",
-)
-@click.option(
-    "--native-backend",
-    "native_backend",
-    type=click.Choice(["builtin", "deepagents"], case_sensitive=False),
-    default=None,
-    hidden=True,
-    help="Native workflow backend (default: builtin). deepagents is experimental/stub only. Ignored for non-native workflows.",
-)
-@click.option(
-    "--experimental-deepagents-run",
-    "experimental_deepagents_run",
-    is_flag=True,
-    default=False,
-    hidden=True,
-    help="Invoke a minimal read-only DeepAgents agent as a proof step. Requires --native-backend deepagents. No write or shell tools are provided.",
-)
-@click.option(
-    "--experimental-tier-dispatch",
-    "experimental_tier_dispatch",
-    is_flag=True,
-    default=False,
-    hidden=True,
-    help="[Experimental] Resolve routing tier names to model IDs and use them during execution. Recorded in run log; shown at --more/--full.",
-)
-@click.option(
-    "--native-loop",
-    "native_loop",
-    type=click.Choice(["experimental"], case_sensitive=False),
-    default=None,
-    hidden=True,
-    help="Enable experimental bounded native loop. Requires --workflow native. Runs additional deterministic read-only tool steps before generation.",
-)
-@click.option("--plan", "plan_flag", is_flag=True, default=False, help="Show execution plan and prompt for approval before running.")
-@click.option(
-    "--approval",
-    type=click.Choice(["auto", "smart", "ask"], case_sensitive=False),
-    default=None,
-    help="Override config approval_mode for this run: auto (silent), smart (prompt on risk), ask (always prompt).",
-)
-@click.option(
-    "--provider",
-    type=click.Choice(["openrouter", "anthropic", "openai"], case_sensitive=False),
-    default=None,
-    help="API provider: openrouter (default), anthropic (requires ANTHROPIC_API_KEY), or openai (requires OPENAI_API_KEY).",
-)
-@click.option("--history-scoring", "history_scoring", is_flag=True, default=False, hidden=True, help="Apply run-history bonuses/penalties to model scoring (opt-in).")
-@click.option("--eval-scoring", "eval_scoring", is_flag=True, default=False, hidden=True, help="Apply eval-run bonuses/penalties to model scoring (opt-in).")
-@click.option("--feedback-scoring", "feedback_scoring", is_flag=True, default=False, hidden=True, help="Apply developer-feedback bonuses/penalties to model scoring (opt-in).")
-@click.option(
-    "--model-policy",
-    "model_policy",
-    type=click.Choice(["auto", "cheapest-safe", "frontier-heavy", "open-source-only", "local-only", "custom"], case_sensitive=False),
-    default=None,
-    hidden=True,
-    help="Model selection policy mode (metadata-only v1): auto, cheapest-safe, frontier-heavy, open-source-only, local-only, custom.",
-)
-@click.option(
-    "--candidates",
-    default=1,
-    type=click.IntRange(1, 3),
-    hidden=True,
-    help="Run multiple native candidate agents and select the best verified result (1–3, native --write only).",
-)
-@click.option(
-    "--shard",
-    "shard_id",
-    default=None,
-    help=(
-        "Attach this run as another attempt on an existing Shard, rather than "
-        "starting a new one. Must reference a Shard ID from a previous run "
-        "(see 'openshard shard attempts' or a prior receipt's Shard ID)."
-    ),
-)
-@click.option(
-    "--task-id",
-    "task_id",
-    default=None,
-    help=(
-        "Attach this run's receipt to an explicitly declared engineering "
-        "task. Must be a task id from 'openshard task new' -- never guessed "
-        "or inferred from the task prompt."
-    ),
-)
-def run(task: str, write: bool, verify: bool, dry_run: bool, more: bool, full: bool, no_shrink: bool, workflow: str | None, profile: str | None, executor: str | None, native_backend: str | None, experimental_deepagents_run: bool, experimental_tier_dispatch: bool, native_loop: str | None, plan_flag: bool, approval: str | None, provider: str | None, history_scoring: bool, eval_scoring: bool, feedback_scoring: bool, model_policy: str | None, candidates: int, shard_id: str | None, task_id: str | None):
-    """Execute TASK and return a structured result."""
-    if native_loop is not None and workflow != "native":
-        raise click.UsageError("--native-loop experimental requires --workflow native")
-    from openshard.history.task_identity import is_task_id
-    if task_id is not None and not is_task_id(task_id):
-        raise click.UsageError(
-            f"--task-id {task_id!r} is not a well-formed task id "
-            "(expected 'task_' + UUIDv7 from 'openshard task new')."
-        )
-    try:
-        config = load_config()
-    except (FileNotFoundError, ValueError, RuntimeError) as exc:
-        raise click.ClickException(str(exc))
-    if config.get("output_mode") == "agent_json":
-        click.echo("[openshard] agent mode: JSON output enabled", err=True)
-    detail = "full" if full else ("more" if more else "default")
-    pipeline = RunPipeline(
-        config,
-        write=write,
-        verify=verify,
-        dry_run=dry_run,
-        no_shrink=no_shrink,
-        workflow=workflow,
-        profile=profile,
-        executor=executor,
-        plan_flag=plan_flag,
-        approval=approval,
-        provider=provider,
-        history_scoring=history_scoring,
-        eval_scoring=eval_scoring,
-        feedback_scoring=feedback_scoring,
-        detail=detail,
-        native_backend=native_backend,
-        experimental_deepagents_run=experimental_deepagents_run,
-        experimental_tier_dispatch=experimental_tier_dispatch,
-        native_loop=native_loop,
-        model_policy=model_policy,
-        candidates=candidates,
-        shard_id=shard_id,
-        task_id=task_id,
-    )
-    from openshard.history.run_attempt import UnknownShardError
-    try:
-        result = pipeline.run(task)
-    except UnknownShardError as exc:
-        raise click.UsageError(str(exc))
-    if result.exit_code != 0:
-        sys.exit(result.exit_code)
-
-
 @cli.command("env")
 def env_cmd() -> None:
-    """Show a short environment summary: agent mode, output mode, and API key status."""
+    """Show a short environment summary: agent mode and output mode."""
     _AGENT_VARS = (
         "OPENSHARD_AGENT",
         "CI",
@@ -387,266 +154,9 @@ def env_cmd() -> None:
 
     output_mode = config.get("output_mode", "human")
 
-    # Determine API key source without revealing the value.
-    _KEY_VARS = (
-        ("OPENROUTER_API_KEY", "openrouter"),
-        ("ANTHROPIC_API_KEY", "anthropic"),
-        ("OPENAI_API_KEY", "openai"),
-    )
-    key_label = "not set"
-    for _env_var, _provider_name in _KEY_VARS:
-        _env_val = os.environ.get(_env_var, "")
-        if _env_val:
-            key_label = f"{_provider_name} (from env)"
-            break
-    else:
-        # Check whether the config dict carries a key (injected from env by load_config).
-        for _cfg_key, _provider_name in (
-            ("openrouter_api_key", "openrouter"),
-            ("anthropic_api_key", "anthropic"),
-            ("openai_api_key", "openai"),
-        ):
-            if config.get(_cfg_key):
-                key_label = f"{_provider_name} (from config)"
-                break
-
     click.echo("Environment")
     click.echo(f"  Agent mode:    {agent_display}")
     click.echo(f"  Output mode:   {output_mode}")
-    click.echo(f"  API key:       {key_label}")
-
-
-@cli.command()
-@click.argument("task")
-def explain(task: str):
-    """Explain how OpenShard would approach TASK and which model strengths apply."""
-    try:
-        generator = PlanGenerator()
-    except ValueError as exc:
-        raise click.ClickException(str(exc))
-
-    try:
-        result = generator.generate(task)
-    except ProviderAuthError:
-        raise click.ClickException(
-            "Authentication failed. Check that your provider API key is valid."
-        )
-    except ProviderRateLimitError:
-        raise click.ClickException("Rate limit exceeded. Wait a moment then try again.")
-    except ProviderError as exc:
-        raise click.ClickException(f"API error: {exc}")
-
-    strong = [s for s in result.stages if s.tier == "strong"]
-    medium = [s for s in result.stages if s.tier == "medium"]
-    cheap  = [s for s in result.stages if s.tier == "cheap"]
-
-    click.echo(f"\nTask: {task}\n")
-    click.echo(f"Summary: {result.summary}\n")
-
-    if strong:
-        click.echo("Hard parts (strong model):")
-        for s in strong:
-            click.echo(f"  - {s.name}: {s.reasoning}")
-        click.echo("")
-
-    if medium:
-        click.echo("Standard parts:")
-        for s in medium:
-            click.echo(f"  - {s.name}: {s.reasoning}")
-        click.echo("")
-
-    if cheap:
-        click.echo("Low-risk parts (cheap model):")
-        for s in cheap:
-            click.echo(f"  - {s.name}: {s.reasoning}")
-        click.echo("")
-
-    click.echo("Retry / fix:")
-    if strong:
-        click.echo("  Complex task - fixer would benefit from a stronger model.")
-    else:
-        click.echo("  Straightforward task - default fixer model should be sufficient.")
-
-
-@cli.group(invoke_without_command=True)
-@click.pass_context
-def profiles(ctx: click.Context):
-    """Profile management commands."""
-    if ctx.invoked_subcommand is None:
-        click.echo(ctx.get_help())
-
-
-@profiles.command("stats")
-def profiles_stats():
-    """Show per-profile performance stats from run history."""
-    from openshard.history.metrics import compute_profile_stats, load_runs
-
-    runs = load_runs()
-    if not runs:
-        log_path = Path.cwd() / _LOG_PATH
-        if not log_path.exists():
-            click.echo("No run history found. Run 'openshard run' to get started.")
-        else:
-            click.echo("No runs recorded yet.")
-        return
-
-    stats = compute_profile_stats(runs)
-    profiled_runs = sum(s["runs_count"] for s in stats.values())
-
-    click.echo(f"[profile stats]  {profiled_runs} run{'s' if profiled_runs != 1 else ''} with profile data\n")
-
-    col = 16
-    header = f"  {'profile':<{col}}  {'runs':>5}  {'avg cost':>9}  {'avg dur':>8}  {'pass rate':>9}  {'retry':>6}"
-    click.echo(header)
-    click.echo("  " + "-" * (len(header) - 2))
-
-    for profile, s in stats.items():
-        n = s["runs_count"]
-        avg_cost = f"${s['avg_cost']:.4f}" if s["avg_cost"] is not None else "-"
-        avg_dur = f"{s['avg_duration']:.1f}s" if s["avg_duration"] is not None else "-"
-        pass_rate = f"{s['verification_pass_rate']:.0%}" if s["verification_pass_rate"] is not None else "-"
-        retry = f"{s['retry_rate']:.0%}" if s["retry_rate"] is not None else "-"
-        click.echo(f"  {profile:<{col}}  {n:>5}  {avg_cost:>9}  {avg_dur:>8}  {pass_rate:>9}  {retry:>6}")
-
-
-@cli.group(invoke_without_command=True)
-@click.pass_context
-def skills(ctx: click.Context):
-    """Skills management commands."""
-    if ctx.invoked_subcommand is None:
-        click.echo(ctx.get_help())
-
-
-@skills.command("list")
-@click.option("--json", "as_json", is_flag=True, help="Print machine-readable Skill identity and integrity metadata.")
-def skills_list(as_json: bool):
-    """List all skills discovered in the current repository."""
-    from openshard.skills.discovery import discover_skills
-
-    skills_ = discover_skills(Path.cwd())
-    if as_json:
-        import json as _json
-
-        click.echo(_json.dumps([
-            {
-                "slug": s.slug,
-                "name": s.name,
-                "description": s.description,
-                "category": s.category,
-                "source": s.source,
-                "scope": s.scope,
-                "version": s.version,
-                "digest": s.digest,
-            }
-            for s in skills_
-        ], sort_keys=True))
-        return
-
-    if not skills_:
-        click.echo("No skills found. Add skill definitions to .openshard/skills/*/SKILL.md")
-        return
-
-    col_slug = 28
-    col_name = 36
-    for s in skills_:
-        slug = s.slug if len(s.slug) <= col_slug else s.slug[: col_slug - 1] + "..."
-        name = s.name if len(s.name) <= col_name else s.name[: col_name - 1] + "..."
-        click.echo(f"  {slug:<{col_slug}}  {name:<{col_name}}  {s.category}")
-
-
-@skills.command("stats")
-def skills_stats():
-    """Show per-skill performance stats from run history."""
-    from openshard.history.metrics import compute_skill_stats, load_runs
-
-    runs = load_runs()
-    if not runs:
-        log_path = Path.cwd() / _LOG_PATH
-        if not log_path.exists():
-            click.echo("No run history found. Run 'openshard run' to get started.")
-        else:
-            click.echo("No runs recorded yet.")
-        return
-
-    stats = compute_skill_stats(runs)
-    if not stats:
-        click.echo("No skill data in run history.")
-        return
-
-    skill_runs = sum(s["runs_count"] for s in stats.values())
-    click.echo(f"[skill stats]  {len(stats)} skill{'s' if len(stats) != 1 else ''}  (from {skill_runs} skill-matched run{'s' if skill_runs != 1 else ''})\n")
-
-    col = 28
-    header = f"  {'skill':<{col}}  {'runs':>5}  {'avg cost':>9}  {'avg dur':>8}  {'pass rate':>9}  {'retry':>6}"
-    click.echo(header)
-    click.echo("  " + "-" * (len(header) - 2))
-
-    for slug, s in stats.items():
-        n = s["runs_count"]
-        avg_cost = f"${s['avg_cost']:.4f}" if s["avg_cost"] is not None else "-"
-        avg_dur = f"{s['avg_duration']:.1f}s" if s["avg_duration"] is not None else "-"
-        pass_rate = f"{s['verification_pass_rate']:.0%}" if s["verification_pass_rate"] is not None else "-"
-        retry = f"{s['retry_rate']:.0%}" if s["retry_rate"] is not None else "-"
-        label = slug if len(slug) <= col else slug[: col - 1] + "..."
-        click.echo(f"  {label:<{col}}  {n:>5}  {avg_cost:>9}  {avg_dur:>8}  {pass_rate:>9}  {retry:>6}")
-
-
-@cli.group(invoke_without_command=True)
-@click.pass_context
-def advisory(ctx: click.Context):
-    """Executor advisory ranking commands (does not change routing defaults)."""
-    if ctx.invoked_subcommand is None:
-        click.echo(ctx.get_help())
-
-
-@advisory.command("rank")
-@click.option("--task", required=True, help="Task description to rank executors for.")
-@click.option(
-    "--risk",
-    type=click.Choice(["low", "medium", "high"], case_sensitive=False),
-    default="low",
-    show_default=True,
-    help="Risk level hint.",
-)
-@click.option(
-    "--category",
-    default="standard",
-    show_default=True,
-    help="Task category (security, complex, boilerplate, visual, standard).",
-)
-@click.option(
-    "--opencode-preference",
-    "opencode_preference",
-    is_flag=True,
-    default=False,
-    help="Signal that OpenCode is preferred when available.",
-)
-def advisory_rank(
-    task: str,
-    risk: str,
-    category: str,
-    opencode_preference: bool,
-) -> None:
-    """Rank executor paths for a task. Advisory only — does not change execution defaults."""
-    from openshard.execution.opencode_adapter import detect_opencode
-    from openshard.routing.engine import is_readonly_task
-    from openshard.routing.executor_advisory import rank_executors, render_executor_advisory
-
-    availability = detect_opencode()
-    read_only = is_readonly_task(task)
-
-    result = rank_executors(
-        task,
-        category=category,
-        risk_level=risk,
-        read_only=read_only,
-        opencode_available=availability.available,
-        opencode_preference=opencode_preference,
-        risky_paths=[],
-    )
-
-    for line in render_executor_advisory(result):
-        click.echo(line)
 
 
 @cli.command()
@@ -655,7 +165,7 @@ def report():
     log_path = Path.cwd() / _LOG_PATH
 
     if not log_path.exists():
-        click.echo("No run history found. Run 'openshard run' to get started.")
+        click.echo("No run history found. Run 'openshard setup' to get started.")
         return
 
     from openshard.history.metrics import load_summary_runs
@@ -764,7 +274,7 @@ def metrics():
     log_path = Path.cwd() / _LOG_PATH
 
     if not log_path.exists():
-        click.echo("No run history found. Run 'openshard run' to get started.")
+        click.echo("No run history found. Run 'openshard setup' to get started.")
         return
 
     from openshard.history.metrics import load_summary_runs
@@ -940,13 +450,6 @@ def _render_log_entry(
             click.echo("")
             for _rt_line in _rt_lines:
                 click.echo(_rt_line)
-
-    # Proof summary (--more only) - compact OSN proof presence check
-    if detail == "more":
-        from openshard.cli.run_output import _print_proof_summary
-        _proof_nm = _native_meta_from_entry(entry)
-        if _proof_nm is not None:
-            _print_proof_summary(_proof_nm)
 
     if detail == "full" and stage_runs_data:
         click.echo("\nStages")
@@ -1129,25 +632,8 @@ def _render_log_entry(
         if ws:
             click.echo(f"Workspace: {ws}")
 
-    if detail == "full":
-        _render_native_inspection(entry, detail)
-
-    # Tier dispatch for non-native runs (native gets it inside _render_native_inspection)
-    if detail == "full" and entry.get("workflow") != "native":
-        _tdr = entry.get("tier_dispatch_receipt")
-        _vpol = entry.get("validator_policy")
-        if _tdr and _tdr.get("enabled"):
-            from openshard.cli.run_output import _render_tier_dispatch_block
-            _init_model = entry.get("routing_selected_model")
-            _vr = entry.get("validator_result")
-            _is_direct_ask = _is_ro and not any(
-                sr.get("stage_type") == "planning"
-                for sr in (entry.get("stage_runs") or [])
-            )
-            for line in _render_tier_dispatch_block(_tdr, detail, initial_model=_init_model, validator_result=_vr, validator_policy=_vpol, is_ask=_is_direct_ask):
-                click.echo(line)
-        elif _vpol and not _vpol.get("run"):
-            click.echo(f"\nValidator: skipped — {_vpol.get('reason', '')}")
+    if detail == "full" and _is_native_run(entry):
+        click.echo("\nThis was an Openshard Native run. Its step-by-step detail is kept in .openshard/runs.jsonl.")
 
     duration = entry.get("duration_seconds", 0)
     cost = run_cost_usd(entry)
@@ -1171,8 +657,7 @@ def _render_log_entry(
 
     # Baseline comparison and cost section (after Time/Cost footer)
     if detail == "default":
-        _nm = _native_meta_from_entry(entry)
-        if _nm is not None:
+        if _is_native_run(entry):
             from openshard.cost.baseline import format_baseline_line
             _pt = entry.get("prompt_tokens") or 0
             _ct = entry.get("completion_tokens") or 0
@@ -1723,7 +1208,7 @@ def trust_last(as_json: bool) -> None:
                 indent=2,
             ))
         else:
-            click.echo("No run history found. Run a task first with 'openshard run'.")
+            click.echo("No run history found. Run 'openshard setup', then use your coding agent.")
         return
 
     index, entry = latest
@@ -1898,11 +1383,11 @@ def _proof_verify_last(as_json: bool) -> None:
                 "proof last", "error",
                 proof_contract=None,
                 validation_errors=[],
-                recommendation="No run history found. Run a task first with 'openshard run'.",
+                recommendation="No run history found. Run 'openshard setup', then use your coding agent.",
             )
             click.echo(json.dumps(payload, indent=2))
         else:
-            click.echo("No run history found. Run a task first with 'openshard run'.")
+            click.echo("No run history found. Run 'openshard setup', then use your coding agent.")
         sys.exit(1)
 
     index, entry = latest
@@ -2079,7 +1564,7 @@ def task_new(as_json: bool) -> None:
 
     This is the only path that mints a task_id. It is never inferred from a
     prompt, a Shard, or a Receipt. Pass the printed id to '--task-id' on
-    'openshard run', 'openshard import claude' or 'openshard wrap claude' to
+    'openshard import claude' or 'openshard wrap claude' to
     attach that run's receipt to this task.
     """
     from openshard.history.task_identity import new_task_id
@@ -2110,7 +1595,7 @@ def reflect_last(as_json: bool) -> None:
         if as_json:
             click.echo(json.dumps(_machine_envelope("reflect last", "not_found", reflection=None), indent=2))
         else:
-            click.echo("No run history found. Run a task first with 'openshard run'.")
+            click.echo("No run history found. Run 'openshard setup', then use your coding agent.")
         return
     index, entry = latest
     _post = _post_session_verification_for(entry, log_path)
@@ -2401,44 +1886,6 @@ def repo_map_cmd(as_json: bool, refresh: bool, output: str | None) -> None:
         click.echo(f"  Wrote: {output_display}")
 
 
-@repo_group.command("plan")
-@click.argument("task")
-@click.option("--json", "as_json", is_flag=True, default=False,
-              help="Machine-readable output (valid JSON only).")
-@click.option("--refresh", is_flag=True, default=False,
-              help="Rebuild the repo map instead of reusing the cache.")
-def repo_plan_cmd(task: str, as_json: bool, refresh: bool) -> None:
-    """Produce a read-only, repo-aware plan for TASK from repo-map metadata.
-
-    Local, deterministic, metadata-only: no model calls, no network, no file
-    contents read, no source files written, and the task is never executed. Uses
-    the repo-map cache (a clean git tree reuses it; a dirty tree or --refresh
-    rebuilds). Output contains no file contents, raw secrets, or absolute paths;
-    the task argument is sanitised before display.
-    """
-    from openshard.analysis.repo_map_loader import load_or_build_repo_map
-    from openshard.planning.repo_plan import build_repo_aware_plan
-
-    root = Path.cwd()
-    loaded = load_or_build_repo_map(root, refresh=refresh)
-    plan = build_repo_aware_plan(task, loaded.repo_map, cache_hit=loaded.cache_hit)
-
-    if as_json:
-        payload = _machine_envelope(
-            "repo plan", "ok", warnings=loaded.warnings, **plan.to_dict()
-        )
-        click.echo(json.dumps(payload, indent=2))
-        return
-
-    render_dict = plan.to_dict()
-    render_dict["warnings"] = loaded.warnings
-    _render_repo_plan(
-        render_dict,
-        cache_hit=loaded.cache_hit,
-        cache_path_display=loaded.cache_path_display,
-    )
-
-
 def _content_hash_fields(entry: dict) -> dict:
     """Compact content-hash verification block for --json envelopes.
 
@@ -2559,125 +2006,6 @@ def _warn_missing_github_env(
         click.echo("warning: GITHUB_OUTPUT is not set; outputs not written.", err=True)
 
 
-@cli.command()
-def tui() -> None:
-    """Launch the interactive OpenShard home screen."""
-    try:
-        from openshard.tui.app import OpenShardTui
-    except ImportError:
-        raise click.ClickException(
-            "The TUI requires the 'textual' package. "
-            "Please reinstall OpenShard or install textual."
-        )
-    OpenShardTui().run()
-
-
-@cli.group("packs", invoke_without_command=True)
-@click.pass_context
-def packs(ctx: click.Context):
-    """Workflow pack commands."""
-    if ctx.invoked_subcommand is None:
-        click.echo(ctx.get_help())
-
-
-@packs.command("list")
-def packs_list():
-    """List all available workflow packs."""
-    from openshard.workflow_packs.packs import load_packs
-
-    packs_ = load_packs()
-    col_id = 32
-    col_title = 40
-    for p in packs_:
-        pid = p.id if len(p.id) <= col_id else p.id[: col_id - 1] + "..."
-        ptitle = p.title if len(p.title) <= col_title else p.title[: col_title - 1] + "..."
-        click.echo(f"  {pid:<{col_id}}  {ptitle:<{col_title}}  {p.category}")
-
-
-@packs.command("show")
-@click.argument("pack_id")
-def packs_show(pack_id: str):
-    """Show full metadata for a workflow pack."""
-    from openshard.workflow_packs.packs import get_pack, load_packs
-
-    try:
-        p = get_pack(pack_id)
-    except KeyError:
-        available = ", ".join(p.id for p in load_packs())
-        raise click.ClickException(f"Unknown pack {pack_id!r}. Available: {available}")
-
-    click.echo(f"ID:                    {p.id}")
-    click.echo(f"Title:                 {p.title}")
-    click.echo(f"Category:              {p.category}")
-    click.echo(f"Summary:               {p.summary}")
-    click.echo(f"Recommended context:   {p.recommended_context}")
-    click.echo(f"Expected receipt value: {p.expected_receipt_value}")
-    click.echo(f"Safety notes:          {p.safety_notes}")
-    click.echo(f"Tags:                  {', '.join(p.tags)}")
-
-
-@packs.command("prompt")
-@click.argument("pack_id")
-def packs_prompt(pack_id: str):
-    """Print only the prompt text for a workflow pack (ready to copy or run)."""
-    from openshard.workflow_packs.packs import get_pack, load_packs
-
-    try:
-        p = get_pack(pack_id)
-    except KeyError:
-        available = ", ".join(p.id for p in load_packs())
-        raise click.ClickException(f"Unknown pack {pack_id!r}. Available: {available}")
-
-    click.echo(p.prompt)
-    click.echo("")
-    click.echo(
-        "This command only prints the prompt. "
-        "To run it, cd into the target repo and use `openshard tui` or `openshard run`."
-    )
-
-
-@packs.command("run")
-@click.argument("pack_id")
-@click.option("--context", "extra_context", default=None, metavar="TEXT", help="Additional context appended to the pack prompt.")
-@click.option("--write", is_flag=True, default=False, help="Write generated files to disk.")
-@click.option("--verify", is_flag=True, default=False, help="Run verification after writing (requires --write).")
-@click.option("--dry-run", "dry_run", is_flag=True, default=False, help="Preview without executing.")
-@click.option(
-    "--workflow",
-    type=click.Choice(["auto", "direct", "staged", "native", "opencode", "claude-code", "codex"], case_sensitive=False),
-    default=None,
-    help="Override the pack's recommended workflow.",
-)
-@click.pass_context
-def packs_run(ctx: click.Context, pack_id: str, extra_context: str | None, write: bool, verify: bool, dry_run: bool, workflow: str | None) -> None:
-    """Run workflow pack PACK_ID."""
-    from openshard.workflow_packs.packs import get_pack, load_packs
-
-    try:
-        p = get_pack(pack_id)
-    except KeyError:
-        available = ", ".join(pk.id for pk in load_packs())
-        raise click.ClickException(f"Unknown pack {pack_id!r}. Available: {available}")
-
-    task = p.prompt
-    if p.execution_prompt_suffix:
-        task = task + p.execution_prompt_suffix
-    if extra_context:
-        task = f"{task}\n\nContext: {extra_context}"
-
-    resolved_workflow: str | None = workflow or (p.workflow if p.workflow else None)
-
-    click.echo(f"\nPack:     {p.title}")
-    click.echo(f"Category: {p.category}")
-    if p.safety_notes:
-        click.echo(f"Safety:   {p.safety_notes}")
-    if resolved_workflow:
-        click.echo(f"Workflow: {resolved_workflow}")
-    click.echo("")
-
-    ctx.invoke(run, task=task, write=write, verify=verify, dry_run=dry_run, workflow=resolved_workflow)
-
-
 @cli.group()
 def adapters() -> None:
     """External adapter utilities."""
@@ -2686,7 +2014,7 @@ def adapters() -> None:
 @adapters.command("doctor")
 def adapters_doctor() -> None:
     """Check external adapter availability and show setup guidance."""
-    from openshard.execution.opencode_adapter import detect_opencode
+    from openshard.adapters.opencode_detect import detect_opencode
 
     click.echo("\nOpenShard Adapter Doctor\n")
     click.echo("OpenCode")
@@ -2805,27 +2133,15 @@ def config_set_owner(owner: str | None, clear: bool, repo_scope: bool) -> None:
 
 
 # Historical Ingestion v1 (``openshard ingest``); defined in its own module.
-from openshard.cli.eval_cmd import eval as eval_group  # noqa: E402
 from openshard.cli.import_cmd import import_group  # noqa: E402
 from openshard.cli.ingest import ingest_group  # noqa: E402
-from openshard.cli.insights_cmd import insights_group  # noqa: E402
-from openshard.cli.learn_cmd import learn_group  # noqa: E402
 from openshard.cli.login_cmd import login_cmd  # noqa: E402
 from openshard.cli.mcp_cmd import mcp_group  # noqa: E402
-from openshard.cli.models_cmd import models as models_group  # noqa: E402
-from openshard.cli.models_cmd import roster_cmd  # noqa: E402
-from openshard.cli.osn_cmd import osn_group  # noqa: E402
 from openshard.cli.remote_cmd import remote_group  # noqa: E402
 from openshard.cli.stats_cmd import stats_group  # noqa: E402
 from openshard.cli.usage_cmd import usage_group  # noqa: E402
 
 cli.add_command(capture_group)
-cli.add_command(apply_last)
-cli.add_command(apply_receipts_cmd)
-cli.add_command(candidates_last)
-cli.add_command(checkpoints_cmd)
-cli.add_command(diff_last)
-cli.add_command(resume_last)
 cli.add_command(feedback_group)
 cli.add_command(feedback_stats)
 cli.add_command(memory_group)
@@ -2836,7 +2152,6 @@ cli.add_command(export_runs)
 cli.add_command(failure_memory_cmd)
 cli.add_command(interactions_cmd)
 cli.add_command(demo)
-cli.add_command(demo_run)
 cli.add_command(connect_cmd)
 cli.add_command(doctor)
 cli.add_command(grok_bot_group)
@@ -2846,17 +2161,11 @@ cli.add_command(setup_cmd)
 cli.add_command(sync_group)
 cli.add_command(telemetry_group)
 cli.add_command(wrap_group)
-cli.add_command(eval_group)
 cli.add_command(ingest_group)
 cli.add_command(import_group)
-cli.add_command(insights_group)
 cli.add_command(mcp_group)
-cli.add_command(models_group)
-cli.add_command(osn_group)
 cli.add_command(remote_group)
-cli.add_command(roster_cmd)
 cli.add_command(stats_group)
-cli.add_command(learn_group)
 cli.add_command(usage_group)
 cli.add_command(login_cmd)
 

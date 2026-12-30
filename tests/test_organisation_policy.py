@@ -1,16 +1,7 @@
 from __future__ import annotations
 
-import pytest
-
 from openshard.history.receipt_evidence import organisation_policy_block
-from openshard.osn.budget import BudgetLimits
-from openshard.sync.policies import (
-    OrganisationPolicyState,
-    combine_budget_limits,
-    combine_model_policy,
-    effective_policy_hash,
-    organisation_permissions,
-)
+from openshard.sync.policies import OrganisationPolicyState, organisation_permissions
 
 SONNET = "anthropic/claude-sonnet-4.6"
 GPT = "openai/gpt-5.6-sol"
@@ -64,47 +55,10 @@ def _state(document: dict | None = None) -> OrganisationPolicyState:
     return OrganisationPolicyState("org", 7, HASH_A, document, "fresh")
 
 
-def test_model_policy_combines_stricter_rules() -> None:
-    repo = {
-        "models": {
-            "allowed_models": [SONNET, GPT],
-            "blocked_providers": ["xai"],
-            "max_cost_class": "expensive",
-            "allow_specialist": True,
-            "allow_openrouter_wide": True,
-        }
-    }
-    org = _state(_document(models={
-        "allowed_models": [SONNET],
-        "blocked_models": [GPT],
-        "blocked_providers": ["anthropic"],
-        "max_cost_class": "mid",
-        "allow_specialist": False,
-        "allow_openrouter_wide": False,
-    }))
-    policy = combine_model_policy(repo, org)
-    assert policy.allowed_models == frozenset({SONNET})
-    assert GPT in policy.blocked_models
-    assert policy.blocked_providers == frozenset({"xai", "anthropic"})
-    assert policy.max_cost_class == "mid"
-    assert policy.allow_specialist is False
-    assert policy.allow_openrouter_wide is False
 
 
-def test_disjoint_allowlists_fail_closed() -> None:
-    repo = {"models": {"allowed_models": [SONNET]}}
-    org = _state(_document(models={"allowed_models": [GPT]}))
-    with pytest.raises(ValueError, match="allowlists do not overlap"):
-        combine_model_policy(repo, org)
 
 
-def test_budget_uses_strictest_limit_and_accepts_org_zero() -> None:
-    repo = {"agent_budgets": {"max_spend_usd": 2.0, "max_attempts": 4, "max_writes": 20}}
-    org = _state(_document(budgets={"max_spend_usd": 1.0, "max_attempts": 0, "max_commands": 3}))
-    effective, local, hosted = combine_budget_limits(repo, org)
-    assert local == BudgetLimits(2.0, 4, None, 20)
-    assert hosted == BudgetLimits(1.0, 0, 3, None)
-    assert effective == BudgetLimits(1.0, 0, 3, 20)
 
 
 def test_permission_policy_defaults_old_documents_and_reads_new_rules() -> None:
@@ -123,20 +77,8 @@ def test_permission_policy_defaults_old_documents_and_reads_new_rules() -> None:
     assert new.blocked_command_prefixes == ("npm run deploy",)
 
 
-def test_effective_hash_includes_permission_policy() -> None:
-    model = combine_model_policy({}, _state(_document()))
-    budget = BudgetLimits()
-    a = organisation_permissions(_state(_document()))
-    b = organisation_permissions(_state(_document(permissions={"blocked_write_paths": ["infra/prod/**"]})))
-    assert effective_policy_hash(model, budget, a) != effective_policy_hash(model, budget, b)
 
 
-def test_effective_hash_changes_when_policy_changes() -> None:
-    a = combine_model_policy({}, _state(_document()))
-    b = combine_model_policy({}, _state(_document(models={"blocked_providers": ["anthropic"]})))
-    budget = BudgetLimits()
-    assert effective_policy_hash(a, budget).startswith("sha256:")
-    assert effective_policy_hash(a, budget) != effective_policy_hash(b, budget)
 
 
 def test_receipt_record_contains_identity_not_document() -> None:

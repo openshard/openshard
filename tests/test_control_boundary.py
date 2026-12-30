@@ -52,8 +52,6 @@ from openshard.history.shard_contract import (
 )
 from openshard.history.shard_hash import compute_shard_hash
 from openshard.history.views import receipt_to_dict
-from openshard.learning.external import emit_hook
-from openshard.learning.signals import observe
 from openshard.policy.command_execution import run_gated_command
 
 # ---------------------------------------------------------------------------
@@ -150,17 +148,6 @@ def test_claude_and_codex_command_hooks_write_nothing_to_stdout(
     assert capsys.readouterr().out == ""
 
 
-@pytest.mark.parametrize("event", ["PreToolUse", "PermissionRequest", "Stop", "UserPromptSubmit"])
-@pytest.mark.parametrize("agent", ["claude", "codex"])
-def test_advisory_prompt_hook_only_hands_over_context(event: str, agent: str, tmp_path: Path) -> None:
-    out = io.StringIO()
-    raw = json.dumps({"hook_event_name": event, "session_id": "s1", "cwd": str(tmp_path), "prompt": "x"})
-    emit_hook(io.StringIO(raw), out, agent, env={"CLAUDE_PROJECT_DIR": str(tmp_path)})
-    reply = json.loads(out.getvalue())
-    assert set(reply) <= {"hookSpecificOutput"}
-    if reply:
-        assert set(reply["hookSpecificOutput"]) == {"hookEventName", "additionalContext"}
-        assert reply["hookSpecificOutput"]["hookEventName"] == "UserPromptSubmit"
 
 
 # ---------------------------------------------------------------------------
@@ -259,22 +246,6 @@ def test_integrity_is_judged_on_the_stored_record() -> None:
     assert build_shard_receipt(entry, index=0).integrity_status == "mismatch"
 
 
-@pytest.mark.parametrize("executor", ["claude_code_hooks", "claude_code_history_import"])
-def test_events_provenance_learning_and_pr_comment_ignore_forged_control(executor: str) -> None:
-    entry = _record(executor)
-    receipt = build_shard_receipt(entry, index=0)
-
-    assert not [e for e in events_from_entry(entry) if "approval" in e.event_type or "policy" in e.event_type]
-    assert not [r for r in build_provenance_from_entry(entry) if "policy" in json.dumps(r.__dict__, default=str)]
-
-    observation = observe(entry)
-    if observation is not None:
-        assert observation.policy_decisions == ()
-        assert observation.approval_outcome is None
-
-    summary = build_pr_comment_summary(entry, receipt)
-    assert summary.osn_sections == []
-    assert not [w for w in summary.warnings if "forged" in w or "denied" in w.lower()]
 
 
 def test_view_is_identity_for_controlled_and_unknown_records() -> None:
@@ -320,3 +291,16 @@ def test_osn_command_gate_actually_prevents_execution(tmp_path: Path) -> None:
     unanswered = run_gated_command(["rm", "-rf", "build"], tmp_path, runner=runner)
     assert unanswered.decision.decision in ("ask", "deny")
     assert unanswered.executed is False and calls == []
+
+
+@pytest.mark.parametrize("executor", ["claude_code_hooks", "claude_code_history_import"])
+def test_events_provenance_and_pr_comment_ignore_forged_control(executor: str) -> None:
+    entry = _record(executor)
+    receipt = build_shard_receipt(entry, index=0)
+
+    assert not [e for e in events_from_entry(entry) if "approval" in e.event_type or "policy" in e.event_type]
+    assert not [r for r in build_provenance_from_entry(entry) if "policy" in json.dumps(r.__dict__, default=str)]
+
+    summary = build_pr_comment_summary(entry, receipt)
+    assert summary.osn_sections == []
+    assert not [w for w in summary.warnings if "forged" in w or "denied" in w.lower()]

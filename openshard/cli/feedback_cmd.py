@@ -5,10 +5,10 @@ from pathlib import Path
 
 import click
 
+from openshard.cli.run_entries import _LOG_PATH
 from openshard.cli.run_entries import load_run_entries as _load_run_entries
 from openshard.cli.run_output import _model_label
 from openshard.cli.shared import _locate_history
-from openshard.run.pipeline import _LOG_PATH
 
 
 def _record_feedback(
@@ -52,7 +52,7 @@ def _record_feedback(
     except SealedReceiptError as exc:
         raise click.ClickException(f"{exc}; sealed (imported) receipts are never amended.") from None
     if amended is None:
-        raise click.ClickException("No run history found. Run a task first with 'openshard run'.")
+        raise click.ClickException("No run history found. Run 'openshard setup', then use your coding agent.")
     try:
         from openshard.history.interactions import DeveloperInteractionEvent, log_interaction_event
         _event_type_map = {
@@ -271,7 +271,7 @@ def feedback_stats() -> None:
     entries = _load_run_entries(log_path)
 
     if not log_path.exists():
-        click.echo("No run history found. Run a task first with 'openshard run'.")
+        click.echo("No run history found. Run 'openshard setup', then use your coding agent.")
         return
 
     if not entries:

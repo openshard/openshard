@@ -305,32 +305,10 @@ def replace_with_retry(source: Path, target: Path) -> None:
             time.sleep(0.002)
 
 
-def _learning_update(function):
-    """After a successful write to a ``runs.jsonl``, ask the learning worker to refresh.
-
-    Runs only once the write returned (its lock released), so durability is
-    unaffected. Never raises and never waits on a lock: it costs a dirty-marker
-    write and a non-blocking lock attempt, plus a process launch when no worker
-    is running. Learning is derived, and a capture must not depend on it.
-    """
-    @wraps(function)
-    def wrapped(path, *args, **kwargs):
-        result = function(path, *args, **kwargs)
-        if Path(path).name == "runs.jsonl":
-            try:
-                from openshard.learning.worker import schedule_update
-
-                schedule_update(Path(path))
-            except Exception:
-                pass
-        return result
-    return wrapped
-
-
 def _seal_on_write(extract: Callable[[tuple, dict, object], object], *, amendment: bool = False):
     """After a write to a ``runs.jsonl``, seal the written record if it stopped changing.
 
-    Like the learning refresh, this runs once the write returned and its lock
+    This runs once the write returned and its lock
     is released, and it never raises: a Receipt is written whether or not it
     can be signed (``history.receipt_signing`` records why when it cannot).
     """
@@ -669,7 +647,6 @@ def _upsert_locked(
     return record, "appended"
 
 
-@_learning_update
 @_seal_on_write(lambda args, kwargs, result: args[0] if args else kwargs.get("record"))
 def upsert_jsonl(
     path: Path,
@@ -705,7 +682,6 @@ def upsert_jsonl(
         return _upsert_locked(path, lambda _lines, _matched: record, match, key, serialized)[1]
 
 
-@_learning_update
 @_seal_on_write(lambda args, kwargs, result: result[0] if isinstance(result, tuple) else None)
 def upsert_jsonl_with(
     path: Path,
@@ -735,7 +711,6 @@ def upsert_jsonl_with(
         return _upsert_locked(path, build, match, key)
 
 
-@_learning_update
 @_seal_on_write(lambda args, kwargs, result: result, amendment=True)
 def amend_last_jsonl(
     path: Path, transform: Callable[[dict], dict], *, timeout: float | None = None
@@ -1008,7 +983,6 @@ def _last_line_unterminated(path: Path) -> bool:
         return False
 
 
-@_learning_update
 @_seal_on_write(lambda args, kwargs, result: args[0] if args else kwargs.get("record"))
 def append_jsonl(path: Path, record: dict) -> None:
     """Append one record to *path* as a single locked, fsync'd JSON line.
@@ -1032,39 +1006,6 @@ def append_jsonl(path: Path, record: dict) -> None:
             os.fsync(fh.fileno())
 
 
-@_learning_update
-@_seal_on_write(lambda args, kwargs, result: result)
-def append_jsonl_with(path: Path, build: Callable[[list[str]], dict]) -> dict:
-    """Append the record ``build(existing_lines)`` returns, deciding it under the lock.
-
-    For writers whose record depends on what the file already holds (e.g. a
-    position-derived identity that must not collide with a record another
-    process appended a moment earlier): the read, ``build`` and the append are
-    one critical section under the same sidecar lock as :func:`append_jsonl`.
-    ``build`` receives the raw existing lines (possibly blank or malformed),
-    must return a JSON-serializable dict, runs under the lock (keep it cheap)
-    and must never re-enter this module on the same *path*. Returns the record
-    as written.
-    """
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with _locked(path):
-        existing: list[str] = []
-        if path.exists():
-            with path.open("r", encoding="utf-8") as fh:
-                existing = fh.read().splitlines(keepends=True)
-        record = build(existing)
-        line = json.dumps(record) + "\n"
-        with path.open("a", encoding="utf-8") as fh:
-            if existing and not existing[-1].endswith("\n"):
-                fh.write("\n")
-            fh.write(line)
-            fh.flush()
-            os.fsync(fh.fileno())
-        return record
-
-
-@_learning_update
 def write_jsonl(path: Path, records: list[dict]) -> None:
     """Crash-safe locked whole-file rewrite of *path* with *records*.
 

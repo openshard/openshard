@@ -35,14 +35,14 @@ It diffs `base...head`, classifies every changed path, and emits a plan:
    hash, persistence), `openshard/adapters/` (all capture adapters, hooks,
    capture auth), `openshard/verification/`, `openshard/security/`,
    `openshard/safety/`, `openshard/sync/`, `openshard/telemetry/`,
-   `openshard/mcp/`, `openshard/util/`, `openshard/native/sandbox_*`.
+   `openshard/mcp/`, `openshard/util/`.
    CI infrastructure: `.github/`, `scripts/ci/`, `pyproject.toml`,
    `tests/conftest.py`, `tests/capture_fixtures.py`.
 3. **Targeted** (everything else): the **invariant suite** always runs,
    plus every test module that transitively imports a changed module.
    The dependency graph comes from real `import` statements (including
    ones inside function bodies) and from dotted `"openshard.x.y"` string
-   literals, so `patch("openshard.run.pipeline.foo")` counts. Test files
+   literals, so `patch("openshard.history.query.foo")` counts. Test files
    that reference no repository module are always included. If more than
    60% of the parallel-safe files are affected anyway, the plan escalates
    to full.

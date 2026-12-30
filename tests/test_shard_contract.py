@@ -13,7 +13,6 @@ from openshard.history.shard_contract import (
     _build_file_evidence,
     _extract_findings,
     _result_display,
-    build_live_run_receipt,
     build_shard_receipt,
     render_compact_shard_receipt,
     render_full_shard_receipt,
@@ -1175,52 +1174,6 @@ class TestCompactReceiptExactFormat(unittest.TestCase):
         self.assertEqual(out, expected)
 
 
-class TestBuildLiveRunReceipt(unittest.TestCase):
-    """Tests for the public build_live_run_receipt helper."""
-
-    def _build(self, **kwargs):
-        defaults = dict(
-            task="Review Terraform networking change",
-            run_id="2026-05-19T00:42:00Z",
-            run_index=41,
-            agent="OpenShard Native",
-            stage_runs=[],
-            routing_model="anthropic/claude-sonnet-4-6",
-            risk="High",
-            sandbox="On",
-            files_changed=0,
-            verification_attempted=True,
-            verification_passed=True,
-            approval="Required → Granted",
-            estimated_cost=0.0041,
-            result_summary="3 risks flagged",
-        )
-        defaults.update(kwargs)
-        return build_live_run_receipt(**defaults)
-
-    def test_shard_id_uses_run_index(self):
-        r = self._build(run_id="2026-05-19T00:00:00Z", run_index=41)
-        self.assertEqual(r.shard_id, "shard-20260519-0042")
-
-    def test_checks_passed(self):
-        r = self._build(verification_attempted=True, verification_passed=True)
-        self.assertEqual(r.checks_display, "1/1 passed")
-
-    def test_checks_failed(self):
-        r = self._build(verification_attempted=True, verification_passed=False)
-        self.assertEqual(r.checks_display, "0/1 passed")
-
-    def test_checks_not_run(self):
-        r = self._build(verification_attempted=False, verification_passed=None)
-        self.assertEqual(r.checks_display, "Not run")
-
-    def test_cost_display(self):
-        r = self._build(estimated_cost=0.0041)
-        self.assertEqual(r.cost_display, "$0.0041")
-
-    def test_cost_not_recorded_when_none(self):
-        r = self._build(estimated_cost=None)
-        self.assertEqual(r.cost_display, "Not recorded")
 
 class TestResultDisplay(unittest.TestCase):
     """Tests for _result_display: short, complete result lines, no mid-sentence truncation."""
@@ -1433,27 +1386,6 @@ class TestRunTimeline(unittest.TestCase):
         self.assertTrue("✖" in out or "x" in out)
         self.assertIn("Model request failed", out)
 
-    def test_build_live_receipt_accepts_timeline(self):
-        tl = [_tl_event("run_started", "Started run")]
-        receipt = build_live_run_receipt(
-            task="test task",
-            run_id="2026-05-23T00:00:00Z",
-            run_index=None,
-            agent="OpenShard",
-            stage_runs=[],
-            routing_model=None,
-            risk="Not recorded",
-            sandbox="Not recorded",
-            files_changed=0,
-            verification_attempted=None,
-            verification_passed=None,
-            approval="Not recorded",
-            estimated_cost=None,
-            result_summary="Done.",
-            run_timeline=tl,
-        )
-        self.assertEqual(len(receipt.run_timeline), 1)
-        self.assertEqual(receipt.run_timeline[0]["label"], "Started run")
 
 
 # ---------------------------------------------------------------------------
@@ -1916,45 +1848,6 @@ class TestBuildShardReceiptWithReviewChecks(unittest.TestCase):
         self.assertIn("skipped", out)
 
 
-class TestBuildLiveReceiptWithReviewChecks(unittest.TestCase):
-
-    def _build(self, review_checks=None) -> ShardReceipt:
-        return build_live_run_receipt(
-            task="review infra",
-            run_id="2026-05-23T00:00:00Z",
-            run_index=None,
-            agent="OpenShard",
-            stage_runs=[],
-            routing_model=None,
-            risk="High",
-            sandbox="Off",
-            files_changed=0,
-            verification_attempted=False,
-            verification_passed=None,
-            approval="Not required",
-            estimated_cost=None,
-            result_summary="Review completed.",
-            review_checks=review_checks,
-        )
-
-    def test_no_review_checks_gives_not_run(self):
-        receipt = self._build()
-        self.assertEqual(receipt.checks_display, "Not run")
-        self.assertEqual(receipt.check_results, [])
-
-    def test_review_checks_override_checks_display(self):
-        receipt = self._build(review_checks=_review_checks_all_skipped())
-        self.assertEqual(receipt.checks_display, "3 skipped")
-
-    def test_review_checks_populate_check_results(self):
-        receipt = self._build(review_checks=_review_checks_mixed())
-        self.assertEqual(len(receipt.check_results), 3)
-
-    def test_compact_receipt_with_review_checks(self):
-        receipt = self._build(review_checks=_review_checks_mixed())
-        out = render_compact_shard_receipt(receipt)
-        self.assertIn("Checks", out)
-        self.assertNotIn("Not run", out)
 
 
 class TestFullReceiptStatusConsistency(unittest.TestCase):
@@ -2100,24 +1993,6 @@ class TestShardSchemaHardening(unittest.TestCase):
         receipt = build_shard_receipt(entry)
         self.assertEqual(receipt.schema_version, "1.1")
 
-    def test_live_run_receipt_schema_version_is_1_1(self):
-        receipt = build_live_run_receipt(
-            task="test task",
-            run_id="2026-05-01T00:00:00Z",
-            run_index=0,
-            agent="OpenShard Native",
-            stage_runs=[],
-            routing_model=None,
-            risk="Low",
-            sandbox="On",
-            files_changed=0,
-            verification_attempted=None,
-            verification_passed=None,
-            approval="Not required",
-            estimated_cost=None,
-            result_summary="Done.",
-        )
-        self.assertEqual(receipt.schema_version, "1.1")
 
     def test_new_list_fields_default_empty(self):
         receipt = build_shard_receipt(_minimal_entry())

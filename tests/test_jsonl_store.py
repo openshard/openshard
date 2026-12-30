@@ -18,7 +18,6 @@ from openshard.history.jsonl_store import (
     _intra_process_lock,
     _lock_path_for,
     append_jsonl,
-    append_jsonl_with,
     history_file_lock,
     upsert_jsonl,
     upsert_jsonl_with,
@@ -300,27 +299,8 @@ def test_upsert_jsonl_with_builds_from_locked_state_and_returns_written_record(t
     assert [json.loads(ln)["id"] for ln in _read_lines(path)] == ["a", "b"]
 
 
-def test_append_jsonl_with_decides_under_the_lock(tmp_path: Path) -> None:
-    """A record derived from the file's current length never collides across threads."""
-    path = tmp_path / "runs.jsonl"
-
-    def worker(_: int) -> None:
-        for _i in range(20):
-            append_jsonl_with(path, lambda lines: {"position": len(lines)})
-
-    with ThreadPoolExecutor(max_workers=8) as ex:
-        list(ex.map(worker, range(8)))
-
-    positions = [json.loads(ln)["position"] for ln in _read_lines(path)]
-    assert positions == list(range(160))
 
 
-def test_append_jsonl_with_returns_the_record_and_repairs_a_missing_newline(tmp_path: Path) -> None:
-    path = tmp_path / "runs.jsonl"
-    path.write_text('{"a": 1}', encoding="utf-8")  # no trailing newline
-    written = append_jsonl_with(path, lambda lines: {"seen": len(lines)})
-    assert written == {"seen": 1}
-    assert [json.loads(ln) for ln in _read_lines(path)] == [{"a": 1}, {"seen": 1}]
 
 
 def test_append_jsonl_never_joins_a_torn_last_line(tmp_path: Path) -> None:

@@ -21,10 +21,7 @@ say so instead of implying it.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field, replace
 from typing import Any
-
-from openshard.history.usage import UsageStats
 
 # The escalation chain is short; bound what a record may carry.
 MAX_RETRY_ATTEMPTS = 5
@@ -44,71 +41,6 @@ def _count(value: object) -> int | None:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         return None
     return value
-
-
-@dataclass
-class RetryUsage(UsageStats):
-    """Aggregate usage over every escalation attempt, keeping the per-attempt records.
-
-    Behaves as a plain :class:`UsageStats` for existing readers (``.prompt_tokens``,
-    ``.estimated_cost`` ...), where the values are now sums over all attempts.
-    """
-
-    attempts: list[dict[str, Any]] = field(default_factory=list)
-
-
-def retry_attempt_record(model: str, usage: UsageStats | None) -> dict[str, Any]:
-    """One escalation attempt as stored. Missing usage stays ``None``, never 0."""
-    return {
-        "model": str(model)[:_MODEL_MAX],
-        "prompt_tokens": _count(getattr(usage, "prompt_tokens", None)),
-        "completion_tokens": _count(getattr(usage, "completion_tokens", None)),
-        "total_tokens": _count(getattr(usage, "total_tokens", None)),
-        "estimated_cost": _num(getattr(usage, "estimated_cost", None)),
-    }
-
-
-def aggregate_retry_usage(attempts: list[dict[str, Any]]) -> RetryUsage | None:
-    """Sum the attempts. A cost is only summed when every attempt has one."""
-    if not attempts:
-        return None
-
-    def total(key: str) -> int:
-        return sum(a.get(key) or 0 for a in attempts)
-
-    costs = [a.get("estimated_cost") for a in attempts]
-    cost = sum(costs) if all(c is not None for c in costs) else None  # type: ignore[arg-type]
-    return RetryUsage(
-        prompt_tokens=total("prompt_tokens"),
-        completion_tokens=total("completion_tokens"),
-        total_tokens=total("total_tokens"),
-        estimated_cost=cost,
-        attempts=[dict(a) for a in attempts],
-    )
-
-
-def add_usage(first: UsageStats | None, others: list[UsageStats | None]) -> UsageStats | None:
-    """The usage of several calls that were all paid for. The cost is unknown when any call's is."""
-    if first is None:
-        return None
-    calls = [first, *others]
-    known = [u for u in calls if u is not None]
-    costs = [_num(getattr(u, "estimated_cost", None)) for u in calls]
-    sources = {getattr(u, "cost_source", None) for u in known}
-    return replace(
-        first,
-        prompt_tokens=sum(u.prompt_tokens or 0 for u in known),
-        completion_tokens=sum(u.completion_tokens or 0 for u in known),
-        total_tokens=sum(u.total_tokens or 0 for u in known),
-        estimated_cost=None if any(c is None for c in costs) else sum(c for c in costs if c is not None),
-        cost_source=first.cost_source if len(sources) == 1 else None,
-    )
-
-
-def with_other_candidates(usage: UsageStats | None, results: list[Any], kept: int) -> UsageStats | None:
-    """*usage* of the kept candidate plus what the others cost: every candidate was paid for."""
-    others = [r.usage for i, r in enumerate(results) if i != kept]
-    return add_usage(usage, others) if others else usage
 
 
 def stored_retry_attempts(entry: dict) -> list[dict[str, Any]] | None:
@@ -153,20 +85,6 @@ def run_total_cost(entry: dict) -> tuple[float | None, bool]:
     if any(c is None for c in costs):
         return first, False
     return first + sum(costs), True
-
-
-def run_total_from_usage(
-    usage: UsageStats | None, retry_usage: UsageStats | None, retry_triggered: bool
-) -> tuple[float | None, bool]:
-    """Same rule as :func:`run_total_cost`, for the live objects the CLI prints from."""
-    first = _num(getattr(usage, "estimated_cost", None))
-    if not retry_triggered:
-        return first, first is not None
-    attempts = getattr(retry_usage, "attempts", None)
-    retry_cost = _num(getattr(retry_usage, "estimated_cost", None))
-    if not attempts or first is None or retry_cost is None:
-        return first, False
-    return first + retry_cost, True
 
 
 def run_cost_usd(entry: dict) -> float | None:

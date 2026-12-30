@@ -25,12 +25,12 @@ def _write_config(text: str) -> None:
 
 
 class TestConfigShow(unittest.TestCase):
-    def test_no_file_shows_defaults(self):
+    def test_no_file_shows_an_empty_config(self):
         with patch.dict(os.environ, _NO_KEYS, clear=False):
             with _runner().isolated_filesystem():
                 result = _runner().invoke(cli, ["config", "show"])
                 self.assertEqual(result.exit_code, 0, result.output)
-                self.assertIn("model_tiers", result.output)
+                self.assertEqual(result.output.strip(), "{}")
 
     def test_json_valid_and_redacted(self):
         with patch.dict(os.environ, _NO_KEYS, clear=False):
@@ -53,14 +53,13 @@ class TestConfigShow(unittest.TestCase):
                 self.assertIn("***REDACTED***", result.output)
                 self.assertNotIn("SEKRET", result.output)
 
-    def test_malformed_config_warns_and_shows_defaults(self):
+    def test_malformed_config_warns(self):
         with patch.dict(os.environ, _NO_KEYS, clear=False):
             with _runner().isolated_filesystem():
                 _write_config("model_tiers: [unclosed\n : : :\n")
                 result = _runner().invoke(cli, ["config", "show"])
                 self.assertEqual(result.exit_code, 0, result.output)
                 self.assertIn("could not be parsed", result.output)
-                self.assertIn("model_tiers", result.output)
 
     def test_partial_config_renders(self):
         with patch.dict(os.environ, _NO_KEYS, clear=False):

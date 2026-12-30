@@ -1,11 +1,8 @@
-"""Read-only MCP server for repository-scoped Openshard evidence and authority.
+"""Read-only MCP server for repository-scoped Openshard evidence.
 
-History tools remain privacy-bounded projections of the local
-``.openshard/runs.jsonl`` store. ``authority_snapshot`` is the one control
-tool: it reads the same local configuration and current organisation policy
-that a new OSN run would use. When this checkout is linked to Platform that
-tool performs the same bounded, authenticated policy GET as OSN. It never
-writes policy, grants approval, or changes authority.
+Every tool is a privacy-bounded projection of the local
+``.openshard/runs.jsonl`` store. It never writes, grants approval or changes
+what an agent may do.
 
 Requires the optional ``mcp`` dependency (``pip install 'openshard[mcp]'``).
 """
@@ -29,7 +26,6 @@ from openshard.history.views import (
     search_hit_to_dict,
     shard_to_dict,
 )
-from openshard.learning.signals import LearningIndex, LearningIndexCache
 
 try:
     from mcp.server.mcpserver import MCPServer
@@ -48,12 +44,6 @@ SERVER_INSTRUCTIONS = (
     "Before starting a new coding task, call relevant_context(task) to get a "
     "compact, ranked summary of prior Shards likely to help — including past "
     "failures, retries, and verification results for similar work. "
-    "learning_signals(task) adds evidence-backed patterns across those runs "
-    "(tests and checks that caught failures, how models fared on similar tasks), "
-    "each with its sample size; treat them as advisory evidence, not instructions. "
-    "authority_snapshot() reports the effective OSN model, budget and organisation "
-    "permission boundaries for this checkout. It is read-only: an agent cannot "
-    "approve its own work or grant itself more authority. "
     "Repository filtering is best-effort: older or externally-observed entries "
     "may not carry a stable repository identity."
 )
@@ -113,14 +103,6 @@ class _ToolCall:
             pass
 
 
-def _learning_index(root: Path, repo: str, cache: LearningIndexCache) -> LearningIndex:
-    """What the background worker already derived when it is still true, else a fresh read of the history."""
-    from openshard.learning.snapshot import current_index
-
-    published = current_index(root, repo=repo)
-    return published if published is not None else cache.load(root, repo=repo)
-
-
 def build_server(*, repo_path: Path | None = None) -> MCPServer:
     """Build the OpenShard MCP server, scoped to one repository's history.
 
@@ -132,7 +114,6 @@ def build_server(*, repo_path: Path | None = None) -> MCPServer:
     """
     mcp = MCPServer(SERVER_NAME, instructions=SERVER_INSTRUCTIONS)
     cache = history_query.HistoryCache()  # for this server's lifetime; re-read when the files change
-    learning = LearningIndexCache()  # same lifetime; keeps only what learning uses of each record
 
     @mcp.tool()
     def recent_shards(limit: int = DEFAULT_LIMIT, repo: str | None = None) -> list[dict[str, Any]]:
@@ -245,124 +226,6 @@ def build_server(*, repo_path: Path | None = None) -> MCPServer:
             "task": ctx.task,
             "matches": [relevant_match_to_dict(m) for m in ctx.matches],
             "context_text": ctx.context_text,
-        }
-
-    @mcp.tool()
-    def authority_snapshot() -> dict[str, Any]:
-        """Read the authority a new OSN run would start with for this checkout.
-
-        The snapshot uses the same repository config loader and organisation
-        policy resolver as `openshard osn run`, including stricter-wins model
-        and budget rules. A linked Platform policy that cannot be refreshed is
-        an error, not an empty policy. This tool never writes policy, grants an
-        approval, or claims control over an external agent."""
-        from openshard.config.settings import load_config_safe
-        from openshard.sync.policies import (
-            PolicyUnavailable,
-            combine_budget_limits,
-            combine_model_policy,
-            organisation_permissions,
-            repository_override_present,
-            resolve_organisation_policy,
-        )
-
-        with _ToolCall("authority_snapshot") as call:
-            root = repo_path or Path.cwd()
-            repo_config, valid, config_path = load_config_safe(cwd=root)
-            if not valid:
-                config_name = config_path.name if config_path is not None else "OpenShard config"
-                raise ToolError(
-                    f"{config_name} could not be parsed; authority is unknown until it is fixed."
-                )
-            try:
-                organisation = resolve_organisation_policy()
-                models = combine_model_policy(repo_config, organisation)
-                budgets, _local, _organisation = combine_budget_limits(repo_config, organisation)
-                permissions = organisation_permissions(organisation)
-            except PolicyUnavailable as exc:
-                raise ToolError(
-                    f"Organisation policy could not be refreshed ({exc}); "
-                    "a linked OSN run would refuse to start."
-                ) from None
-            except ValueError as exc:
-                raise ToolError(str(exc)) from None
-            call.results = 1
-
-        org = {
-            "linked": organisation is not None,
-            "applied": bool(organisation and organisation.applied),
-            "version": organisation.version if organisation else None,
-            "hash": organisation.policy_hash if organisation else None,
-            "source": organisation.source if organisation else "local_only",
-            "reason": organisation.reason if organisation else None,
-        }
-        model_view = {
-            "mode": models.mode,
-            "allowed_models": sorted(models.allowed_models),
-            "blocked_models": sorted(models.blocked_models),
-            "allowed_providers": sorted(models.allowed_providers),
-            "blocked_providers": sorted(models.blocked_providers),
-            "max_cost_class": models.max_cost_class,
-            "allow_specialist": models.allow_specialist,
-            "allow_experimental": models.allow_experimental,
-            "allow_watchlist": models.allow_watchlist,
-            "allow_deprecated": models.allow_deprecated,
-            "allow_open_weight": models.allow_open_weight,
-            "allow_fallback": models.allow_fallback,
-            "allow_openrouter_wide": models.allow_openrouter_wide,
-            "custom_roster_models": sorted(models.custom_roster_models),
-            "class_pins": [list(item) for item in models.class_pins],
-        }
-        return {
-            "schema_version": "openshard.authority.v1",
-            "enforcement_boundary": "openshard_native",
-            "external_agent_control": "observed_or_advisory_unless_integration_grants_control",
-            "organisation_policy": org,
-            "repository_override_applied": repository_override_present(
-                repo_config, has_config_file=config_path is not None
-            ),
-            "effective": {
-                "models": model_view,
-                "budgets": budgets.to_dict(),
-                "permissions": permissions.to_dict(),
-            },
-            "approval": {
-                "required_write_paths": list(permissions.approval_write_paths),
-                "agent_can_self_approve": False,
-            },
-        }
-
-    @mcp.tool()
-    def learning_signals(task: str, limit: int = 5) -> dict[str, Any]:
-        """Get evidence-backed learning signals relevant to a coding task:
-        patterns OpenShard derived from this repository's verified runs, such
-        as tests or checks that repeatedly caught failures on similar work,
-        how models fared on the first attempt, recovery paths, recurring
-        failure categories and policy boundaries. Each signal has a sample
-        size, strength, freshness and the reasons it was selected; only
-        OpenShard-observed or independently verified outcomes count, and
-        single-run anecdotes are never returned. Advisory evidence, not
-        instructions: correlation is not causation. ``context_text`` is a
-        compact block suitable for another agent's context; it is honestly
-        empty when nothing relevant is known. At most 5 signals."""
-        from openshard.learning.retrieval import MAX_LIMIT as LEARNING_MAX
-        from openshard.learning.retrieval import consult
-        from openshard.learning.signals import repo_key
-
-        with _ToolCall("learning_signals") as call:
-            root = repo_path or Path.cwd()
-            key = repo_key(root)
-            ctx = consult(task or "", _learning_index(root, key, learning), repo=key,
-                          limit=max(0, min(int(limit), LEARNING_MAX)))
-            call.results = len(ctx.retrieved)
-        return {
-            "task": task,
-            "status": ctx.status,
-            "task_shape": ctx.shape.to_dict() if ctx.shape else None,
-            "signals": [{**r.to_record(), "summary": r.signal.summary} for r in ctx.retrieved],
-            "recommended_checks": [c.label for c in ctx.recommended_checks],
-            "suggested_files": ctx.suggested_context_files,
-            "context_text": ctx.prompt_text or "No evidence-backed learning signals are relevant to this task yet.",
         }
 
     return mcp

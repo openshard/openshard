@@ -1,7 +1,7 @@
 """Repo-map load-or-build orchestration (v1).
 
 Keeps the cache *decision* in one place so every consumer (`repo map`,
-`repo plan`) shares the same behaviour: a clean git tree reuses the cache, a
+`report`, demos) shares the same behaviour: a clean git tree reuses the cache, a
 dirty tree always rebuilds, ``--refresh`` forces a rebuild. Construction stays
 pure in ``repo_map.py`` and IO stays in ``repo_map_cache.py`` - this module only
 wires them together, so neither of those gains a side-effect or an import cycle.

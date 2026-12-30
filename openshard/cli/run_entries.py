@@ -6,6 +6,8 @@ from pathlib import Path
 
 from openshard.history.store import newest_numbered_records as newest_numbered_records
 
+_LOG_PATH = Path(".openshard") / "runs.jsonl"
+
 
 def load_run_entries(log_path: Path, limit: int | None = None) -> list[dict]:
     """Every well-formed record in *log_path*, oldest first (see history.store), or the last *limit* (1 or more).

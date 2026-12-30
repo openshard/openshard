@@ -14,25 +14,17 @@ Safety rules:
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import math
 import os
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Any, Callable
 
-from openshard.osn.budget import BudgetLimits
-from openshard.routing.model_policy import (
-    COST_CLASS_ORDER,
-    ModelPolicyConfig,
-    model_policy_from_config,
-)
 from openshard.sync.config import (
     PlatformLink,
     link_unreadable,
     resolve_link,
-    sync_disabled,
 )
 from openshard.sync.transport import TOTAL_TIMEOUT_SECONDS
 
@@ -64,7 +56,7 @@ class PolicyUnavailable(RuntimeError):
 
 @dataclass(frozen=True)
 class OrganisationPermissions:
-    """Organisation restrictions that tighten built-in OSN file/command gates."""
+    """Organisation restrictions that Openshard checks an agent's edits and commands against."""
 
     blocked_write_paths: tuple[str, ...] = ()
     approval_write_paths: tuple[str, ...] = ()
@@ -308,90 +300,6 @@ def policy_link(env: dict | os._Environ | None = None) -> PlatformLink | None:
     return link
 
 
-def resolve_organisation_policy(
-    env: dict | os._Environ | None = None,
-    *,
-    fetcher: PolicyFetcher | None = None,
-) -> OrganisationPolicyState | None:
-    """Fresh policy snapshot for a new OSN run.
-
-    None means there is no Platform link. Once a link exists, inability to
-    refresh is a hard failure so a local switch or outage cannot silently
-    bypass a policy that may exist on the Platform.
-    """
-    link = policy_link(env)
-    if link is None:
-        return None
-    if sync_disabled(env, None) is not None:
-        raise PolicyUnavailable(REASON_SYNC_DISABLED)
-    try:
-        state = (fetcher or fetch_organisation_policy)(link)
-    except Exception:
-        state = None
-    if state is None or state.organisation_id != link.organisation_id:
-        raise PolicyUnavailable(REASON_UNAVAILABLE)
-    return state
-
-
-def _strict_allowlist(a: frozenset[str], b: frozenset[str], *, label: str) -> frozenset[str]:
-    if not a:
-        return b
-    if not b:
-        return a
-    overlap = a & b
-    if not overlap:
-        raise ValueError(f"organisation and repository {label} allowlists do not overlap")
-    return frozenset(overlap)
-
-
-def _stricter_cost(a: str | None, b: str | None) -> str | None:
-    if a is None:
-        return b
-    if b is None:
-        return a
-    return a if COST_CLASS_ORDER[a] <= COST_CLASS_ORDER[b] else b
-
-
-def combine_model_policy(
-    repository_config: dict[str, Any],
-    organisation: OrganisationPolicyState | None,
-) -> ModelPolicyConfig:
-    """Repository + organisation model policy, with every restriction combining stricter."""
-    local = model_policy_from_config(repository_config)
-    if organisation is None or not organisation.applied:
-        return local
-    assert organisation.document is not None
-    org = model_policy_from_config({"models": organisation.document["models"]})
-    return replace(
-        local,
-        allowed_models=_strict_allowlist(local.allowed_models, org.allowed_models, label="model"),
-        blocked_models=frozenset(local.blocked_models | org.blocked_models),
-        allowed_providers=_strict_allowlist(local.allowed_providers, org.allowed_providers, label="provider"),
-        blocked_providers=frozenset(local.blocked_providers | org.blocked_providers),
-        max_cost_class=_stricter_cost(local.max_cost_class, org.max_cost_class),
-        allow_specialist=local.allow_specialist and org.allow_specialist,
-        allow_experimental=local.allow_experimental and org.allow_experimental,
-        allow_watchlist=local.allow_watchlist and org.allow_watchlist,
-        allow_deprecated=local.allow_deprecated and org.allow_deprecated,
-        allow_open_weight=local.allow_open_weight and org.allow_open_weight,
-        allow_fallback=local.allow_fallback and org.allow_fallback,
-        allow_openrouter_wide=local.allow_openrouter_wide and org.allow_openrouter_wide,
-    )
-
-
-def _organisation_budget(organisation: OrganisationPolicyState | None) -> BudgetLimits:
-    if organisation is None or not organisation.applied:
-        return BudgetLimits()
-    assert organisation.document is not None
-    raw = organisation.document["budgets"]
-    return BudgetLimits(
-        max_spend_usd=raw.get("max_spend_usd"),
-        max_attempts=raw.get("max_attempts"),
-        max_commands=raw.get("max_commands"),
-        max_writes=raw.get("max_writes"),
-    )
-
-
 def organisation_permissions(
     organisation: OrganisationPolicyState | None,
 ) -> OrganisationPermissions:
@@ -406,122 +314,10 @@ def organisation_permissions(
     )
 
 
-def _minimum(a: int | float | None, b: int | float | None):
-    if a is None:
-        return b
-    if b is None:
-        return a
-    return min(a, b)
-
-
-def combine_budget_limits(
-    repository_config: dict[str, Any],
-    organisation: OrganisationPolicyState | None,
-) -> tuple[BudgetLimits, BudgetLimits, BudgetLimits]:
-    """Return (effective, repository, organisation) hard limits."""
-    local = BudgetLimits.from_config(repository_config.get("agent_budgets"))
-    org = _organisation_budget(organisation)
-    effective = BudgetLimits(
-        max_spend_usd=_minimum(local.max_spend_usd, org.max_spend_usd),
-        max_attempts=_minimum(local.max_attempts, org.max_attempts),
-        max_commands=_minimum(local.max_commands, org.max_commands),
-        max_writes=_minimum(local.max_writes, org.max_writes),
-    )
-    return effective, local, org
-
-
-def repository_override_present(repository_config: dict[str, Any], *, has_config_file: bool) -> bool:
-    if not has_config_file:
-        return False
-    return isinstance(repository_config.get("models"), dict) or repository_config.get("agent_budgets") is not None
-
-
-def effective_policy_hash(
-    model_policy: ModelPolicyConfig,
-    budget: BudgetLimits,
-    permissions: OrganisationPermissions | None = None,
-) -> str:
-    """Opaque fingerprint of the complete effective policy; no policy values leave Core."""
-    payload = {
-        "models": {
-            "mode": model_policy.mode,
-            "allowed_models": sorted(model_policy.allowed_models),
-            "blocked_models": sorted(model_policy.blocked_models),
-            "allowed_providers": sorted(model_policy.allowed_providers),
-            "blocked_providers": sorted(model_policy.blocked_providers),
-            "max_cost_class": model_policy.max_cost_class,
-            "allow_specialist": model_policy.allow_specialist,
-            "allow_experimental": model_policy.allow_experimental,
-            "allow_watchlist": model_policy.allow_watchlist,
-            "allow_deprecated": model_policy.allow_deprecated,
-            "allow_open_weight": model_policy.allow_open_weight,
-            "allow_fallback": model_policy.allow_fallback,
-            "allow_openrouter_wide": model_policy.allow_openrouter_wide,
-            "custom_roster_models": sorted(model_policy.custom_roster_models),
-            "class_pins": list(model_policy.class_pins),
-            "dogfood_candidates": list(model_policy.dogfood_candidates),
-        },
-        "budgets": budget.to_dict(),
-        "permissions": (permissions or OrganisationPermissions()).to_dict(),
-    }
-    blob = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
-    return f"sha256:{hashlib.sha256(blob).hexdigest()}"
-
-
-def model_policy_rejection(model_id: str, policy: ModelPolicyConfig) -> str | None:
-    """Policy-only rejection reason for a model OSN is about to dispatch."""
-    from openshard.models.catalog import load_catalog
-    from openshard.routing.model_policy import apply_model_policy
-    from openshard.routing.provider_availability import (
-        ModelAvailability,
-        build_available_pool,
-        detect_provider_availability,
-    )
-
-    catalog = load_catalog(refresh="never")
-    canonical = catalog.resolve(model_id) or model_id
-    entry = next((e for e in catalog.entries if e.id == canonical), None)
-    vendor = canonical.lstrip("~").split("/", 1)[0]
-
-    if entry is None:
-        if policy.mode == "custom_roster" and canonical not in policy.custom_roster_models:
-            return "policy:not_in_custom_roster"
-        if canonical in policy.blocked_models:
-            return "policy:blocked_model"
-        if policy.allowed_models and canonical not in policy.allowed_models:
-            return "policy:not_in_allowed_models"
-        if vendor in policy.blocked_providers:
-            return "policy:blocked_provider"
-        if policy.allowed_providers and vendor not in policy.allowed_providers:
-            return "policy:not_in_allowed_providers"
-        if policy.max_cost_class is not None:
-            return "policy:cost_class_exceeded"
-        return None
-
-    model_entry = entry.to_model_entry()
-    availability = build_available_pool(detect_provider_availability(), registry=[model_entry])[0]
-    synthetic = ModelAvailability(model_entry, True, availability.via, None)
-    filtered = apply_model_policy([synthetic], policy)[0]
-    return filtered.reason if not filtered.available and str(filtered.reason).startswith("policy:") else None
-
-
-def enforce_models_allowed(models: list[str], policy: ModelPolicyConfig) -> None:
-    for model in models:
-        reason = model_policy_rejection(model, policy)
-        if reason is not None:
-            raise ValueError(f"model '{model}' is blocked by the effective policy ({reason})")
-
-
 __all__ = [
     "OrganisationPermissions",
     "OrganisationPolicyState",
     "PolicyUnavailable",
-    "combine_budget_limits",
-    "combine_model_policy",
-    "effective_policy_hash",
-    "enforce_models_allowed",
     "fetch_organisation_policy",
     "organisation_permissions",
-    "repository_override_present",
-    "resolve_organisation_policy",
 ]

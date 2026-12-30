@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from openshard.run.timeline import (
+from openshard.history.timeline import (
     _MAX_TIMELINE_EVENTS,
     make_timeline_event,
     project_timeline_for_export,

@@ -81,7 +81,6 @@ COMMANDS = [
     (["stats", "completeness", "--limit", "3"], 3),
     (["stats", "failures", "--json"], 20),
     (["stats", "failures", "--limit", "100"], COUNT),
-    (["stats", "routing", "--limit", "5", "--json"], 5),
     (["export-runs", "--limit", "4"], 4),
     (["export-runs", "--limit", "4", "--preview"], 4),
     (["usage", "coverage", "--json"], 50),

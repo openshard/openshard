@@ -23,7 +23,7 @@ from openshard.history.shard import (
 from openshard.history.shard_hash import integrity_as_stored, verify_shard_hash
 from openshard.history.task_edges import task_edges_block
 from openshard.history.task_identity import stored_task_id
-from openshard.history.task_title import derive_task_title, resolve_task_title
+from openshard.history.task_title import resolve_task_title
 from openshard.history.usage_evidence import billing_basis_value, effective_usage
 from openshard.history.verification import (
     SOURCE_AGENT_REPORTED,
@@ -400,7 +400,7 @@ def _display_model_name(slug: str) -> str:
     if undated != name_key and undated in _MODEL_FRIENDLY_NAMES:
         return _MODEL_FRIENDLY_NAMES[undated]
     # Fall back to centralized registry for models not in the local table.
-    from openshard.models.registry import display_name_for as _reg_display
+    from openshard.models.display_names import display_name_for as _reg_display
     reg_name = _reg_display(slug)
     if reg_name != slug:
         return reg_name
@@ -1656,106 +1656,6 @@ def _format_review_checks(checks: list[dict]) -> tuple[str, list[str]]:
             lines.append(f"{skip_icon} {name:<22}{suffix}")
 
     return checks_display, lines
-
-def build_live_run_receipt(
-    *,
-    task: str,
-    run_id: str,
-    run_index: int | None,
-    agent: str,
-    stage_runs: list,
-    routing_model: str | None,
-    risk: str,
-    sandbox: str,
-    files_changed: int,
-    verification_attempted: bool | None,
-    verification_passed: bool | None,
-    approval: str,
-    estimated_cost: float | None,
-    result_summary: str,
-    result: str | None = None,
-    agent_notes: list[str] | None = None,
-    findings: list[ShardFinding] | None = None,
-    run_timeline: list[dict] | None = None,
-    review_checks: list[dict] | None = None,
-    routing_selected_model: str | None = None,
-) -> ShardReceipt:
-    """Build a ShardReceipt from live run metadata (before log write). Pure, no I/O.
-
-    result: pre-formatted result string that bypasses _result_display() processing.
-            Use when the caller has already computed a clean result (e.g. two-count
-            review format "N issue areas found. M raw findings recorded.").
-    routing_selected_model: the final scored model (if scoring ran); adds the
-            "Auto → {model}" prefix to match build_shard_receipt output.
-    """
-    _model_stages: list[tuple[str, str]] = [
-        (
-            _STAGE_DISPLAY_LABELS.get(
-                getattr(getattr(sr, "stage", None), "stage_type", "") or "",
-                (getattr(getattr(sr, "stage", None), "stage_type", None) or "").capitalize(),
-            ),
-            _display_model_name(getattr(sr, "model", "") or ""),
-        )
-        for sr in stage_runs
-        if getattr(getattr(sr, "stage", None), "stage_type", None) and getattr(sr, "model", None)
-    ]
-    if routing_selected_model:
-        _model_display = f"Auto → {_display_model_name(routing_selected_model)}"
-    elif routing_model:
-        _model_display = _display_model_name(routing_model)
-    elif _model_stages:
-        _model_display = _model_stages[0][1]
-    else:
-        _model_display = "Not recorded"
-
-    if verification_attempted is None or not verification_attempted:
-        _checks = "Not run"
-        _status = "No checks run"
-    elif verification_passed is True:
-        _checks = "1/1 passed"
-        _status = "Passed"
-    elif verification_passed is False:
-        _checks = "0/1 passed"
-        _status = "Failed"
-    else:
-        # Attempted with no recorded outcome is not "no checks run".
-        _checks = "Attempted (unverified)"
-        _status = "Checks attempted, result not verified"
-
-    _check_results: list[str] = []
-    if review_checks:
-        _checks, _check_results = _format_review_checks(review_checks)
-        _status = f"Checks: {_checks}"
-
-    _cost_display = f"${estimated_cost:.4f}" if estimated_cost is not None else "Not recorded"
-    _result = result if result is not None else (_result_display(result_summary or "") or "Not recorded")
-
-    return ShardReceipt(
-        shard_id=_make_shard_id(run_id, run_index),
-        created_at=run_id,
-        task_short=_trunc(task, 70),
-        task_full=task,
-        task_title=derive_task_title(task),
-        agent=agent,
-        strategy="Not recorded",
-        model_display=_model_display,
-        risk=risk,
-        sandbox=sandbox,
-        files_changed=files_changed,
-        checks_display=_checks,
-        approval=approval,
-        cost_display=_cost_display,
-        result=_result,
-        status=_status,
-        duration_seconds=None,
-        model_stages=_model_stages,
-        agent_notes=[n.split("\n")[0][:300] for n in (agent_notes or []) if n][:5],
-        findings=list(findings) if findings else [],
-        run_timeline=list(run_timeline) if run_timeline else [],
-        check_results=_check_results,
-        schema_version="1.1",
-    )
-
 
 # The renderers moved to history/receipt_render (see its docstring); the names
 # stay importable from here for existing callers and tests.

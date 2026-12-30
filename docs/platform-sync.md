@@ -244,7 +244,7 @@ Authorization: Bearer osk_...
 
 The Platform answers only with the capabilities that are *on* for that organisation, and a key can
 read no other organisation's list. Core keeps the key set in `<OPENSHARD_HOME>/capabilities.json`
-(mode 0600 on POSIX) for ten minutes so a command makes at most one request; an `osn run` reads once at its start regardless of the cache and keeps that answer for the run. The cache answers only
+(mode 0600 on POSIX) for ten minutes so a command makes at most one request. The cache answers only
 for the link that wrote it: endpoint, organisation and key prefix must match and the entry is
 signed (HMAC) with the API key itself, so an entry written under another key or edited by hand is
 ignored; the key is never stored in it. A failed read is remembered for one minute so an offline
@@ -255,13 +255,12 @@ for another organisation, an expired, foreign or unsigned cache. A capability is
 `OPENSHARD_PLATFORM_SYNC=off` switches this read off too (no request leaves the machine); the
 repository-level `platform: {sync: false}` governs sending receipts only.
 
-Today three capabilities are consumed by `openshard osn run`: `agent_budgets`,
-`adaptive_routing` and `supervisor_routing` (see `docs/osn-run.md`). A run takes one fresh
-capability snapshot at its start and keeps that answer for the whole run.
+Today `openshard sync` reads one capability: `advanced_osn` decides whether the bounded detail of an
+older Openshard Native Receipt is sent with it.
 
 ## Organisation policy
 
-`openshard osn run` also reads the organisation's policy with the same link and key:
+`openshard control` reads the organisation's policy with the same link and key:
 
 ```
 GET {endpoint}/v1/orgs/{organisation_id}/policy
@@ -270,10 +269,9 @@ GET {endpoint}/v1/orgs/{organisation_id}/policy
 The answer is `{organisation_id, version, hash, policy, updated_at}`. `policy` is either `null` (no
 policy) or a closed `schema_version: 1` document with `models`, `budgets` and optional
 `permissions`. Any other shape, a missing `sha256:` hash, a version below 1 or another
-organisation's answer is refused, and a linked run then refuses to start. What each rule enforces
-is in `docs/osn-run.md`.
+organisation's answer is refused. What each rule does is in `docs/agent-control.md`.
 
-The hosted Receipt carries five bounded OSN control blocks: `agent_budgets`, `adaptive_routing`,
+The hosted Receipt of an older Openshard Native run carries five bounded OSN control blocks: `agent_budgets`, `adaptive_routing`,
 `supervisor_routing`, `capability_snapshot` and `organisation_policy`. The last one holds the
 policy's version and hashes, never its rules. They sit beside `policy_decisions`, `approval_detail`
 and `permissions`. All of these are `null` for Receipts OpenShard did not control: hook-observed

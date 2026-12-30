@@ -33,7 +33,7 @@ class TestDoctorJson(unittest.TestCase):
                 state = json.loads(result.output)
                 self.assertFalse(state["config_found"])
                 self.assertIn("git_repo", state)
-                self.assertTrue(any("openshard init" in s for s in state["next_steps"]))
+                self.assertTrue(any("openshard setup" in s for s in state["next_steps"]))
 
     def test_config_present_relative_display_path(self):
         with patch.dict(os.environ, _NO_KEYS, clear=False):
@@ -82,7 +82,6 @@ class TestDoctorHuman(unittest.TestCase):
                 self.assertEqual(result.exit_code, 0, result.output)
                 self.assertIn("OpenShard Doctor", result.output)
                 self.assertNotIn("sk-leak-me", result.output)
-                self.assertIn("openai", result.output)
 
 
 if __name__ == "__main__":

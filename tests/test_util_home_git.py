@@ -32,22 +32,6 @@ class TestOpenshardHome:
         assert capture_auth.token_path(env) == os.path.join("/one/home", capture_auth.TOKEN_FILENAME)
         assert client.state_path(env) == os.path.join("/one/home", client.STATE_FILENAME)
 
-    def test_caches_live_under_openshard_home(self, tmp_path: Path):
-        # Both cache paths are resolved once at import through the shared
-        # resolver, so check them in a fresh interpreter with the override set.
-        import sys
-
-        code = (
-            "from openshard.providers.cache import CACHE_PATH;"
-            "from openshard.models.openrouter_fetcher import _DEFAULT_CACHE_PATH;"
-            "print(CACHE_PATH);print(_DEFAULT_CACHE_PATH)"
-        )
-        env = dict(os.environ, OPENSHARD_HOME=str(tmp_path))
-        out = subprocess.run(
-            [sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True,
-        ).stdout.splitlines()
-        assert out == [str(tmp_path / "model_cache.json"), str(tmp_path / "openrouter-models.json")]
-
 
 class TestRunGit:
     def test_stdout_on_success(self, tmp_path: Path):

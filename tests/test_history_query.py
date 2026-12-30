@@ -517,36 +517,9 @@ class TestCaptureRepoIdentity:
         _git(clone, "remote", "add", "origin", str(upstream))
         assert capture_repo_identity(clone) is None
 
-    def test_safe_git_info_includes_identity_when_remote_present(self, tmp_path: Path):
-        from openshard.run._pipeline_helpers import _safe_git_info
 
-        _git(tmp_path, "init", "-q")
-        _git(tmp_path, "remote", "add", "origin", "https://github.com/Acme/Widget.git")
-        info = _safe_git_info(tmp_path)
-        assert info["repo_name"] == tmp_path.name
-        assert info[REPO_IDENTITY_FIELD] == "github.com/Acme/Widget"
-        assert "git_branch" in info and "git_dirty" in info
 
-    def test_safe_git_info_omits_identity_without_remote(self, tmp_path: Path):
-        from openshard.run._pipeline_helpers import _safe_git_info
 
-        _git(tmp_path, "init", "-q")
-        info = _safe_git_info(tmp_path)
-        assert info["repo_name"] == tmp_path.name
-        assert REPO_IDENTITY_FIELD not in info
-
-    def test_safe_git_info_non_git_dir_unchanged(self, tmp_path: Path):
-        from openshard.run._pipeline_helpers import _safe_git_info
-
-        assert _safe_git_info(tmp_path) == {"repo_name": tmp_path.name}
-
-    def test_safe_git_info_never_stores_absolute_path(self, tmp_path: Path):
-        from openshard.run._pipeline_helpers import _safe_git_info
-
-        _git(tmp_path, "init", "-q")
-        _git(tmp_path, "remote", "add", "origin", "https://github.com/Acme/Widget.git")
-        info = _safe_git_info(tmp_path)
-        assert str(tmp_path) not in " ".join(str(v) for v in info.values())
 
 
 class TestCaptureRepoIdentityFailures:
@@ -561,15 +534,6 @@ class TestCaptureRepoIdentityFailures:
         ):
             assert capture_repo_identity(tmp_path) is None
 
-    def test_safe_git_info_survives_identity_failure(self, tmp_path: Path):
-        from openshard.run._pipeline_helpers import _safe_git_info
-
-        with patch(
-            "openshard.history.repo_identity.capture_repo_identity",
-            side_effect=RuntimeError("boom"),
-        ):
-            info = _safe_git_info(tmp_path)
-        assert info["repo_name"] == tmp_path.name
 
 
 # ---------------------------------------------------------------------------
