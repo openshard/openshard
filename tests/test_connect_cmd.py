@@ -298,7 +298,7 @@ class TestConnectCommand:
         out = self._run(["connect", "--endpoint", _endpoint(server), "--org", ORG, "--api-key", KEY],
                         repo, monkeypatch, setup=READY_CLAUDE_ONLY)
         assert out.exit_code == 0, out.output
-        assert "Codex:         not found (skipped)" in out.output
+        assert "Not found:     Codex" in out.output
         assert "Use Claude Code normally" in out.output and "Codex normally" not in out.output
 
     def test_no_agent_configured_is_connected_but_not_ready(self, repo, home, server, monkeypatch):

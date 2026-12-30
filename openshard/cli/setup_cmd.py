@@ -12,6 +12,7 @@ from openshard.cli.setup_everywhere import run_from_setup as run_everywhere
 from openshard.cli.setup_everywhere import setup_options
 from openshard.cli.setup_output import configured_agent_names as _configured_agent_names
 from openshard.cli.setup_output import render_components as _render_setup_components
+from openshard.cli.setup_output import trust_note as _trust_note
 from openshard.cli.shared import _machine_envelope, _telemetry_command
 from openshard.cli.sync_cmd import _store_platform_link
 from openshard.cli.telemetry_cmd import _telemetry_after_setup, _telemetry_status_for_agents
@@ -228,9 +229,13 @@ def connect_cmd(endpoint: str | None, organisation_id: str | None, api_key: str 
 
 
 def _finish_connect(link, stored: bool, *, repo_path: Path | None, as_json: bool,
-                    command: str = "connect", extra: dict | None = None) -> None:
-    """Verify a link and set up agent capture: what `connect` and `login` do once a link exists."""
+                    command: str = "connect", extra: dict | None = None, send_from: str | None = None) -> None:
+    """Verify a link and set up agent capture: what `connect` and `login` do once a link exists.
+
+    *send_from* (``login``): the dashboard's address; this repository's newest Receipts are sent now.
+    """
     from openshard.adapters.claude_setup import run_setup
+    from openshard.cli.first_send import send_first_receipts
     from openshard.sync import transport as sync_transport
     from openshard.sync.capabilities import check_link
     from openshard.sync.config import SOURCE_ENV
@@ -247,6 +252,8 @@ def _finish_connect(link, stored: bool, *, repo_path: Path | None, as_json: bool
     result = run_setup(repo_path=repo_path)
     _after_setup(result)
 
+    first = send_first_receipts(link, repo_path, send_from) if send_from and check.ok else None
+
     ready = check.ok and result.readiness != "not_ready"
     next_steps = _connect_next_steps(link, check, result)
     if as_json:
@@ -260,9 +267,11 @@ def _finish_connect(link, stored: bool, *, repo_path: Path | None, as_json: bool
             telemetry=_telemetry_status_for_agents(),
             next_steps=next_steps,
             **(extra or {}),
+            sent=first.to_dict() if first else None,
         ), indent=2))
     else:
-        _render_connect_result(link, stored, check, result, next_steps, source_env=(link.source == SOURCE_ENV))
+        _render_connect_result(link, stored, check, result, next_steps, source_env=(link.source == SOURCE_ENV),
+                               sent=first.line if first else None)
     if not ready:
         raise SystemExit(1)
 
@@ -280,7 +289,7 @@ def _connect_next_steps(link, check, result) -> list[str]:
         steps.extend(_display_next_steps(result))
     else:
         names = _configured_agent_names(result)
-        steps.append(f"Open {' or '.join(names)} in this repository and complete a normal coding task.")
+        steps.append(f"Open {' or '.join(names)} in this repository{_trust_note(names)} and complete a normal coding task.")
         steps.append("Run `openshard last` to see the captured Receipt.")
         if check.ok:
             steps.append("Receipts sync to the Platform in the background while the capture service runs; "
@@ -288,7 +297,8 @@ def _connect_next_steps(link, check, result) -> list[str]:
     return steps
 
 
-def _render_connect_result(link, stored: bool, check, result, next_steps: list[str], *, source_env: bool) -> None:
+def _render_connect_result(link, stored: bool, check, result, next_steps: list[str], *, source_env: bool,
+                           sent: str | None = None) -> None:
     from openshard.sync.config import CONFIG_FILENAME
 
     click.echo("\nOpenshard connect\n")
@@ -315,6 +325,8 @@ def _render_connect_result(link, stored: bool, check, result, next_steps: list[s
                    f"{', '.join(names)} capture is configured and Receipts are recorded locally.")
     else:
         click.echo("Not connected, and no coding agent is configured for capture yet.")
+    if sent:
+        click.echo(sent)
     click.echo("\nNext steps:")
     for i, step in enumerate(next_steps, 1):
         click.echo(f"  {i}. {step}")

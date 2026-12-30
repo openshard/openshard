@@ -109,7 +109,7 @@ def doctor(as_json: bool, repo_path: Path | None) -> None:
         ("Repository", root is not None, "not a git repository"),
         ("Local history", history_writable, f"{HISTORY_RELPATH.as_posix()} is not writable"),
         ("Claude Code", claude_status.claude_cli.available, "CLI not found on PATH"),
-        ("MCP", claude_status.mcp_configured, claude_status.mcp_detail),
+        *_mcp_rows(claude_status),
         ("Auto-capture hooks", hooks_ok, hooks_detail),
         *_hook_health.doctor_rows(hook_health),
         ("Capture service", service_ok, service_detail),
@@ -139,7 +139,7 @@ def doctor(as_json: bool, repo_path: Path | None) -> None:
 
     core_ready = (
         root is not None and history_writable and claude_status.claude_cli.available
-        and claude_status.mcp_configured and hooks_ok
+        and hooks_ok
     )
     fully_ready = core_ready and claude_status.statusline_state == "openshard"
 
@@ -213,6 +213,11 @@ def doctor(as_json: bool, repo_path: Path | None) -> None:
             "if nothing is captured, the agent's block above says what to check."
         )
     click.echo("")
+
+
+def _mcp_rows(claude_status) -> list[tuple[str, bool, str]]:
+    """MCP is optional, and no Receipt needs it: shown when set up, never as a failure when not."""
+    return [("MCP", True, "")] if claude_status.mcp_configured else []
 
 
 def _worth_showing(statuses: dict) -> dict:

@@ -19,6 +19,7 @@ kind            HTTP         meaning for the sender
 ``unauthorized`` 401         the key is invalid or revoked: pause the link
 ``forbidden``   403          the key may not act in this organisation: pause
 ``not_found``   404          no such organisation: pause
+``plan_required`` 402        the organisation's plan does not include sync: pause
 ``unavailable`` 429/5xx/net  try again later (exponential backoff)
 ==============  ===========  =============================================
 
@@ -56,6 +57,7 @@ BACKOFF_FILENAME = "platform-sync.backoff.json"
 _BACKOFF_MIN_SECONDS = 60.0
 _BACKOFF_MAX_SECONDS = 3600.0
 _LINK_PAUSE_SECONDS = 3600.0
+_PLAN_PAUSE_SECONDS = 300.0  # short: a trial can start at any moment, and the person is waiting for it
 TOTAL_TIMEOUT_SECONDS = 10.0
 _REACH_TIMEOUT_SECONDS = 2.0
 _MAX_ERROR_BODY_BYTES = 64 * 1024
@@ -72,12 +74,13 @@ KIND_UNAUTHORIZED = "unauthorized"
 KIND_FORBIDDEN = "forbidden"
 KIND_NOT_FOUND = "not_found"
 KIND_UNAVAILABLE = "unavailable"
+KIND_PLAN_REQUIRED = "plan_required"
 # Evidence route only (see the module docstring).
 KIND_RECEIPT_PENDING = "receipt_pending"
 KIND_UNSUPPORTED = "unsupported"
 
 ACCEPTED_KINDS: frozenset[str] = frozenset({KIND_CREATED, KIND_DUPLICATE})
-LINK_KINDS: frozenset[str] = frozenset({KIND_UNAUTHORIZED, KIND_FORBIDDEN, KIND_NOT_FOUND})
+LINK_KINDS: frozenset[str] = frozenset({KIND_UNAUTHORIZED, KIND_FORBIDDEN, KIND_NOT_FOUND, KIND_PLAN_REQUIRED})
 
 
 @dataclass(frozen=True)
@@ -165,6 +168,8 @@ def classify_status(status: int, body: bytes = b"") -> SendResult:
         return SendResult(KIND_REJECTED, status, code or "invalid_payload", details)
     if status == 401:
         return SendResult(KIND_UNAUTHORIZED, status, code or "unauthenticated", details)
+    if status == 402:
+        return SendResult(KIND_PLAN_REQUIRED, status, code or "plan_required", details)
     if status == 403:
         return SendResult(KIND_FORBIDDEN, status, code or "forbidden", details)
     if status == 404:
@@ -368,13 +373,16 @@ def record_failure(
 
 
 def record_link_failure(kind: str, env: dict | os._Environ | None = None, *, now: float | None = None) -> None:
-    """401/403/404: the link itself is wrong. Pause for an hour with the reason; ``connect`` clears it. Never raises."""
+    """401/403/404: the link itself is wrong. Pause for an hour with the reason; ``connect`` clears it.
+
+    402, a plan without sync, pauses only for ``_PLAN_PAUSE_SECONDS``. Never raises.
+    """
     try:
         data = read_backoff(env)
         current = now if now is not None else time.time()
         _write_backoff(env, {
             "failures": int(data.get("failures") or 0) + 1,
-            "until": current + _LINK_PAUSE_SECONDS,
+            "until": current + (_PLAN_PAUSE_SECONDS if kind == KIND_PLAN_REQUIRED else _LINK_PAUSE_SECONDS),
             "reason": kind,
         })
     except Exception:

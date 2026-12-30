@@ -2,6 +2,24 @@
 
 All notable changes to OpenShard are documented here.
 
+## Unreleased
+
+### Changed
+
+- `openshard login` sends this repository's newest Receipts at once, so they
+  show on the dashboard straight away instead of up to five minutes later.
+- `openshard setup` adds the optional MCP server to Claude Code only when it can
+  start. Before, a normal install left a failed server in every session.
+- Shorter `openshard setup` output, which also says to trust the folder and
+  where to go when you run it outside a project.
+
+### Fixed
+
+- An organisation whose plan does not include sync now sees that, and what to
+  do, instead of "paused: unavailable".
+- Python's own cache files no longer count as files the agent changed, which
+  also hid the number of lines changed.
+
 ## 0.6.4 - 2026-12-30
 
 <!-- release-title: Openshard v0.6.4 - The More Agents Release -->
