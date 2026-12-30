@@ -13,6 +13,11 @@ All notable changes to Openshard are documented here.
 - Shorter `openshard setup` output, which also says to trust the folder and
   where to go when you run it outside a project.
 
+### Added
+
+- `openshard usage limits` shows how much of a ChatGPT account's five-hour limit
+  is used. Nothing is sent unless you add `--send` or turn on `--auto on`.
+
 ### Fixed
 
 - An organisation whose plan does not include sync now sees that, and what to

@@ -216,6 +216,12 @@ class HttpsPlatformTransport:
             return SendResult(KIND_UNSUPPORTED, None)  # a workspace token names no person
         return self._post(f"{self.url[: -len('/receipts')]}/account-usage", envelope, classify_evidence_status)
 
+    def send_account_limits(self, envelope: dict) -> SendResult:
+        """How much of a whole account's five-hour limit is used. A Platform without the route is ``unsupported``."""
+        if self._replicas:
+            return SendResult(KIND_UNSUPPORTED, None)  # a workspace token names no person
+        return self._post(f"{self.url[: -len('/receipts')]}/account-limits", envelope, classify_evidence_status)
+
     def register_signing_key(self, public_key: dict) -> SendResult:
         """Register this install's public key (seal v2). A Platform without the route is ``unsupported``."""
         if self._replicas:

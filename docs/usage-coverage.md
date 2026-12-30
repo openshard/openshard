@@ -42,4 +42,6 @@ For a completed session outside its original process, run `openshard usage recon
 
 `openshard usage account` shows the tokens a whole signed-in ChatGPT account used each day, ChatGPT Work included. OpenAI names no model or task for them, so they never change a Receipt. `--send` sends the dates and token counts, and nothing else, to your organisation.
 
+`openshard usage limits` shows how much of the account's five-hour limit is used. ChatGPT Work uses that limit too, so your organisation can put a rough cost on a block of Work and share it between the commits made in it. It is marked as an estimate and never stored as a recorded cost. `--send` sends one reading: the plan's name, the percent and when the window ends. A window can only be read while it is open. `--auto on` reads and sends it every ten minutes while the capture service runs, which it does during agent sessions on this computer and for four hours after. It is off until you turn it on, and `--auto off` stops it.
+
 Native dollar usage is a runtime figure. A runtime estimate takes priority over a list-price calculation. Calculations need one model and a known rate tier. An aggregate exceeding the short context limit cannot establish the length of each request. No conversation content is added to usage evidence.

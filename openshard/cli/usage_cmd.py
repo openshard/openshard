@@ -162,21 +162,74 @@ def usage_account(send: bool, as_json: bool) -> None:
     click.echo("Sent to your organisation." if send else "Not sent. Add --send to show it on the Spend tab.")
 
 
-def _send_account_days(days: list[dict[str, Any]]) -> None:
-    from openshard import __version__
-    from openshard.sync.config import resolve_sync_link
-    from openshard.sync.transport import KIND_UNSUPPORTED, HttpsPlatformTransport
+_NOT_CONNECTED = "This computer isn't connected to an organisation. Run `openshard login` first."
 
-    link = resolve_sync_link()
-    if link is None:
-        raise click.ClickException("This computer isn't connected to an organisation. Run `openshard login` first.")
-    result = HttpsPlatformTransport(link, user_agent=f"openshard/{__version__}").send_account_usage({
-        "contract": "openshard.account-usage", "contract_version": "1", "provider": "openai", "days": days[-400:],
-    })
+
+def _sync_link() -> Any:
+    from openshard.sync.config import resolve_sync_link
+
+    return resolve_sync_link()
+
+
+def _check_sent(result: Any, what: str) -> None:
+    from openshard.sync.transport import KIND_UNSUPPORTED
+
     if result.kind == KIND_UNSUPPORTED:
-        raise click.ClickException("Your organisation's Openshard can't take account usage yet. Nothing was saved.")
+        raise click.ClickException(f"Your organisation's Openshard can't take account {what} yet. Nothing was saved.")
     if not result.accepted:
         raise click.ClickException(f"Not sent: {result.code or result.kind}.")
+
+
+def _send_account_days(days: list[dict[str, Any]]) -> None:
+    from openshard import __version__
+    from openshard.sync.transport import HttpsPlatformTransport
+
+    link = _sync_link()
+    if link is None:
+        raise click.ClickException(_NOT_CONNECTED)
+    _check_sent(HttpsPlatformTransport(link, user_agent=f"openshard/{__version__}").send_account_usage({
+        "contract": "openshard.account-usage", "contract_version": "1", "provider": "openai", "days": days[-400:],
+    }), "usage")
+
+
+@usage_group.command("limits")
+@click.option("--send", is_flag=True, help="Send this reading to your organisation's Spend tab.")
+@click.option("--auto", type=click.Choice(["on", "off"]), help="Read and send it by itself while Openshard's background service runs.")
+def usage_limits(send: bool, auto: str | None) -> None:
+    """How much of your ChatGPT account's five-hour limit is used, as Codex reports it.
+
+    ChatGPT Work shares no usage, but it uses this limit, so your organisation can
+    give a rough cost for a block of work. Nothing leaves this computer without
+    --send or --auto on, and then only the plan's name, the percent and when the
+    window ends.
+    """
+    from openshard.sync import account_limits
+
+    if auto is not None:
+        if auto == "on" and _sync_link() is None:
+            raise click.ClickException(_NOT_CONNECTED)
+        account_limits.set_auto(auto == "on")
+        click.echo("On. Read every 10 minutes while Openshard's background service runs." if auto == "on" else "Off.")
+        if not send:
+            return
+    try:
+        limit = account_limits.read_five_hour_limit()
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    except account_limits.READ_ERRORS as exc:
+        raise click.ClickException("Codex did not return readable limits.") from exc
+    if limit is None:
+        click.echo("No five-hour limit window is open, so there is nothing to show or send.")
+        return
+    click.echo(f"{limit['used_percent']}% of the five-hour limit used. The window ends {limit['ends_at']}.")
+    if not send:
+        click.echo("Not sent. Add --send to use it on the Spend tab.")
+        return
+    link = _sync_link()
+    if link is None:
+        raise click.ClickException(_NOT_CONNECTED)
+    _check_sent(account_limits.send(link, limit), "limits")
+    click.echo("Sent to your organisation.")
 
 
 @usage_group.command("trailers")
