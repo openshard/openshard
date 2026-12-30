@@ -140,6 +140,12 @@ Plan ─┬─ Lint + types                             ruff, mypy, selector sel
   older waiting push is shown as cancelled. A red run therefore covers every
   commit since the last run that finished.
 
+## Python versions before a merge
+
+The Linux test jobs of the Fast PR Gate run on Python 3.11, the oldest version
+Openshard supports. The Receipt's test run below covers the whole suite on 3.12.
+Lint, types and the Windows and macOS smoke jobs use 3.12.
+
 ## The Receipt's test run
 
 `openshard-cloud-receipts.yml` runs the whole suite on each pushed commit, and

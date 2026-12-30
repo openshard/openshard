@@ -350,6 +350,17 @@ class TestFullSuiteShards:
             shards = [s["shard"] for s in matrix["slice"] if s["os"] == system]
             assert shards == [f"{i}/{len(shards)}" for i in range(1, len(shards) + 1)], system
 
+    def test_both_python_versions_are_tried_before_a_merge(self):
+        def linux_test_pythons(name, *jobs):
+            workflow = yaml.safe_load((st.REPO_ROOT / ".github/workflows" / name).read_text(encoding="utf-8"))
+            steps = [s for job in jobs for s in workflow["jobs"][job]["steps"] if "setup-python" in s.get("uses", "")]
+            assert len(steps) == len(jobs)
+            asked = {s["with"]["python-version"].removeprefix("${{ env.").removesuffix(" }}") for s in steps}
+            return {workflow["env"][variable] for variable in asked}
+
+        assert linux_test_pythons("ci.yml", "test", "test-service") == {"3.11"}
+        assert linux_test_pythons("openshard-cloud-receipts.yml", "test", "capture") == {"3.12"}
+
     @pytest.mark.parametrize("index,total", [(0, 2), (3, 2), (1, 100)])
     def test_a_slice_that_would_be_empty_or_out_of_range_is_refused(self, index, total):
         with pytest.raises(ValueError):

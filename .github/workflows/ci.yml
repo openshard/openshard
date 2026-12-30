@@ -37,6 +37,10 @@ permissions:
 
 env:
   PYTHON_VERSION: "3.12"
+  # The Linux tests run on the oldest Python Openshard supports. The same tests run on
+  # 3.12 for every pushed branch in openshard-cloud-receipts.yml, so both versions are
+  # tried before a merge without a second set of jobs here.
+  OLDEST_PYTHON_VERSION: "3.11"
   PYTHONUNBUFFERED: "1"
   # `uv pip install` targets the interpreter actions/setup-python put on PATH
   # instead of looking for a virtualenv.
@@ -146,7 +150,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version: ${{ env.OLDEST_PYTHON_VERSION }}
       - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7  # v10.2.0
         with:
           enable-cache: true
@@ -179,7 +183,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version: ${{ env.OLDEST_PYTHON_VERSION }}
       - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7  # v10.2.0
         with:
           enable-cache: true
