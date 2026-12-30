@@ -15,8 +15,9 @@ gives the newest Claude Code small jobs and checks its Receipts, every night and
 whenever somebody starts it. It spends real tokens, about one cent a run, and
 needs the `CLAUDE_CODE_OAUTH_TOKEN` secret. See `evals/live_capture/README.md`.
 
-`main` requires two checks before a merge: the job named **Fast PR Gate**,
-and **Openshard gate** (`openshard-gate.yml`, see `docs/merge-gate.md`).
+`main` requires three checks before a merge: the job named **Fast PR Gate**,
+**Openshard gate** (`openshard-gate.yml`, see `docs/merge-gate.md`), and
+**Openshard merge check**, which the Openshard GitHub App posts.
 The Fast PR Gate's summary tab shows which jobs ran, which were skipped by
 the plan, and why.
 
