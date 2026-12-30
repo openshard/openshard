@@ -182,10 +182,17 @@ def history_evidence_from_entries(entries: Iterable[dict], *, harness: str | Non
 
 def load_history_evidence(runs_path: Path, *, harness: str | None = None) -> HistoryEvidence:
     """Read ``runs.jsonl`` and build evidence. Never raises; a missing or
-    unreadable file is simply no history."""
-    try:
-        with runs_path.open(encoding="utf-8") as fh:
+    unreadable file is simply no history. Read under the history lock: on Windows
+    a file that is being replaced denies readers, which is not "no history"."""
+    from openshard.history.store import settled_read
+
+    def read(path: Path) -> HistoryEvidence:
+        with path.open(encoding="utf-8") as fh:
             return history_evidence_from_lines(fh, harness=harness)
+
+    try:
+        # Taking the lock would create the folder of a history that is not there.
+        return settled_read(runs_path, read) if runs_path.exists() else HistoryEvidence(harness=harness)
     except OSError:
         return HistoryEvidence(harness=harness)
 
