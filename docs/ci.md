@@ -15,9 +15,11 @@ gives the newest Claude Code small jobs and checks its Receipts, every night and
 whenever somebody starts it. It spends real tokens, about one cent a run, and
 needs the `CLAUDE_CODE_OAUTH_TOKEN` secret. See `evals/live_capture/README.md`.
 
-The one check to require in branch protection is the job named
-**Fast PR Gate**. Its summary tab shows which jobs ran, which were
-skipped by the plan, and why.
+`main` requires three checks before a merge: the job named **Fast PR Gate**,
+**Openshard gate** (`openshard-gate.yml`, see `docs/merge-gate.md`), and
+**Openshard merge check**, which the Openshard GitHub App posts.
+The Fast PR Gate's summary tab shows which jobs ran, which were skipped by
+the plan, and why.
 
 ## How the PR gate decides what to run
 
@@ -75,7 +77,7 @@ Plan ─┬─ Lint + types                             ruff, mypy, selector sel
       ├─ Tests (capture services, serial 1/2, 2/2) real HTTP capture service; serial within each job, never Windows
       ├─ Tests (Windows smoke 1/2, 2/2)           curated platform-sensitive slice
       └─ Tests (macOS smoke)                      same slice + 2 capture-service files, serial
-                                  └──────── Fast PR Gate                    the required check
+                                  └──────── Fast PR Gate                    a required check
 ```
 
 * **Shards.** The parallel-safe test files are split into up to three shards

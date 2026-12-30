@@ -1,8 +1,8 @@
 name: Openshard gate
 
 # Dogfoods the merge gate (root action.yml, docs/merge-gate.md) on this
-# repository's own pull requests. A failed verdict shows as a red check;
-# whether it blocks merging is set by branch protection (required checks).
+# repository's own pull requests. The "Tests must pass" rule on main requires
+# this check, so keep the job's name: a red or unfinished gate blocks the merge.
 
 on:
   pull_request:
