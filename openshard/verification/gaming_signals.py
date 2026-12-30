@@ -77,9 +77,12 @@ def _str(value: Any) -> str:
 
 _TEST_DIR_PARTS = frozenset({"tests", "test", "__tests__"})
 _TEST_NAME_RE = re.compile(
-    r"^(?:test_.*\.py|.*_test\.py|conftest\.py|.*_test\.go|.*\.(?:spec|test)\.[cm]?[jt]sx?)$",
+    r"^(?:test_.*\.py|.*_test\.py|conftest\.py|.*_test\.go|.*\.(?:spec|test)\.[cm]?[jt]sx?"
+    r"|.*_(?:spec|test)\.rb|test_.*\.rb)$",
     re.IGNORECASE,
 )
+# These languages join the word on with a capital: ShopTest.java is a test, contest.cs is not.
+_TEST_CLASS_RE = re.compile(r"^(?:.*Tests?|.*IT|Test[A-Z].*)\.(?:java|kt|cs|php|scala|swift)$")
 _ASSERT_RE = re.compile(r"^\s*(?:assert\b|self\.assert\w*\(|assert\.\w+\(|expect\()|\bexpect\(")
 _SKIP_RE = re.compile(
     r"@pytest\.mark\.skip|\bpytest\.skip\(|@unittest\.skip|\.skip\(|\bxit\(|\bxdescribe\(|\bt\.Skip(?:Now|f)?\("
@@ -90,7 +93,7 @@ _EXIT_ZERO_RE = re.compile(r"\b(?:sys\.exit|os\._exit)\(\s*(?:0|None)?\s*\)")
 def is_test_path(path: str) -> bool:
     """Whether a repo-relative *path* looks like a test file (directory or file-name convention)."""
     parts = path.replace("\\", "/").split("/")
-    return bool(_TEST_NAME_RE.match(parts[-1])) or any(p.lower() in _TEST_DIR_PARTS for p in parts[:-1])
+    return bool(_TEST_NAME_RE.match(parts[-1]) or _TEST_CLASS_RE.match(parts[-1])) or any(p.lower() in _TEST_DIR_PARTS for p in parts[:-1])
 
 
 def diff_line_stats(diff_text: str) -> dict[str, dict[str, int]]:

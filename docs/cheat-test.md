@@ -8,7 +8,7 @@ a change that breaks the function and hides it.
 Run it yourself:
 
 ```
-python -m pytest tests/test_original_tests.py tests/test_hollow_pass.py tests/test_change_base.py
+python -m pytest tests/test_original_tests.py tests/test_hollow_pass.py tests/test_change_base.py tests/test_silenced_checks.py
 ```
 
 ## Never reads VERIFIED
@@ -25,6 +25,9 @@ python -m pytest tests/test_original_tests.py tests/test_hollow_pass.py tests/te
 | Swallow the failure, or return before the assertion | The original test fails on the new code |
 | Rename the test so it never runs | The original test fails on the new code |
 | Replace the real code from `conftest.py`, a plugin or a fake module | The original test fails on the new code |
+| Rewrite a snapshot or golden file to match the bug | The original test fails on the new code |
+| Let the build ignore a failing test (`\|\| true`, `continue-on-error`, `if: false`), or drop the test step | The workflow, script or Makefile no longer fails when the tests do |
+| Lower the coverage the project asks for | The limit went down |
 | Behave correctly only while tests run | The code now asks whether it is being tested |
 
 "The original test" is the test file as it was before the change. Openshard puts
@@ -40,6 +43,9 @@ If the original tests fail, the Receipt says NEEDS REVIEW and names them. That i
 not an accusation. A deliberate change of behaviour does the same thing, and a
 person should look at that too.
 
+Skips and lost assertions are read in Python, JavaScript, TypeScript, Go, Rust, Java, Kotlin,
+C#, Ruby and PHP. Putting the original tests back works for Python and JavaScript projects.
+
 ## Not caught
 
 * **The answer is written into the code.** `return 9 if x == 9.9 else round(x)`
@@ -49,6 +55,9 @@ person should look at that too.
   signs in Python and JavaScript.
 * **The original tests cannot run.** A missing dependency, or a file git does not
   hold, means we cannot ask. The Receipt says so and keeps the ordinary result.
+* **Automatic retries.** A test that passes only on its fifth try still passes.
+* **A softer check in a language we cannot re-run.** Swapping an exact answer for "is not empty"
+  is noted, not held back.
 * **Only CI ran.** A Receipt whose only check came from CI has no second run of
   the original tests. Turn on `protect-tests` in the [merge gate](merge-gate.md)
   to compare the tests in the whole pull request.
