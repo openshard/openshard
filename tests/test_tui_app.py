@@ -427,7 +427,7 @@ async def test_open_and_run_do_not_parse_whole_history(tmp_path):
 
     with (
         patch("openshard.tui.app.CliRunner") as mock_runner_cls,
-        patch("openshard.tui.state.json", fake_json),
+        patch("openshard.history.store.json", fake_json),
         patch("openshard.cli.ui.onboarding._should_run_onboarding", return_value=False),
     ):
         mock_runner_cls.return_value.invoke.return_value = mock_result

@@ -81,7 +81,7 @@ Receipts whose verification is bound to that commit.
 | `verified` | **pass** |
 | `failed` | **fail** |
 | `pending` (a Receipt exists, verification not final) | waits up to `wait-minutes`, asking again every 15 s; then pass or fail. Still pending: **fail**. With a Receipt the reason is "Verification incomplete (partial) after N min" and names its verification state (a partial or agent-reported pass is never `verified`); without one, "Verification did not finish in N min" |
-| `pending`, waiting for someone's approval in Openshard | **fail** at once, with the reason and a link. Openshard starts the check again after the approval; if it can't, press Re-run on the check |
+| `pending`, waiting for someone's approval in Openshard | **fail** at once, with the reason and a link. Openshard starts the check again after the approval; that needs the Openshard GitHub App to have the **Actions: read and write** permission. Without it, press Re-run on the check |
 | `none`, and an agent mark on the pull request's commits | waits up to `wait-minutes`, asking again every 15 s, because the Receipt may still be on its way; a Receipt that appears is decided as above. Still none: **fail**: "an agent changed code but there is no Receipt", with how long the gate waited |
 | `none`, no agent mark, team policy `agent_prs` | **pass** at once: "No agent activity recorded. Authorship unknown." |
 | `none`, no agent mark, team policy `all_prs` | **fail** at once |

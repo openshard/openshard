@@ -51,7 +51,7 @@ from openshard.history.shard_contract import (
     build_shard_receipt,
     render_compact_shard_receipt,
 )
-from tests.capture_fixtures import _make_repo, untimed_steering
+from tests.capture_fixtures import _lines, _make_repo, untimed_steering
 
 SID = "0b6c1f7e-2a4d-4c8e-9f10-a1b2c3d4e5f6"
 SECRET = "sk-proj-SECRETSECRET12345678901234567890abcdef"
@@ -125,17 +125,6 @@ def _drive_inline(repo: Path, sid: str = SID) -> None:
     _run(repo, "SessionEnd", _doc(repo, "SessionEnd", sid, reason="shutdown"))
     # Grok fires a second Stop *after* SessionEnd ("shutdown"): not a turn.
     _run(repo, "Stop", _doc(repo, "Stop", sid, reason="shutdown"))
-
-
-def _lines(repo: Path) -> list[dict]:
-    path = repo / ".openshard" / "runs.jsonl"
-    if not path.exists():
-        return []
-    try:
-        text = path.read_text(encoding="utf-8")
-    except PermissionError:
-        return []
-    return [json.loads(ln) for ln in text.splitlines() if ln.strip()]
 
 
 # ---------------------------------------------------------------------------

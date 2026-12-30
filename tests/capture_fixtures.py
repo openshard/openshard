@@ -141,15 +141,26 @@ def _auth_headers(project_dir: str | None = None) -> dict[str, str]:
     return client._auth_headers(None, project_dir)
 
 
+def _when_not_busy(read, timeout: float = 5.0):
+    """*read()*, tried again while Windows denies it because the worker is replacing the file.
+
+    Busy is not empty: answering "no records" here made records that exist vanish for one read.
+    """
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            return read()
+        except PermissionError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.005)
+
+
 def _lines(repo: Path) -> list[dict]:
     path = repo / ".openshard" / "runs.jsonl"
     if not path.exists():
         return []
-    try:
-        text = path.read_text(encoding="utf-8")
-    except PermissionError:
-        # Windows: the worker's atomic temp+replace briefly denies readers.
-        return []
+    text = _when_not_busy(lambda: path.read_text(encoding="utf-8"))
     # A record still being appended has no newline yet: it is not there until it does.
     return [json.loads(ln) for ln in text[:text.rfind("\n") + 1].splitlines() if ln.strip()]
 
@@ -161,16 +172,7 @@ def _sealed(entry: dict | None) -> bool:
 
 
 def _first_line(repo: Path) -> dict | None:
-    """The first record, or None -- a single read, unlike ``_lines(repo)[0]``.
-
-    A ``_wait_for`` predicate written as ``bool(_lines(repo)) and
-    _lines(repo)[0][...]`` calls ``_lines`` twice; between the two calls the
-    file can transiently deny a read (the ``PermissionError`` case above),
-    making the second call return ``[]`` even though the first call just
-    proved a record exists -- an uncaught ``IndexError`` on ``[][0]``, which
-    crashes the test instead of being treated as "not ready yet, poll
-    again". Reading once and reusing the result closes that window.
-    """
+    """The first record, or None."""
     lines = _lines(repo)
     return lines[0] if lines else None
 

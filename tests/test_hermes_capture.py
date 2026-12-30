@@ -59,7 +59,7 @@ from openshard.history.shard_contract import (
     render_compact_shard_receipt,
     render_full_shard_receipt,
 )
-from tests.capture_fixtures import untimed_steering
+from tests.capture_fixtures import _lines, untimed_steering
 
 SID = "20260923_101500_a1b2c3"
 CHILD_SID = "20260923_101530_c0ffee"
@@ -183,17 +183,6 @@ def _drive_inline(repo: Path, sid: str = SID) -> None:
         if before:
             before()  # type: ignore[operator]
         _run(doc)
-
-
-def _lines(repo: Path) -> list[dict]:
-    path = repo / ".openshard" / "runs.jsonl"
-    if not path.exists():
-        return []
-    try:
-        text = path.read_text(encoding="utf-8")
-    except PermissionError:
-        return []
-    return [json.loads(ln) for ln in text.splitlines() if ln.strip()]
 
 
 # ---------------------------------------------------------------------------

@@ -190,6 +190,7 @@ def close_turn(payload: Any, buf: dict, repo_root: Path, *, now: str, has_activi
         if not any(r.get("kind") == REASON_SESSION_END_NOT_OBSERVED for r in losses):
             losses.append(make_reason(REASON_SESSION_END_NOT_OBSERVED))
         buf["capture_losses"] = losses
+        buf["usage_ends_at"] = now  # read by ``usage_until``: a late fold must not count the next turn's replies
         return True, False
     if has_activity and not buf.get("ended") and turn_scoped(buf, repo_root):
         buf["turn_sealed_at"] = now
