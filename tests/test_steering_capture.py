@@ -811,6 +811,7 @@ def test_capability_matrix_in_docs_matches_the_code():
               "not_available": "not available"}
     names = {"claude_code": "Claude Code", "codex": "Codex", "cursor": "Grok Build desktop app", "opencode": "OpenCode",
              "goose": "Goose", "deep_agents": "Deep Agents Code", "pi": "Pi", "devin": "Devin",
+             "droid": "Factory Droid", "muse_code": "Muse Code",
              "antigravity": "Google Antigravity", "grok_build": "Grok Build", "hermes": "Hermes Agent"}
     for agent, signals in steering.CAPABILITIES.items():
         row = next((line for line in doc.splitlines() if line.startswith(f"| {names[agent]} |")), None)

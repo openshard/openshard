@@ -54,9 +54,11 @@ from openshard.adapters.capture_agents import (
     AGENT_CURSOR,
     AGENT_DEEP_AGENTS,
     AGENT_DEVIN,
+    AGENT_DROID,
     AGENT_GOOSE,
     AGENT_GROK_BUILD,
     AGENT_HERMES,
+    AGENT_MUSE_CODE,
     AGENT_OPENCODE,
     AGENT_PI,
 )
@@ -184,6 +186,8 @@ CAPABILITIES: dict[str, dict[str, tuple[str, str]]] = {
         KIND_MANUAL_EDIT: _GIT,
     },
     AGENT_DEVIN: _hooks_only("Devin"),
+    AGENT_DROID: _hooks_only("Droid"),
+    AGENT_MUSE_CODE: _hooks_only("Muse Code"),
 }
 
 FROM_GITHUB = "from_github"
@@ -203,7 +207,7 @@ ENVIRONMENT_ROWS: tuple[tuple[str, str], ...] = (
     (AGENT_GROK_BUILD, "local_terminal"), (AGENT_GROK_BUILD, "cloud_workspace"),
     (AGENT_HERMES, "local_terminal"), (AGENT_HERMES, "cloud_workspace"),
     (AGENT_GOOSE, "local_terminal"), (AGENT_DEEP_AGENTS, "local_terminal"), (AGENT_PI, "local_terminal"),
-    (AGENT_DEVIN, "local_terminal"),
+    (AGENT_DEVIN, "local_terminal"), (AGENT_DROID, "local_terminal"), (AGENT_MUSE_CODE, "local_terminal"),
     (AGENT_GROK_BOT, "cloud_agent"),
     (AGENT_PR, "web"),
 )
@@ -257,6 +261,8 @@ _PERMISSION_COUNTS: dict[str, tuple[bool, bool, bool]] = {
     AGENT_DEEP_AGENTS: (False, False, False),
     AGENT_PI: (False, False, False),
     AGENT_DEVIN: (False, False, False),
+    AGENT_DROID: (False, False, False),
+    AGENT_MUSE_CODE: (False, False, False),
 }
 # Agents whose approval-gate hook counts (``buf["approvals"]``) are the prompts asked.
 _ASKED_FROM_APPROVALS = frozenset({AGENT_HERMES, AGENT_OPENCODE})

@@ -238,11 +238,13 @@ SOURCE_ANTIGRAVITY_HOOKS = "antigravity_hooks"
 SOURCE_GROK_BUILD_HOOKS = "grok_build_hooks"
 # 0.4.7: Hermes Agent shell hooks (``adapters/hermes_hooks.py``).
 SOURCE_HERMES_HOOKS = "hermes_hooks"
-# Goose, Deep Agents Code, Pi and Devin (``adapters/more_agent_hooks.py``).
+# Goose, Deep Agents Code, Pi, Devin, Factory Droid and Muse Code (``adapters/more_agent_hooks.py``).
 SOURCE_GOOSE_HOOKS = "goose_hooks"
 SOURCE_DEEP_AGENTS_HOOKS = "deep_agents_hooks"
 SOURCE_PI_EXTENSION = "pi_extension"
 SOURCE_DEVIN_HOOKS = "devin_hooks"
+SOURCE_DROID_HOOKS = "droid_hooks"
+SOURCE_MUSE_CODE_HOOKS = "muse_code_hooks"
 # Historical Ingestion v1: Events rebuilt from an agent's on-disk history.
 SOURCE_CLAUDE_CODE_HISTORY = "claude_code_history"
 SOURCE_CODEX_HISTORY = "codex_history"

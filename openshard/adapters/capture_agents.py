@@ -40,6 +40,8 @@ AGENT_GOOSE = "goose"
 AGENT_DEEP_AGENTS = "deep_agents"
 AGENT_PI = "pi"
 AGENT_DEVIN = "devin"
+AGENT_DROID = "droid"
+AGENT_MUSE_CODE = "muse_code"
 
 
 @dataclass(frozen=True)
@@ -298,12 +300,21 @@ DEVIN_PROFILE = _hook_profile(
     "Its hooks name no model, token counts, price or command exit codes, so those stay Not recorded.",
     no_usage_reason=NO_USAGE_FROM_AGENT,
 )
+DROID_PROFILE = _hook_profile(
+    AGENT_DROID, "Factory Droid", "Factory", "hooks",
+    "Model and token counts are read from the session files Droid keeps on this machine; it gives no price in dollars.",
+)
+MUSE_CODE_PROFILE = _hook_profile(
+    AGENT_MUSE_CODE, "Muse Code", "Meta", "hooks",
+    "Model, provider and token counts are the ones Muse Code reports for each model reply; its hooks carry no price.",
+)
 
 AGENT_PROFILES: dict[str, AgentProfile] = {
     p.key: p
     for p in (
         CLAUDE_CODE_PROFILE, CODEX_PROFILE, OPENCODE_PROFILE, CURSOR_PROFILE, ANTIGRAVITY_PROFILE,
         HERMES_PROFILE, GROK_BUILD_PROFILE, GOOSE_PROFILE, DEEP_AGENTS_PROFILE, PI_PROFILE, DEVIN_PROFILE,
+        DROID_PROFILE, MUSE_CODE_PROFILE,
     )
 }
 

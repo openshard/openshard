@@ -1,6 +1,6 @@
 """Run real coding agents against a stand-in model and check that each session gets one right Receipt.
 
-    python agents_smoke.py goose pi deep-agents grok-build --out DIR
+    python agents_smoke.py goose pi deep-agents grok-build droid --out DIR
 
 Stdlib only. Uses the `openshard` on PATH, a new home folder per agent, and sends nothing anywhere.
 """
@@ -31,11 +31,12 @@ SHELL = (
     "Bash",
     "PowerShell",
     "execute",
+    "Execute",
     "run_terminal_command",
     "run_terminal_cmd",
 )
-WRITE = ("write", "Write", "write_file", "search_replace", "create_file")
-SUB = ("delegate", "task", "Task", "Agent", "spawn_subagent", "subagent")
+WRITE = ("write", "Write", "write_file", "search_replace", "create_file", "Create")
+SUB = ("delegate", "task", "Task", "Agent", "spawn_subagent", "subagent", "subagent_spawn")
 
 
 def text_of(content):
@@ -57,9 +58,13 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        self._json(
-            {"object": "list", "data": [{"id": "stand-in", "object": "model", "owned_by": "test"}]}
-        )
+        model = {"id": "stand-in", "object": "model", "owned_by": "test"}
+        if self.path.endswith("/muse-code/models"):
+            limit = {"context": 100000, "output": 4000}
+            model["metadata"] = {
+                "muse-code": {"release_date": "2026-01-01", "is_hidden": False, "limit": limit}
+            }
+        self._json({"object": "list", "data": [model]})
 
     def _json(self, doc, code=200):
         body = json.dumps(doc).encode()
@@ -95,8 +100,15 @@ class Handler(BaseHTTPRequestHandler):
             for c in m["content"]
             if isinstance(c, dict) and c.get("type") == "tool_result"
         )
-        tools = {}
+        tools, spaces = {}, {}
+        offered = list(doc.get("tools") or [])
         for t in doc.get("tools") or []:
+            if t.get("type") == "namespace":  # Muse Code
+                offered += t["tools"]
+                spaces.update({x["name"]: t["name"] for x in t["tools"]})
+        for t in offered:
+            if t.get("type") == "namespace":
+                continue
             f = t.get("function") or t
             if f.get("name"):
                 tools[f["name"]] = (f.get("parameters") or f.get("input_schema") or {}).get(
@@ -122,7 +134,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("content-type", "text/event-stream")
         self.end_headers()
-        (self._responses if responses else self._chat)(call)
+        if responses:
+            self._responses(call, spaces.get(call[0]) if call else None)
+        else:
+            self._chat(call)
 
     @staticmethod
     def _pick(names, tools):
@@ -140,6 +155,8 @@ class Handler(BaseHTTPRequestHandler):
             args = {"command": cmd}
             if "description" in tools[name]:
                 args["description"] = "run a command"
+            if "riskLevel" in tools[name]:
+                args.update(summary="run a command", riskLevel="low", timeout=60)
             return name, args
 
         def write(path, body):
@@ -162,10 +179,12 @@ class Handler(BaseHTTPRequestHandler):
             if name:
                 job, args = f"CASE child ROOT={root}", {}
                 for key, spec in tools[name].items():
-                    if key in ("instructions", "prompt", "task", "description"):
+                    if key in ("instructions", "prompt", "task", "objective", "description"):
                         args[key] = job
                     elif key == "subagent_type":
                         args[key] = (spec.get("enum") or ["general-purpose"])[0]
+                    elif key in ("command_id", "role"):  # Muse Code requires both
+                        args[key] = "child"
                 steps = [(name, args)]
         elif "CASE child" in ask:
             steps = [write(at("child.py"), "y = 2\n")]
@@ -290,7 +309,7 @@ class Handler(BaseHTTPRequestHandler):
         self._send({**base, "choices": [], "usage": self.USAGE})
         self._send(b"[DONE]")
 
-    def _responses(self, call):
+    def _responses(self, call, space=None):
         rid = "resp_" + uuid.uuid4().hex
         item = (
             {
@@ -300,6 +319,7 @@ class Handler(BaseHTTPRequestHandler):
                 "name": call[0],
                 "arguments": json.dumps(call[1]),
                 "status": "completed",
+                **({"namespace": space} if space else {}),
             }
             if call
             else {
@@ -323,7 +343,7 @@ class Handler(BaseHTTPRequestHandler):
         }
         usage = {
             "input_tokens": 100,
-            "input_tokens_details": {"cached_tokens": 0},
+            "input_tokens_details": {"cached_tokens": 40},
             "output_tokens": 10,
             "output_tokens_details": {"reasoning_tokens": 0},
             "total_tokens": 110,
@@ -419,7 +439,7 @@ def prepare(agent, out, port):
         k: v
         for k, v in os.environ.items()
         if not re.match(
-            r"OPENSHARD_|CLAUDE|GOOSE|GROK|PI_|DEEPAGENTS|LANGSMITH|XAI_|OPENAI_|ANTHROPIC_", k
+            r"OPENSHARD_|CLAUDE|GOOSE|GROK|PI_|DEEPAGENTS|LANGSMITH|XAI_|OPENAI_|ANTHROPIC_|FACTORY_|DROID_", k
         )
     }
     env.update(
@@ -537,6 +557,45 @@ def prepare(agent, out, port):
             "--shell-allow-list",
             "all",
         ]
+    elif agent == "droid":
+        (home / ".factory").mkdir()
+        model = {
+            "model": "stand-in",
+            "displayName": "stand-in",
+            "baseUrl": url,
+            "apiKey": "x",
+            "provider": "generic-chat-completion-api",
+            "maxOutputTokens": 4000,
+        }
+        (home / ".factory/settings.json").write_text(json.dumps({"customModels": [model]}))
+        cmd = lambda p: [
+            "droid",
+            "exec",
+            "--no-telemetry",
+            "--no-cloud-sync",
+            "--auto",
+            "medium",
+            "-m",
+            "custom:stand-in",
+            p,
+        ]
+    elif agent == "muse-code":
+        (home / ".config/muse").mkdir(parents=True)
+        (home / ".config/muse/settings.json").write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "provider": "meta",
+                    "model": "stand-in",
+                    "endpoint_transport": {"base_url": url, "auth": "bearer"},
+                    "telemetry": {"enabled": False},
+                }
+            )
+        )
+        (home / ".config/muse/auth.json").write_text(
+            json.dumps({"schema_version": 1, "providers": {"meta": {"api_key": "x"}}})
+        )
+        cmd = lambda p: ["muse", "exec", "--trust-workspace", "--approval-mode", "never", p]
     else:
         (home / ".grok").mkdir()
         (home / ".grok/config.toml").write_text(
@@ -709,7 +768,7 @@ def problems(r):
                 [c[1] for c in x["checks"]] == ["passed", "failed"], f"{step}: checks {x['checks']}"
             )
     check(
-        r["agent"] == "pi" or any("child.py" in x["files"] for x in r["sub"]),
+        r["agent"] in ("pi", "droid") or any("child.py" in x["files"] for x in r["sub"]),
         "sub-agent: child.py missing",
     )
     check(len(r["killed"]) == 1, f"killed: {len(r['killed'])} Receipts, wanted 1")

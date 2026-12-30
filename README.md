@@ -105,7 +105,7 @@ The gate uses the hosted dashboard, so it needs a Pro or Team plan. Setup takes 
 | Grok Build, desktop app (formerly Cursor) | Its own hooks, set up by `openshard setup` or `openshard capture install cursor` |
 | Grok Build, terminal | Its own hooks, set up by `openshard setup`; it asks you to trust the folder once |
 | Google Antigravity | Its own hooks, set up by `openshard setup` |
-| Goose, Pi, Deep Agents Code | Their own hooks, set up by `openshard setup` (Pi and Deep Agents ask you to trust the folder once) |
+| Goose, Pi, Deep Agents Code, Factory Droid, Muse Code | Their own hooks, set up by `openshard setup` (Pi, Deep Agents and Muse Code ask you to trust the folder once) |
 | Hermes Agent | Shell hooks, after a one-time approval in Hermes |
 | Claude chats that write code (desktop, web, phone) | [The Openshard plugin](docs/claude-plugin.md) for your Claude account |
 | Cloud agents (Claude Code on the web, Codex cloud, CI) | [Remote capture](docs/remote-capture.md) |

@@ -1,6 +1,6 @@
 name: Real agents
 
-# Runs the real Claude Code, Goose, Pi, Deep Agents Code and Grok Build on Linux,
+# Runs the real Claude Code, Goose, Pi, Deep Agents Code, Grok Build and Factory Droid on Linux,
 # Windows and macOS against a stand-in model (no account, no cost), and checks
 # their Receipts. Also upgrades from old releases and goes back. Run it by hand
 # before a release: see evals/real_agents/README.md.
@@ -43,7 +43,7 @@ jobs:
         env:
           GOOSE: ${{ matrix.goose }}
         run: |
-          npm install --global --silent @anthropic-ai/claude-code@latest @earendil-works/pi-coding-agent@1.12.0 @xai-official/grok@1.0.122
+          npm install --global --silent @anthropic-ai/claude-code@latest @earendil-works/pi-coding-agent@1.12.0 @xai-official/grok@1.0.122 droid@1.42.0
           # On Windows, Deep Agents Code 0.1.88 can't start without colorama and doesn't install it.
           uv tool install -q deepagents-code==0.1.88 --with colorama
           uv tool dir --bin >> "$GITHUB_PATH"
@@ -65,7 +65,7 @@ jobs:
       - name: Give each agent a job
         if: ${{ !cancelled() }}
         shell: bash
-        run: python evals/real_agents/agents_smoke.py claude goose pi deep-agents grok-build --out "$RUNNER_TEMP/agents"
+        run: python evals/real_agents/agents_smoke.py claude goose pi deep-agents grok-build droid --out "$RUNNER_TEMP/agents"
       - name: Show the logs of what failed
         if: failure()
         shell: bash

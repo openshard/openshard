@@ -3,13 +3,15 @@
 The Goose, Deep Agents Code and Pi documents below are cut down from what the
 real programs (1.64.0, 0.1.88, 1.12.0) sent in a session that wrote a file, ran
 a passing test and ran a failing command. The Devin ones follow its
-documentation: no real Devin has been tried.
+documentation: no real Devin has been tried. Factory Droid's and Muse Code's are
+from the real 1.42.0 and 1.5.5.
 """
 
 from __future__ import annotations
 
 import io
 import json
+import os
 import shutil
 import sqlite3
 import subprocess
@@ -24,8 +26,13 @@ from click.testing import CliRunner
 from openshard.adapters import agent_setup, session_usage
 from openshard.adapters import claude_capture_client as client
 from openshard.adapters import more_agent_hooks_install as install
+from openshard.adapters.claude_code_import import _list_untracked_files
 from openshard.adapters.claude_hooks import _transcript_cost, handle_hook
-from openshard.adapters.more_agent_hooks import extract_deep_agents_payload
+from openshard.adapters.more_agent_hooks import (
+    extract_deep_agents_payload,
+    extract_droid_payload,
+    extract_muse_code_payload,
+)
 from openshard.cli.main import cli
 from openshard.history.shard import derive_shard_identity
 from openshard.sync.envelope import build_envelope
@@ -33,12 +40,14 @@ from tests.capture_fixtures import _make_repo
 
 SECRET = "sk-proj-SECRETSECRET12345678901234567890abcdef"
 CHECK = "python3 -m pytest -q hello.py"
-AGENTS = ("goose", "deep_agents", "pi", "devin")
+AGENTS = ("goose", "deep_agents", "pi", "devin", "droid", "muse_code")
 
 
 @pytest.fixture
 def repo(tmp_path: Path, monkeypatch) -> Path:
     monkeypatch.setenv("GOOSE_PATH_ROOT", str(tmp_path / "goose"))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
     return _make_repo(tmp_path / "a repo")
 
 
@@ -99,6 +108,66 @@ def _pi(repo: Path) -> list[dict]:
     ]
 
 
+DROID_ID = "451a1e1a-d6ac-4ef9-bf85-6e17fa490270"
+
+
+def _droid(repo: Path) -> list[dict]:
+    """As the capture command sends them: the failing command comes from the transcript."""
+    base = {"session_id": DROID_ID, "cwd": str(repo), "permission_mode": "auto-medium"}
+    return [
+        {**base, "hook_event_name": "SessionStart", "source": "startup"},
+        {**base, "hook_event_name": "UserPromptSubmit", "prompt": f"add hello.py key={SECRET}"},
+        {**base, "hook_event_name": "PostToolUse", "tool_name": "Create",
+         "tool_input": {"file_path": str(repo / "hello.py"), "content": SECRET}, "tool_response": '{"success":true}'},
+        {**base, "hook_event_name": "PostToolUse", "tool_name": "Execute", "tool_input": {"command": CHECK},
+         "tool_response": f"{SECRET}\n[Process exited with code 0]"},
+        {**base, "hook_event_name": "PostToolUseFailure", "tool_name": "Execute", "tool_input": {"command": "ls /nope"},
+         "exit_code": 2},
+        {**base, "hook_event_name": "Stop", "session_kind": "user"},
+        {**base, "hook_event_name": "SessionEnd", "reason": "other"},
+    ]
+
+
+def _muse(repo: Path) -> list[dict]:
+    more = {"turn_id": "t1", "transcript_path": None, "model": "muse-1", "model_provider": "meta"}
+    documents = [{**d, **more} for d in _claude_shaped(
+        repo, sid="01a0ae0d-1cdf-7221-b5e5-96159c9a1ec0", shell="bash", write="write_file",
+        response=lambda code: json.dumps({"exit_code": code, "output": SECRET}))]
+    for d in documents:
+        if d["hook_event_name"] == "PostToolUseFailure":
+            d["error"] = d.pop("tool_response")  # a failed command's result comes under this name
+        elif d.get("tool_name") == "write_file":
+            path = d["tool_input"].pop("file_path")
+            d["tool_input"]["path"], d["tool_response"] = path, {"filePath": path, "structuredPatch": []}
+    reply = {**documents[0], "hook_event_name": "PostLLMCall", "request_id": "r1", "attempt": 1, "status": "completed",
+             "output_text_preview": SECRET,
+             "usage": {"input_tokens": 100, "output_tokens": 10, "cached_tokens": 40, "cache_write_tokens": 0,
+                       "cache_read_tokens": 40, "reasoning_tokens": 0}}
+    return [*documents[:3], reply, reply, *documents[3:]]  # the same reply, delivered twice
+
+
+def _droid_log(home: Path, *entries: dict, usage: dict | None = None) -> Path:
+    path = home / ".factory" / "sessions" / "-a-repo" / f"{DROID_ID}.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps({"type": "message", "timestamp": "2026-12-30T11:45:00.086Z", "message": m}) + "\n"
+                            for m in entries), encoding="utf-8")
+    if usage is not None:
+        path.with_suffix(".settings.json").write_text(json.dumps({"tokenUsage": {"byModel": usage}}), encoding="utf-8")
+    return path
+
+
+def _call(call_id: str, command: str) -> dict:
+    return {"role": "assistant", "content": [{"type": "tool_use", "id": call_id, "name": "Execute", "input": {"command": command}}]}
+
+
+def _said(call_id: str, text: str, error: bool = True) -> dict:
+    return {"role": "user", "content": [{"type": "tool_result", "tool_use_id": call_id, "is_error": error, "content": text}]}
+
+
+def _ran_hook(event: str) -> dict:
+    return {"role": "user", "content": [], "hookEventName": event}
+
+
 def _documents(agent: str, repo: Path) -> list[dict]:
     if agent == "goose":
         return _goose(repo)
@@ -107,6 +176,10 @@ def _documents(agent: str, repo: Path) -> list[dict]:
     if agent == "deep_agents":
         return _claude_shaped(repo, sid="dc-1", shell="Bash", write="Write", response=lambda code: {
             "status": "error" if code else "success", "content": SECRET, "artifact": {"exit_code": code}})
+    if agent == "droid":
+        return _droid(repo)
+    if agent == "muse_code":
+        return _muse(repo)
     return _claude_shaped(repo, sid="devin-1", shell="exec", write="write",
                           response=lambda code: {"success": code == 0, "output": SECRET, "error": None})
 
@@ -135,6 +208,7 @@ def test_a_session_becomes_one_receipt_under_the_agents_own_name(agent, repo):
 
 @pytest.mark.parametrize(("agent", "outcome"), [
     ("goose", "passed"), ("deep_agents", "passed"), ("pi", "passed"), ("devin", "unknown"),
+    ("droid", "passed"), ("muse_code", "passed"),
 ])
 def test_a_check_is_the_agents_word_and_only_with_an_exit_code(agent, outcome, repo):
     record = _drive(agent, repo, _documents(agent, repo))
@@ -182,7 +256,7 @@ def test_the_hosted_app_accepts_the_receipt_with_its_usage(agent, repo, tmp_path
     envelope = build_envelope(records[-1], len(records) - 1, core_version="0.0.0-test")
     jsonschema.validate(envelope, schema)
     assert SECRET not in json.dumps(envelope)
-    expected = {"goose": (60, 10, 0.001), "pi": (120, 20, 0.0002)}.get(agent, (None, None, None))
+    expected = {"goose": (60, 10, 0.001), "pi": (120, 20, 0.0002), "muse_code": (60, 10, None)}.get(agent, (None, None, None))
     sent = envelope["receipt"]
     assert (sent.get("tokens_input"), sent.get("tokens_output"), sent.get("cost_usd")) == expected
 
@@ -395,3 +469,121 @@ def test_grok_build_tokens_come_from_its_session_file(tmp_path, monkeypatch):
 def test_grok_price_only_when_no_request_can_be_a_long_one(prompt, model, price):
     row = {"input": prompt - 100_000, "output": 1_000, "cache_read": 100_000}
     assert _transcript_cost({"complete": True, "by_model": {model: row}}) == (price and pytest.approx(price))
+
+
+def test_droids_next_hook_reports_the_commands_that_failed_once(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    path = _droid_log(
+        home, _ran_hook("UserPromptSubmit"), _call("old", "false"), _said("old", "[Process exited with code 1]"),
+        _ran_hook("PostToolUse"), _call("a", CHECK), _said("a", f"{SECRET}\n[Process exited with code 1]"),
+        _ran_hook("PreToolUse"),  # somebody else's hook, which must not hide the failure before it
+        _call("b", "rm x"), _said("b", "The user refused"), _call("c", "true"), _said("c", "ok", error=False),
+    )
+    sent: list[dict] = []
+    monkeypatch.setattr(client, "_run_hook_raw", lambda raw, env, **kw: sent.append(json.loads(raw)) or "forwarded")
+    hook = {"hook_event_name": "Stop", "session_id": DROID_ID, "transcript_path": str(path), "cwd": "/w"}
+    env = {"OPENSHARD_HOME": str(tmp_path / "openshard")}
+    for _ in range(2):  # two hooks that end together see the same transcript
+        assert client.run_observing_hook("droid", io.BytesIO(json.dumps(hook).encode()), env=env) == ("forwarded", "{}")
+    assert [(d["hook_event_name"], (d.get("tool_input") or {}).get("command"), d.get("exit_code")) for d in sent] == [
+        ("PostToolUseFailure", CHECK, 1), ("PostToolUseFailure", "rm x", None), ("Stop", None, None), ("Stop", None, None),
+    ]
+    assert SECRET not in json.dumps(sent)
+
+
+def test_droid_reads_only_its_own_transcript(tmp_path, monkeypatch):
+    from openshard.adapters.droid import missed_failures
+
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    path = _droid_log(home, _call("a", "false"), _said("a", "[Process exited with code 1]"))
+    elsewhere = tmp_path / path.name
+    elsewhere.write_bytes(path.read_bytes())
+    hook = {"hook_event_name": "Stop", "session_id": DROID_ID}
+    assert len(missed_failures({**hook, "transcript_path": str(path)})) == 1
+    assert missed_failures({**hook, "transcript_path": str(elsewhere)}) == []
+    assert missed_failures({**hook, "transcript_path": str(path), "session_id": "another"}) == []
+
+
+def test_a_refused_droid_command_has_no_result():
+    refused = {"hook_event_name": "PostToolUseFailure", "session_id": DROID_ID, "tool_name": "Execute",
+               "tool_input": {"command": CHECK}, "exit_code": None}
+    assert extract_droid_payload(refused).command_outcome == "not_completed"
+    said_in_the_middle = {**refused, "hook_event_name": "PostToolUse", "tool_response": "[Process exited with code 0]\nmore"}
+    assert extract_droid_payload(said_in_the_middle).command_exit_code is None
+
+
+def _droid_model(**counts) -> dict:
+    return {"inputTokens": 0, "outputTokens": 0, "cacheReadTokens": 0, "cacheCreationTokens": 0, "modelCalls": 1, **counts}
+
+
+@pytest.mark.parametrize(("started", "expected"), [
+    ("2026-12-30T11:44:59Z", (64, 10, 40)),
+    ("2026-12-30T11:50:00Z", None),  # the session is older than the Receipt, so its totals can't be split
+])
+def test_droid_tokens_count_only_for_a_session_that_began_in_the_receipt(tmp_path, monkeypatch, started, expected):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    path = _droid_log(tmp_path, _call("a", "true"),
+                      usage={"m": _droid_model(inputTokens=64, outputTokens=10, cacheReadTokens=40)})
+    usage = session_usage.read_session_usage(
+        "droid", {"session_id": DROID_ID, "transcript_path": str(path), "started_at": started})
+    got = usage and tuple(usage["totals"][k] for k in ("input", "output", "cache_read"))
+    assert got == expected
+
+
+def test_a_droid_model_with_no_tokens_makes_the_total_incomplete(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    path = _droid_log(tmp_path, _call("a", "true"),
+                      usage={"mine": _droid_model(inputTokens=5, outputTokens=5), "factorys": _droid_model()})
+    usage = session_usage.read_session_usage("droid", {"session_id": DROID_ID, "transcript_path": str(path)})
+    assert usage["complete"] is False
+
+
+@pytest.mark.parametrize(("usage", "expected"), [
+    ({"input_tokens": 100, "cached_tokens": 40, "output_tokens": 10, "total_tokens": 110}, (60, 10, 40)),
+    ({"inputTokens": 100, "cachedTokens": 40, "outputTokens": 10, "totalTokens": 150}, (100, 10, 40)),
+    ({"input_tokens": 100, "output_tokens": 10}, (100, 10, None)),
+    ({"input_tokens": 100, "cached_tokens": 40, "output_tokens": 10}, None),  # inside or beside the input? unknown
+    ({}, None),
+])
+def test_muse_code_cached_tokens_are_never_counted_twice(usage, expected):
+    found = extract_muse_code_payload({"hook_event_name": "PostLLMCall", "session_id": "s-1", "request_id": "r", "usage": usage})
+    assert (found and (found.tokens_input, found.tokens_output, found.tokens_cache_read)) == expected
+
+
+def test_metas_own_service_counts_cached_tokens_inside_the_input():
+    found = extract_muse_code_payload({
+        "hook_event_name": "PostLLMCall", "session_id": "s-1", "request_id": "r", "model_provider": "meta",
+        "usage": {"input_tokens": 100, "cached_tokens": 40, "output_tokens": 10}})
+    assert (found.tokens_input, found.tokens_output, found.tokens_cache_read) == (60, 10, 40)
+
+
+def test_a_muse_code_command_that_was_refused_has_no_exit_code():
+    found = extract_muse_code_payload({
+        "hook_event_name": "PostToolUseFailure", "session_id": "s-1", "tool_name": "bash",
+        "tool_input": {"command": CHECK}, "error": "the sandbox could not start"})
+    assert found.command == CHECK and found.command_exit_code is None
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no read-only bit of this kind and Muse Code no such sandbox there")
+def test_a_sandboxs_placeholder_is_not_a_file_the_agent_made(repo):
+    (repo / ".envrc").touch(mode=0o444)
+    (repo / ".env.example").touch()  # empty, but an ordinary file
+    (repo / ".kept").write_text("x", encoding="utf-8")
+    (repo / ".kept").chmod(0o444)
+    found = _list_untracked_files(repo)
+    assert ".envrc" not in found and {".env.example", ".kept"} <= set(found)
+
+
+def test_each_agent_gets_only_the_events_it_knows(repo):
+    for agent, extra, missing in (("droid", None, "PostToolUseFailure"), ("devin", None, "PostToolUseFailure"),
+                                  ("muse_code", "PostLLMCall", None)):
+        agent_setup.install_agent(agent, repo_root=repo)
+        hooks = json.loads((repo / install.HOOK_FILES[agent].relpath).read_text(encoding="utf-8"))
+        hooks = hooks.get("hooks", hooks)
+        assert (extra is None or extra in hooks) and missing not in hooks

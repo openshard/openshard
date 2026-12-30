@@ -20,6 +20,7 @@ Design constraints:
 from __future__ import annotations
 
 import re
+import stat
 import subprocess
 from collections.abc import Collection
 from datetime import UTC, datetime
@@ -52,6 +53,22 @@ _STATUS_TO_CHANGE_TYPE: dict[str, str] = {
 _UNTRACKED_EXCLUDED_PREFIXES: tuple[str, ...] = (".openshard/", ".claude/")
 
 
+def _is_sandbox_placeholder(repo_path: Path, path: str) -> bool:
+    """Whether *path* only stands in for a file an agent's sandbox protects.
+
+    While a sandboxed command runs, Muse Code keeps empty read-only files such as
+    ``.envrc`` and ``.mcp.json`` at the top of the repository, and removes them when
+    it ends. Seen in that moment they look like files the agent created.
+    """
+    if not path.startswith(".") or "/" in path:
+        return False
+    try:
+        info = (repo_path / path).lstat()
+    except OSError:
+        return False
+    return stat.S_ISREG(info.st_mode) and info.st_size == 0 and not info.st_mode & 0o222
+
+
 def _list_untracked_files(repo_path: Path) -> list[str] | None:
     """Untracked, not-ignored file paths from ``git ls-files``; None on error. Never raises."""
     try:
@@ -81,6 +98,7 @@ def _list_untracked_files(repo_path: Path) -> list[str] | None:
         if path.strip()
         and not path.endswith("/")
         and not path.startswith(_UNTRACKED_EXCLUDED_PREFIXES)
+        and not _is_sandbox_placeholder(repo_path, path)
     ]
 
 

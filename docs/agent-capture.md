@@ -1,9 +1,9 @@
 # Agent capture
 
 Openshard records work from Claude Code, Codex, OpenCode, Google Antigravity,
-Grok Build (its desktop app and its terminal), Hermes Agent, Goose, Pi and
-Deep Agents Code. Devin can be tried, but has not been tested with a real Devin
-yet.
+Grok Build (its desktop app and its terminal), Hermes Agent, Goose, Pi,
+Deep Agents Code, Factory Droid and Muse Code. Devin can be tried, but has not
+been tested with a real Devin yet.
 
 **Cursor is now Grok Build.** On 30 November 2026 Cursor became the
 [Grok Build](https://grok.com/news/cursor-is-now-grok-build) desktop app, beside
@@ -22,8 +22,9 @@ Cursor hooks (command) ───────────────────
 Antigravity hooks (command) ─────────────────────┤
 Hermes shell hooks (command) ────────────────────┤
 Grok Build hooks (command) ──────────────────────┼──> local capture service (127.0.0.1, authenticated)
-Goose, Deep Agents Code, Devin hooks (command) ──┤        POST /hooks/{claude,codex,cursor,antigravity,hermes,grok-build,
-Pi extension (command) ──────────────────────────┤                    goose,deep-agents,pi,devin,opencode}
+Goose, Deep Agents Code, Devin,                  │
+Factory Droid, Muse Code hooks (command) ────────┤        POST /hooks/{claude,codex,cursor,antigravity,hermes,grok-build,
+Pi extension (command) ──────────────────────────┤                    goose,deep-agents,pi,devin,droid,muse-code,opencode}
 OpenCode plugin (fetch) ─────────────────────────┘
                                                                │  blocking path: authenticate -> validate -> translate -> reduce -> fsync queue -> 200
                                                                ▼  background: replay through the shared fold (undecodable lines quarantined)
@@ -340,6 +341,8 @@ the sync projection is unchanged apart from the `task_id` it already carries.
 | Deep Agents Code | `deep_agents_hooks` | Deep Agents Code (external) | `deep_agents` / LangChain | model from `SessionStart`; no token counts or price reach a hook or the session file |
 | Pi | `pi_extension` | Pi (external) | `pi` / — | model, provider, tokens and price Pi reports for each reply |
 | Devin (untested) | `devin_hooks` | Devin (external) | `devin` / Cognition | none documented |
+| Factory Droid | `droid_hooks` | Factory Droid (external) | `droid` / Factory | model and token counts from Droid's own session file, when the session began in this Receipt; no price from Droid; a list-rate estimate only for a model Openshard has a rate for |
+| Muse Code | `muse_code_hooks` | Muse Code (external) | `muse_code` / Meta | model and provider on every hook, token counts on `PostLLMCall`; no price |
 | Hermes Agent | `hermes_hooks` | Hermes Agent (external) | `hermes` / Nous Research | `model` and `provider` Hermes reports on its request hooks (`provider/model` slug), only when present; token counts as Hermes reports them; no cost |
 
 Every one of these is `origin = external_observed`, `capture_depth =
@@ -691,6 +694,8 @@ events, also what telemetry reports) is unchanged.
 | Deep Agents Code 0.1.88 | `PostToolUse` / `PostToolUseFailure` `Bash` | `tool_response.artifact.exit_code` | the same exit code on a failure | not read | `SessionStart` | exit code -> `passed` / `failed`; none -> `unknown` |
 | Pi 1.12.0 | `tool_result` `bash` | `structuredContent.exit_code` | the same exit code on a failure | not read | every event | exit code -> `passed` / `failed`; none -> `unknown` |
 | Devin (untested) | `PostToolUse` `exec` | `tool_response.success` only | no exit code documented | not read | none | `unknown` |
+| Factory Droid 1.42.0 | `PostToolUse` `Execute` | last line of `tool_response`, `[Process exited with code N]` | no hook runs for a failure: the next hook reads it from the transcript | transcript (failed calls only) and `<session>.settings.json` (usage) | session file | exit code -> `passed` / `failed`; refused or stopped -> `unknown` |
+| Muse Code | `PostToolUse` / `PostToolUseFailure` | `exit_code` in `tool_response`, or in `error` when it failed | not read | not read | every event | exit code -> `passed` / `failed`; none -> `unknown` |
 | Grok Bot (Cursor) | OTel shell action | none attributable: shell actions carry no exit code or output; the only shell status is a metric without correlation ids | none | none | none | unchanged: `unknown` (`outcome_not_observed`) |
 
 **Antigravity 2.0 specifically.** The current contract includes
@@ -1318,7 +1323,7 @@ Shard.
   `SessionEnd`, so they are read when the Receipt is written. Only turns that
   ended after the Receipt's work started are counted.
 
-## Goose, Deep Agents Code, Pi and Devin
+## Goose, Deep Agents Code, Pi, Devin, Factory Droid and Muse Code
 
 | Agent | Set up with | File in the repository | You also need to |
 |---|---|---|---|
@@ -1326,9 +1331,11 @@ Shard.
 | Deep Agents Code | `openshard capture install deep-agents` | `.deepagents/hooks.json` | trust the folder, or pass `--trust-project-hooks` with `dcode -n` |
 | Pi | `openshard capture install pi` | `.pi/extensions/openshard.js` | trust the folder, or pass `--approve` with `pi -p` |
 | Devin | `openshard capture install devin` | `.devin/hooks.v1.json` | see below |
+| Factory Droid | `openshard capture install droid` | `.factory/settings.local.json` | trust the folder if Droid asks |
+| Muse Code | `openshard capture install muse-code` | `.muse/hooks.json` | trust the folder, or pass `--trust-workspace` with `muse exec`; see below |
 
-`openshard setup` sets up the first three when it finds `goose`, `dcode` or `pi`
-on PATH. Each file is kept out of git, other hooks in it are left alone, and
+`openshard setup` sets up Goose, Deep Agents Code, Pi and Factory Droid when it
+finds `goose`, `dcode`, `pi` or `droid` on PATH. Each file is kept out of git, other hooks in it are left alone, and
 `openshard capture uninstall <agent>` removes only Openshard's part. None of
 them can stop or approve anything the agent does.
 
@@ -1342,6 +1349,23 @@ real paid model and their desktop apps. The tests are in `evals/real_agents/`.
 On Windows, Deep Agents Code 0.1.88 stops at start-up with "Unable to configure
 formatter" because it needs `colorama` and doesn't install it. Install it with
 `uv tool install deepagents-code --with colorama`.
+
+**Factory Droid** 1.42.0 was run for real on Linux with a stand-in model, through
+`droid exec`: files, a passing and a failing test, a killed session, and tokens.
+Not tested: its full-screen terminal, its sub-agents, a resumed session, Factory's
+own models, Windows and macOS. Droid runs no hook when a tool fails, so Openshard's
+next hook reads the failure from the session's transcript. If Droid is killed
+first, that failure is not recorded. Droid's token counts are running totals for
+the session, so a session that began before the Receipt shows none.
+
+**Muse Code** 1.5.5 was run for real on Linux with a stand-in model, through
+`muse exec`: files, a passing and a failing test, a sub-agent, a killed session, and
+tokens. Not tested: its full-screen terminal, a resumed session, Meta's own models,
+other model providers, Windows and macOS. Its token counts include the small helper
+agent Muse Code runs by itself after a turn. While a sandboxed command runs, Muse Code
+puts empty read-only files such as `.envrc` in the repository; Openshard leaves those
+out. This is Meta's coding agent. The Muse assistant app is a different product and
+has no hooks to record it with.
 
 **Devin is not tested.** `openshard capture install devin` follows Devin's
 hooks documentation, and `openshard setup` never does it for you. Devin also runs

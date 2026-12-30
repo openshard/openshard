@@ -108,6 +108,8 @@ AGENT_HOOK_PATHS: dict[str, str] = {
     "deep_agents": "/hooks/deep-agents",
     "pi": "/hooks/pi",
     "devin": "/hooks/devin",
+    "droid": "/hooks/droid",
+    "muse_code": "/hooks/muse-code",
 }
 # Cursor reads a hook's stdout as a *decision*. This is the one Cursor event
 # OpenShard subscribes to that is blocking, and the only reply it ever
@@ -1254,19 +1256,30 @@ def run_observing_hook(
     event_override: str | None = None,
     spawn: bool = True,
 ) -> tuple[str, str]:
-    """Console-script body for ``openshard hooks goose|deep-agents|pi|devin``: ``(outcome label, stdout reply)``.
+    """Console-script body for ``openshard hooks goose|deep-agents|pi|devin|droid|muse-code``: ``(outcome label, stdout reply)``.
 
     The same forward-or-fold path as every other agent. The reply is always
     the empty object, never a decision. Goose and Devin leave the folder out of
     some documents, so it is filled in here, the only place that knows it: the
-    capture service runs elsewhere. Never raises.
+    capture service runs elsewhere. Droid runs no hook for a tool that failed, so
+    its next hook sends that first. Never raises.
     """
     env = os.environ if env is None else env
     raw = _read_all(stream)
     try:
         if agent in ("goose", "devin"):
             raw = _with_folder(raw, env.get("DEVIN_PROJECT_DIR") if agent == "devin" else None)
-        label = _run_hook_raw(raw, env, event_override=event_override, agent=agent, spawn=spawn)
+        documents = [raw]
+        if agent == "droid":
+            from openshard.adapters.droid import with_missed_failures
+
+            try:
+                documents = with_missed_failures(raw, capture_home(env))
+            except OSError as exc:
+                note_trouble("capture", exc, env)
+        for document in documents[:-1]:
+            _run_hook_raw(document, env, event_override=None, agent=agent, spawn=spawn)
+        label = _run_hook_raw(documents[-1], env, event_override=event_override, agent=agent, spawn=spawn)
     except Exception as exc:
         note_trouble("capture", exc, env)
         label = "error"

@@ -40,7 +40,9 @@ from openshard.adapters.capture_agents import (
     AGENT_CLAUDE_CODE,
     AGENT_DEEP_AGENTS,
     AGENT_DEVIN,
+    AGENT_DROID,
     AGENT_GOOSE,
+    AGENT_MUSE_CODE,
     AGENT_PI,
 )
 from openshard.adapters.claude_hooks import _is_forbidden_capture_root
@@ -106,8 +108,8 @@ from openshard.adapters.hermes_hooks_install import (
 )
 from openshard.adapters.more_agent_hooks_install import (
     HOOK_FILES,
-    HOOK_SPECS,
     cli_name,
+    hook_specs,
     install_hooks,
     installed_hook_events,
     uninstall_hooks,
@@ -130,13 +132,13 @@ AGENT_HERMES = "hermes"
 AGENT_GROK_BUILD = "grok_build"
 SUPPORTED_AGENTS: tuple[str, ...] = (
     AGENT_CODEX, AGENT_OPENCODE, AGENT_CURSOR, AGENT_ANTIGRAVITY, AGENT_HERMES, AGENT_GROK_BUILD,
-    AGENT_GOOSE, AGENT_DEEP_AGENTS, AGENT_PI, AGENT_DEVIN,
+    AGENT_GOOSE, AGENT_DEEP_AGENTS, AGENT_PI, AGENT_DEVIN, AGENT_DROID, AGENT_MUSE_CODE,
 )
 # Agents ``openshard setup`` never configures on its own: their hooks live in a
 # user-global file (Hermes: ``~/.hermes/config.yaml``), which is a bigger change
 # than a repo-local file, so it happens only on an explicit
-# ``openshard capture install <agent>``. Devin is here because its integration
-# follows Devin's documentation and has not been tried with a real Devin yet.
+# ``openshard capture install <agent>``. Devin is here because its
+# integration follows Devin's documentation and has not been tried for real yet.
 EXPLICIT_INSTALL_ONLY: frozenset[str] = frozenset({AGENT_HERMES, AGENT_DEVIN})
 
 # Executables that mean "this agent is installed", first found wins. Cursor
@@ -158,13 +160,15 @@ _CLI_NAMES: dict[str, tuple[str, ...]] = {
     AGENT_DEEP_AGENTS: ("dcode", "deepagents-code"),
     AGENT_PI: ("pi",),
     AGENT_DEVIN: ("devin",),
+    AGENT_DROID: ("droid",),
+    AGENT_MUSE_CODE: ("muse",),
 }
 _LABELS: dict[str, str] = {
     AGENT_CLAUDE_CODE: "Claude Code",
     AGENT_CODEX: "Codex", AGENT_OPENCODE: "OpenCode", AGENT_CURSOR: "Grok Build desktop app (formerly Cursor)",
     AGENT_ANTIGRAVITY: "Google Antigravity", AGENT_GROK_BUILD: "Grok Build",
     AGENT_HERMES: "Hermes Agent", AGENT_GOOSE: "Goose", AGENT_DEEP_AGENTS: "Deep Agents Code",
-    AGENT_PI: "Pi", AGENT_DEVIN: "Devin",
+    AGENT_PI: "Pi", AGENT_DEVIN: "Devin", AGENT_DROID: "Factory Droid", AGENT_MUSE_CODE: "Muse Code",
 }
 _INSTALL_GUIDANCE: dict[str, str] = {
     AGENT_CODEX: "npm install -g @openai/codex",
@@ -177,6 +181,8 @@ _INSTALL_GUIDANCE: dict[str, str] = {
     AGENT_DEEP_AGENTS: "pip install deepagents-code",
     AGENT_PI: "npm install -g @earendil-works/pi-coding-agent",
     AGENT_DEVIN: "install Devin's `devin` CLI",
+    AGENT_DROID: "npm install -g droid",
+    AGENT_MUSE_CODE: "install Muse Code (the `muse` CLI)",
 }
 # Agents whose "not found" message is not "install it": Cursor may well be
 # installed without its shell command on PATH.
@@ -782,7 +788,7 @@ def detect_hooks_integration(agent: str, repo_root: Path | None) -> AgentIntegra
     """Read-only snapshot of a ``more_agent_hooks_install`` agent (Goose, Deep Agents Code, Pi, Devin)."""
     available, path = detect_agent_cli(agent)
     rel = HOOK_FILES[agent].relpath.as_posix()
-    events = [spec.event for spec in HOOK_SPECS]
+    events = [spec.event for spec in hook_specs(agent)]
     if repo_root is None:
         return AgentIntegrationStatus(agent, available, path, None, "absent", "Not checked (no repository).", rel,
                                       events_missing=events)

@@ -23,6 +23,8 @@ _EXECUTOR_AGENTS: dict[str, str] = {
     "deep_agents_hooks": "deep_agents",
     "pi_extension": "pi",
     "devin_hooks": "devin",
+    "droid_hooks": "droid",
+    "muse_code_hooks": "muse_code",
     "hermes_hooks": "hermes",
     "grok_bot_otel": "grok_bot",
     "grok_bot_report": "grok_bot",
