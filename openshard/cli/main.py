@@ -674,7 +674,7 @@ def _render_log_entry(
         _cmp = compute_baseline_comparison(_pt, _ct, actual_cost=cost)
         if _cmp is not None:
             click.echo("\nCOST COMPARISON")
-            click.echo(f"  OpenShard selected: {_shard.model_display}")
+            click.echo(f"  Openshard selected: {_shard.model_display}")
             click.echo(f"  Run cost: ${_cmp['actual_cost_usd']:.4f}")
             _rows = format_concise_comparison_lines(_pt, _ct, _cmp["actual_cost_usd"])
             if _rows:
@@ -694,7 +694,7 @@ def _render_log_entry(
         _cmp = compute_baseline_comparison(_pt, _ct, actual_cost=cost)
         if _cmp is not None:
             click.echo("\nCost comparison")
-            click.echo(f"  OpenShard: ${_cmp['actual_cost_usd']:.4f}")
+            click.echo(f"  Openshard: ${_cmp['actual_cost_usd']:.4f}")
             _rows = format_full_comparison_lines(_pt, _ct, _cmp["actual_cost_usd"])
             if _rows:
                 click.echo("")
@@ -735,7 +735,7 @@ def last(more: bool, full: bool, as_json: bool):
             return
         index, entry = latest
         # Verification v2: the latest ``openshard verify`` attestation
-        # (sidecar, OpenShard-executed); None when never re-verified. It is
+        # (sidecar, Openshard-executed); None when never re-verified. It is
         # carried on the receipt so trust, proof and quality all read it.
         _post = _post_session_verification_for(entry, log_path)
         _usage_atts = _usage_attestations_for(entry, log_path)
@@ -895,11 +895,11 @@ def _select_entry(runs_path: Path, ref: str | None) -> dict | None:
 def verify(receipt_ref: str | None, from_observed: bool, approve: bool, dry_run: bool, timeout: float,
            as_json: bool, strict: bool, from_ci: bool, compare_base: str | None = None,
            commit_ref: str | None = None, unattended: bool = False, snapshot: bool = False) -> None:
-    """Re-run approved checks and record the outcome OpenShard itself observed.
+    """Re-run approved checks and record the outcome Openshard itself observed.
 
     Picks the repository's verification contract (``verification_commands``
     in .openshard/config.yml), else its detected test command, plus -- with
-    --from-observed -- the check commands the agent ran. OpenShard runs them
+    --from-observed -- the check commands the agent ran. Openshard runs them
     (never through a shell), reads each exit code, and appends an attestation
     to .openshard/verifications.jsonl linked to the receipt: evidence
     ``directly_observed``, bound to the commit only when the working tree is
@@ -909,7 +909,7 @@ def verify(receipt_ref: str | None, from_observed: bool, approve: bool, dry_run:
     1: a check failed; 2: not verified, so a check could not run or the
     result needs review), for scripts and CI.
 
-    With --ci nothing runs locally. OpenShard asks GitHub for the check runs
+    With --ci nothing runs locally. Openshard asks GitHub for the check runs
     of the one commit it can tie to this Shard (the commit a clean re-run was
     bound to, else a clean HEAD that descends from the session's start
     commit) and appends the verdict as ``independently_verified`` evidence.
@@ -1089,7 +1089,7 @@ def _utc_stamp() -> str:
 def history_cmd(limit: int, repo_filter: str | None, as_json: bool) -> None:
     """List recent work: a compact, newest-first view of this repository's Shards.
 
-    Each row shows when, which agent, the status OpenShard can truthfully
+    Each row shows when, which agent, the status Openshard can truthfully
     claim (a completed Claude Code turn is not a verified result), the check
     summary, the estimated cost, and how many attempts the Shard has had.
     Local history only; works from any subdirectory of the repository.
@@ -1138,7 +1138,7 @@ def history_cmd(limit: int, repo_filter: str | None, as_json: bool) -> None:
 @click.option("--json", "as_json", is_flag=True, default=False, help="Machine-readable output.")
 @_telemetry_command("context")
 def context_cmd(task: tuple[str, ...], limit: int | None, repo_filter: str | None, as_text: bool, as_json: bool) -> None:
-    """Show what OpenShard would surface to an agent for TASK, and why.
+    """Show what Openshard would surface to an agent for TASK, and why.
 
     This is the same relevant_context the local MCP server exposes: prior
     Shards ranked by deterministic keyword overlap, each with the signals
@@ -1630,7 +1630,7 @@ def pr_group(ctx: click.Context) -> None:
 @click.option("--github-output", "github_output", is_flag=True, default=False,
               help="Write safe key=value outputs to $GITHUB_OUTPUT (GitHub Actions).")
 def pr_comment(output: str | None, as_json: bool, github_step_summary: bool, github_output: bool) -> None:
-    """Generate a GitHub-ready PR comment from the latest OpenShard run.
+    """Generate a GitHub-ready PR comment from the latest Openshard run.
 
     The --github-step-summary and --github-output flags write to the files
     referenced by $GITHUB_STEP_SUMMARY and $GITHUB_OUTPUT. This is a local,
@@ -1650,7 +1650,7 @@ def pr_comment(output: str | None, as_json: bool, github_step_summary: bool, git
             )
         if github_step_summary:
             ss_available, ss_written = _write_github_step_summary(
-                "## OpenShard\n\nNo OpenShard run found. Run an OpenShard task first."
+                "## Openshard\n\nNo Openshard run found. Run an Openshard task first."
             )
         if as_json:
             body: dict = {"summary": None}
@@ -1662,7 +1662,7 @@ def pr_comment(output: str | None, as_json: bool, github_step_summary: bool, git
                 body["github_output_written"] = go_written
             click.echo(json.dumps(_machine_envelope("pr comment", "not_found", **body), indent=2))
         else:
-            click.echo("No run history found. Run an OpenShard task first.")
+            click.echo("No run history found. Run an Openshard task first.")
             _warn_missing_github_env(github_step_summary, ss_available, github_output, go_available)
         return
 
@@ -1732,7 +1732,7 @@ def pr_comment(output: str | None, as_json: bool, github_step_summary: bool, git
 @cli.group("ci", invoke_without_command=True)
 @click.pass_context
 def ci_group(ctx: click.Context) -> None:
-    """CI policy checks over the latest OpenShard run receipt."""
+    """CI policy checks over the latest Openshard run receipt."""
     if ctx.invoked_subcommand is None:
         click.echo(ctx.get_help())
 
@@ -1747,7 +1747,7 @@ def ci_group(ctx: click.Context) -> None:
 def ci_check(as_json: bool, strict: bool, github_output: bool) -> None:
     """Evaluate the latest Shard receipt and return a CI verdict.
 
-    Local, deterministic, receipt-based: reduces the most recent OpenShard run
+    Local, deterministic, receipt-based: reduces the most recent Openshard run
     to pass / warn / fail / skip. No GitHub API, no gh, no network, no auth.
     Exit code is 1 only for fail (and for warnings under --strict); otherwise 0.
     """
@@ -1758,7 +1758,7 @@ def ci_check(as_json: bool, strict: bool, github_output: bool) -> None:
     latest = _load_latest_run(log_path)
 
     if latest is None:
-        reasons = ["No OpenShard run found to evaluate."]
+        reasons = ["No Openshard run found to evaluate."]
         if as_json:
             body: dict = {
                 "exit_code": 0,
@@ -1775,7 +1775,7 @@ def ci_check(as_json: bool, strict: bool, github_output: bool) -> None:
                 body["github_output_written"] = go_written
             click.echo(json.dumps(_machine_envelope("ci check", "skip", **body), indent=2))
         else:
-            click.echo("OpenShard CI Check: skip")
+            click.echo("Openshard CI Check: skip")
             for reason in reasons:
                 click.echo(f"  - {reason}")
             if github_output:
@@ -1815,7 +1815,7 @@ def ci_check(as_json: bool, strict: bool, github_output: bool) -> None:
         click.echo(json.dumps(payload, indent=2))
         sys.exit(result.exit_code)
 
-    click.echo(f"OpenShard CI Check: {result.status}")
+    click.echo(f"Openshard CI Check: {result.status}")
     for reason in result.reasons:
         click.echo(f"  - {reason}")
     for warning in result.warnings:
@@ -2016,7 +2016,7 @@ def adapters_doctor() -> None:
     """Check external adapter availability and show setup guidance."""
     from openshard.adapters.opencode_detect import detect_opencode
 
-    click.echo("\nOpenShard Adapter Doctor\n")
+    click.echo("\nOpenshard Adapter Doctor\n")
     click.echo("OpenCode")
     avail = detect_opencode()
     if avail.available:

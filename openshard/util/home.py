@@ -1,4 +1,4 @@
-"""The user-global OpenShard home directory (``~/.openshard`` by default).
+"""The user-global Openshard home directory (``~/.openshard`` by default).
 
 One resolver for every user-global file: the capture service's state,
 log, start lock and token, telemetry state and queue, and the model /
@@ -18,7 +18,7 @@ _DEFAULT_DIRNAME = ".openshard"
 
 
 def openshard_home(env: dict | os._Environ | None = None) -> str:
-    """Return the OpenShard home directory as a string.
+    """Return the Openshard home directory as a string.
 
     ``OPENSHARD_HOME`` (non-blank) wins; otherwise ``~/.openshard``. Read on
     every call so a caller that passes its own *env* mapping sees exactly

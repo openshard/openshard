@@ -74,7 +74,7 @@ def _claude_config_dir(tmp_path: Path, monkeypatch) -> Path:
 
 @pytest.fixture
 def vm_home(tmp_path: Path, monkeypatch) -> Path:
-    """An ephemeral runtime's OpenShard home, attached to a remote capture (no network, no flusher)."""
+    """An ephemeral runtime's Openshard home, attached to a remote capture (no network, no flusher)."""
     home = tmp_path / "vm-home"
     monkeypatch.setenv("OPENSHARD_HOME", str(home))
     monkeypatch.setenv("OPENSHARD_REMOTE_NO_SPAWN", "1")
@@ -514,7 +514,7 @@ class TestPrivacy:
 
         surfaces: dict[str, str] = {
             "journal": json.dumps(_journal()),
-            "vm-home": _all_text(vm_home),  # the spool, its state and everything else in the VM's OpenShard home
+            "vm-home": _all_text(vm_home),  # the spool, its state and everything else in the VM's Openshard home
             "repo/.openshard": _all_text(repo / ".openshard"),
             "telemetry": json.dumps(telemetry_queue.peek(limit=500)),
         }

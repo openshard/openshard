@@ -11,7 +11,7 @@ from openshard.cli.shared import _locate_history, _machine_envelope, _telemetry_
 
 @click.group("sync")
 def sync_group() -> None:
-    """Hosted Receipt history: sync this repository's Receipts to an OpenShard Platform organisation.
+    """Hosted Receipt history: sync this repository's Receipts to an Openshard Platform organisation.
 
     The canonical Receipt stays in .openshard/runs.jsonl. `sync` sends a
     copy of the same privacy-bounded machine receipt that `openshard history

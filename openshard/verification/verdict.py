@@ -3,7 +3,7 @@
 Nothing runs here. The verdict reads the evidence already recorded and the
 one interpretation every other surface uses (``history/verification_truth``):
 
-* ``verified`` (exit 0) -- an outcome OpenShard or CI observed passed
+* ``verified`` (exit 0) -- an outcome Openshard or CI observed passed
   (``verified_passed``).
 * ``failed`` (exit 1) -- the current outcome is a failure. ``authority`` says
   who reported it; an agent's own report of a failure counts as a failure.

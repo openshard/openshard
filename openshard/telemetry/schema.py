@@ -30,7 +30,7 @@ from openshard.safety.sanitize import looks_like_secret
 
 SCHEMA_VERSION = 1
 
-CONSENT_IMPROVE = "improve"  # the "Help improve OpenShard" control (v1)
+CONSENT_IMPROVE = "improve"  # the "Help improve Openshard" control (v1)
 CONSENT_RICHER = "richer"  # reserved: "Share richer development data" (not implemented)
 CONSENT_LEVELS: frozenset[str] = frozenset({CONSENT_IMPROVE, CONSENT_RICHER})
 

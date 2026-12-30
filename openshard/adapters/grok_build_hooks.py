@@ -1,4 +1,4 @@
-"""Grok Build hook payload translation for OpenShard capture (unreleased).
+"""Grok Build hook payload translation for Openshard capture (unreleased).
 
 Grok Build (xAI's terminal coding agent, the ``grok`` CLI) has its own
 native hook system, documented at ``docs.x.ai/build/features/hooks``. It is
@@ -12,9 +12,9 @@ only Grok's own vocabulary, never Claude's snake_case one, and stamps every
 payload ``agent="grok_build"`` so a Grok Build session is never recorded as
 a Claude Code one.
 
-Grok Build supports ``command`` and ``http`` handlers. OpenShard installs
+Grok Build supports ``command`` and ``http`` handlers. Openshard installs
 ``command`` handlers: the ``http`` type is documented only as "POST the
-event to a url" with no header or authentication contract, and OpenShard's
+event to a url" with no header or authentication contract, and Openshard's
 capture service requires a bearer token on every request. A command hook
 (``openshard hooks grok-build``) hands the raw document to the local capture
 service over authenticated loopback
@@ -109,7 +109,7 @@ signal**; ``PostToolUseFailure`` -> ``PostToolUseFailure`` (a failed call);
 ``SessionEnd``.
 
 Not subscribed, on purpose: ``PreToolUse`` is Grok's only blocking event
-(a deny decision or exit code 2 stops the tool) and OpenShard records, it
+(a deny decision or exit code 2 stops the tool) and Openshard records, it
 does not gate; it adds no fact ``PostToolUse`` / ``PermissionDenied`` do not
 carry. ``SubagentStart`` / ``SubagentStop`` (a subagent's id and type only;
 its own events are ignored, see above), ``Notification``, ``PreCompact`` and
@@ -248,7 +248,7 @@ def extract_grok_build_payload(
 ) -> HookPayload | None:
     """Pick the supported fields out of a decoded Grok Build hook document.
 
-    Returns ``None`` for an event OpenShard does not subscribe to. Unknown
+    Returns ``None`` for an event Openshard does not subscribe to. Unknown
     keys are ignored and malformed shapes under-report (a tool record with
     no path or command), never raise. Never attaches a tool success signal;
     a shell command carries only the exit code Grok reported for it.

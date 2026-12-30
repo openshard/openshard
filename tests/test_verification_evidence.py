@@ -249,7 +249,7 @@ class TestCapturePaths:
         entry = _runs(repo)[-1]
         block = entry["verification"]
         assert block["status"] == "unknown"
-        # OpenShard saw the invocation itself; only the outcome is missing.
+        # Openshard saw the invocation itself; only the outcome is missing.
         assert block["source"] == "directly_observed" and block["observation_mode"] == "hook_tool_event"
         assert "outcome_not_observed" in block["incomplete_reasons"]
         assert "outcome not observed" in block["reason"]

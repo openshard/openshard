@@ -4,7 +4,7 @@ An external agent's Receipt records what was known when the session ended
 (often only the agent's own account). These tests pin the path from there to
 a green state that is honest about its source:
 
-    agent reports -> OpenShard re-runs the checks -> CI reports on the exact commit
+    agent reports -> Openshard re-runs the checks -> CI reports on the exact commit
 
 and the rules that keep it truthful: the stored Receipt is never rewritten,
 weak evidence is never promoted, a failure is never hidden by a pass, CI
@@ -133,7 +133,7 @@ class TestSessionRecordAlone:
         assert view["verification"]["headline"] == "Passed"  # ordinary case: a claim
         assert view["verification"]["confirmed_pass"] is False
         assert view["evidence"]["source"] == "agent_reported"
-        assert "not verified by OpenShard" in view["evidence"]["label"]
+        assert "not verified by Openshard" in view["evidence"]["label"]
         # Nothing that scores or gates treats the claim as a pass.
         assert truth.effective_status == "unknown" and truth.basis == BASIS_SESSION
         assert view["work"]["state"] == (WORK_COMPLETED if receipt_scope == "session" else WORK_TURN_COMPLETED)
@@ -326,7 +326,7 @@ class TestSessionFinalisation:
         assert view["capture"]["label"] == "Partial"
         assert view["verification"]["headline"] == "PASSED" and view["verification"]["confirmed_pass"] is True
         assert view["verification"]["counts_label"] == "3/3 passed"
-        assert view["evidence"]["label"] == "OpenShard verified" and view["evidence"]["artifact_sha"] == SHA_A
+        assert view["evidence"]["label"] == "Openshard verified" and view["evidence"]["artifact_sha"] == SHA_A
 
     def test_partial_capture_with_a_failed_rerun_is_failed(self, repo):
         _claude_session(repo, ("PostToolUse", _bash("pytest -q")), end=False)

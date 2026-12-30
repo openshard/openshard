@@ -1,4 +1,4 @@
-"""``openshard import``: Receipts for runs OpenShard did not control.
+"""``openshard import``: Receipts for runs Openshard did not control.
 
 ``import claude`` records a Claude Code session from a task description and
 the repository's git state; ``import claude-transcript`` reconstructs one from
@@ -15,7 +15,7 @@ import click
 
 @click.group("import")
 def import_group() -> None:
-    """Import an external AI coding session as an OpenShard receipt."""
+    """Import an external AI coding session as an Openshard receipt."""
 
 
 @import_group.command("claude")
@@ -69,10 +69,10 @@ def import_claude(
     task_id: str | None,
     base_ref: str | None,
 ) -> None:
-    """Import a Claude Code session as an OpenShard receipt.
+    """Import a Claude Code session as an Openshard receipt.
 
     Creates a Shard from the task description and current git state.
-    OpenShard did not control this run: verification, cost, and model
+    Openshard did not control this run: verification, cost, and model
     details are not recorded unless explicitly provided.
     """
     from openshard.adapters.claude_code_import import (
@@ -137,7 +137,7 @@ def import_claude(
 
     if not as_json:
         click.echo(f"Imported Claude Code receipt. Shard: {entry.get('shard_id')}")
-        click.echo("OpenShard did not control this run.")
+        click.echo("Openshard did not control this run.")
         from openshard.adapters.temporary_machine import echo_warning
 
         echo_warning(click.echo)

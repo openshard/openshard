@@ -1,6 +1,6 @@
 """Safe, observational ``git`` subprocess helper.
 
-Every OpenShard git call is a local read with a short timeout that must
+Every Openshard git call is a local read with a short timeout that must
 never raise into the caller (a hook, the capture-service worker, a repo
 scan). This module is that one call site.
 """
@@ -19,10 +19,10 @@ DEFAULT_TIMEOUT_SECONDS = 5.0
 
 # Global git options for every observational call. ``--no-optional-locks``
 # (git >= 2.15) stops ``status`` / ``diff`` from writing a refreshed index,
-# so OpenShard never holds ``.git/index.lock`` against the agent it observes.
+# so Openshard never holds ``.git/index.lock`` against the agent it observes.
 GIT_OBSERVE_FLAGS: tuple[str, ...] = ("--no-optional-locks",)
 
-# These git calls can run from OpenShard's background capture-service worker
+# These git calls can run from Openshard's background capture-service worker
 # (adapters/claude_capture_service.py), a process that may itself have no
 # console (e.g. spawned with CREATE_NO_WINDOW). Without this flag, such a
 # console-less parent causes Windows to allocate a brand-new visible console

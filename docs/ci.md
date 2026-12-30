@@ -1,6 +1,6 @@
 # CI: Fast PR Gate and Full Main Validation
 
-OpenShard's CI is tiered. Pull requests get the fastest run that still
+Openshard's CI is tiered. Pull requests get the fastest run that still
 proves enough to merge safely; `main` and releases get everything.
 
 | Tier | Workflow | Runs on | What it proves |

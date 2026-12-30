@@ -1,7 +1,7 @@
 """Local GitHub PR comment generator.
 
 Builds a safe, deterministic GitHub markdown comment from the latest
-OpenShard run entry and ShardReceipt.
+Openshard run entry and ShardReceipt.
 
 No network calls. No GitHub API. No gh CLI. No shell execution.
 No provider calls. No raw prompts, raw outputs, raw file contents,
@@ -61,7 +61,7 @@ class PRCommentSummary:
 
     enabled: bool = True
     source: str = "github_pr_comment_v1"
-    title: str = "OpenShard Run Summary"
+    title: str = "Openshard Run Summary"
     run_status: str = ""
     risk: str = ""
     files_changed: int = 0
@@ -403,7 +403,7 @@ def render_pr_comment(summary: PRCommentSummary) -> str:
 
     if summary.osn_sections or summary.evidence:
         lines.append("")
-        lines.append("### What OpenShard checked")
+        lines.append("### What Openshard checked")
         lines.append("- Shard receipt recorded")
         for section in summary.osn_sections:
             lines.append(f"- {section} present")
@@ -432,6 +432,6 @@ def render_pr_comment(summary: PRCommentSummary) -> str:
 
     lines.append("")
     lines.append("---")
-    lines.append("Generated locally by OpenShard. Advisory only.")
+    lines.append("Generated locally by Openshard. Advisory only.")
 
     return "\n".join(lines)

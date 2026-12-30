@@ -316,7 +316,7 @@ class TestCanonicalRecord:
         assert d.action == "permission denied: run_terminal_command" and d.status == "failed"
         assert d.evidence == "agent_reported" and d.target is None
         assert "rm -rf" not in json.dumps(_lines(repo)[0])  # the denied command text is never kept
-        # OpenShard did not make a policy decision, so the receipt claims no approval fact.
+        # Openshard did not make a policy decision, so the receipt claims no approval fact.
         receipt = build_shard_receipt(_lines(repo)[0])
         assert receipt.approval == "Not recorded" and receipt.approval_required is False
 
@@ -992,7 +992,7 @@ class TestObservedRealPayloads:
         self._apply(repo, _real_session(repo))
         (entry,) = _lines(repo)
         # Verification v2: toolResult.exit_code is Grok's report of the command's
-        # exit status -> agent_reported; the legacy OpenShard-run boolean stays None.
+        # exit status -> agent_reported; the legacy Openshard-run boolean stays None.
         assert entry["verification_attempted"] is True and entry["verification_passed"] is None
         block = entry["verification"]
         assert block["status"] == "passed" and block["source"] == "agent_reported"

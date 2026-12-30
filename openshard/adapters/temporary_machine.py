@@ -3,7 +3,7 @@
 A cloud agent's machine (Claude Code on the web, Replicas, E2B) is thrown away
 when the session ends, and every Receipt in its ``.openshard/`` goes with it.
 Remote capture or a Platform connection sends evidence off the machine; when
-neither is configured, OpenShard says so plainly instead of saving quietly.
+neither is configured, Openshard says so plainly instead of saving quietly.
 
 This only reads the sandbox's own marker variable and whether a remote
 attachment or Platform connection is configured (no file is parsed, nothing

@@ -27,7 +27,7 @@ Verdicts:
 * ``could_not_run`` -- a run was blocked, needs approval, timed out, or a
   copy of a commit could not be made.
 
-Only what OpenShard observed decides the verdict: the exit codes and, on the
+Only what Openshard observed decides the verdict: the exit codes and, on the
 bad commit, the report pytest itself writes. Other test tools have no such
 report here, so for them a crash still counts as a failure and the result
 says so. Nothing is installed; JavaScript dependencies are linked offline the same way as

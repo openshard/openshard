@@ -275,7 +275,7 @@ class TestOtelIngest:
         assert "Grok Bot (external)" in text
         assert "Directly observed (by Cursor Action Recording)" in text
         assert "Not observable" in text
-        assert "OpenShard did not execute or verify" in text
+        assert "Openshard did not execute or verify" in text
         assert all(e.evidence == "directly_observed" for e in events_from_entry(entry))
 
     def test_unobservable_files_stay_unknown_on_proof_and_pr_comment(

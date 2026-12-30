@@ -197,7 +197,7 @@ def _io_floor(directory: Path, samples: int = 10) -> float:
 
     Mirrors ``apply_status_payload``: touch a sidecar lock file, write a small
     JSON blob to a temp file with fsync, rename it into place and read it
-    back. No OpenShard code runs, so this is the machine's floor for that
+    back. No Openshard code runs, so this is the machine's floor for that
     work and the only honest unit for a latency budget on a shared runner.
     """
     directory.mkdir(parents=True, exist_ok=True)
@@ -525,7 +525,7 @@ class TestLifecycle:
         entry = _session(repo)
         # _session() runs "python -m pytest -q" (command_kind "test"), which
         # is honestly reported as *attempted* -- but its outcome is never
-        # fabricated: OpenShard did not read the command's stdout/exit code.
+        # fabricated: Openshard did not read the command's stdout/exit code.
         assert entry["verification_attempted"] is True
         assert entry["verification_passed"] is None
         assert _events(entry, EVENT_VERIFICATION_PASSED) == []
@@ -716,7 +716,7 @@ class TestEvidence:
         assert receipt.shard.capture_depth == CAPTURE_PARTIAL
         # _session() runs a "python -m pytest -q" Bash call (command_kind
         # "test") that reaches PostToolUse: Claude Code reports it succeeded.
-        # That is the agent's report -- OpenShard never ran it or read stdout.
+        # That is the agent's report -- Openshard never ran it or read stdout.
         assert receipt.status == "Passed"
         assert receipt.verification["source"] == "agent_reported"
         assert receipt.verification["observation_mode"] == "hook_tool_event"
@@ -869,7 +869,7 @@ class TestFiles:
         assert "path_dropped" not in edit_ev["metadata"]
         # The pytest command's outcome is only what Claude Code reported (a
         # foreground PostToolUse = succeeded): agent_reported, and the legacy
-        # verification_passed boolean (OpenShard-run semantics) stays None.
+        # verification_passed boolean (Openshard-run semantics) stays None.
         assert entry["verification_attempted"] is True
         assert entry["verification_passed"] is None
         receipt = build_shard_receipt(entry)

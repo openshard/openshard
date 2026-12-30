@@ -23,14 +23,14 @@ This module replaces that flattening with one explicit evidence object:
     and others do not (and none failed).
 ``source``
     Who vouches for the outcome, weakest to strongest:
-    ``agent_reported`` (a claim made by the agent that OpenShard did not
+    ``agent_reported`` (a claim made by the agent that Openshard did not
     independently observe, e.g. a stated result or the agent's own "tool
-    failed" signal), ``directly_observed`` (OpenShard itself saw the evidence:
+    failed" signal), ``directly_observed`` (Openshard itself saw the evidence:
     it ran the check and read its exit code, or a hook event it received
     shows the check command was invoked -- then with status ``unknown`` and
     ``outcome_not_observed`` when no outcome was seen), ``git_verified`` (bound to a commit git confirmed),
     ``independently_verified`` (a CI or other system independent of the
-    agent and of OpenShard). ``None`` when nobody observed anything.
+    agent and of Openshard). ``None`` when nobody observed anything.
 ``observation_mode``
     How the evidence was obtained (see ``OBSERVATION_MODES``).
 ``complete`` / ``incomplete_reasons``
@@ -85,7 +85,7 @@ SOURCES: tuple[str, ...] = (
     SOURCE_INDEPENDENTLY_VERIFIED,
 )
 
-MODE_OPENSHARD_EXECUTED = "openshard_executed"  # OpenShard ran it and read the exit code
+MODE_OPENSHARD_EXECUTED = "openshard_executed"  # Openshard ran it and read the exit code
 MODE_HOOK_TOOL_EVENT = "hook_tool_event"  # a received agent hook event showed a check command was invoked
 MODE_AGENT_CLAIM = "agent_claim"  # the agent stated a result ("42 tests passed")
 MODE_CI_REPORT = "ci_report"  # an independent CI system reported the result
@@ -659,7 +659,7 @@ def _derive_legacy(entry: dict) -> VerificationEvidence:
     if derive_shard_identity(entry)[1] in (ORIGIN_EXTERNAL_OBSERVED, ORIGIN_HISTORICAL_IMPORT):
         return _external_legacy(attempted, passed)
 
-    # Native / pipeline records: OpenShard itself ran (or decided not to
+    # Native / pipeline records: Openshard itself ran (or decided not to
     # run) the verification plan and read its exit status.
     if not attempted:
         return VerificationEvidence(
@@ -696,7 +696,7 @@ def _derive_legacy(entry: dict) -> VerificationEvidence:
 def _external_legacy(attempted: object, passed: object) -> VerificationEvidence:
     """Bare booleans on an external agent's (or imported) record that has no capture block.
 
-    OpenShard ran nothing for such a session, so no outcome here is
+    Openshard ran nothing for such a session, so no outcome here is
     ``directly_observed``. A recorded outcome is the agent's account: a
     claimed pass is never verified, a claimed failure still lowers confidence.
     """
@@ -705,7 +705,7 @@ def _external_legacy(attempted: object, passed: object) -> VerificationEvidence:
             status=STATUS_PASSED if passed else STATUS_FAILED,
             source=SOURCE_AGENT_REPORTED,
             observation_mode=MODE_LEGACY_BOOLEAN,
-            reason="An external agent's record states this outcome; OpenShard did not run the check.",
+            reason="An external agent's record states this outcome; Openshard did not run the check.",
         )
     ev = VerificationEvidence(
         status=STATUS_UNKNOWN,
@@ -786,13 +786,13 @@ def _hook_check_events(entry: dict) -> list[dict]:
 def hook_verification_source(status: str, *, outcome_reported: bool = False) -> str:
     """The evidence source of a hook-observed verification block with *status*.
 
-    OpenShard receives the agent's hook events itself, so an observed check
+    Openshard receives the agent's hook events itself, so an observed check
     invocation -- and the absence of one -- is ``directly_observed``, with
     status ``unknown`` while its outcome was not seen. Any *outcome* a hook
     carries -- the agent's "tool failed" signal, or (verification v2) an exit
     code or error field the agent reports for the command -- is the agent's
-    account of a command OpenShard did not run, so it is ``agent_reported``
-    however precise it is. Only ``openshard verify`` (OpenShard runs the
+    account of a command Openshard did not run, so it is ``agent_reported``
+    however precise it is. Only ``openshard verify`` (Openshard runs the
     check and reads its exit code) yields a ``directly_observed`` outcome.
     """
     if outcome_reported or status in (STATUS_FAILED, STATUS_PASSED, STATUS_PARTIAL):

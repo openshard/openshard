@@ -99,7 +99,7 @@ class TestProvenanceMarkers(unittest.TestCase):
 
     def test_import_note_mentions_openshard(self):
         entry = _make_entry(self.repo)
-        self.assertIn("OpenShard", entry["import_note"])
+        self.assertIn("Openshard", entry["import_note"])
 
 
 # ---------------------------------------------------------------------------
@@ -525,7 +525,7 @@ class TestEmbeddedEvents(unittest.TestCase):
         self.assertEqual(run_events[0]["status"], STATUS_FAILED)
 
     def test_run_level_event_evidence_is_directly_observed(self):
-        # OpenShard itself ran the subprocess and captured this exit code --
+        # Openshard itself ran the subprocess and captured this exit code --
         # unlike import, this is not merely agent-reported.
         for exit_code in (0, 1):
             with self.subTest(exit_code=exit_code):

@@ -117,7 +117,7 @@ out; [per-turn-receipts.md](per-turn-receipts.md)) each completed Claude
 Code turn is its own Receipt, eligible as soon as its `Stop` seals it
 (`turn_sealed`), and the capture service syncs it straight away instead of at
 its next 5-minute tick. Its `task_id` is sent with `task_grouping` (`session`
-when OpenShard grouped the session's turns, `explicit` when declared).
+when Openshard grouped the session's turns, `explicit` when declared).
 
 One pass sends at most 50 Receipts, newest first, so new work does not wait
 behind a backlog. A cloud session's own Receipts go in the order they were
@@ -275,7 +275,7 @@ organisation's answer is refused. What each rule does is in `docs/agent-control.
 The hosted Receipt of an older Openshard Native run carries five bounded OSN control blocks: `agent_budgets`, `adaptive_routing`,
 `supervisor_routing`, `capability_snapshot` and `organisation_policy`. The last one holds the
 policy's version and hashes, never its rules. They sit beside `policy_decisions`, `approval_detail`
-and `permissions`. All of these are `null` for Receipts OpenShard did not control: hook-observed
+and `permissions`. All of these are `null` for Receipts Openshard did not control: hook-observed
 external-agent sessions and historical imports.
 
 ## Not done, on purpose

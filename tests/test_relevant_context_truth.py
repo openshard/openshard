@@ -26,7 +26,7 @@ HOOKS_AGENT_REPORTED = {
         "version": 1, "status": "passed", "source": "agent_reported", "observation_mode": "hook_tool_event",
         "checks_attempted": 1, "checks_passed": 1, "checks_failed": 0, "checks_skipped": 0,
         "checks": [{"name": "Bash: python -m pytest -q", "kind": "test", "status": "passed", "exit_code": 0}],
-        "reason": "The agent's hook reported the check command outcome(s); OpenShard did not run them.",
+        "reason": "The agent's hook reported the check command outcome(s); Openshard did not run them.",
         "complete": True, "incomplete_reasons": [],
     },
 }
@@ -53,8 +53,8 @@ class TestAgentReportedClaim:
         ctx, m = _match(repo)
         assert m.status == "Turn completed (unverified)"
         assert m.verification_status == "unknown"
-        assert m.verification_reason == "Not verified by OpenShard (agent reported 1/1 passed)"
-        assert "Verification: unknown — Not verified by OpenShard (agent reported 1/1 passed)" in ctx.context_text
+        assert m.verification_reason == "Not verified by Openshard (agent reported 1/1 passed)"
+        assert "Verification: unknown — Not verified by Openshard (agent reported 1/1 passed)" in ctx.context_text
         assert "Verification: passed" not in ctx.context_text
         assert "Status: Passed" not in ctx.context_text
         assert m.attempts[0].verification_status == "unknown"
@@ -68,12 +68,12 @@ class TestLaterEvidence:
         repo = _repo(tmp_path, [HOOKS_AGENT_REPORTED])
         _attest(repo, HOOKS_AGENT_REPORTED, "passed")
         ctx, m = _match(repo)
-        assert m.status == "Turn completed (verified later: passed, OpenShard re-run)"
+        assert m.status == "Turn completed (verified later: passed, Openshard re-run)"
         assert m.verification_status == "passed"
         assert m.verification_reason == (
-            "Passed (OpenShard re-ran the check(s): 1/1 passed @ 59f31c55f399); the agent had reported passed"
+            "Passed (Openshard re-ran the check(s): 1/1 passed @ 59f31c55f399); the agent had reported passed"
         )
-        assert "Verification: passed — Passed (OpenShard re-ran the check(s): 1/1 passed @ 59f31c55f399)" in (
+        assert "Verification: passed — Passed (Openshard re-ran the check(s): 1/1 passed @ 59f31c55f399)" in (
             ctx.context_text
         )
 
@@ -82,8 +82,8 @@ class TestLaterEvidence:
         _attest(repo, HOOKS_AGENT_REPORTED, "failed")
         ctx, m = _match(repo)
         assert m.verification_status == "failed"
-        assert m.status == "Turn completed (verified later: failed, OpenShard re-run)"
-        assert "Verification: failed — Failed (OpenShard re-ran the check(s): 0/1 passed @ 59f31c55f399)" in (
+        assert m.status == "Turn completed (verified later: failed, Openshard re-run)"
+        assert "Verification: failed — Failed (Openshard re-ran the check(s): 0/1 passed @ 59f31c55f399)" in (
             ctx.context_text
         )
 
@@ -103,7 +103,7 @@ class TestUnchangedCases:
         m = ctx.matches[0]
         assert m.status == "Passed"
         assert m.verification_status == "passed"
-        assert "Verification: passed — Passed (OpenShard ran the check(s)" in ctx.context_text
+        assert "Verification: passed — Passed (Openshard ran the check(s)" in ctx.context_text
 
 
 class TestSearchHistory:

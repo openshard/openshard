@@ -5,7 +5,7 @@ tested. The user's checkout is often not that commit: another agent may have
 uncommitted edits in it, or HEAD may have moved on. So:
 
 * **in place** -- when the checkout's HEAD *is* the commit and the tree is
-  clean (OpenShard's own ``.openshard/`` state aside), checks run there, with
+  clean (Openshard's own ``.openshard/`` state aside), checks run there, with
   the dependencies already installed;
 * **isolated** -- otherwise a detached ``git worktree`` of the commit is made
   in the temp directory and checks run there. A JavaScript project's

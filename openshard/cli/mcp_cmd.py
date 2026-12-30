@@ -22,11 +22,11 @@ def mcp_group() -> None:
     help="Repository whose .openshard/runs.jsonl to read (default: current directory).",
 )
 def mcp_serve(repo_path: Path | None) -> None:
-    """Start the local read-only OpenShard MCP server over stdio.
+    """Start the local read-only Openshard MCP server over stdio.
 
     Exposes recent_shards, get_shard, get_receipt, search_history, and
     relevant_context to any MCP-compatible client (e.g. Claude Code) so it
-    can read this repository's OpenShard run history. Read-only; no config
+    can read this repository's Openshard run history. Read-only; no config
     is written.
     Speaks MCP over stdio only -- do not print to stdout once this starts.
     """
@@ -41,7 +41,7 @@ def mcp_serve(repo_path: Path | None) -> None:
 
 @mcp_group.group("install")
 def mcp_install_group() -> None:
-    """Configure a coding agent to launch the local OpenShard MCP server."""
+    """Configure a coding agent to launch the local Openshard MCP server."""
 
 
 @mcp_install_group.command("claude")
@@ -68,11 +68,11 @@ def mcp_install_group() -> None:
     help="Skip configuring the Claude Code status line (model/cost/token capture).",
 )
 def mcp_install_claude(repo_path: Path | None, as_json: bool, no_hooks: bool, no_statusline: bool) -> None:
-    """Configure Claude Code for this repository: OpenShard MCP server + auto-capture hooks.
+    """Configure Claude Code for this repository: Openshard MCP server + auto-capture hooks.
 
     MCP: uses `claude mcp add` (local scope: private to you, bound to this
     one repository, never committed to git) so Claude Code can call
-    OpenShard's read-only history tools.
+    Openshard's read-only history tools.
 
     Hooks: merges `openshard hooks claude` into this repository's
     `.claude/settings.local.json` (Claude Code's documented, project-local,
@@ -152,7 +152,7 @@ def mcp_install_claude(repo_path: Path | None, as_json: bool, no_hooks: bool, no
     elif result.repo_root is not None:
         label = result.repo_root.name
 
-    click.echo("OpenShard MCP installed for Claude Code.")
+    click.echo("Openshard MCP installed for Claude Code.")
     if result.status == "already_installed":
         click.echo("(already configured; no changes made)")
     elif result.status == "updated":
@@ -199,7 +199,7 @@ def mcp_install_claude(repo_path: Path | None, as_json: bool, no_hooks: bool, no
 
 @mcp_group.group("uninstall")
 def mcp_uninstall_group() -> None:
-    """Remove OpenShard's Claude Code configuration for a repository."""
+    """Remove Openshard's Claude Code configuration for a repository."""
 
 
 @mcp_uninstall_group.command("claude")
@@ -212,12 +212,12 @@ def mcp_uninstall_group() -> None:
 )
 @click.option("--json", "as_json", is_flag=True, default=False, help="Machine-readable output.")
 def mcp_uninstall_claude(repo_path: Path | None, as_json: bool) -> None:
-    """Remove the OpenShard MCP entry, auto-capture hooks, and status line for this repository.
+    """Remove the Openshard MCP entry, auto-capture hooks, and status line for this repository.
 
     Reverses `openshard mcp install claude` / `openshard setup`. Only
-    OpenShard's own entries are removed -- identified the same way they were
+    Openshard's own entries are removed -- identified the same way they were
     installed (exact command match) -- so unrelated Claude Code
-    configuration is never touched. A status line that is not OpenShard's
+    configuration is never touched. A status line that is not Openshard's
     own is left alone. Local Shard/Receipt history under `.openshard/` is
     never deleted by this command.
     """
@@ -233,7 +233,7 @@ def mcp_uninstall_claude(repo_path: Path | None, as_json: bool) -> None:
     hooks_result = uninstall_claude_hooks(repo_root=root) if root is not None else None
     statusline_result = uninstall_claude_statusline(repo_root=root) if root is not None else None
     # The capture service is per user, not per repository; stopping it here
-    # leaves nothing of OpenShard running after an uninstall. Any other
+    # leaves nothing of Openshard running after an uninstall. Any other
     # repository still configured simply restarts it at its next session
     # start (or status-line render).
     service_result = stop_service()
@@ -270,9 +270,9 @@ def mcp_uninstall_claude(repo_path: Path | None, as_json: bool) -> None:
         return
 
     if any_removed:
-        click.echo("OpenShard Claude Code configuration removed.")
+        click.echo("Openshard Claude Code configuration removed.")
     else:
-        click.echo("No OpenShard Claude Code configuration was found to remove.")
+        click.echo("No Openshard Claude Code configuration was found to remove.")
     click.echo(f"MCP: {mcp_result.status.replace('_', ' ')}. {mcp_result.message}")
     if hooks_result is not None:
         click.echo(f"Auto-capture hooks: {hooks_result.status.replace('_', ' ')}. {hooks_result.message}")

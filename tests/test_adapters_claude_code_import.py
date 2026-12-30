@@ -76,7 +76,7 @@ class TestProvenanceMarkers(unittest.TestCase):
 
     def test_import_note_mentions_openshard(self):
         entry = _make_entry(self.repo)
-        self.assertIn("OpenShard", entry["import_note"])
+        self.assertIn("Openshard", entry["import_note"])
 
 
 # ---------------------------------------------------------------------------

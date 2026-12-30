@@ -34,7 +34,7 @@ def _answer(commit_ref: str | None, task_ref: str | None) -> dict:
     try:
         loc = locate_history(with_identity=False)
     except Exception:
-        return verdict.error(kind, ident, "No OpenShard history found from this directory.")
+        return verdict.error(kind, ident, "No Openshard history found from this directory.")
     attestations = load_attestations(loc.runs_path.parent)
     if commit_ref:
         sha = _resolve_commit(loc.root, commit_ref)
@@ -72,7 +72,7 @@ class _VerdictCommand(click.Command):
 def verdict_cmd(commit_ref: str | None, task_ref: str | None, as_json: bool) -> None:
     """Say whether a commit or a task is verified, from the evidence already recorded.
 
-    Exit 0: verified (an outcome OpenShard or CI observed passed). 1: failed.
+    Exit 0: verified (an outcome Openshard or CI observed passed). 1: failed.
     2: unknown or not checked yet (an agent's own pass is unknown). 3: error.
     Nothing runs; use ``openshard verify`` to produce evidence.
     """

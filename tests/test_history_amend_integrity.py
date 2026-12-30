@@ -1,9 +1,9 @@
-"""Regression tests: legitimate OpenShard amendments keep ``content_hash`` truthful.
+"""Regression tests: legitimate Openshard amendments keep ``content_hash`` truthful.
 
 Before this fix ``openshard note`` and ``openshard feedback`` rewrote the
 latest record with new metadata but kept the old ``content_hash``, so a fresh
 Receipt went from ``Integrity: Matches`` to ``Integrity: Mismatch`` after
-OpenShard itself added a note. These tests pin the canonical loader, the
+Openshard itself added a note. These tests pin the canonical loader, the
 canonical latest-record lookup and the canonical amendment path in
 ``openshard.history.store``.
 """

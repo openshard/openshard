@@ -29,7 +29,7 @@ ORIGIN_OPENSHARD_ROUTED = "openshard_routed"
 ORIGIN_EXTERNAL_OBSERVED = "external_observed"
 ORIGIN_UNKNOWN = "unknown"
 # Historical Ingestion v1 (openshard/ingest/): rebuilt afterwards from an
-# agent's own on-disk history. OpenShard observed nothing live, so this ranks
+# agent's own on-disk history. Openshard observed nothing live, so this ranks
 # below ``external_observed`` and its capture depth is always ``partial``.
 ORIGIN_HISTORICAL_IMPORT = "historical_import"
 
@@ -37,7 +37,7 @@ CAPTURE_FULL = "full"
 CAPTURE_PARTIAL = "partial"
 CAPTURE_UNKNOWN = "unknown"
 
-# Executors OpenShard did not run itself — it only observed the git state an
+# Executors Openshard did not run itself — it only observed the git state an
 # external coding agent left behind, or (for the ``*_hooks`` / ``*_plugin``
 # executors) the lifecycle evidence the agent's own hooks/plugin handed it.
 # Never invents verification, cost, or approval for these (see
@@ -46,7 +46,7 @@ CAPTURE_UNKNOWN = "unknown"
 # The label names the *agent that did the work* — never the model provider:
 # an OpenCode session observed through the plugin stays "OpenCode" whatever
 # provider/model it used, and is distinct from ``executor ==
-# "opencode"`` below, which is OpenShard *routing* work to OpenCode itself.
+# "opencode"`` below, which is Openshard *routing* work to OpenCode itself.
 _EXTERNAL_AGENT_LABELS: dict[str, str] = {
     "claude_code_import": "Claude Code (external)",
     "claude_code_wrap": "Claude Code (external)",
@@ -116,7 +116,7 @@ def derive_shard_identity(entry: dict) -> tuple[str, str, str]:
 
     Pure, never raises. ``origin``/``capture_depth`` are only ever
     ``ORIGIN_OPENSHARD_ROUTED``/``CAPTURE_FULL`` when there is a positive
-    signal that OpenShard itself executed or directly controlled the run —
+    signal that Openshard itself executed or directly controlled the run —
     never inferred merely from the absence of contrary evidence.
     """
     executor = entry.get("executor") or ""
@@ -145,16 +145,16 @@ def derive_shard_identity(entry: dict) -> tuple[str, str, str]:
         return "OpenCode", ORIGIN_OPENSHARD_ROUTED, CAPTURE_FULL
 
     # _log_run (openshard/run/_pipeline_helpers.py) stamps a "retry_triggered"
-    # key unconditionally into every entry the OpenShard run pipeline itself
+    # key unconditionally into every entry the Openshard run pipeline itself
     # writes, regardless of which workflow ran. Its presence is positive
-    # evidence OpenShard executed the run even when the workflow has no
+    # evidence Openshard executed the run even when the workflow has no
     # dedicated label above; its absence means this code cannot make that
     # claim, so origin/capture_depth stay unknown rather than assumed.
     if "retry_triggered" in entry:
         return "OpenShard", ORIGIN_OPENSHARD_ROUTED, CAPTURE_FULL
 
     # An executor this version does not know, on a record another agent's capture
-    # or import wrote: name the agent the record names, never OpenShard.
+    # or import wrote: name the agent the record names, never Openshard.
     if entry.get("import_source") or isinstance(entry.get("capture"), dict):
         return _recorded_agent_label(entry), ORIGIN_UNKNOWN, CAPTURE_UNKNOWN
 
@@ -189,9 +189,9 @@ def _recorded_agent_label(entry: dict) -> str:
     return UNKNOWN_AGENT_LABEL
 
 
-# Fields only an OpenShard-controlled run can truthfully carry: they say what
-# OpenShard's own gates, approvals, sandbox, budgets, organisation policy and
-# routing decided. On an external or historical record OpenShard controlled
+# Fields only an Openshard-controlled run can truthfully carry: they say what
+# Openshard's own gates, approvals, sandbox, budgets, organisation policy and
+# routing decided. On an external or historical record Openshard controlled
 # none of that (hooks only observe; ``runs.jsonl`` is a plain file the
 # observed agent can write), so such values are never read as evidence.
 OPENSHARD_CONTROL_KEYS: frozenset[str] = frozenset({

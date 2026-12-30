@@ -103,7 +103,7 @@ TASK_ID_ENV = "OPENSHARD_TASK_ID"
 PARENT_TASK_ID_ENV = "OPENSHARD_PARENT_TASK_ID"
 TASK_CONTEXT_SOURCE_LAUNCH_ENV = "launch_environment"
 # Evidence label of the declaration itself: stated by the launcher, neither
-# observed by a hook nor reported by the agent nor verified by OpenShard.
+# observed by a hook nor reported by the agent nor verified by Openshard.
 EVIDENCE_DECLARED = "declared"
 
 # Canonical UUID string form: 8-4-4-4-12 lowercase hex. Version nibble (the

@@ -450,7 +450,7 @@ class TestCanonicalRecord:
         verification = _lines(repo)[0]["verification"]
         assert verification["source"] == "agent_reported" and verification["status"] == "failed"
         assert verification["checks_attempted"] == 2 and verification["checks_failed"] == 1
-        assert verification["checks_passed"] == 0  # hooks never promote "ok" to an OpenShard-verified pass
+        assert verification["checks_passed"] == 0  # hooks never promote "ok" to an Openshard-verified pass
 
     def test_subagent_and_approval_facts(self, repo):
         _drive_inline(repo)

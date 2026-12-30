@@ -99,7 +99,7 @@ def _corrupted(**changes: Any):
 
 
 _UPGRADED = {"state": "verified_passed", "authority": "directly_observed", "effective_status": "passed",
-             "label": "Passed (OpenShard ran the check(s))"}
+             "label": "Passed (Openshard ran the check(s))"}
 
 
 @pytest.mark.parametrize(("scenario_id", "changes", "rule"), [

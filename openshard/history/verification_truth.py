@@ -6,7 +6,7 @@ classifier), the quality summary, the CI policy check, the Home screen and
 ``last`` each decided separately what "passed" meant. The token carries no
 source, so an agent's own ``exitCode: 0`` -- stored honestly as
 ``source: agent_reported`` -- came out of every one of them as "Verification
-passed", while a later ``openshard verify`` that OpenShard ran itself and saw
+passed", while a later ``openshard verify`` that Openshard ran itself and saw
 fail was shown on one line of ``last`` and ignored everywhere else.
 
 This module is the single place that turns the recorded evidence into a
@@ -15,22 +15,22 @@ sources and statuses, ``verification/post_session.py`` attestations,
 ``history/shard_hash.py`` integrity). Nothing here scores; it states:
 
 ``authority``
-    Who vouches for the *current* outcome: ``directly_observed`` (OpenShard
+    Who vouches for the *current* outcome: ``directly_observed`` (Openshard
     ran the check and read the exit code, or observed it itself),
     ``git_verified``, ``independently_verified`` (CI or another system),
     ``agent_reported`` (the agent's own claim), or ``none``.
 ``state``
-    The claim OpenShard can make, strongest evidence first:
+    The claim Openshard can make, strongest evidence first:
     ``verified_passed`` / ``verified_failed`` / ``verified_partial`` (an
     observed outcome), ``agent_reported_passed`` / ``agent_reported_failed`` /
-    ``agent_reported_partial`` (a claim OpenShard did not check),
+    ``agent_reported_partial`` (a claim Openshard did not check),
     ``attempted_unverified`` (a check was seen running, no outcome),
     ``manual_review``, ``skipped``, ``not_run``, ``not_observed``.
 ``effective_status``
     The one token every consumer that still thinks in the flat vocabulary
     (``passed`` | ``failed`` | ``partial`` | ``skipped`` | ``manual_review`` |
     ``not_run`` | ``unknown``) must use. An agent-reported *pass* is
-    ``unknown`` here: recorded, labelled, but never equivalent to "OpenShard
+    ``unknown`` here: recorded, labelled, but never equivalent to "Openshard
     verified this passed". An agent-reported *failure* stays ``failed``: a
     claimed failure lowers confidence, it never raises it.
 
@@ -38,7 +38,7 @@ Precedence: later evidence recorded for the Receipt describes the *current*
 state and wins over what the session recorded; the session's own block
 stays visible as the historical claim (``claim_status`` / ``claim_source``)
 and every piece of evidence stays listed, oldest first, in ``history``.
-Later evidence is an ``openshard verify`` re-run (OpenShard-executed,
+Later evidence is an ``openshard verify`` re-run (Openshard-executed,
 ``directly_observed``) or a CI verdict bound to one exact commit
 (``independently_verified``, ``verification/ci_evidence.py``). The newest
 conclusive one wins, with one refinement: when CI reported on the very
@@ -110,7 +110,7 @@ STATES: frozenset[str] = frozenset(
         STATE_ATTEMPTED_UNVERIFIED, STATE_MANUAL_REVIEW, STATE_SKIPPED, STATE_NOT_RUN, STATE_NOT_OBSERVED,
     }
 )
-# States whose outcome OpenShard (or an independent system) observed.
+# States whose outcome Openshard (or an independent system) observed.
 OBSERVED_STATES: frozenset[str] = frozenset(
     {STATE_VERIFIED_PASSED, STATE_VERIFIED_FAILED, STATE_VERIFIED_PARTIAL}
 )
@@ -134,7 +134,7 @@ _LEGACY_STATUS_TOKENS: dict[str, str] = {
 
 @dataclass(frozen=True)
 class VerificationTruth:
-    """What OpenShard can truthfully say about a Receipt's verification right now."""
+    """What Openshard can truthfully say about a Receipt's verification right now."""
 
     state: str
     authority: str
@@ -146,7 +146,7 @@ class VerificationTruth:
     # The agent's claim when it is *not* the authority (kept as history).
     claim_status: str | None
     claim_source: str | None
-    # The latest OpenShard re-run, when one exists.
+    # The latest Openshard re-run, when one exists.
     post_session_status: str | None
     post_session_passed: int | None
     post_session_attempted: int | None
@@ -266,7 +266,7 @@ def _history_row(kind: str, block: dict[str, Any], at: object) -> dict[str, Any]
 
 
 def _post_session_block(post: object) -> dict[str, Any] | None:
-    """The attestation's verification block when it is an OpenShard-executed outcome."""
+    """The attestation's verification block when it is an Openshard-executed outcome."""
     if not isinstance(post, dict):
         return None
     ev = parse_verification_block(post.get("verification"))
@@ -375,7 +375,7 @@ def interpret_evidence(
     s_skipped = raw_skipped if isinstance(raw_skipped, int) and not isinstance(raw_skipped, bool) else None
 
     # Later evidence, oldest first. ``rerun`` is the newest conclusive
-    # OpenShard re-run; ``current`` is the (kind, block) that describes the
+    # Openshard re-run; ``current`` is the (kind, block) that describes the
     # state now, per the precedence in the module docstring.
     history: list[dict[str, Any]] = []
     if session_recorded:
@@ -414,7 +414,7 @@ def interpret_evidence(
         )
 
     # 1. Later evidence describes the current state: an independent CI
-    #    verdict on the artifact commit, or the latest OpenShard re-run.
+    #    verdict on the artifact commit, or the latest Openshard re-run.
     if current is not None:
         kind, found = current
         status = str(found.get("status"))
@@ -449,7 +449,7 @@ def interpret_evidence(
         return build(state, str(session_source), canonical_status, BASIS_SESSION,
                      passed=s_passed, attempted=s_attempted)
 
-    # 3. An observed outcome: OpenShard (or an independent system) saw it.
+    # 3. An observed outcome: Openshard (or an independent system) saw it.
     if observed and session_status in (STATUS_PASSED, STATUS_FAILED, STATUS_PARTIAL):
         return build(_observed_state(str(session_status)), str(session_source), str(session_status),
                      BASIS_SESSION, passed=s_passed, attempted=s_attempted)
@@ -574,7 +574,7 @@ def verification_label(truth: VerificationTruth, *, replaced: str = "") -> str:
         ratio = _ratio(truth.post_session_passed, truth.post_session_attempted)
         word = {STATE_VERIFIED_PASSED: "Passed", STATE_VERIFIED_FAILED: "Failed",
                 STATE_VERIFIED_PARTIAL: "Partial"}[truth.state]
-        text = f"{word} (OpenShard re-ran the check(s)"
+        text = f"{word} (Openshard re-ran the check(s)"
         if ratio:
             text += f": {ratio}"
         text += f" @ {truth.post_session_artifact_sha[:12]})" if truth.post_session_artifact_sha else (
@@ -585,20 +585,20 @@ def verification_label(truth: VerificationTruth, *, replaced: str = "") -> str:
     ratio = _ratio(truth.checks_passed, truth.checks_attempted)
     if truth.state == STATE_VERIFIED_PASSED:
         who = {SOURCE_INDEPENDENTLY_VERIFIED: "independently verified", SOURCE_GIT_VERIFIED: "git-verified"}.get(
-            truth.authority, "OpenShard ran the check(s)")
+            truth.authority, "Openshard ran the check(s)")
         return f"Passed ({who}" + (f": {ratio})" if ratio else ")")
     if truth.state == STATE_VERIFIED_FAILED:
         who = {SOURCE_INDEPENDENTLY_VERIFIED: "independently verified", SOURCE_GIT_VERIFIED: "git-verified"}.get(
-            truth.authority, "OpenShard ran the check(s)")
+            truth.authority, "Openshard ran the check(s)")
         return f"Failed ({who}" + (f": {ratio})" if ratio else ")")
     if truth.state == STATE_VERIFIED_PARTIAL:
-        return "Partial (OpenShard observed some outcomes" + (f": {ratio})" if ratio else ")")
+        return "Partial (Openshard observed some outcomes" + (f": {ratio})" if ratio else ")")
     if truth.state == STATE_AGENT_REPORTED_PASSED:
-        return "Not verified by OpenShard (agent reported " + (replaced or ratio or "passed") + ")"
+        return "Not verified by Openshard (agent reported " + (replaced or ratio or "passed") + ")"
     if truth.state == STATE_AGENT_REPORTED_PARTIAL:
-        return "Not verified by OpenShard (agent reported " + (ratio or "a partial result") + ")"
+        return "Not verified by Openshard (agent reported " + (ratio or "a partial result") + ")"
     if truth.state == STATE_AGENT_REPORTED_FAILED:
-        return "Failed per the agent's own report (OpenShard did not run it)"
+        return "Failed per the agent's own report (Openshard did not run it)"
     if truth.state == STATE_ATTEMPTED_UNVERIFIED:
         return "Not verified (check command seen; outcome not observed)"
     if truth.state == STATE_MANUAL_REVIEW:
@@ -620,9 +620,9 @@ def _later_basis_word(truth: VerificationTruth) -> tuple[str, str] | None:
     if truth.basis == BASIS_CI:
         return word, "independent CI"
     if truth.basis == BASIS_POST_SESSION:
-        return word, "OpenShard re-run"
+        return word, "Openshard re-run"
     who = {SOURCE_INDEPENDENTLY_VERIFIED: "independently verified", SOURCE_GIT_VERIFIED: "git-verified"}.get(
-        truth.authority, "OpenShard-observed")
+        truth.authority, "Openshard-observed")
     return word, who
 
 
@@ -647,7 +647,7 @@ def turn_status_label(task_completion: str | None, truth: VerificationTruth) -> 
 def checks_row_label(truth: VerificationTruth) -> str | None:
     """The compact checks column for a history row when later evidence decides it.
 
-    ``1/1 passed (OpenShard re-run @ 59f31c55f399)`` / ``failed (independent
+    ``1/1 passed (Openshard re-run @ 59f31c55f399)`` / ``failed (independent
     CI @ ...)``; None when the current outcome is the session's own, so the
     caller keeps the session's checks display (and its agent-reported
     marker).
@@ -681,17 +681,17 @@ def verification_phrase(truth: VerificationTruth) -> str:
     if truth.basis == BASIS_POST_SESSION:
         word = {STATE_VERIFIED_PASSED: "passed", STATE_VERIFIED_FAILED: "failed",
                 STATE_VERIFIED_PARTIAL: "partially passed"}[truth.state]
-        text = f"verification {word} on OpenShard re-run"
+        text = f"verification {word} on Openshard re-run"
         if truth.claim_status:
             text += f" (agent had reported {truth.claim_status})"
         return text
     return {
-        STATE_VERIFIED_PASSED: "verification passed (OpenShard-observed)",
-        STATE_VERIFIED_FAILED: "verification failed (OpenShard-observed)",
+        STATE_VERIFIED_PASSED: "verification passed (Openshard-observed)",
+        STATE_VERIFIED_FAILED: "verification failed (Openshard-observed)",
         STATE_VERIFIED_PARTIAL: "verification partially observed",
         STATE_AGENT_REPORTED_PASSED: "verification not independently observed (agent reported a pass)",
         STATE_AGENT_REPORTED_PARTIAL: "verification not independently observed (agent reported a partial result)",
-        STATE_AGENT_REPORTED_FAILED: "verification failed per the agent's report (not run by OpenShard)",
+        STATE_AGENT_REPORTED_FAILED: "verification failed per the agent's report (not run by Openshard)",
         STATE_ATTEMPTED_UNVERIFIED: "verification attempted, outcome not observed",
         STATE_MANUAL_REVIEW: "verification needs manual review",
         STATE_SKIPPED: "verification skipped",

@@ -175,7 +175,7 @@ class TestReplacedFailureWording:
         entry = _session(repo, (NARROW, False), (later, True))
         receipt = build_shard_receipt(entry)
         assert checks_label(receipt) == f"{REPLACED} (agent-reported)"
-        assert verified_label(receipt) == f"Not verified by OpenShard (agent reported {REPLACED})"
+        assert verified_label(receipt) == f"Not verified by Openshard (agent reported {REPLACED})"
         compact = render_compact_shard_receipt(receipt)
         assert f"{REPLACED} (agent-reported)" in compact and "1/2 passed" not in compact
         assert "1/2 passed" not in render_full_shard_receipt(receipt)

@@ -104,7 +104,7 @@ def stale_detail(status: dict) -> str:
     """Why a running service of ours is out of date, for ``capture status`` and ``doctor``."""
     running, installed = _running_and_installed(status)
     return (
-        f"running OpenShard {running} while this installation is {installed}; it still folds "
+        f"running Openshard {running} while this installation is {installed}; it still folds "
         "sessions with the old code until replaced -- run `openshard setup` (or start a new session) to "
         "replace it now"
     )

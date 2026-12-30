@@ -39,7 +39,7 @@ Task (task_id)           the job; may span prompts, sessions, agents, days
    `task_grouping: explicit`. Unchanged binding rules (`_bind_task_context`).
 2. Otherwise the first turn mints a `task_id` at its Receipt's creation and
    every later turn of the same agent session inherits it:
-   `task_grouping: session`. This is a grouping OpenShard made from the
+   `task_grouping: session`. This is a grouping Openshard made from the
    session id it observed, never a declaration; that is why it is labelled.
    A session the capture service routes across checkouts (a linked worktree,
    another repository) keeps one Task: a checkout's first turn Receipt takes
@@ -140,7 +140,7 @@ optional top-level `merge_check` on the receipt.
 The Platform accepts the turn fields (all optional, nullable). For a turn
 Receipt Core sends:
 
-* `task_id` with `task_grouping`: `session` for a Task OpenShard grouped from
+* `task_id` with `task_grouping`: `session` for a Task Openshard grouped from
   the observed session, `explicit` for a declared one. Absent means explicit,
   so session Receipts are unchanged;
 * in `session`: `receipt_scope: "turn"`, `turn_index` and

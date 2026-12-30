@@ -613,7 +613,7 @@ class TestDocsOnlyRecorded:
         assert out["no_checks_applicable"] is True and out["checks"] == []
         assert (v["status"], v["artifact_sha"], v["checks_passed"]) == ("not_run", None, None)
         assert ps.REASON_NO_CHECKS_APPLICABLE in v["incomplete_reasons"]
-        assert v["reason"] == "No checks needed: documentation-only change; OpenShard ran nothing."
+        assert v["reason"] == "No checks needed: documentation-only change; Openshard ran nothing."
         assert "checkout" not in out or out["checkout"] is None  # nothing was checked out or run
 
         attestations = ps.load_attestations(root / ".openshard")

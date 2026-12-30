@@ -1,4 +1,4 @@
-"""Process helpers shared by OpenShard's detached background processes."""
+"""Process helpers shared by Openshard's detached background processes."""
 from __future__ import annotations
 
 import os

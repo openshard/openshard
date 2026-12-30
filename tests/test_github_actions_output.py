@@ -54,7 +54,7 @@ class TestStepSummary(_Base):
                 result = self.runner.invoke(cli, ["pr", "comment", "--github-step-summary"])
             self.assertEqual(result.exit_code, 0, msg=result.output)
             content = Path("summary.md").read_text(encoding="utf-8")
-            self.assertIn("## OpenShard Run Summary", content)
+            self.assertIn("## Openshard Run Summary", content)
             _assert_no_unsafe(self, content)
 
     def test_graceful_when_env_missing(self):
@@ -65,7 +65,7 @@ class TestStepSummary(_Base):
                 result = self.runner.invoke(cli, ["pr", "comment", "--github-step-summary"])
             self.assertEqual(result.exit_code, 0, msg=result.output)
             # Human markdown still produced; nothing else written.
-            self.assertIn("## OpenShard Run Summary", result.output)
+            self.assertIn("## Openshard Run Summary", result.output)
             self.assertFalse(Path("summary.md").exists())
 
 

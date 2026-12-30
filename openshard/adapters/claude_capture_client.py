@@ -112,7 +112,7 @@ AGENT_HOOK_PATHS: dict[str, str] = {
     "muse_code": "/hooks/muse-code",
 }
 # Cursor reads a hook's stdout as a *decision*. This is the one Cursor event
-# OpenShard subscribes to that is blocking, and the only reply it ever
+# Openshard subscribes to that is blocking, and the only reply it ever
 # needs: always continue. Every other subscribed Cursor event is
 # observe-only, where an empty object is the documented "no decision".
 CURSOR_PROMPT_EVENT = "beforeSubmitPrompt"
@@ -120,7 +120,7 @@ CURSOR_ALLOW_RESPONSE = '{"continue": true}'
 CURSOR_EMPTY_RESPONSE = "{}"
 # Antigravity parses every hook reply as a typed message: ``Stop`` needs a
 # decision (an empty object is rejected and can stall the stop), and
-# ``PreToolUse`` -- never installed by OpenShard, answered only defensively
+# ``PreToolUse`` -- never installed by Openshard, answered only defensively
 # -- denies the tool on anything but a decision. ``stop`` / ``allow`` are
 # the answers that change nothing; every other event takes ``{}``.
 ANTIGRAVITY_STOP_RESPONSE = '{"decision": "stop"}'
@@ -128,12 +128,12 @@ ANTIGRAVITY_ALLOW_RESPONSE = '{"decision": "allow"}'
 ANTIGRAVITY_EMPTY_RESPONSE = "{}"
 # Grok Build discards stdout on every event except ``Stop`` (parsed as an
 # optional decision / additionalContext) and ``PreToolUse`` (an optional
-# allow/deny decision). OpenShard only observes, so the one reply it ever
+# allow/deny decision). Openshard only observes, so the one reply it ever
 # writes is an empty object: no decision, no injected context. It never
 # exits 2 (Grok's deny code) and installs no ``PreToolUse`` hook.
 GROK_BUILD_EMPTY_RESPONSE = "{}"
 # Hermes reads a shell hook's stdout as an optional directive; the empty
-# object is its documented no-op, and it is the only reply OpenShard ever
+# object is its documented no-op, and it is the only reply Openshard ever
 # gives (observation only: no block, no modify, no injected context).
 HERMES_EMPTY_RESPONSE = "{}"
 HEALTH_PATH = "/health"
@@ -171,7 +171,7 @@ _STATUS_SPAWN_WAIT_SECONDS = 1.0
 
 
 def capture_home(env: dict | os._Environ | None = None) -> str:
-    """The capture service's home: the user-global OpenShard home directory."""
+    """The capture service's home: the user-global Openshard home directory."""
     return openshard_home(env)
 
 
@@ -328,7 +328,7 @@ def health(
     env: dict | os._Environ | None = None,
     credential: bool = False,
 ) -> dict | None:
-    """The service's health document if an OpenShard capture service answers on *port*.
+    """The service's health document if an Openshard capture service answers on *port*.
 
     With *credential*, this home's capture token is presented on the
     request and the document says whether the service accepts it
@@ -359,7 +359,7 @@ def service_is_ours(doc: dict | None, env: dict | os._Environ | None = None) -> 
 
     ``True``: it accepts this home's capture token (``credential`` =
     ``accepted``), so the hooks and plugin files written for it will be
-    accepted too. ``False``: it refused the token -- an OpenShard service
+    accepted too. ``False``: it refused the token -- an Openshard service
     started from another ``OPENSHARD_HOME`` or user account holds the port
     and would refuse every event of ours (``401``) while looking perfectly
     healthy, so it must never be adopted. A service older than that field
@@ -383,7 +383,7 @@ def service_is_ours(doc: dict | None, env: dict | os._Environ | None = None) -> 
 
 
 def _usable_service(port: int, env: dict | os._Environ | None) -> bool:
-    """An OpenShard service answers on *port* and is provably this installation's."""
+    """An Openshard service answers on *port* and is provably this installation's."""
     return service_is_ours(health(port, env=env, credential=True), env) is True
 
 
@@ -425,7 +425,7 @@ def installed_build() -> str | None:
 
 
 def service_version_stale(doc: dict | None) -> bool:
-    """Whether the service that answered :func:`health` runs different OpenShard code than this client.
+    """Whether the service that answered :func:`health` runs different Openshard code than this client.
 
     A service keeps the code it was started with; after an upgrade (``pipx
     upgrade openshard``) the old one goes on folding every session until
@@ -452,7 +452,7 @@ def service_version_stale(doc: dict | None) -> bool:
 
 
 def _replace_if_stale(port: int, env: dict | os._Environ, *, wait_seconds: float = 5.0) -> bool:
-    """Ask a service of ours that runs another OpenShard version to drain and exit. True when it is gone.
+    """Ask a service of ours that runs another Openshard version to drain and exit. True when it is gone.
 
     Only a service that is provably ours is touched (another installation's
     service is never ours to stop). The caller then starts this version's
@@ -742,7 +742,7 @@ def ensure_service(
     env = os.environ if env is None else env
     if disabled(env):
         return None, "disabled"
-    # A healthy-looking OpenShard service is adopted only when it takes this
+    # A healthy-looking Openshard service is adopted only when it takes this
     # home's capture token. One started from another OPENSHARD_HOME or user
     # account (its token differs) would answer /health and then refuse every
     # hook we configure for it, silently losing the whole session; such a
@@ -1125,7 +1125,7 @@ def cursor_hook_response(raw: bytes, event_override: str | None = None) -> str:
     """The JSON ``openshard hooks cursor`` writes to stdout for one payload.
 
     Decided from the event name alone, *before* and regardless of whether
-    the payload was captured: OpenShard is observational, so its answer to
+    the payload was captured: Openshard is observational, so its answer to
     Cursor's blocking ``beforeSubmitPrompt`` is always ``{"continue": true}``
     and to everything else the empty object. Capture succeeding, failing,
     or being disabled never changes the reply. Never raises.
@@ -1173,7 +1173,7 @@ def antigravity_hook_response(raw: bytes, event_override: str | None = None) -> 
 
     Decided from the event name alone (the installed ``--event`` first, the
     payload's ``hookEventName`` as a fallback), before and regardless of
-    capture: OpenShard only observes, so it lets the agent stop, allows any
+    capture: Openshard only observes, so it lets the agent stop, allows any
     tool, and injects nothing. Never raises.
     """
     event = event_override

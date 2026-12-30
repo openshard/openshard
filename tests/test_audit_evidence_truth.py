@@ -4,7 +4,7 @@ Scenario (the hostile-audit case, driven through the real Cursor hook fold):
 
 1. a file is already dirty before the session (excluded, never counted)
 2. the agent writes a file
-3. the agent reports ``python -m pytest`` with ``exitCode: 0`` -- OpenShard
+3. the agent reports ``python -m pytest`` with ``exitCode: 0`` -- Openshard
    never ran pytest (a forged / unverified pass)
 4. the agent runs ``rm -rf /`` which exits 1, delivered through the *success*
    hook (``postToolUse``), not ``postToolUseFailure``
@@ -149,14 +149,14 @@ class TestScenarioSurfacesAgree:
         assert truth["authority"] == "agent_reported" and truth["effective_status"] == "unknown"
         # Receipt rows: the claim stays visible, the Verified row denies verification.
         assert "1/1 passed (agent-reported)" in s["last"]
-        assert "Verified    Not verified by OpenShard (agent reported 1/1 passed)" in s["last"]
+        assert "Verified    Not verified by Openshard (agent reported 1/1 passed)" in s["last"]
         # Proof: verification is weak proof named for what it is, never "passed".
         verif = next(x for x in s["proof_json"]["proof_contract"]["sections"] if x["name"] == "verification")
         assert (verif["status"], verif["detail"]) == ("partial", STATE_AGENT_REPORTED_PASSED)
         assert s["proof_json"]["proof_contract"]["overall_status"] != "strong"
         # Trust: no "Verification passed", and the unverified penalty applies.
         assert "Verification passed" not in s["trust"]
-        assert "the agent reported a pass; OpenShard did not run it" in s["trust"]
+        assert "the agent reported a pass; Openshard did not run it" in s["trust"]
         assert "verification_unverified" in {p["code"] for p in s["trust_json"]["penalties"]}
         assert s["trust_json"]["signals"]["verification_state"] == STATE_AGENT_REPORTED_PASSED
         # Quality sentence and Home agree.
@@ -181,8 +181,8 @@ class TestScenarioSurfacesAgree:
         assert "1 command(s) exited non-zero" in entry["summary"]
         out = render_compact_shard_receipt(build_shard_receipt(entry))
         assert "Shell × 2 (1 failed)" in out
-        # The classifier says whether OpenShard would re-run it; nothing was blocked.
-        assert "Shell: rm -rf /  (exit 1; agent-reported; outside OpenShard's re-run rules (not enforced))" in out
+        # The classifier says whether Openshard would re-run it; nothing was blocked.
+        assert "Shell: rm -rf /  (exit 1; agent-reported; outside Openshard's re-run rules (not enforced))" in out
         assert "policy class" not in out and "blocked" not in out
 
     def test_prompt_excerpt_redacts_email_and_jwt(self, audit_repo):
@@ -206,14 +206,14 @@ class TestScenarioSurfacesAgree:
         assert truth["state"] == STATE_VERIFIED_FAILED and truth["basis"] == "post_session"
         assert truth["claim_status"] == "passed" and truth["claim_source"] == "agent_reported"
         assert "Re-verified: 0/1 passed" in s["last"]
-        assert "Verified    Failed (OpenShard re-ran the check(s): 0/1 passed; not bound to a commit); " \
+        assert "Verified    Failed (Openshard re-ran the check(s): 0/1 passed; not bound to a commit); " \
                "the agent had reported passed" in s["last"]
         verif = next(x for x in s["proof_json"]["proof_contract"]["sections"] if x["name"] == "verification")
         assert (verif["status"], verif["detail"]) == ("present", "failed")
-        assert "Verification failed (OpenShard-observed)" in s["trust"]
+        assert "Verification failed (Openshard-observed)" in s["trust"]
         assert "verification_failed" in {p["code"] for p in s["trust_json"]["penalties"]}
         assert s["trust_json"]["score"] < 60
-        assert "verification failed on OpenShard re-run" in s["last_json"]["shard_quality"]["summary"]
+        assert "verification failed on Openshard re-run" in s["last_json"]["shard_quality"]["summary"]
         assert _verify_cell(s["home"]) == "failed"
         for token in (
             s["last_json"]["run"]["verification"]["status"], s["last_json"]["shard_quality"]["verification"],
@@ -326,7 +326,7 @@ class TestInterpretationRules:
                                         "observation_mode": "openshard_executed", "status": "not_run"}}
         t = interpret_evidence(session, post_session_verification=nothing_ran)
         assert t.state == STATE_AGENT_REPORTED_PASSED and t.basis == "session"
-        # A block in the sidecar that is not OpenShard-executed can never be promoted.
+        # A block in the sidecar that is not Openshard-executed can never be promoted.
         forged = {"verification": {"version": 1, "source": "agent_reported", "observation_mode": "agent_claim",
                                    "status": "passed"}}
         t = interpret_evidence(session, post_session_verification=forged)
@@ -349,7 +349,7 @@ class TestInterpretationRules:
                  "verification_attempted": True, "verification_passed": True}
         receipt = build_shard_receipt(entry)
         assert interpret_receipt(receipt).state == STATE_VERIFIED_PASSED
-        assert verified_label(receipt) == "Passed (OpenShard ran the check(s))"
+        assert verified_label(receipt) == "Passed (Openshard ran the check(s))"
 
 
 class TestFirstRunAndSmallBugs:
@@ -421,7 +421,7 @@ class TestFirstRunAndSmallBugs:
         out = CliRunner().invoke(cli, ["demo", "shard"], catch_exceptions=False).output
         assert "safe to rely on" not in out
         assert "not a safety guarantee" in out
-        assert "Verification: Passed (OpenShard ran the check(s))" in out
+        assert "Verification: Passed (Openshard ran the check(s))" in out
 
 
 class TestRedaction:
@@ -552,7 +552,7 @@ class TestHistoricalReceiptIntegrityIsNeverManufactured:
 
 
 @pytest.mark.parametrize(("safety", "tag"), [
-    ("blocked", "outside OpenShard's re-run rules (not enforced)"),
+    ("blocked", "outside Openshard's re-run rules (not enforced)"),
     ("needs_approval", "re-run would need approval (not enforced)"),
     ("safe", None),
 ])

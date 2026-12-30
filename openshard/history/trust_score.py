@@ -1,6 +1,6 @@
 """Pure, deterministic Run Trust Score v1 over a Shard receipt.
 
-This module answers one question: *"How trustworthy is this OpenShard run, based
+This module answers one question: *"How trustworthy is this Openshard run, based
 on the proof signals already recorded for it?"* It is a **trust heuristic over
 recorded proof signals** — not ML, not adaptive routing, not analytics, and not a
 safety guarantee or certification.
@@ -313,7 +313,7 @@ def to_payload(ts: RunTrustScore) -> dict:
 def format_human(ts: RunTrustScore) -> list[str]:
     """Render the short, careful human output as a list of lines."""
     lines = [
-        f"OpenShard Trust Score: {ts.score} / 100 ({ts.band})",
+        f"Openshard Trust Score: {ts.score} / 100 ({ts.band})",
         "",
         "This is a trust heuristic over recorded proof signals, not a safety guarantee.",
         "",
@@ -346,16 +346,16 @@ def _summary_reasons(ts: RunTrustScore) -> list[str]:
     state = sig.get("verification_state")
     authority = sig.get("verification_authority")
     who = {
-        "directly_observed": "OpenShard-observed",
+        "directly_observed": "Openshard-observed",
         "independently_verified": "independently verified",
         "git_verified": "git-verified",
     }.get(str(authority), None)
     if state == "agent_reported_passed":
-        reasons.append("Verification not independently observed (the agent reported a pass; OpenShard did not run it)")
+        reasons.append("Verification not independently observed (the agent reported a pass; Openshard did not run it)")
     elif state == "agent_reported_partial":
         reasons.append("Verification not independently observed (the agent reported a partial result)")
     elif state == "agent_reported_failed":
-        reasons.append("Verification failed per the agent's own report (OpenShard did not run it)")
+        reasons.append("Verification failed per the agent's own report (Openshard did not run it)")
     elif state == "attempted_unverified":
         reasons.append("Verification attempted; outcome not observed")
     elif verification == "passed":

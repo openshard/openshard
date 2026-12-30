@@ -15,7 +15,7 @@ Grouping. Turns of one session share a ``task_id``. A declared task
 (``OPENSHARD_TASK_ID``) wins and is recorded as ``task_grouping: explicit``;
 otherwise the first turn mints one and the later turns of the same agent
 session inherit it, recorded as ``task_grouping: session`` -- a grouping
-OpenShard made from the session id it observed, never a declaration. Sync sends
+Openshard made from the session id it observed, never a declaration. Sync sends
 both, labelled (``sync/envelope.receipt_payload``).
 
 Open turn. The prompt Event that opens a turn carries ``turn_opened``, the

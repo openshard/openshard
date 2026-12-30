@@ -585,7 +585,7 @@ class ShardReceipt:
     tokens_cache_read: int | None = None
     tokens_provenance: str | None = None
     # Cost provenance -- distinguishes a provider-reported figure from an
-    # OpenShard-calculated or OpenShard-estimated one (see cost_display).
+    # Openshard-calculated or Openshard-estimated one (see cost_display).
     cost_provenance: str | None = None
     # v0.4.4 global Receipt identity (history/receipt_identity.py). Read
     # from the record only -- None for records written before 0.4.4, never
@@ -691,7 +691,7 @@ _WEAK_VERIFICATION_STATUSES: frozenset[str] = frozenset(
 
 def checks_label(receipt: ShardReceipt) -> str:
     """``checks_display`` for rendering, with ``(agent-reported)`` when the agent -- not
-    OpenShard -- supplied the outcome, so a reported pass never reads like an observed one.
+    Openshard -- supplied the outcome, so a reported pass never reads like an observed one.
 
     This is the *session's* record. The current evidence state, including a
     later ``openshard verify`` re-run, is the ``Verified`` row (``verified_label``).
@@ -726,7 +726,7 @@ def permission_mode_label(receipt: ShardReceipt) -> str | None:
     """The permission regime an external agent reported running under, or None.
 
     ``acceptEdits (Claude Code's own permission mode, agent-reported; not
-    enforced by OpenShard)``; a session that changed mode reads ``default →
+    enforced by Openshard)``; a session that changed mode reads ``default →
     acceptEdits``. Only from ``runtime_configuration`` evidence a Claude hook
     carried; OSN's own, enforced permission evidence is a different row.
     """
@@ -738,7 +738,7 @@ def permission_mode_label(receipt: ShardReceipt) -> str | None:
         return None
     seen = [m for m in (runtime.get("permission_modes_seen") or []) if isinstance(m, str) and m]
     path = f" {_ARROW} ".join(seen) if len(seen) > 1 else mode
-    return f"{path} (Claude Code's own permission mode, agent-reported; not enforced by OpenShard)"
+    return f"{path} (Claude Code's own permission mode, agent-reported; not enforced by Openshard)"
 
 
 def verified_label(receipt: ShardReceipt) -> str:
@@ -989,7 +989,7 @@ def recorded_checks(entry: dict, evidence: VerificationEvidence) -> tuple[str, s
     else:
         # Attempted (a check-shaped command was directly observed running)
         # but no pass/fail outcome was ever recorded -- e.g. an externally
-        # observed Claude Code/Codex/OpenCode session, where OpenShard never
+        # observed Claude Code/Codex/OpenCode session, where Openshard never
         # reads the command's stdout/exit code. Distinct from "Not run":
         # something did happen, its result just wasn't verified.
         checks_display = "Attempted (unverified)"

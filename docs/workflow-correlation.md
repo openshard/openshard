@@ -99,7 +99,7 @@ enforcement or deeper OSN orchestration. Those remain separate roadmap items.
 
 [Herdr](https://herdr.dev) runs each agent CLI in a terminal pane and exports
 `HERDR_ENV=1`, `HERDR_WORKSPACE_ID`, `HERDR_PANE_ID` and `HERDR_BIN_PATH` to
-processes in it. OpenShard turns that into **declared** `correlation` links
+processes in it. Openshard turns that into **declared** `correlation` links
 (`evidence: declared`, no new Receipt fields):
 
 ```json

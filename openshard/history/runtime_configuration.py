@@ -20,7 +20,7 @@ def runtime_configuration_block(entry: dict) -> dict | None:
     ``effort`` is the effective effort level; ``permission_mode`` is the
     permission regime Claude Code or Codex reported running under (last seen) with
     every distinct mode in ``permission_modes_seen``, first-seen order. Both
-    are the agent's own report (``agent_reported``): OpenShard observed them
+    are the agent's own report (``agent_reported``): Openshard observed them
     and enforced neither.
     """
     raw = entry.get("capture")

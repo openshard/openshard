@@ -4,7 +4,7 @@
 
 `openshard ingest` (`openshard/ingest/`) imports past Claude Code and Codex sessions from local agent history as receipts, with local git evidence. The receipts are labelled "Reconstructed from history":
 - every fact states where it came from;
-- OpenShard never claims it observed anything live;
+- Openshard never claims it observed anything live;
 - sealed receipts never change.
 
 Live capture never imports past sessions. It may read the current session's `transcript_path` for bounded usage metadata, but never copies transcript content or the locator into the Receipt. `SHARD_BLOCKED_FIELDS` strips `transcript`, `raw_prompt` and similar fields (`history/shard_schema.py`).
@@ -14,7 +14,7 @@ Live capture never imports past sessions. It may read the current session's `tra
 These are permanent and enforced by tests.
 
 1. **No raw transcript persistence.** Transcripts and other source bytes are streamed and processed in memory. Nothing raw is written to `.openshard/`, job files, logs, telemetry, sync payloads, or hosted storage. Only reduced, scrubbed facts, a SHA-256 of the source bytes, and a locator are kept. Transient processing is fine; persistence is not.
-2. **Never `directly_observed`.** Historical ingestion never emits `directly_observed` (or `openshard_executed`) evidence. Imported evidence always ranks below what OpenShard observed live.
+2. **Never `directly_observed`.** Historical ingestion never emits `directly_observed` (or `openshard_executed`) evidence. Imported evidence always ranks below what Openshard observed live.
 3. **Every fact has a provenance.** `Fact = {value, evidence, source_ref}`.
    - A fact that cannot be recovered is recorded as `unknown` / not observable.
    - It is never silently omitted and never guessed.
@@ -38,7 +38,7 @@ These are permanent and enforced by tests.
 
 | Evidence | Meaning | Typical historical facts |
 |---|---|---|
-| `imported_transcript` | The agent host's own log recorded this at the time, and OpenShard read it later. **Below `directly_observed`.** | a tool or command was invoked; timestamps; model id; token usage; the cwd and branch recorded by the agent |
+| `imported_transcript` | The agent host's own log recorded this at the time, and Openshard read it later. **Below `directly_observed`.** | a tool or command was invoked; timestamps; model id; token usage; the cwd and branch recorded by the agent |
 | `agent_reported` | Claims or outcomes asserted by the agent or its host | assistant prose ("tests pass"); transcript-recorded **command outcomes** (see below) |
 | `git_observed` | Found in git, but the link to this session is not certain | commits in the session window that touch the edited files |
 | `git_verified` | The git object exists and is strongly linked to the session | a SHA that appears in the session's tool output, exists (`cat-file -e`), is reachable from the branch, and whose diff overlaps the session's edits |
@@ -211,7 +211,7 @@ The historical receipt reuses the existing record shape, so `build_shard_receipt
 
 **What stays local.** `locator_display` is `<source>:<file name>` (e.g. `claude-code:<session>.jsonl`), not a path, because Claude Code project directory names encode the absolute project path. Job item logs store `object_key` (a hash of the object id) instead of the locator. Only `locator_hash` leaves the machine.
 
-**Losses and drops.** Unreadable, malformed or unknown source records go to `import.source_losses`, and to the receipt's known gaps as `unparsed_source_records`. Facts OpenShard chose not to keep go to `import.dropped` (e.g. `path_outside_repo`).
+**Losses and drops.** Unreadable, malformed or unknown source records go to `import.source_losses`, and to the receipt's known gaps as `unparsed_source_records`. Facts Openshard chose not to keep go to `import.dropped` (e.g. `path_outside_repo`).
 
 ## 9. Interfaces
 

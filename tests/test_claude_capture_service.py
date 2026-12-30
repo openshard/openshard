@@ -308,7 +308,7 @@ class TestBlockingPath:
             for i in range(40):
                 if tool == "Read":
                     # Read fires often and its payload carries the file's content
-                    # (never read by OpenShard): a large one must stay as cheap.
+                    # (never read by Openshard): a large one must stay as cheap.
                     raw = _payload("PostToolUse", repo, tool_name="Read",
                                    tool_input={"file_path": str(repo / f"src/m{i}.py")},
                                    tool_response={"type": "text", "file": {"content": "x = 1\n" * 30_000}})
@@ -1131,9 +1131,9 @@ def _two_free_consecutive_ports() -> int:
 
 
 class TestForeignService:
-    """A healthy-looking OpenShard service that does not share our token is never adopted.
+    """A healthy-looking Openshard service that does not share our token is never adopted.
 
-    Before this, ``openshard setup`` wrote hooks for whichever OpenShard
+    Before this, ``openshard setup`` wrote hooks for whichever Openshard
     service answered ``/health`` on the port; one started from another
     ``OPENSHARD_HOME`` (or by another user) then refused every event with
     ``401`` while setup and doctor reported ready, and the whole session's
@@ -1236,7 +1236,7 @@ class TestForeignService:
         result = CliRunner().invoke(cli, ["capture", "status"], env=other)
         assert result.exit_code == 0, result.output
         assert "not this installation's" in result.output
-        assert "another OpenShard home or user account" in result.output
+        assert "another Openshard home or user account" in result.output
         assert "openshard setup" in result.output
         result = CliRunner().invoke(cli, ["capture", "stop"], env=other)
         assert result.exit_code == 0, result.output
@@ -1253,7 +1253,7 @@ class TestForeignService:
 
 
 # ---------------------------------------------------------------------------
-# A service of ours left over from another OpenShard version
+# A service of ours left over from another Openshard version
 # ---------------------------------------------------------------------------
 
 
@@ -1313,9 +1313,9 @@ class TestStaleVersion:
         env = dict(capture_env)
         result = CliRunner().invoke(cli, ["capture", "status"], env=env)
         assert result.exit_code == 0, result.output
-        assert f"stale (running OpenShard 0.0.1 while this installation is {__version__}" in result.output
+        assert f"stale (running Openshard 0.0.1 while this installation is {__version__}" in result.output
         result = CliRunner().invoke(cli, ["doctor"], env=env)
-        assert "✗ Capture service (running OpenShard 0.0.1 while this installation is" in result.output
+        assert "✗ Capture service (running Openshard 0.0.1 while this installation is" in result.output
         assert "openshard setup" in result.output
 
 

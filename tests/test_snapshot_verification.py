@@ -1,9 +1,9 @@
 """Verifying uncommitted work on a private copy (verification/snapshot_run.py).
 
 A session that ends with changed files and no commit gets, by default, an
-OpenShard re-run of the checks its change calls for -- on an isolated copy
+Openshard re-run of the checks its change calls for -- on an isolated copy
 of a snapshot of the checkout, never the checkout itself. The result is
-recorded as an OpenShard re-run that is *not* bound to a commit.
+recorded as an Openshard re-run that is *not* bound to a commit.
 
 These tests pin: the snapshot leaves the user's index, branch, refs and files
 untouched; pass and fail are read from real exit codes; the result never

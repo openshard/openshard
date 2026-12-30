@@ -1,7 +1,7 @@
-"""Cross-platform locked JSONL writes for OpenShard's local history store.
+"""Cross-platform locked JSONL writes for Openshard's local history store.
 
 Every ``.openshard/*.jsonl`` record write funnels through this module so that
-concurrent OpenShard processes writing the same history file cannot interleave
+concurrent Openshard processes writing the same history file cannot interleave
 or tear each other's lines. Locking is stdlib-only: ``fcntl`` on Unix-like
 systems and ``msvcrt`` on Windows, applied to a sidecar ``<file>.lock`` so we
 never tangle with append-mode seek semantics on the data file descriptor.
@@ -248,7 +248,7 @@ def history_file_lock(path: Path, *, timeout: float | None = None) -> Iterator[N
 
     Public wrapper over ``_file_lock`` for callers that must read-modify-write
     a small JSON companion file (not a JSONL history) atomically across
-    concurrent OpenShard processes -- e.g. the per-session staging buffer the
+    concurrent Openshard processes -- e.g. the per-session staging buffer the
     Claude Code hook adapter keeps while a session is live. Not re-entrant:
     never call ``append_jsonl``/``write_jsonl``/``upsert_jsonl`` on the same
     *path* while holding it.
@@ -934,7 +934,7 @@ def find_last_record(
     could make ``load_history`` answer otherwise: a later match hidden from the
     key search, or bytes that do not decode. :class:`KeySearchUnsureError` is
     raised when there is any, and the caller parses the whole history. What
-    OpenShard writes (``json.dumps``, ASCII) never holds any.
+    Openshard writes (``json.dumps``, ASCII) never holds any.
     """
     path = Path(path)
     if not path.exists():

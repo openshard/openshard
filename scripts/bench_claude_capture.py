@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Latency benchmarks for OpenShard's Claude Code capture path (PR7, PR9.5).
+"""Latency benchmarks for Openshard's Claude Code capture path (PR7, PR9.5).
 
 Run from the repo root:
 
@@ -28,12 +28,12 @@ Layers measured, because they answer different questions:
   in-process path (``OPENSHARD_CAPTURE_DISABLE=1``) that is what every
   hook cost before PR9.5. Dominated by interpreter start-up.
 * **in-process** -- the fold/staging functions and the JSONL store called
-  directly, isolating OpenShard's own logic cost (this is now the
+  directly, isolating Openshard's own logic cost (this is now the
   *background* worker's cost, not the user's).
 
 Do not compare these numbers across machines/CI runners as a universal
 performance claim -- they are a regression signal for maintainers on their
-own box, not a benchmark of OpenShard in the abstract.
+own box, not a benchmark of Openshard in the abstract.
 
 Safety
 ------

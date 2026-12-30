@@ -4,7 +4,7 @@ Claude Code's hooks fail open, so a hook that timed out, errored or was
 switched off leaves no trace in the hook stream. The session's own
 transcript (``~/.claude/projects/<project>/<session>.jsonl``) still records
 the work. Comparing the two finds the silence; it never explains it, and it
-never says OpenShard blocked, allowed or controlled anything.
+never says Openshard blocked, allowed or controlled anything.
 
 Three detectors, all lower bounds, all judged only at a settled point (a
 turn just ended, the session ended, or an idle buffer was sealed) so a hook
@@ -12,7 +12,7 @@ still in flight is never counted as missing:
 
 * ``tool_calls_without_hook``: successful Edit / Write / MultiEdit /
   NotebookEdit / Bash calls in the main transcript, finished by the last hook
-  OpenShard received, outnumber the PostToolUse / PostToolUseFailure hooks it
+  Openshard received, outnumber the PostToolUse / PostToolUseFailure hooks it
   received. Failed, denied or interrupted calls are not counted (they may
   legitimately reach no PostToolUse hook); sub-agent transcripts are not
   read, and their hooks only make the hook count larger, so the count can

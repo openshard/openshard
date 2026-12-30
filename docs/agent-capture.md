@@ -98,7 +98,7 @@ doctor` reports Claude hooks and OpenCode plugins with a missing or stale
 credential and shows the service's `refused` counters.
 
 **Upgrades.** A service keeps the code it was started with. When one of
-this installation's services reports another OpenShard version than the
+this installation's services reports another Openshard version than the
 client (`/health` carries `version`), `openshard setup`, `capture start`
 and every session-start hook ask it to drain and exit and start this
 version's service in its place; `doctor` and `capture status` report a
@@ -216,7 +216,7 @@ reached), `session_end_not_observed` (the buffer was swept after an hour
 idle without a SessionEnd), `integration_limitation`. Valid lines next to
 a corrupt one are still applied; transient I/O errors keep the retry path
 and are never counted as corruption. The compact receipt keeps the usual
-`Capture  partial — OpenShard did not execute or verify this run` line
+`Capture  partial — Openshard did not execute or verify this run` line
 (`... did not execute this run` once an `openshard verify` re-run is on the
 Verified row) and adds `Gaps  None known` / `Gaps  1 queued event could not be decoded` /
 `Gaps  Unknown (record predates loss tracking)`; the full receipt has a
@@ -247,7 +247,7 @@ from git config or the OS user; only the executing agent is known.
 keeps the last one and every distinct one in order
 (`capture.permission_mode`, `permission_modes_seen`), the Receipt's
 `runtime_configuration` evidence carries it as `agent_reported`, and the
-compact Receipt shows a `Permissions` row that says OpenShard did not
+compact Receipt shows a `Permissions` row that says Openshard did not
 enforce it. Undocumented values are never recorded. This is observation
 of an external agent's own setting; the enforced permission evidence OSN
 records for execution it controls is a different block.
@@ -264,7 +264,7 @@ translator and one installer per agent, and per-agent readiness in
 
 Several agent sessions can belong to one engineering task -- a Claude Code
 session that starts it, a Codex session that reviews it, a second Claude
-session the next day. OpenShard only knows that when **you say so at launch**:
+session the next day. Openshard only knows that when **you say so at launch**:
 
 ```bash
 TASK=$(openshard task new --json | python -c "import json,sys; print(json.load(sys.stdin)['task_id'])")
@@ -289,7 +289,7 @@ through the queue and into the session buffer. Status-line pings and the
 OpenCode plugin do not forward it. Codex CLI 0.154.0 also does not expose an
 arbitrary inherited `OPENSHARD_TASK_ID` to project hook commands, so its
 session is captured without the declaration; the command-client transport is
-ready for runtimes that do pass the variable, but OpenShard does not claim a
+ready for runtimes that do pass the variable, but Openshard does not claim a
 Codex task relationship it could not receive. Historical ingestion never
 reads it.
 
@@ -306,7 +306,7 @@ concise provenance block:
 ```
 
 `evidence: declared` says who vouches for the relationship: the person who
-launched the agent -- not a hook, not the agent, not OpenShard. Every hook,
+launched the agent -- not a hook, not the agent, not Openshard. Every hook,
 tool and session fact on the same receipt keeps the evidence level it always
 had (`directly_observed`, `agent_reported`, `git_observed`); no Event is
 ever labelled `declared`. The provenance block stays in the local record;
@@ -409,7 +409,7 @@ never invented evidence.
 
 ## Evidence and privacy semantics (fail closed)
 
-* **A hook never makes a check OpenShard-verified.** A test command is a
+* **A hook never makes a check Openshard-verified.** A test command is a
   `tool.invoked` with `command_kind = test`. Its outcome is recorded only
   where the agent documents one per command (Verification v2, below), and
   then always as `agent_reported`; `directly_observed` outcomes come only
@@ -511,7 +511,7 @@ never invented evidence.
   `SessionIdle` snapshot (never a completed turn) and adds the completeness
   reason `stopped_at_cap` (`error: max_output_tokens`) or `stopped_on_error`
   (any other documented value; an undocumented one is `unknown`), so the
-  Receipt's `Partial` says why. These are the agent's report. OpenShard's
+  Receipt's `Partial` says why. These are the agent's report. Openshard's
   own idle timeout stays `session_idle_sealed`; a lost VM cannot be observed
   from inside it and is never claimed locally.
 * **A turn that was already running when capture began** (Openshard was
@@ -609,7 +609,7 @@ never invented evidence.
 External-agent receipts used to show *Attempted (unverified)* or *Not run*
 because hooks show that a check command ran but rarely how it ended.
 Verification v2 records the strongest outcome each agent's **current official
-documentation** defines, and adds a way for OpenShard to re-run checks itself.
+documentation** defines, and adds a way for Openshard to re-run checks itself.
 The evidence rules stay strict:
 
 | What happened | `verification.status` | `source` |
@@ -660,7 +660,7 @@ Rules, in order:
 2. An observed outcome (`directly_observed`, `git_verified`,
    `independently_verified`) is reported as it is.
 3. An **agent-reported pass is `unknown`**: shown as
-   `Not verified by OpenShard (agent reported 1/1 passed)`, weak proof
+   `Not verified by Openshard (agent reported 1/1 passed)`, weak proof
    (`partial`, detail `agent_reported_passed`) in the proof contract, and the
    `verification_unverified` penalty in the trust score. It is never
    "Verification passed". An agent-reported *failure* stays `failed`: a
@@ -678,8 +678,8 @@ Activity failures are kept apart from verification. A shell command the
 agent reports as exited non-zero -- whichever hook carried it -- counts in
 `capture.command_failure_count`, is listed under the receipt's `Activity`
 (`Shell × 2 (1 failed)`, then the scrubbed command with its exit code and
-whether OpenShard's own re-run rules would re-run it, e.g. `outside
-OpenShard's re-run rules (not enforced)` for `rm -rf /`; OpenShard only
+whether Openshard's own re-run rules would re-run it, e.g. `outside
+Openshard's re-run rules (not enforced)` for `rm -rf /`; Openshard only
 observed the command, so nothing was blocked), and appears in the summary
 sentence. It is never a verification check, and `tool_failure_count` (the agent's own tool-failure
 events, also what telemetry reports) is unchanged.
@@ -728,7 +728,7 @@ external agent completes
      with --from-observed, also the check commands the agent ran
   -> each classified by the native safety rules: blocked never runs,
      needs_approval runs only with --approve, safe runs (argv, never a shell)
-  -> OpenShard reads each exit code: 0 passed, non-zero failed; a timeout or a
+  -> Openshard reads each exit code: 0 passed, non-zero failed; a timeout or a
      command that cannot start is unknown (check_not_completed)
   -> a non-zero exit whose output shows the project could not be set up to
      run the check is unknown too (verifier_setup_failed), with the reason:
@@ -751,7 +751,7 @@ external agent completes
 * **Never written into a receipt.** Receipts are content-hashed, and a hook
   session's line is rewritten on every fold, so the re-run lives in the
   sidecar and names the receipt (`receipt_id`, else `run_id`).
-  `openshard last --more` shows `Re-verified: 1/1 passed @ <sha> (OpenShard re-run)`
+  `openshard last --more` shows `Re-verified: 1/1 passed @ <sha> (Openshard re-run)`
   and `last --json` carries `post_session_verification`. The receipt's own
   session evidence is left as it was, and every surface reads the
   attestation through the shared interpretation above, so a failed re-run
@@ -805,7 +805,7 @@ can read, over time:
 
 ```
 T1  session     agent reported   failed   0 passed, 1 failed
-T2  re-run      OpenShard        passed   8/8 passed @ 1a2b3c4d5e6f
+T2  re-run      Openshard        passed   8/8 passed @ 1a2b3c4d5e6f
 T3  CI          GitHub checks    passed   5/5 passed @ 1a2b3c4d5e6f
 ```
 
@@ -833,16 +833,16 @@ captured session and for any Receipt with later evidence:
   passed, 4 failed, 27 unknown`, not `19/50 passed`) and the failed check
   names. Counts are check commands, not individual test cases: command
   output is never stored. Upper case (`PASSED`, `VERIFIED`, `FAILED`) is
-  reserved for an outcome OpenShard or CI observed; an agent's own account
+  reserved for an outcome Openshard or CI observed; an agent's own account
   reads `Passed` / `Failed` with `Evidence  Agent reported (not verified by
-  OpenShard)` and still scores as unverified everywhere.
-* **Evidence** is who vouches: `Independent CI`, `OpenShard verified`, or
+  Openshard)` and still scores as unverified everywhere.
+* **Evidence** is who vouches: `Independent CI`, `Openshard verified`, or
   `Agent reported`, with the commit when it is bound to one.
-* **Capture** is how much of the session OpenShard has: `Partial` for a run
+* **Capture** is how much of the session Openshard has: `Partial` for a run
   it only observed through an agent's hooks or one with known gaps,
   `Complete` only for a run it executed itself with nothing known missing.
   It is independent of verification: a partial capture does not grey out an
-  outcome OpenShard observed itself, and a complete capture does not
+  outcome Openshard observed itself, and a complete capture does not
   upgrade an agent's claim.
 
 Platform sync sends the Receipt with its own `verification` block, once,
@@ -883,7 +883,7 @@ named in the output; the list in the change being checked is never used.
 
 Only run names and conclusions are stored: no logs, no URLs, no token. The
 hook Receipt itself records HEAD at session *start*, never an end commit,
-which is why the artifact commit must come from a clean tree OpenShard saw.
+which is why the artifact commit must come from a clean tree Openshard saw.
 `--strict` exits 1 on a CI failure and 2 when nothing conclusive could be
 attached, or when CI passed but an Openshard re-run of that commit is held
 back over its tests, because CI ran the same edited tests. `openshard ci check` reads the current state, so a re-run or CI
@@ -904,7 +904,7 @@ at session end (or, for per-turn Receipts, once the Task settles):
   the checks the changed files call for) and only `safe` ones run, in an
   isolated `git worktree` of the snapshot that is removed afterwards. Nothing
   is approved.
-* the result is an OpenShard re-run (`directly_observed`, `openshard_executed`)
+* the result is an Openshard re-run (`directly_observed`, `openshard_executed`)
   that is **not bound to a commit** (`artifact_not_bound`): nobody merges a
   snapshot, so it never counts as commit verification for the merge gate.
   Committed work is verified on its commit as before.
@@ -1018,10 +1018,10 @@ terse per event; see the field audit in `adapters/antigravity_hooks.py`.
   steering reads the prompts' facts, never their text, from `transcriptPath`), token
   counts, cost, the model provider, a session end, a numeric exit code, and
   who approved a tool (Antigravity's own permission prompts are not
-  visible to hooks). OpenShard does not read the transcript or artifact
+  visible to hooks). Openshard does not read the transcript or artifact
   directory to fill any of these in.
 * **Config**: `<repo>/.agents/hooks.json`, a map of hook *names* to event
-  configurations; OpenShard owns the `openshard` name only and refuses to
+  configurations; Openshard owns the `openshard` name only and refuses to
   touch an `openshard` entry holding someone else's command. A file it
   creates is added to `.git/info/exclude`; `.agents/hooks.json` (not the
   rest of `.agents/`, which holds shared rules) is never counted as a
@@ -1090,7 +1090,7 @@ catalog and the *Shell Hooks* section), cross-checked against the runtime that
 builds the payloads (`agent/shell_hooks.py`, `model_tools.py`,
 `tools/file_tools.py`, `tools/approval_context.py`); the full field audit is in
 `adapters/hermes_hooks.py`. This integration is **observation only**: Hermes'
-`pre_tool_call` hook can block, rewrite or escalate a tool call, and OpenShard
+`pre_tool_call` hook can block, rewrite or escalate a tool call, and Openshard
 never subscribes it and never returns a directive (every reply is `{}`).
 
 * **Mechanism.** Hermes *shell hooks*: a `hooks:` block in
@@ -1112,7 +1112,7 @@ never subscribes it and never returns a directive (every reply is `{}`).
   repository you run it in; run it in each repository you want captured.
   `openshard setup` detects Hermes but does **not** edit Hermes' global config on
   its own: it reports `detected; run openshard capture install hermes`.
-* **Config edit.** OpenShard adds one entry per event under `hooks:` (`command:
+* **Config edit.** Openshard adds one entry per event under `hooks:` (`command:
   "openshard hooks hermes"`, `timeout: 15`, no `matcher`, no `fail_closed`), and
   records Hermes' documented first-use consent in the allowlist file (the same
   entry Hermes writes when a person approves its prompt). When `config.yaml` has
@@ -1121,7 +1121,7 @@ never subscribes it and never returns a directive (every reply is `{}`).
   and the file re-serialised (comments are not preserved) after a one-time
   `config.yaml.openshard-backup`. Other hooks, `hooks.outbound` and
   `hooks_auto_accept` are never touched; an unparsable file is never written.
-  `openshard capture uninstall hermes` removes only OpenShard's entries from both
+  `openshard capture uninstall hermes` removes only Openshard's entries from both
   files.
 * **Events** (Hermes name -> Openshard event -> recorded):
 
@@ -1151,7 +1151,7 @@ never subscribes it and never returns a directive (every reply is `{}`).
   and the gateway, kanban and skill hooks.
 * **Evidence classification.**
   * *Directly observed*: the session/turn lifecycle (start, prompt, completed /
-    interrupted turn, session end), OpenShard receiving each hook.
+    interrupted turn, session end), Openshard receiving each hook.
   * *Agent reported*: every tool call and its outcome (`status`), model and
     provider, token counts, approvals and their decisions, subagent activity,
     durations, correlation ids, and the *fact that a check command ran*.
@@ -1159,7 +1159,7 @@ never subscribes it and never returns a directive (every reply is `{}`).
     when the session was first seen, exactly as for the other agents); a
     hook-reported file path is used only as the no-git fallback, and only for a
     tool Hermes reported `ok`.
-  * *Independently verified*: never. OpenShard does not read the outcome
+  * *Independently verified*: never. Openshard does not read the outcome
     of Hermes' checks beyond `status`: an observed check stays `unknown` with
     `outcome_not_observed` (`ok` is "completed normally", not documented as
     exit 0), and a check Hermes reported as failed is `agent_reported` failed.
@@ -1214,7 +1214,7 @@ exit and a missing file; a subagent). Grok Build's hooks are
 Claude-Code-*shaped* but it is **not** Claude Code: the config lives in
 `.grok/hooks/*.json`, the event set differs, and Grok also *loads*
 `~/.claude/settings.json` and `<repo>/.claude/settings.json` for compatibility.
-OpenShard reads only Grok's own camelCase vocabulary, and the agent is fixed by
+Openshard reads only Grok's own camelCase vocabulary, and the agent is fixed by
 the receiver path, so a Grok Build session is always a `grok_build_hooks`
 Shard.
 
@@ -1247,14 +1247,14 @@ Shard.
   not say who or what denied.
 * **Claude compatibility -- a Grok session must never become a Claude Code
   Receipt.** Because every document is also a valid Claude payload, a user who
-  has OpenShard's Claude Code hooks anywhere Grok looks (e.g. a user-level
+  has Openshard's Claude Code hooks anywhere Grok looks (e.g. a user-level
   `~/.claude/settings.json`, which Grok loads without a trust prompt) would get
   a **duplicate Claude-labelled Shard** for the same Grok session. This was
   observed on the first real run (a `claude_code_hooks` Shard next to the
   `grok_build_hooks` one, same session id). The Claude receiver now refuses any
   document carrying Grok's own keys (`hookEventName`, `sessionId`,
   `workspaceRoot`; Claude Code never sends them) -- it counts as `ignored` --
-  and the native Grok hooks are the one recorder. An OpenShard build without
+  and the native Grok hooks are the one recorder. An Openshard build without
   this check that is still installed as the Claude hook will keep producing the
   duplicate: upgrade it too.
 * **Transport**: `command` handlers. Grok's `http` handler is documented only
@@ -1268,7 +1268,7 @@ Shard.
   (no `/hooks/grok-build` route) is not an error: the hook falls back to the
   in-process fold, and `openshard capture stop` + the next hook restarts it
   on the current build.
-* **Config**: `<repo>/.grok/hooks/openshard.json` -- a file OpenShard owns
+* **Config**: `<repo>/.grok/hooks/openshard.json` -- a file Openshard owns
   outright (Grok merges every `*.json` in the directory, so no other file is
   ever touched; entries in our file that are not ours survive). It must be
   valid JSON *without a BOM* (Grok silently skips a BOM file). A file it
@@ -1280,7 +1280,7 @@ Shard.
   `projectTrusted: false` and lists only the user-level hooks). Grant it with
   `/hooks-trust` inside Grok, or launch with `--trust` (works in 1.0.41 though
   it is missing from `grok --help`; it records `[folders.'<path>'] trusted =
-  true` in `~/.grok/trusted_folders.toml`, a file OpenShard does not parse).
+  true` in `~/.grok/trusted_folders.toml`, a file Openshard does not parse).
   `capture install` prints the step, and `openshard doctor` reports "Capture
   verified" only after a real Grok Build Shard exists in the repository --
   until then it says "configured but unverified" and names the trust step. A
@@ -1301,7 +1301,7 @@ Shard.
   | any event carrying `subagentType` | *(ignored)* | a subagent is a session of its own (own `sessionId`, own `UserPromptSubmit` / `SessionEnd`); it must not become a phantom Shard. The parent's `spawn_subagent` call is an ordinary tool record and files a subagent changed are still found by git |
 
   Not subscribed, on purpose: `PreToolUse` (Grok's only blocking event;
-  OpenShard records, it does not gate, and it adds no fact `PostToolUse` /
+  Openshard records, it does not gate, and it adds no fact `PostToolUse` /
   `PermissionDenied` lack -- **no policy enforcement is implemented**),
   `SubagentStart` / `SubagentStop`, `Notification`, `PreCompact`,
   `PostCompact`, `TaskCreated`, `TaskCompleted`, `InstructionsLoaded`,
@@ -1312,7 +1312,7 @@ Shard.
   whose `grok` process is killed leaves no `SessionEnd` -- the idle sweep then
   closes it (`session_end_not_observed`). (3) A `pytest` run's outcome is
   Grok's own `toolResult.exit_code` (Verification v2) -- `agent_reported`,
-  never OpenShard-observed; a truncated result leaves it "attempted, outcome
+  never Openshard-observed; a truncated result leaves it "attempted, outcome
   not observed". (4) Subagent activity is not attributed to the
   parent (its own events are dropped); only its `spawn_subagent` call and the
   files git sees are.
@@ -1647,7 +1647,7 @@ did not observe.
 
 [Herdr](https://herdr.dev) runs each agent CLI in a terminal pane and exports
 `HERDR_ENV=1`, `HERDR_WORKSPACE_ID`, `HERDR_PANE_ID` and `HERDR_BIN_PATH` to
-processes in it. OpenShard turns that into **declared** `correlation` links
+processes in it. Openshard turns that into **declared** `correlation` links
 (`evidence: declared`, no new Receipt fields):
 
 ```json

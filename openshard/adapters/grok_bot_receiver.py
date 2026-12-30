@@ -2,7 +2,7 @@
 
 Cursor's OpenTelemetry Export pushes OTLP/HTTP protobuf to ``<base>/v1/logs``
 and ``<base>/v1/metrics`` on an HTTPS endpoint reachable from the public
-internet, authenticated by a static header the admin configures. OpenShard
+internet, authenticated by a static header the admin configures. Openshard
 does not terminate public TLS itself. The supported deployments are:
 
 * Cursor -> the customer's OpenTelemetry Collector (public HTTPS) ->

@@ -190,7 +190,7 @@ def feedback_note(text: str) -> None:
 @click.group("memory", invoke_without_command=True)
 @click.pass_context
 def memory_group(ctx: click.Context) -> None:
-    """Browse what OpenShard has learned from your feedback."""
+    """Browse what Openshard has learned from your feedback."""
     if ctx.invoked_subcommand is None:
         click.echo(ctx.get_help())
 

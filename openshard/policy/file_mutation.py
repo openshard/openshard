@@ -1,4 +1,4 @@
-"""Enforcing policy gate for OpenShard-controlled file mutations (v1).
+"""Enforcing policy gate for Openshard-controlled file mutations (v1).
 
 Flow per file: proposal -> policy evaluation -> allow / ask / deny ->
 approval evidence (ask only) -> execution effect. Allowed != executed and
@@ -18,7 +18,7 @@ from openshard.policy.decision import (
 
 ACTION_FILE_WRITE = "file_write"
 SOURCE = "file_mutation_policy"
-# Never written by OpenShard on the agent's behalf.
+# Never written by Openshard on the agent's behalf.
 _DENY_PATTERNS = (
     ".env", ".env.*", "*.pem", "*.key", "*.p12", "*.pfx", "id_rsa", "id_ed25519",
     ".openshard/*", ".git/*",
@@ -62,7 +62,7 @@ def evaluate_file_write(
         )
     if builtin and _matches(rel, _DENY_PATTERNS):
         return make_deny(
-            ACTION_FILE_WRITE, rel, "protected path (secrets/VCS/OpenShard state)",
+            ACTION_FILE_WRITE, rel, "protected path (secrets/VCS/Openshard state)",
             source=SOURCE, severity="high",
         )
     if blocked_patterns and _matches(rel, blocked_patterns):

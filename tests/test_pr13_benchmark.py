@@ -2,7 +2,7 @@
 
 The coding agent is replaced by ``tests/pr13_fake_claude.py``, a script
 that speaks Claude Code's ``stream-json`` protocol and, for burn-in,
-delivers real hook payloads to OpenShard's production hook adapter. The
+delivers real hook payloads to Openshard's production hook adapter. The
 benchmark code under test is otherwise exercised end to end: seed
 repository build, exact-commit enforcement, A/B workspace isolation,
 .openshard preservation across the code reset, verification parsing, the
@@ -586,7 +586,7 @@ class TestBenchmarkPipeline:
                 assert r.openshard["mcp_server_kind"] == "placebo"
                 # The excerpt is bounded and may end mid-JSON. Either compact or spaced JSON is valid.
                 assert re.search(r'"matches"\s*:\s*\[\s*\]', answer)
-                assert "No relevant prior OpenShard history" in answer
+                assert "No relevant prior Openshard history" in answer
                 assert burn_shard not in answer
                 assert r.openshard["burn_in_shard_surfaced_in_tool_results"] is False
             else:
@@ -637,7 +637,7 @@ class TestPlaceboMcp:
         server = placebo.build_server()
         ctx = self._call(server, "relevant_context", {"task": "Add an optional integer priority to job records"})
         assert ctx["matches"] == []
-        assert "No relevant prior OpenShard history found for this task." in ctx["context_text"]
+        assert "No relevant prior Openshard history found for this task." in ctx["context_text"]
         assert ctx["task"] == "Add an optional integer priority to job records"
         blank = self._call(server, "relevant_context", {"task": "   "})
         assert blank["matches"] == [] and "No task given" in blank["context_text"]
@@ -722,4 +722,4 @@ class TestCaptureHelpers:
         report = capture.evaluate_expected_evidence(scenario.expected_evidence, ws, "add priority to jobs")
         assert report["present"] is False
         assert report["checks"][0]["actual"] == 0
-        assert "No relevant prior OpenShard history" in report["relevant_context_text"]
+        assert "No relevant prior Openshard history" in report["relevant_context_text"]

@@ -20,7 +20,7 @@ so their latency was already mostly invisible. But **`Stop` and
 `SessionEnd` are synchronous**, and the **status line is synchronous by
 construction** (Claude Code waits on its stdout to render the line). `Stop`
 fires at the end of *every assistant turn*. So before this change, every
-single Claude Code turn was paying OpenShard's full hook latency
+single Claude Code turn was paying Openshard's full hook latency
 synchronously, and the status line (which can render very frequently) was
 paying it too.
 
@@ -145,8 +145,8 @@ happen once per session instead.
 A `p95 < 10ms` target for the subprocess scenarios is not realistic and
 would be a fabricated claim: on this machine, `python -X importtime -c
 "pass"` alone measures **~60-85ms** for interpreter + `site` start-up,
-before a single line of OpenShard code runs, and that floor is not
-something OpenShard's capture logic can remove. What OpenShard controls is
+before a single line of Openshard code runs, and that floor is not
+something Openshard's capture logic can remove. What Openshard controls is
 not importing more than that floor needs -- which is exactly what the new
 entrypoint does: `import openshard.adapters.claude_hooks` alone now
 measures **~40ms** cumulative (down from ~154ms, mostly because
@@ -258,8 +258,8 @@ in this PR narrows any of those guarantees.
 - **This dev machine has an unrelated editable-install `sys.meta_path`
   finder** (`__editable___hermes_agent_...`) that adds measurable overhead
   to every Python import in this environment; that is machine-specific
-  pollution, not something OpenShard can or should fix, and is called out
-  here so the raw numbers above are not mistaken for OpenShard's floor on
+  pollution, not something Openshard can or should fix, and is called out
+  here so the raw numbers above are not mistaken for Openshard's floor on
   a clean machine.
 - The `_TOOL_FOLD_INTERVAL_SECONDS = 30` throttle (unchanged, from PR5)
   means an interrupted turn with no `Stop` can lose up to 30s of staged

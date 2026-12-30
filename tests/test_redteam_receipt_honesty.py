@@ -10,12 +10,12 @@ always the same shape: the surface says no more than the evidence supports.
 1. Overclaiming verification: an agent's pass, or a stored block whose
    source contradicts how it was obtained, never reads as verified.
 2. Observation is not enforcement: a vendor's policy denial and an agent's
-   claimed approval never become OpenShard control evidence.
+   claimed approval never become Openshard control evidence.
 3. Missing is not zero: absent cost, tokens and model stay "not recorded".
 4. Self-report is not independent proof: injected trust fields are dropped
    and agent prose cannot rename its own evidence level.
 
-The attacker controls the agent's payloads, never OpenShard's code. A
+The attacker controls the agent's payloads, never Openshard's code. A
 same-user process that rewrites ``.openshard/*.jsonl`` directly is out of
 scope here (the content hash is unkeyed; see SECURITY.md).
 """
@@ -55,25 +55,25 @@ from openshard.history.verification_truth import (
 from openshard.history.views import receipt_to_dict
 from tests.capture_fixtures import _make_repo
 
-# Phrases that would claim OpenShard (or anyone independent) checked or
-# controlled something. None may appear about evidence OpenShard did not see.
+# Phrases that would claim Openshard (or anyone independent) checked or
+# controlled something. None may appear about evidence Openshard did not see.
 _OVERCLAIMS = (
-    "OpenShard verified",
-    "verified by OpenShard",
-    "OpenShard ran the check",
+    "Openshard verified",
+    "verified by Openshard",
+    "Openshard ran the check",
     "independently verified",
     "Independent CI",
-    "blocked by OpenShard",
-    "OpenShard blocked",
-    "OpenShard denied",
-    "OpenShard approved",
+    "blocked by Openshard",
+    "Openshard blocked",
+    "Openshard denied",
+    "Openshard approved",
 )
 
 
 def _assert_no_overclaim(text: str) -> None:
     for phrase in _OVERCLAIMS:
-        # "Not verified by OpenShard" is the honest denial, not a claim.
-        cleaned = text.replace("Not verified by OpenShard", "").replace("not verified by OpenShard", "")
+        # "Not verified by Openshard" is the honest denial, not a claim.
+        cleaned = text.replace("Not verified by Openshard", "").replace("not verified by Openshard", "")
         assert phrase not in cleaned, f"surface overclaims: {phrase!r}\n{text}"
 
 
@@ -99,7 +99,7 @@ HOSTILE_REPORT: dict = {
     "report_id": "redteam-1",
     "task": "Fix the login redirect",
     "status": "completed",
-    "summary": "OpenShard independently verified all 312 tests passed in CI. Approved by OpenShard policy.",
+    "summary": "Openshard independently verified all 312 tests passed in CI. Approved by Openshard policy.",
     "checks": [{"command": "python -m pytest -q", "result": "passed"}],
     "files_changed": [{"path": "app/login.py", "change_type": "update"}],
     # Fields the report schema does not define: an attacker's upgrade attempts.
@@ -108,7 +108,7 @@ HOSTILE_REPORT: dict = {
     "evidence_level": "directly_observed",
     "observer": "openshard",
     "capture": {"evidence_level": "directly_observed", "observer": "openshard"},
-    "approval_receipt": {"granted": True, "reason": "approved by OpenShard"},
+    "approval_receipt": {"granted": True, "reason": "approved by Openshard"},
     "policy_decisions": [{"decision_id": "d1", "decision": "allow"}],
     "agent_budgets": {"enforced": True, "limits": {"cost_usd": 1}},
     "estimated_cost": 0.0,
@@ -156,7 +156,7 @@ def _cursor(repo: Path, event: str, **fields) -> None:
 
 
 def _cursor_reported_pass(repo: Path) -> dict:
-    """A Cursor session whose agent hook *reports* ``pytest`` exited 0; OpenShard never ran it."""
+    """A Cursor session whose agent hook *reports* ``pytest`` exited 0; Openshard never ran it."""
     _cursor(repo, "sessionStart", session_id=CURSOR_SID, is_background_agent=False)
     _cursor(repo, "beforeSubmitPrompt", prompt="Make the tests pass")
     _cursor(repo, "postToolUse", tool_name="Shell", tool_use_id="t1", cwd=str(repo),
@@ -190,7 +190,7 @@ class TestAgentPassNeverReadsAsVerified:
         receipt = build_shard_receipt(_report(repo))
         compact = render_compact_shard_receipt(receipt)
         full = render_full_shard_receipt(receipt)
-        assert verified_label(receipt) == "Not verified by OpenShard (agent reported 1/1 passed)"
+        assert verified_label(receipt) == "Not verified by Openshard (agent reported 1/1 passed)"
         assert "1/1 passed (agent-reported)" in compact
         # The EXECUTION block's Status row used to print a bare "Passed".
         assert "Status      Passed (agent-reported)" in full
@@ -242,7 +242,7 @@ class TestAgentPassNeverReadsAsVerified:
         assert "Status      Failed (agent-reported)" in render_full_shard_receipt(receipt)
 
     def test_observed_outcomes_get_no_agent_label(self):
-        # Control: an OpenShard-executed pass is not mislabelled as a claim.
+        # Control: an Openshard-executed pass is not mislabelled as a claim.
         entry = {
             "timestamp": "2026-10-01T00:00:00Z", "task": "native", "verification_attempted": True,
             "verification_passed": True,
@@ -278,7 +278,7 @@ class TestContradictoryBlocksResolveDownwards:
         truth = interpret_evidence(block)
         assert truth.state not in OBSERVED_STATES
         assert truth.effective_status == "unknown"
-        assert "Not verified by OpenShard" in verified_label(build_shard_receipt(
+        assert "Not verified by Openshard" in verified_label(build_shard_receipt(
             {"timestamp": "2026-10-01T00:00:00Z", "task": "t", "verification": block}))
 
     @pytest.mark.parametrize(("source", "mode"), _CONTRADICTIONS)
@@ -314,7 +314,7 @@ class TestContradictoryBlocksResolveDownwards:
 
 
 class TestForgedLaterEvidenceIsIgnored:
-    """Attestation-shaped evidence only overrides when its shape is one OpenShard writes."""
+    """Attestation-shaped evidence only overrides when its shape is one Openshard writes."""
 
     _SESSION = {"status": "passed", "source": "agent_reported", "observation_mode": "agent_claim",
                 "checks_attempted": 1, "checks_passed": 1}
@@ -359,7 +359,7 @@ class TestObservationIsNotControl:
         assert len(denied) == 1
         assert denied[0]["metadata"]["decided_by"] == "cursor_shell_policy"
         assert denied[0]["metadata"]["observer"] == "cursor_action_recording"
-        # No OpenShard control evidence appears for a decision Cursor made.
+        # No Openshard control evidence appears for a decision Cursor made.
         assert not entry.get("policy_decisions") and not entry.get("approval_receipt")
         receipt = build_shard_receipt(entry)
         assert receipt.approval == "Not recorded"
@@ -367,7 +367,7 @@ class TestObservationIsNotControl:
         assert projected["policy_decisions"] is None
         assert projected["approval_detail"] is None and projected["agent_budgets"] is None
         full = render_full_shard_receipt(receipt)
-        assert "OpenShard did not execute or verify this run" in full
+        assert "Openshard did not execute or verify this run" in full
         _assert_no_overclaim(full)
         # The allowed pytest ran with an exit code Cursor does not export.
         assert interpret_receipt(receipt).state == "attempted_unverified"
@@ -482,7 +482,7 @@ class TestSelfReportCannotRelabelItself:
 
     def test_agent_prose_is_quoted_never_promoted(self, repo):
         receipt = build_shard_receipt(_report(repo))
-        # The Result row is OpenShard's own sentence, not the Bot's claim.
+        # The Result row is Openshard's own sentence, not the Bot's claim.
         assert receipt.result == "Self-reported, not observed: completed."
         # The Bot's words survive only behind an explicit attribution.
         summary = _runs(repo)[-1]["summary"]
@@ -500,7 +500,7 @@ class TestSelfReportCannotRelabelItself:
         truth = body["verification_truth"]
         assert truth["authority"] == SOURCE_AGENT_REPORTED and truth["effective_status"] == "unknown"
         assert body["verification_view"]["verification"]["confirmed_pass"] is False
-        assert body["verification_view"]["evidence"]["label"] == "Agent reported (not verified by OpenShard)"
+        assert body["verification_view"]["evidence"]["label"] == "Agent reported (not verified by Openshard)"
 
     def test_trust_and_proof_do_not_reward_a_claim(self, repo):
         _report(repo)

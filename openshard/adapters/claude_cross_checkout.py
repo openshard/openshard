@@ -9,7 +9,7 @@ With per-turn Receipts two facts must still hold across those checkouts:
 * **One Task.** A buffer with no previous turn in its own checkout used to
   mint a ``task_id`` of its own, even within one turn. A buffer the router
   marked (``ATTR``) now takes the session's current ``task_id`` before
-  minting one. Still the grouping OpenShard makes from the observed session
+  minting one. Still the grouping Openshard makes from the observed session
   id (``task_grouping: session``); nothing is inferred from prompts or
   repository state. A Task that ended in one checkout (``previous_task_ended``)
   mints a new id, which becomes the session's current Task.

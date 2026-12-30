@@ -134,7 +134,7 @@ def receipt_payload(entry: dict, index: int, *, multi_agent: bool = False) -> di
             session["hook_config_hash"] = digest
     if isinstance(capture, dict) and capture.get("task_grouping") in TASK_GROUPINGS and payload.get("task_id"):
         # How Core arrived at task_id (Platform #243): ``explicit`` (declared) or
-        # ``session`` (OpenShard grouped a session's turns; never a declaration).
+        # ``session`` (Openshard grouped a session's turns; never a declaration).
         # Sent only with the task_id it labels; absent means explicit.
         payload["task_grouping"] = capture["task_grouping"]
     correlation = payload.get("correlation")

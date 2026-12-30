@@ -53,11 +53,11 @@ def wrap_claude(
     task_id: str | None,
     command: tuple[str, ...],
 ) -> None:
-    """Wrap a Claude Code command and record an OpenShard receipt automatically.
+    """Wrap a Claude Code command and record an Openshard receipt automatically.
 
     Captures git state before, runs the command with full passthrough, diffs
     git state after, and creates the receipt automatically.
-    OpenShard did not control this run: verification, cost, and model
+    Openshard did not control this run: verification, cost, and model
     details are not recorded unless explicitly provided.
 
     Example:
@@ -145,7 +145,7 @@ def wrap_claude(
         click.echo(json.dumps(entry, indent=2))
     else:
         click.echo(f"Wrapped Claude Code receipt. Shard: {entry.get('shard_id')}")
-        click.echo("OpenShard did not control this run.")
+        click.echo("Openshard did not control this run.")
 
     if exit_code != 0:
         sys.exit(exit_code)

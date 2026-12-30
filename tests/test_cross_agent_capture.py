@@ -141,7 +141,7 @@ class TestOneHistoryThreeAgents:
             assert s.origin == ORIGIN_EXTERNAL_OBSERVED
             receipt = get_receipt(s.shard_id, repo_path=repo)
             assert receipt.agent == s.agent
-            assert receipt.status != "passed"  # nothing was verified by OpenShard
+            assert receipt.status != "passed"  # nothing was verified by Openshard
         opencode_receipt = next(get_receipt(s.shard_id, repo_path=repo) for s in shards if "OpenCode" in s.agent)
         assert opencode_receipt.tokens_input == 300 and opencode_receipt.tokens_provenance == "agent_reported"
         codex_receipt = next(get_receipt(s.shard_id, repo_path=repo) for s in shards if "Codex" in s.agent)

@@ -71,7 +71,7 @@ Inspect what Openshard captured (local, offline, works from any subdirectory of 
 openshard last                                     # The latest Receipt: one short card, the verdict last
 openshard last --more                              # The same Receipt with every recorded detail
 openshard last --full                              # Show full stored/debug details
-openshard verify                                   # Re-run approved checks for the latest receipt (OpenShard-observed evidence)
+openshard verify                                   # Re-run approved checks for the latest receipt (Openshard-observed evidence)
 openshard verify --dry-run                         # Show which checks would run, and their safety class
 openshard verify --from-observed --approve         # Also re-run the agent's observed checks; allow needs-approval commands
 openshard verify --strict                          # Same, but exit 0 only when verified: 1 when a check failed, 2 when a check could not run or the result needs review

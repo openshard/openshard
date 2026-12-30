@@ -1,6 +1,6 @@
 """The per-install Ed25519 key that seals Receipts (docs/signing.md, Phase 1).
 
-One key per install, kept in the user-global OpenShard home
+One key per install, kept in the user-global Openshard home
 (``~/.openshard/keys/``, ``OPENSHARD_HOME`` applies), never inside a
 repository, never logged and never synced. It is created lazily, on the
 first seal, under a lock so a capture service and a CLI process racing to

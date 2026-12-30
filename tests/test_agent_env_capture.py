@@ -2,7 +2,7 @@
 
 ``capture.provider`` comes from Claude Code's own provider selection
 (``CLAUDE_CODE_USE_BEDROCK`` / ``_VERTEX`` / ``_FOUNDRY``, else the Anthropic
-API unless ``ANTHROPIC_BASE_URL`` routes to a gateway OpenShard cannot name)
+API unless ``ANTHROPIC_BASE_URL`` routes to a gateway Openshard cannot name)
 with ``provider_source: agent_env``; ``capture.surface`` is the raw
 ``CLAUDE_CODE_ENTRYPOINT``. The capture service does not share Claude's
 environment, so the command client derives both and forwards them on

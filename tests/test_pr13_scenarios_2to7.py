@@ -410,7 +410,7 @@ class TestRelevanceScoring:
         ws = _synthetic_history(tmp_path, task=sc6.burn_in.prompt_text(), files=["README.md"], shard_id="s6")
         ctx = history_query.relevant_context(sc6.evaluation.prompt_text(), repo_path=ws)
         assert ctx.matches == []
-        assert "No relevant prior OpenShard history found" in ctx.context_text
+        assert "No relevant prior Openshard history found" in ctx.context_text
 
 
 # ---------------------------------------------------------------------------
@@ -469,7 +469,7 @@ class TestScenario6ZeroMatchGate:
         assert capture.history_summary(ws)["entries"] == 1
         ctx = history_query.relevant_context(sc.evaluation.prompt_text(), repo_path=ws)
         assert ctx.matches == []
-        assert "No relevant prior OpenShard history found" in ctx.context_text
+        assert "No relevant prior Openshard history found" in ctx.context_text
 
     def test_full_run_completes_with_history_present_but_unretrievable(self, tmp_path):
         env = _fake_env(PR13_FAKE_MODE_BURN_IN="readme_license", PR13_FAKE_SIMULATE_HOOKS="1",

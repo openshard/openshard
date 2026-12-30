@@ -204,7 +204,7 @@ class TestWrapWritePath(unittest.TestCase):
         runner = CliRunner()
         with runner.isolated_filesystem():
             result = self._invoke_with_echo(runner, task="Minor fix")
-            self.assertIn("OpenShard did not control", result.output)
+            self.assertIn("Openshard did not control", result.output)
 
     def test_output_mentions_running_command(self):
         runner = CliRunner()

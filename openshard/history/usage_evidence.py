@@ -31,7 +31,7 @@ writes included (the convention Cursor's usage APIs use); the record's own
 ``total_tokens`` (input + output) is not reused for it. ``agent`` and
 ``model`` are separate facts: an agent name never implies a model.
 
-When OpenShard calculates a cost, the block carries the dated list rate it
+When Openshard calculates a cost, the block carries the dated list rate it
 used (``cost.rate``). A reconciled attestation stores that rate, so a later
 rate-card change never rewrites an old Receipt's figure.
 
@@ -85,7 +85,7 @@ TOKEN_KEYS: tuple[str, ...] = ("input", "output", "cache_read", "cache_write", "
 
 # Strength of a reported figure, per dimension. A direct provider response is
 # strongest; a runtime's own usage/billing API next; vendor telemetry and a
-# transcript read later below that; an agent's word and OpenShard's own
+# transcript read later below that; an agent's word and Openshard's own
 # arithmetic last. Equal strength never displaces what the record observed.
 _TOKEN_RANK: dict[str | None, int] = {
     SOURCE_PROVIDER: 5, SOURCE_RUNTIME: 4, SOURCE_VENDOR_TELEMETRY: 3,
@@ -202,7 +202,7 @@ def _clean_rate(value: object) -> dict[str, Any] | None:
 
 
 def price_tokens(model: str | None, tokens: dict[str, Any]) -> dict[str, Any] | None:
-    """OpenShard's list-rate calculation for *tokens* on *model*, with the rate it used; None when it cannot.
+    """Openshard's list-rate calculation for *tokens* on *model*, with the rate it used; None when it cannot.
 
     Reasoning or other tokens without a published rate, an unknown model, or
     a missing cache rate make the cost unknown rather than understated.

@@ -7,7 +7,7 @@ that would turn recorded facts into a judgement about how well the work
 went. Missing data is reported as missing (``cost_missing_shards``,
 ``models["unknown"]``) rather than filled in.
 
-Cost is always labelled as an estimate: OpenShard-calculated figures come
+Cost is always labelled as an estimate: Openshard-calculated figures come
 from token counts times list prices and agent-reported figures (Claude
 Code's status line) are documented as approximate, so neither is billing
 truth. Token totals include only provider-reported counts

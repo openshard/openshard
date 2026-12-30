@@ -5,7 +5,7 @@ Why a service
 Claude Code spawns a fresh process for every command-form hook. On this
 project's Windows dev machine that costs ~115ms of interpreter + site
 start-up (plus ~30ms for the Git Bash Claude Code wraps commands in) before
-a single line of OpenShard runs -- and ``Stop`` / ``SessionEnd`` are
+a single line of Openshard runs -- and ``Stop`` / ``SessionEnd`` are
 synchronous, so every assistant turn paid it, on top of the fold itself
 (two ``git`` subprocesses and a whole-file ``runs.jsonl`` rewrite). No
 per-hook-process design can reach the p50 < 25ms target, so the hot
@@ -41,7 +41,7 @@ Lifecycle
   ``DEFAULT_PORT``; on a conflict with a foreign listener the next ports
   in ``PORT_RANGE`` are tried and the chosen port is published in the state
   file (``~/.openshard/claude-capture.json``) that clients, ``doctor`` and
-  the hook installer read. Losing a bind race to *another OpenShard
+  the hook installer read. Losing a bind race to *another Openshard
   service* is not an error: the loser exits 0.
 * Windows binds with ``SO_EXCLUSIVEADDRUSE`` (``allow_reuse_address`` is
   off there) so two instances can never share a port.
@@ -519,7 +519,7 @@ class CaptureRecorder:
         ``action`` is ``queued``, ``ignored`` or ``rejected``. Never raises
         for bad input; an I/O failure propagates so the HTTP layer can
         answer 500 (Claude Code then reports a non-blocking hook error
-        rather than OpenShard silently acknowledging evidence it did not
+        rather than Openshard silently acknowledging evidence it did not
         persist). *agent* picks the translator; a translator may
         yield a usage observation (``StatusPayload``), which is queued
         exactly like a status ping. *authorize* (v0.4.4) is consulted with
@@ -1150,7 +1150,7 @@ class _Handler(BaseHTTPRequestHandler):
         """``accepted`` / ``refused`` for a capture token presented on ``/health``, else None.
 
         This is how a client of ours tells *its* service from another
-        OpenShard service on the same port (one started from a different
+        Openshard service on the same port (one started from a different
         ``OPENSHARD_HOME`` or user account, whose token differs): a service
         that refuses the client's token would refuse every hook the client
         configures, so it must not be adopted. Only the token itself is
@@ -1326,7 +1326,7 @@ _FOREIGN_PORT_GRACE_SECONDS = 2.0
 
 
 def _wait_for_owner_health(port: int, *, timeout: float, env: dict | os._Environ | None = None) -> bool:
-    """True if an OpenShard service answers on *port* within *timeout*.
+    """True if an Openshard service answers on *port* within *timeout*.
 
     A sibling that has just bound the port is briefly unable to answer
     ``/health`` until its own ``serve_forever`` loop starts (see ``serve``,
@@ -1336,7 +1336,7 @@ def _wait_for_owner_health(port: int, *, timeout: float, env: dict | os._Environ
     *next* port instead, leaving two live services. Bounded, not a retry
     loop: gives up after *timeout* seconds either way.
 
-    With *env*, an OpenShard service that answers but is not provably this
+    With *env*, an Openshard service that answers but is not provably this
     home's (``client.service_is_ours``: it refuses our capture token, or is
     too old to say and our state file does not name it) does not count: it
     is another installation's service, which would refuse every event of
@@ -1359,9 +1359,9 @@ def _bind(env: dict | os._Environ, explicit: int | None, recorder: CaptureRecord
             return CaptureServer(port, recorder, instance_id=instance_id, started_at=started_at, env=env)
         except OSError:
             if _wait_for_owner_health(port, timeout=_FOREIGN_PORT_GRACE_SECONDS, env=env):
-                _log(f"another OpenShard capture service already listens on {port}; exiting")
+                _log(f"another Openshard capture service already listens on {port}; exiting")
                 return None
-            _log(f"port {port} is in use by another program (or an OpenShard capture service that is "
+            _log(f"port {port} is in use by another program (or an Openshard capture service that is "
                  "not this installation's); trying the next one")
             continue
     return None
@@ -1435,7 +1435,7 @@ def serve(
     # crash recovery, which can run real git calls and take a while): the
     # moment this port stops accepting new binds, it must also start
     # answering /health, or a racing sibling's _wait_for_owner_health grace
-    # window can time out and wrongly conclude no OpenShard service owns
+    # window can time out and wrongly conclude no Openshard service owns
     # this port (see _bind). accept() on the listening socket already
     # succeeds as soon as CaptureServer.__init__ returns; running the serve
     # loop in its own thread from this point closes the gap between "port
@@ -1597,7 +1597,7 @@ def service_status(env: dict | os._Environ | None = None) -> dict:
             # by this home's state file -- not adopted either.
             "credential": "accepted" if ours else "refused" if ours is False else "unknown",
             "version": doc.get("version"), "build": doc.get("build"),
-            # A service of ours left over from another OpenShard version or build:
+            # A service of ours left over from another Openshard version or build:
             # replaced at the next `openshard setup` / session start.
             "stale_version": bool(ours) and client.service_version_stale(doc),
             "uptime_seconds": doc.get("uptime_seconds"),

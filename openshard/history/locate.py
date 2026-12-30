@@ -1,4 +1,4 @@
-"""Locate the OpenShard history root for the current working directory.
+"""Locate the Openshard history root for the current working directory.
 
 Every local visibility command (``openshard last`` / ``history`` /
 ``context`` / ``stats``) must read the *same* ``.openshard/runs.jsonl``

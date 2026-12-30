@@ -22,7 +22,7 @@ def _fake_result_no_files():
     r = MagicMock()
     r.usage = None
     r.files = []
-    r.summary = "This file handles the CLI entry point for OpenShard."
+    r.summary = "This file handles the CLI entry point for Openshard."
     r.notes = []
     return r
 

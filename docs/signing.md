@@ -46,7 +46,7 @@ hosted witness are separate claims and are shown separately.
 1. **An agent edits local files.** Coding agents run as the developer's OS
    user, so they can read `~/.openshard/` and use the key. A local key does
    **not** stop a same-user agent from forging and signing a record before
-   or instead of OpenShard. It does make a quiet after-the-fact rewrite
+   or instead of Openshard. It does make a quiet after-the-fact rewrite
    detectable once a copy has left the machine (Platform, CI artefact, a
    shared bundle), because the rewrite needs a new seal and the new seal
    disagrees with the copy. We say this plainly in the docs and the CLI.
@@ -116,7 +116,7 @@ Capture never waits for the witness: hooks append to the local spool and
 return, sending happens off the hook path, and a failure there never fails
 a hook or blocks the agent. Nothing new leaves the machine beyond the
 nonce and, for Claude Code, `hook_config_hash` in the same first Event (a
-hash of the installed OpenShard hook entries, never their headers): the
+hash of the installed Openshard hook entries, never their headers): the
 witness holds the same scrubbed, bounded Events remote capture already
 sends (event types, tool names, repo-relative paths, statuses, counts,
 hashes; no code, diffs, prompts, transcripts or output).

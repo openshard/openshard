@@ -47,7 +47,7 @@ def run_verify_from_ci(entry: dict, loc, receipt_label, *, as_json: bool, strict
     note = ""
     if target.head_moved:
         note = (
-            f" HEAD has moved on since OpenShard verified commit {target.sha[:12]}; CI is looked up for that "
+            f" HEAD has moved on since Openshard verified commit {target.sha[:12]}; CI is looked up for that "
             "commit only. Run `openshard verify` on a clean tree to bind the new commit."
         )
     if dry_run:

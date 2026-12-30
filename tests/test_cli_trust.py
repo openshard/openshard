@@ -155,7 +155,7 @@ class TestTrustLast(unittest.TestCase):
     def test_human_output_is_not_json(self):
         result = _invoke(["trust", "last"], runs=[_GOOD_ENTRY])
         self.assertEqual(result.exit_code, 0, msg=result.output)
-        self.assertIn("OpenShard Trust Score: 100 / 100 (strong)", result.output)
+        self.assertIn("Openshard Trust Score: 100 / 100 (strong)", result.output)
         self.assertIn("trust heuristic over recorded proof signals", result.output)
         with self.assertRaises(json.JSONDecodeError):
             json.loads(result.output)

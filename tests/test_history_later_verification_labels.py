@@ -1,10 +1,10 @@
-"""A later OpenShard re-run (or CI verdict) resolves the turn status and the history checks column.
+"""A later Openshard re-run (or CI verdict) resolves the turn status and the history checks column.
 
 The Receipt bytes are never rewritten; the attestation is joined at read
 time. Before this, ``openshard last`` showed ``Status  Turn completed
-(unverified)`` two rows above ``Verified  Passed (OpenShard re-ran the
+(unverified)`` two rows above ``Verified  Passed (Openshard re-ran the
 check(s) ...)``, and ``openshard history`` rows kept saying ``(unverified) ·
-checks: not run`` with no sign that OpenShard had verified the Shard.
+checks: not run`` with no sign that Openshard had verified the Shard.
 """
 from __future__ import annotations
 
@@ -61,15 +61,15 @@ class TestAfterOpenShardReRun:
         receipt = _receipt(repo)
         truth = interpret_receipt(receipt)
         assert truth.state == STATE_VERIFIED_PASSED and truth.basis == "post_session"
-        assert status_label(receipt) == "Turn completed (verified later: passed, OpenShard re-run)"
-        assert checks_label(receipt) == "1/1 passed (OpenShard re-run @ 59f31c55f399)"
+        assert status_label(receipt) == "Turn completed (verified later: passed, Openshard re-run)"
+        assert checks_label(receipt) == "1/1 passed (Openshard re-run @ 59f31c55f399)"
         out = _ok(_invoke(["history"], repo))
-        assert "Turn completed (verified later: passed, OpenShard re-run)" in out
-        assert "checks: 1/1 passed (OpenShard re-run @ 59f31c55f399)" in out
+        assert "Turn completed (verified later: passed, Openshard re-run)" in out
+        assert "checks: 1/1 passed (Openshard re-run @ 59f31c55f399)" in out
         assert "(unverified)" not in out and "agent-reported" not in out
         out = _ok(_invoke(["last", "--more"], repo))
-        assert "Status      Turn completed (verified later: passed, OpenShard re-run)" in out
-        assert "Verified    Passed (OpenShard re-ran the check(s): 1/1 passed @ 59f31c55f399)" in out
+        assert "Status      Turn completed (verified later: passed, Openshard re-run)" in out
+        assert "Verified    Passed (Openshard re-ran the check(s): 1/1 passed @ 59f31c55f399)" in out
         assert "(unverified)" not in out
 
     def test_failed_rerun_is_named_and_never_hidden(self, tmp_path: Path):
@@ -78,8 +78,8 @@ class TestAfterOpenShardReRun:
         _attest(repo, HOOKS_FULL, "failed")  # the newest conclusive re-run wins
         receipt = _receipt(repo)
         assert interpret_receipt(receipt).state == STATE_VERIFIED_FAILED
-        assert status_label(receipt) == "Turn completed (verified later: failed, OpenShard re-run)"
-        assert checks_label(receipt) == "0/1 passed (OpenShard re-run @ 59f31c55f399)"
+        assert status_label(receipt) == "Turn completed (verified later: failed, Openshard re-run)"
+        assert checks_label(receipt) == "0/1 passed (Openshard re-run @ 59f31c55f399)"
         out = _ok(_invoke(["history"], repo))
         assert "verified later: failed" in out
 
@@ -87,7 +87,7 @@ class TestAfterOpenShardReRun:
         repo = _repo(tmp_path, [HOOKS_FULL])
         _attest(repo, HOOKS_FULL, "passed", bound=False)
         receipt = _receipt(repo)
-        assert checks_label(receipt) == "1/1 passed (OpenShard re-run)"
+        assert checks_label(receipt) == "1/1 passed (Openshard re-run)"
         assert "@" not in checks_label(receipt)
 
     def test_history_json_carries_the_same_truth_as_last(self, tmp_path: Path):
@@ -110,13 +110,13 @@ ATTEMPTED = {**HOOKS_FULL, "verification_attempted": True, "verification_passed"
 
 
 class TestCaptureAndChecksRowsBesideAReRun:
-    """The Capture and Checks rows never contradict an OpenShard re-run on the Verified row."""
+    """The Capture and Checks rows never contradict an Openshard re-run on the Verified row."""
 
     def test_without_rerun_capture_still_says_not_verified(self, tmp_path: Path):
         repo = _repo(tmp_path, [ATTEMPTED])
         for args in (["last", "--more"], ["last", "--full"]):
             out = _ok(_invoke(args, repo))
-            assert "OpenShard did not execute or verify this run" in out
+            assert "Openshard did not execute or verify this run" in out
             assert "Agent's run: attempted, outcome not captured" in out
             assert "Attempted (unverified)" not in out
 
@@ -125,8 +125,8 @@ class TestCaptureAndChecksRowsBesideAReRun:
         _attest(repo, ATTEMPTED, "passed")
         for args in (["last", "--more"], ["last", "--full"]):
             out = _ok(_invoke(args, repo))
-            assert "Passed (OpenShard re-ran the check(s): 1/1 passed @ 59f31c55f399)" in out
-            assert "OpenShard did not execute this run" in out
+            assert "Passed (Openshard re-ran the check(s): 1/1 passed @ 59f31c55f399)" in out
+            assert "Openshard did not execute this run" in out
             assert "did not execute or verify" not in out
             assert "Agent's run: attempted, outcome not captured" in out
             assert "Attempted (unverified)" not in out

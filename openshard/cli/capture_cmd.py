@@ -70,15 +70,15 @@ def capture_install(
 ) -> None:
     """Configure passive capture without requiring the agent CLI on PATH.
 
-    claude: merges OpenShard HTTP hooks and the startup watchdog into
+    claude: merges Openshard HTTP hooks and the startup watchdog into
     .claude/settings.local.json. It does not install Claude or its MCP server.
     Use --defer-service in prelaunch scripts so the service inherits the
     launched runtime's network proxy and credentials from its first hook.
 
     codex: merges `openshard hooks codex` into .codex/hooks.json (project-local;
-    unrelated hooks preserved). opencode: writes the OpenShard plugin to
+    unrelated hooks preserved). opencode: writes the Openshard plugin to
     .opencode/plugins/openshard.js (never overwrites a file that is not
-    OpenShard's). cursor: merges `openshard hooks cursor` into
+    Openshard's). cursor: merges `openshard hooks cursor` into
     .cursor/hooks.json, which the Grok Build desktop app (formerly Cursor)
     reads (project-local; unrelated hooks preserved; no restart needed). antigravity: adds an `openshard` hook to
     .agents/hooks.json (project-local; other named hooks preserved). hermes:
@@ -87,7 +87,7 @@ def capture_install(
     in its shell-hooks allowlist; it works outside a repository, and a
     repository is captured once it has an .openshard/ directory (created when
     you run this inside it). All are idempotent and target the shared local
-    grok-build: writes OpenShard's own .grok/hooks/openshard.json (Grok Build runs project
+    grok-build: writes Openshard's own .grok/hooks/openshard.json (Grok Build runs project
     hooks only for a trusted folder: `/hooks-trust` or `--trust`). goose, deep-agents, pi: write
     .agents/plugins/openshard/, .deepagents/hooks.json and .pi/extensions/openshard.js in this repository.
     devin: writes .devin/hooks.v1.json, following Devin's documentation; not yet tried with a real Devin.
@@ -163,10 +163,10 @@ def capture_install(
 def capture_uninstall(agent: str, repo_path: Path | None, as_json: bool, global_scope: bool) -> None:
     """Remove Openshard's capture integration for one agent.
 
-    Only OpenShard's own entries/files are removed; unrelated hooks, plugins
+    Only Openshard's own entries/files are removed; unrelated hooks, plugins
     and settings survive. Local history under .openshard/ is never deleted.
     The shared capture service keeps running for other agents. hermes: removes
-    OpenShard's entries from Hermes' user-global config.yaml and allowlist
+    Openshard's entries from Hermes' user-global config.yaml and allowlist
     (for every repository), and works outside a repository.
     """
     from openshard.adapters.agent_setup import uninstall_agent
@@ -199,12 +199,12 @@ def _foreign_capture_service_detail(status: dict) -> str:
     if status.get("credential") == "refused":
         return (
             f"the service on 127.0.0.1:{port} does not accept this installation's capture token "
-            "(it was started from another OpenShard home or user account), so it refuses every "
+            "(it was started from another Openshard home or user account), so it refuses every "
             "event from here; run `openshard setup` to start one for this installation"
         )
     return (
         f"the service on 127.0.0.1:{port} cannot be confirmed as this installation's (an older "
-        "OpenShard started it, and this home's state file does not name it); run `openshard setup` "
+        "Openshard started it, and this home's state file does not name it); run `openshard setup` "
         "to start one for this installation"
     )
 

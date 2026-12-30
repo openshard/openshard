@@ -1,6 +1,6 @@
 # Economic cost evidence
 
-OpenShard keeps runtime Receipts concrete but lets Insights aggregate related
+Openshard keeps runtime Receipts concrete but lets Insights aggregate related
 surfaces. In particular, ChatGPT Work, Codex CLI and Codex Cloud can roll up to
 the OpenAI provider family without erasing which surface produced a Receipt.
 

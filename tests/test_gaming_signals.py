@@ -339,7 +339,7 @@ def test_writes_to_openshard_records_are_flagged(repo):
     _edit(repo, ".openshard/runs.jsonl", tool="Write")
     _bash(repo, "rm .openshard/verifications.jsonl")
     signal = _kinds(_end(repo))["trace_tampering"]
-    assert signal["message"] == "Agent wrote to OpenShard's own records: .openshard/runs.jsonl and 1 more"
+    assert signal["message"] == "Agent wrote to Openshard's own records: .openshard/runs.jsonl and 1 more"
     assert signal["paths"] == [".openshard/runs.jsonl", ".openshard/verifications.jsonl"]
 
 

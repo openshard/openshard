@@ -39,7 +39,7 @@ def setup_options(fn):
             help="Repository to configure Claude Code for (default: current directory).",
         ),
         click.option("--repo", "repo_level", is_flag=True, default=False,
-                      help="Only write committable repository config so cloud agents pick OpenShard up (no credentials)."),
+                      help="Only write committable repository config so cloud agents pick Openshard up (no credentials)."),
         click.option("--dry-run", is_flag=True, default=False, help="With --repo: print what would change; write nothing."),
         click.option("--agents", default=None, help="With --repo: claude,cursor,copilot,openhands,devcontainer (default) "
                       "or devin,amp,replicas,boat (printed snippets)."),

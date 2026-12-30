@@ -1,6 +1,6 @@
 """Shard Proof Contract v1 - the canonical proof shape of a Shard.
 
-OpenShard's wedge is provable AI coding runs. The Shard is the proof record.
+Openshard's wedge is provable AI coding runs. The Shard is the proof record.
 Many pieces already read a Shard their own way (receipts, machine JSON, CI
 policy check, trust score, completeness stats, provenance, failure taxonomy).
 This module is the single, boring statement of *what proof sections a Shard

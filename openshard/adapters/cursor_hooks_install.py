@@ -1,7 +1,7 @@
-"""Grok Build desktop app (formerly Cursor) hook installation for OpenShard auto-capture (0.4.2).
+"""Grok Build desktop app (formerly Cursor) hook installation for Openshard auto-capture (0.4.2).
 
 Writes the hook configuration that delivers Cursor's agent hooks to
-OpenShard into the repository's project-local ``.cursor/hooks.json``.
+Openshard into the repository's project-local ``.cursor/hooks.json``.
 
 Layout
 ------
@@ -28,7 +28,7 @@ Why project-local
 Cursor reads ``~/.cursor/hooks.json`` (every workspace on the machine)
 and ``<project>/.cursor/hooks.json`` (this repository); enterprise/team
 files take precedence over both. Project scope matches the other
-integrations' "this user, this repository" choice. A file OpenShard
+integrations' "this user, this repository" choice. A file Openshard
 *creates* is added to ``.git/info/exclude``; a pre-existing (possibly
 shared) file is merged into and its git status is left to the user.
 Cursor watches the file and reloads it on save, so no restart is needed.
@@ -40,7 +40,7 @@ so each event runs ``openshard hooks cursor``, a fresh process whose only
 work is a loopback POST to the warm capture service plus the decision
 reply Cursor expects on stdout. Every entry is installed with
 ``failClosed: false`` (Cursor's default, stated explicitly): a crash,
-timeout or bad reply from OpenShard must never block a prompt or a tool.
+timeout or bad reply from Openshard must never block a prompt or a tool.
 ``sessionEnd`` uses ``--no-spawn`` and a short timeout so it never tries
 to start a service it could not wait for.
 """
@@ -65,7 +65,7 @@ NO_SPAWN_FLAG = "--no-spawn"
 HOOKS_RELPATH = Path(".cursor") / "hooks.json"
 HOOKS_FILE_VERSION = 1
 # Marks the fail-open hook commands `openshard setup --repo` commits
-# (adapters/repo_setup.py). They run this same entrypoint when OpenShard is
+# (adapters/repo_setup.py). They run this same entrypoint when Openshard is
 # installed, so a local install treats them as its own instead of adding a
 # second entry that would deliver every event twice.
 REPO_HOOK_MARKER = "OPENSHARD_REPO_HOOK=1"
@@ -93,7 +93,7 @@ def _hook_entry(spec: HookSpec) -> dict:
 
 
 def is_openshard_cursor_hook(hook: object) -> bool:
-    """True for a hook entry that is OpenShard's Cursor command hook."""
+    """True for a hook entry that is Openshard's Cursor command hook."""
     if not isinstance(hook, dict):
         return False
     if hook.get("type") not in (None, "command"):
@@ -110,12 +110,12 @@ def _is_repo_hook_command(command: object) -> bool:
 
 
 def build_hook_config() -> dict[str, list[dict]]:
-    """The exact ``hooks`` block OpenShard installs (fresh-file shape)."""
+    """The exact ``hooks`` block Openshard installs (fresh-file shape)."""
     return {spec.event: [_hook_entry(spec)] for spec in HOOK_SPECS}
 
 
 def merge_cursor_hooks(settings: dict) -> tuple[dict, dict[str, str]]:
-    """Return ``(new_settings, changes)`` with OpenShard's Cursor hooks merged in.
+    """Return ``(new_settings, changes)`` with Openshard's Cursor hooks merged in.
 
     ``changes`` maps each event to ``"added"`` / ``"updated"`` /
     ``"unchanged"``. The input is never mutated. Raises ``ValueError`` when
@@ -155,7 +155,7 @@ def merge_cursor_hooks(settings: dict) -> tuple[dict, dict[str, str]]:
 
 
 def remove_cursor_hooks(settings: dict) -> tuple[dict, dict[str, str]]:
-    """Return ``(new_settings, changes)`` with OpenShard's Cursor hooks removed.
+    """Return ``(new_settings, changes)`` with Openshard's Cursor hooks removed.
 
     ``changes`` maps each event to ``"removed"`` / ``"absent"``. Only
     entries identified by ``is_openshard_cursor_hook`` are removed;
@@ -179,7 +179,7 @@ def remove_cursor_hooks(settings: dict) -> tuple[dict, dict[str, str]]:
 
 
 def installed_cursor_events(settings: object) -> list[str]:
-    """Events (of ``HOOK_EVENTS``) that already carry an OpenShard hook in *settings*."""
+    """Events (of ``HOOK_EVENTS``) that already carry an Openshard hook in *settings*."""
     if not isinstance(settings, dict) or not isinstance(settings.get("hooks"), dict):
         return []
     found: list[str] = []
@@ -200,7 +200,7 @@ def _error(message: str, path: Path | None = None) -> ClaudeHooksInstallResult:
 
 
 def install_cursor_hooks(*, repo_root: Path) -> ClaudeHooksInstallResult:
-    """Merge OpenShard's Cursor hooks into ``<repo_root>/.cursor/hooks.json``. Never raises."""
+    """Merge Openshard's Cursor hooks into ``<repo_root>/.cursor/hooks.json``. Never raises."""
     try:
         root = Path(repo_root)
         path = root / HOOKS_RELPATH
@@ -211,7 +211,7 @@ def install_cursor_hooks(*, repo_root: Path) -> ClaudeHooksInstallResult:
         try:
             merged, changes = merge_cursor_hooks(settings)
         except ValueError as exc:
-            return _error(f"{path} has an unexpected hooks layout ({exc}); OpenShard will not modify it.", path)
+            return _error(f"{path} has an unexpected hooks layout ({exc}); Openshard will not modify it.", path)
         warnings: list[str] = []
         if all(v == "unchanged" for v in changes.values()):
             status = "already_installed"
@@ -234,7 +234,7 @@ def install_cursor_hooks(*, repo_root: Path) -> ClaudeHooksInstallResult:
 
 
 def uninstall_cursor_hooks(*, repo_root: Path) -> ClaudeHooksInstallResult:
-    """Remove OpenShard's Cursor hooks from ``<repo_root>/.cursor/hooks.json``. Never raises.
+    """Remove Openshard's Cursor hooks from ``<repo_root>/.cursor/hooks.json``. Never raises.
 
     Only entries identified by ``is_openshard_cursor_hook`` are removed;
     unrelated hooks and keys survive. ``.openshard/`` is untouched.

@@ -1,4 +1,4 @@
-"""Turn OpenShard records into telemetry properties -- counts and enums only.
+"""Turn Openshard records into telemetry properties -- counts and enums only.
 
 The one place that reads a ``runs.jsonl`` entry for telemetry. It extracts
 numbers and closed-vocabulary values and nothing else: no task text, no

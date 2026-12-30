@@ -1,4 +1,4 @@
-"""Shared Rich styles for calm OpenShard terminal UI."""
+"""Shared Rich styles for calm Openshard terminal UI."""
 
 SECTION_STYLE = "bold"
 MUTED_STYLE = "dim"

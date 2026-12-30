@@ -1486,7 +1486,7 @@ class TestLastCostComparisonBlock(unittest.TestCase):
     def test_more_shows_cost_comparison(self):
         out = _render(self._ENTRY_WITH_COST, detail="full")
         self.assertIn("Cost comparison", out)
-        self.assertIn("OpenShard:", out)
+        self.assertIn("Openshard:", out)
         self.assertIn("Sonnet 4.6-only", out)
         self.assertIn("Compared with", out)
         self.assertNotIn("Frontier-only baseline:", out)
@@ -1587,7 +1587,7 @@ class TestCostComparisonNewFormat(unittest.TestCase):
     def test_more_shows_sonnet46_only_estimate(self):
         out = _render(self._ENTRY, detail="full")
         self.assertIn("Sonnet 4.6-only", out)
-        self.assertIn("OpenShard:", out)
+        self.assertIn("Openshard:", out)
         self.assertIn("x lower cost", out)
         self.assertIn("Compared with", out)
         self.assertIn("Method:", out)

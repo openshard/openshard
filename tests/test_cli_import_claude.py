@@ -77,7 +77,7 @@ class TestImportClaudeWritePath(unittest.TestCase):
         runner = CliRunner()
         with runner.isolated_filesystem():
             result = runner.invoke(cli, ["import", "claude", "--task", "Minor fix"])
-            self.assertIn("OpenShard did not control", result.output)
+            self.assertIn("Openshard did not control", result.output)
 
 
 class TestImportedShardWithExistingCommands(unittest.TestCase):

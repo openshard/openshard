@@ -342,7 +342,7 @@ def _summary_with(**kwargs) -> PRCommentSummary:
 
 def test_markdown_includes_title():
     md = render_pr_comment(_summary_with())
-    assert "## OpenShard Run Summary" in md
+    assert "## Openshard Run Summary" in md
 
 
 def test_markdown_includes_status():
@@ -391,7 +391,7 @@ def test_markdown_includes_recommended_next_step():
 
 def test_markdown_includes_advisory_footer():
     md = render_pr_comment(_summary_with())
-    assert "Generated locally by OpenShard. Advisory only." in md
+    assert "Generated locally by Openshard. Advisory only." in md
 
 
 def test_no_em_dash_in_output():
@@ -413,8 +413,8 @@ def test_pr_comment_handles_no_history():
 def test_pr_comment_renders_markdown_for_latest_run():
     result = _invoke(["comment"])
     assert result.exit_code == 0
-    assert "## OpenShard Run Summary" in result.output
-    assert "Generated locally by OpenShard. Advisory only." in result.output
+    assert "## Openshard Run Summary" in result.output
+    assert "Generated locally by Openshard. Advisory only." in result.output
     assert "—" not in result.output
 
 
@@ -431,7 +431,7 @@ def test_pr_comment_output_flag_writes_file():
         assert result.exit_code == 0
         assert out_path.exists()
         content = out_path.read_text(encoding="utf-8")
-        assert "## OpenShard Run Summary" in content
+        assert "## Openshard Run Summary" in content
 
 
 def test_pr_comment_does_not_call_network():
@@ -482,8 +482,8 @@ def test_build_from_non_native_entry():
 def test_render_empty_summary_is_safe():
     summary = PRCommentSummary()
     md = render_pr_comment(summary)
-    assert "## OpenShard Run Summary" in md
-    assert "Generated locally by OpenShard. Advisory only." in md
+    assert "## Openshard Run Summary" in md
+    assert "Generated locally by Openshard. Advisory only." in md
     assert "—" not in md
 
 

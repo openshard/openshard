@@ -6,7 +6,7 @@ names a check command and the paths it protects. When a later commit touches
 those paths, ``openshard verify --commit`` and the merge gate run the guard
 alongside the change's own checks, whichever agent (or person) wrote it.
 
-The guard's verdict is the exit code OpenShard observes, never a report from
+The guard's verdict is the exit code Openshard observes, never a report from
 the agent. A guard whose own file changed in the commit being verified is not
 run unattended (``needs_approval``): an agent cannot rewrite a guard and have
 it pass itself.

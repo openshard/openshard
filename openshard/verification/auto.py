@@ -83,7 +83,7 @@ def auto_verify_enabled(repo_root: Path, env: dict | os._Environ | None = None) 
 
 
 def verify_argv(receipt_ref: str) -> list[str]:
-    # -P: the child runs in the repository; its working tree must never shadow OpenShard's own modules.
+    # -P: the child runs in the repository; its working tree must never shadow Openshard's own modules.
     return [sys.executable, "-P", "-m", "openshard.cli.entrypoint", "verify", "--receipt", receipt_ref, "--json"]
 
 

@@ -12,7 +12,7 @@ judgement per agent.
 
 Readiness is judged *per agent*, independently: a developer with only
 Codex installed is fully ready for Codex capture; a missing Claude Code
-CLI is a fact about Claude Code, not about OpenShard. Every agent talks to
+CLI is a fact about Claude Code, not about Openshard. Every agent talks to
 the same capture service, so the service is checked once and shared.
 """
 
@@ -233,7 +233,7 @@ _MAX_RUNS_SCAN_BYTES = 8 * 1024 * 1024
 
 
 def opencode_capture_observed(repo_root: Path | None) -> bool | None:
-    """Whether OpenShard has an actual OpenCode capture recorded for *repo_root*.
+    """Whether Openshard has an actual OpenCode capture recorded for *repo_root*.
 
     This is the difference between "the plugin file is installed" (structural)
     and "OpenCode has really delivered events here" (proven). It reads the
@@ -315,7 +315,7 @@ def _capture_observed(repo_root: Path | None, markers: tuple[tuple[str, str], ..
 
 
 def agent_capture_observed(agent: str, repo_root: Path | None) -> bool | None:
-    """Whether OpenShard has an actual capture from *agent* recorded for *repo_root*.
+    """Whether Openshard has an actual capture from *agent* recorded for *repo_root*.
 
     ``opencode_capture_observed``'s tri-state for any agent in the capture
     registry (``capture_agents``), matched on the executor and import source
@@ -338,7 +338,7 @@ def agent_capture_observed(agent: str, repo_root: Path | None) -> bool | None:
 
 
 def grok_build_capture_observed(repo_root: Path | None) -> bool | None:
-    """Whether OpenShard has an actual Grok Build capture recorded for *repo_root*.
+    """Whether Openshard has an actual Grok Build capture recorded for *repo_root*.
 
     Grok Build runs project hooks only once the folder is trusted, and a hook
     that does not run leaves no trace, so an installed hook file is structural
@@ -587,7 +587,7 @@ def detect_opencode_integration(
                 "OpenCode Desktop cannot load; run `openshard setup` to replace it with openshard.js"
             )
         elif found.get("legacy_ts_also_present"):
-            # The installer only leaves an OpenShard .ts next to the .js when
+            # The installer only leaves an Openshard .ts next to the .js when
             # git tracks it. OpenCode's CLI loads both -> every event twice.
             state, detail = "partial", (
                 "both .opencode/plugins/openshard.js and the pre-0.4.5 openshard.ts are present, so "
@@ -606,7 +606,7 @@ def detect_opencode_integration(
         elif capture_observed is False:
             # The reported failure: the plugin file is present and valid but no
             # OpenCode session has ever been captured here. Say what is proven
-            # and what is not, and name the likely reason -- OpenShard cannot
+            # and what is not, and name the likely reason -- Openshard cannot
             # make OpenCode load the plugin, so "the file exists" is not "it works".
             detail = (
                 f"plugin installed ({rel}) but no OpenCode capture recorded here yet. Run an OpenCode "
@@ -618,7 +618,7 @@ def detect_opencode_integration(
             detail = f"configured ({rel})"
         mismatch = service_port is not None and port is not None and port != service_port
     elif state == "custom":
-        detail = f"{rel} exists but is not OpenShard's plugin; move it aside to enable capture"
+        detail = f"{rel} exists but is not Openshard's plugin; move it aside to enable capture"
     else:
         detail = "not configured"
     return AgentIntegrationStatus(
@@ -949,7 +949,7 @@ def _install_hermes(repo_root: Path | None, available: bool, path: str | None) -
 
 
 def uninstall_agent(agent: str, *, repo_root: Path | None) -> AgentSetupResult:
-    """Remove one agent's OpenShard-owned capture integration. Never raises."""
+    """Remove one agent's Openshard-owned capture integration. Never raises."""
     available, path = detect_agent_cli(agent)
     if agent == AGENT_HERMES:
         result = uninstall_hermes_hooks()

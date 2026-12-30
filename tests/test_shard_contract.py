@@ -1157,7 +1157,7 @@ class TestCompactReceiptExactFormat(unittest.TestCase):
             "  Changed     0 files",
             "  Lines changed  not captured yet",
             "  Checks      3/3 passed",
-            "  Verified    Passed (OpenShard ran the check(s))",
+            "  Verified    Passed (Openshard ran the check(s))",
             "  Integrity   Not recorded",
             "  Risk        High",
             "  Sandbox     On",

@@ -1,4 +1,4 @@
-"""Claude Code live subprocess wrapping for OpenShard.
+"""Claude Code live subprocess wrapping for Openshard.
 
 Runs an external command (such as Claude Code) as a subprocess, captures
 git state before and after the run, and creates a Shard receipt automatically.
@@ -125,13 +125,13 @@ def _build_wrap_events(
     """Build this wrap run's canonical Events at observation time (Migration 5).
 
     Mirrors ``claude_code_import._build_import_events`` with one difference:
-    the run-level event is keyed off ``exit_code`` -- a fact OpenShard
+    the run-level event is keyed off ``exit_code`` -- a fact Openshard
     directly observed by running the subprocess itself (``run_wrapped_command``),
     not one reported by Claude Code -- so that one event alone gets
     EVIDENCE_DIRECTLY_OBSERVED and EVENT_RUN_COMPLETED/EVENT_RUN_FAILED
     accordingly. Every file-level event still reflects only what git diff
     showed (EVIDENCE_GIT_OBSERVED/EVIDENCE_AGENT_REPORTED, same as import) --
-    OpenShard observed that the wrapped process exited a certain way, not
+    Openshard observed that the wrapped process exited a certain way, not
     that any specific file changed for that reason. Never raises; returns
     [] on any internal failure.
     """
@@ -258,7 +258,7 @@ def build_wrap_entry(
         "import_note": (
             "Wrapped Claude Code subprocess. "
             "Files inferred from git diff. "
-            "Model, cost, and verification not recorded by OpenShard."
+            "Model, cost, and verification not recorded by Openshard."
         ),
         "files_source": files_source,
         "verification_attempted": False,

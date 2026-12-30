@@ -1,4 +1,4 @@
-"""History readers must expose the latest OpenShard re-run for each receipt."""
+"""History readers must expose the latest Openshard re-run for each receipt."""
 from pathlib import Path
 
 import pytest

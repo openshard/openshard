@@ -1,12 +1,12 @@
-"""OpenCode plugin payload translation for OpenShard capture (PR12).
+"""OpenCode plugin payload translation for Openshard capture (PR12).
 
 OpenCode's supported extension mechanism is a *plugin*: a JS/TS module in
 ``.opencode/plugins/`` (project) or ``~/.config/opencode/plugins/``
-(global) that returns hook functions. The OpenShard plugin
+(global) that returns hook functions. The Openshard plugin
 (``opencode_plugin_install.PLUGIN_SOURCE``) is deliberately tiny: it
 observes a handful of lifecycle hooks, reduces each to a small structured
 JSON document, and POSTs it to the local capture service at
-``/hooks/opencode``. It holds no OpenShard logic, keeps no history, and
+``/hooks/opencode``. It holds no Openshard logic, keeps no history, and
 never sends message text beyond a bounded excerpt of the user's prompt.
 
 What the plugin sends (one document per observation)::
@@ -22,7 +22,7 @@ What the plugin sends (one document per observation)::
 Mapping to the neutral capture vocabulary (``adapters/claude_hooks.py``):
 
 ===================  =================  =====================================
-OpenCode             OpenShard event    Notes
+OpenCode             Openshard event    Notes
 ===================  =================  =====================================
 session.created      SessionStart       ``source=startup``
 chat.message         UserPromptSubmit   first-prompt excerpt (scrubbed); model

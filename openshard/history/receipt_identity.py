@@ -21,7 +21,7 @@ Receipt identity vs task identity
 ---------------------------------
 A ``receipt_id`` identifies one *record*. It says nothing about whether two
 records are attempts at the same engineering task; that is task/work
-identity (``task_id`` / ``work_id``), which OpenShard does not yet have an
+identity (``task_id`` / ``work_id``), which Openshard does not yet have an
 authoritative source for. Attempt linkage remains explicit
 (``run_attempt.resolve_shard_for_attempt``) and is never inferred from
 prompt similarity or timing.

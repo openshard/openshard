@@ -1,4 +1,4 @@
-"""Shared pytest fixtures for the OpenShard test suite."""
+"""Shared pytest fixtures for the Openshard test suite."""
 from __future__ import annotations
 
 import atexit
@@ -126,7 +126,7 @@ def _isolate_capture_service(tmp_path_factory, monkeypatch):
     # for a port that has since closed) fall back to DEFAULT_PORT, and with
     # the real value that is the developer's own live capture service --
     # `ensure_service` would report it "running", `stop_service` would stop
-    # it. No test may depend on whether a real OpenShard service is up.
+    # it. No test may depend on whether a real Openshard service is up.
     from openshard.adapters import claude_capture_client as _client
     from openshard.adapters import claude_capture_service as _service
 

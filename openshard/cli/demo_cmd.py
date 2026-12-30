@@ -134,9 +134,9 @@ def _demo_shard_human_lines(receipt, contract, quality, trust) -> list[str]:
     unsafe_count = int(quality.get("unsafe_findings_count") or 0)
     unsafe_display = "none" if unsafe_count == 0 else str(unsafe_count)
     lines = [
-        "OpenShard demo",
+        "Openshard demo",
         "",
-        "This is what OpenShard records after an AI coding run.",
+        "This is what Openshard records after an AI coding run.",
         "",
         "Receipt:",
         f"  Task: {receipt.task_full}",
@@ -154,7 +154,7 @@ def _demo_shard_human_lines(receipt, contract, quality, trust) -> list[str]:
         f"  Score: {trust.score}/100",
         "",
         "What this means:",
-        '  OpenShard does not just say "the agent changed code."',
+        '  Openshard does not just say "the agent changed code."',
         "  It records what happened, what was checked, and whether the proof is",
         "  good enough to rely on.",
         "",
@@ -173,7 +173,7 @@ def _demo_shard_human_lines(receipt, contract, quality, trust) -> list[str]:
 @click.option("--json", "as_json", is_flag=True, default=False,
               help="Machine-readable output (valid JSON only).")
 def demo_shard(as_json: bool) -> None:
-    """Show a realistic example Shard and explain the OpenShard loop.
+    """Show a realistic example Shard and explain the Openshard loop.
 
     Needs no API key, makes no model call, reads no real repo, and never writes
     run history. The Receipt, Proof, and Trust values are produced by the same
