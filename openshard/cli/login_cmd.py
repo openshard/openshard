@@ -123,9 +123,10 @@ def login_cmd(endpoint: str | None, no_browser: bool, repo_path: Path | None, as
     admin approves it there. The Platform then hands this computer an
     organisation API key once, which is stored exactly as `openshard connect`
     stores it (~/.openshard/platform.json, mode 0600, never printed). Then
-    the link is verified and agent capture is set up, as `openshard connect`
-    does.
+    the link is verified, agent capture is set up as `openshard connect`
+    does, and the newest Receipts of this repository are sent.
     """
+    from openshard.cli.first_send import web_origin
     from openshard.cli.setup_cmd import _finish_connect
     from openshard.cli.sync_cmd import _store_platform_link
     from openshard.sync import device_auth
@@ -167,4 +168,5 @@ def login_cmd(endpoint: str | None, no_browser: bool, repo_path: Path | None, as
             "over the stored link until they are unset.")
     owner = _offer_owner(token, repo_path, say)
     _finish_connect(link, True, repo_path=repo_path, as_json=as_json, command="login",
+                    send_from=web_origin(code.verification_uri),
                     extra={"organisation_name": token.org_name, "device": code.to_public_dict(), "owner": owner})

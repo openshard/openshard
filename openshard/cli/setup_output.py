@@ -17,7 +17,8 @@ from openshard.onboarding.platform_link import (
     platform_link,
 )
 
-_STATE_LABELS = {"installed": "installed", "updated": "updated", "already_installed": "already configured"}
+_STATE_LABELS = {"installed": "installed", "updated": "updated", "already_installed": "already configured",
+                 "skipped": "off (optional; needs the openshard[mcp] extra)"}
 _AGENT_STATE_LABELS = {
     **_STATE_LABELS,
     "skipped": "not found (skipped)", "skipped_existing": "skipped (custom file present)",
@@ -50,8 +51,8 @@ def render_components(result, link: PlatformLinkStatus | None = None) -> None:
     click.echo(f"  Repository:    {'git repository' if result.is_git else 'not a git repository'}")
     if result.is_git:
         click.echo(f"  Claude Code:   {'detected' if result.claude_cli.available else 'not found'}")
-    click.echo(f"  Local history: {'writable' if result.history_writable else 'not writable'} "
-               f"({HISTORY_RELPATH.as_posix()})")
+        click.echo(f"  Local history: {'writable' if result.history_writable else 'not writable'} "
+                   f"({HISTORY_RELPATH.as_posix()})")
     if result.mcp is not None:
         click.echo(f"  MCP:           {_STATE_LABELS.get(result.mcp.status, result.mcp.status)}")
     if result.hooks is not None:
@@ -76,13 +77,20 @@ def render_components(result, link: PlatformLinkStatus | None = None) -> None:
         click.echo(f"  Git ignore:    .openshard/ local state ({where})")
     agent_commit_trailer.echo_setup_line(result, click.echo)
     click.echo(f"  Improve Openshard: {_telemetry_line(_telemetry_status())}")
-    for key, label in _OTHER_AGENTS:  # one line per additional agent; the newest four only when found
+    missing: list[str] = []
+    for key, label in _OTHER_AGENTS:  # one line per agent found, then one line naming the rest
         agent_result = (result.agents or {}).get(key)
-        if agent_result is None or (key in _SHOWN_WHEN_FOUND and agent_result.status == "skipped"):
+        if agent_result is None:
+            continue
+        if agent_result.status == "skipped":
+            if key not in _SHOWN_WHEN_FOUND:
+                missing.append(label.strip().rstrip(":"))
             continue
         state = (f"detected; run `openshard capture install {key}`" if agent_result.status == "skipped_optin"
                  else _AGENT_STATE_LABELS.get(agent_result.status, agent_result.status))
         click.echo(f"  {label} {state}")
+    if missing:
+        click.echo(f"  Not found:     {', '.join(missing)}")
 
 
 def configured_agent_names(result) -> list[str]:
@@ -90,6 +98,11 @@ def configured_agent_names(result) -> list[str]:
     from openshard.adapters.agent_setup import agent_label
 
     return ["Claude Code" if k == "claude_code" else agent_label(k) for k in result.configured_agents()]
+
+
+def trust_note(agent_names: list[str]) -> str:
+    """Claude Code skips a folder's hooks, so records nothing, until the person says they trust the folder."""
+    return " (say yes if Claude Code asks whether you trust the folder)" if "Claude Code" in agent_names else ""
 
 
 def _restart_note(result) -> str | None:
@@ -149,7 +162,10 @@ def _render_readiness(result, link: PlatformLinkStatus) -> None:
     open_line = "Open one of the configured agents" if len(agent_names) > 1 else f"Open {agents}"
     click.echo("")
     if result.readiness == "not_ready":
-        click.echo("Openshard setup is incomplete.")
+        if not result.is_git:
+            click.echo("Nothing was set up: this folder is not a git repository.")
+        else:
+            click.echo("Openshard setup is incomplete.")
         click.echo("\nNext step:")
         for step in display_next_steps(result):
             click.echo(f"  - {step}")
@@ -169,7 +185,7 @@ def _render_readiness(result, link: PlatformLinkStatus) -> None:
     for line in [*_platform_lines(link), *filter(None, [_checks_line(result)])]:
         click.echo(line)
     click.echo("\nNext steps:")
-    click.echo(f"  1. {open_line} in this repository.")
+    click.echo(f"  1. {open_line} in this repository{trust_note(agent_names)}.")
     click.echo("  2. Complete a normal coding task.")
     click.echo("  3. Run `openshard last` to see the captured Receipt.")
     for step in [note for note in (untrusted, _restart_note(result)) if note] + display_next_steps(result):

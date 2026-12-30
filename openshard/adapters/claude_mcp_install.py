@@ -238,7 +238,7 @@ def _same_repo(candidate: str | None, repo_root: Path) -> bool:
 
 @dataclass
 class ClaudeMcpInstallResult:
-    status: str  # "installed" | "updated" | "already_installed" | "error"
+    status: str  # "installed" | "updated" | "already_installed" | "skipped" | "error"
     repo_root: Path | None
     repo_identity: str | None
     command: list[str] | None
@@ -253,12 +253,16 @@ def _error(message: str) -> ClaudeMcpInstallResult:
     )
 
 
-def install_claude_mcp(*, repo_path: Path | None = None) -> ClaudeMcpInstallResult:
+def install_claude_mcp(*, repo_path: Path | None = None, need_extra: bool = False) -> ClaudeMcpInstallResult:
     """Configure Claude Code (local scope) to launch the OpenShard MCP server for this repo.
 
     Idempotent: a matching existing entry is left untouched; a stale one
     (e.g. pointing at a different repo path) is replaced. Never raises --
     every failure mode is reported via ``ClaudeMcpInstallResult(status="error", ...)``.
+
+    *need_extra* (``openshard setup``): without the optional ``mcp`` package the
+    server cannot start, and Claude Code would show it as failed in every
+    session, so nothing new is added and the status is ``skipped``.
     """
     warnings: list[str] = []
 
@@ -296,6 +300,11 @@ def install_claude_mcp(*, repo_path: Path | None = None) -> ClaudeMcpInstallResu
     claude_bin = claude_avail.path or "claude"
 
     existing = get_existing_entry(claude_bin)
+    if existing is None and need_extra and warnings:
+        return ClaudeMcpInstallResult(
+            status="skipped", repo_root=root, repo_identity=repo_identity, command=None,
+            message="The optional MCP server needs the 'openshard[mcp]' extra; Receipts do not need it.",
+        )
     is_update = False
     if existing is not None:
         already_local = bool(existing.scope) and "local" in (existing.scope or "").lower()

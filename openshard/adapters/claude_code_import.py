@@ -98,6 +98,7 @@ def _list_untracked_files(repo_path: Path) -> list[str] | None:
         if path.strip()
         and not path.endswith("/")
         and not path.startswith(_UNTRACKED_EXCLUDED_PREFIXES)
+        and "__pycache__" not in path.split("/")  # Python writes these by itself; a committed one is still listed
         and not _is_sandbox_placeholder(repo_path, path)
     ]
 
@@ -124,7 +125,8 @@ def _parse_git_changed_files(
     (``git ls-files --others --exclude-standard``) as ``create`` -- plain
     ``git diff`` never lists a brand-new file, which is the common case for
     an external agent session. OpenShard's own ``.openshard/`` and Claude
-    Code's ``.claude/`` state are excluded, and so is every path in
+    Code's ``.claude/`` state and Python's ``__pycache__`` files (binary, so one
+    of them used to hide the whole task's line count) are excluded, and so is every path in
     ``skip_untracked`` (files the caller knows were there before the session).
 
     File paths are stored relative to the repo root.  At most _MAX_FILES

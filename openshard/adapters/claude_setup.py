@@ -374,8 +374,8 @@ def run_setup(*, repo_path: Path | None = None, include: tuple[str, ...] = ()) -
             repo_root=None, is_git=False, claude_cli=claude_avail,
             history_path=history_path, history_writable=writable,
             mcp=None, hooks=None, statusline=None, readiness="not_ready",
-            next_steps=["Run `openshard setup` again from inside a git repository "
-                        "to enable coding-agent capture for a project."],
+            next_steps=["Go to a git repository (`cd your-project`), then run `openshard setup` again. "
+                        "Or record Claude Code in every project: `openshard capture install claude --global`."],
         )
 
     other_agents_present = [a for a in agent_setup.SUPPORTED_AGENTS if agent_setup.detect_agent_cli(a)[0]]
@@ -415,7 +415,7 @@ def run_setup(*, repo_path: Path | None = None, include: tuple[str, ...] = ()) -
     claude_ok = False
     claude_limited = False
     if claude_avail.available:
-        mcp_result = install_claude_mcp(repo_path=root)
+        mcp_result = install_claude_mcp(repo_path=root, need_extra=True)
         next_steps.extend(mcp_result.warnings)
         if mcp_result.status == "error":
             next_steps.append(mcp_result.message)

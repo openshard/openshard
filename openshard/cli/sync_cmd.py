@@ -34,6 +34,10 @@ def _render_sync_status(doc: dict) -> None:
     state = "on"
     if doc.get("disabled"):
         state = f"off ({doc['disabled']})"
+    elif doc.get("paused") == "plan_required":
+        from openshard.cli.first_send import PLAN_NEEDED
+
+        state = f"waiting ({PLAN_NEEDED})"
     elif doc.get("paused"):
         state = f"paused ({doc['paused']}; retried later)"
     click.echo(f"Platform sync: {state}")
@@ -135,9 +139,13 @@ def sync_status(as_json: bool) -> None:
 @_telemetry_command("sync.now")
 def sync_now(limit: int, as_json: bool) -> None:
     """Send this repository's unsynced Receipts now (safe to repeat)."""
+    from openshard.cli.first_send import PLAN_NEEDED, plan_step
     from openshard.sync.client import flush
+    from openshard.sync.transport import KIND_PLAN_REQUIRED, clear_backoff, in_backoff
 
     loc = _locate_history()
+    if in_backoff() == KIND_PLAN_REQUIRED:
+        clear_backoff()  # a plan may have started since; the person asked, so ask the Platform again
     report = flush(loc.root, limit=limit)
     if as_json:
         click.echo(json.dumps(_machine_envelope("sync.now", "ok" if report.connected else "not_connected",
@@ -145,6 +153,9 @@ def sync_now(limit: int, as_json: bool) -> None:
         return
     if not report.connected:
         click.echo("Not connected. Run `openshard sync connect --endpoint ... --org ... --api-key ...` first.")
+        return
+    if report.stopped == f"paused: {KIND_PLAN_REQUIRED}":
+        click.echo(f"Not sent: {PLAN_NEEDED}. {plan_step()}")
         return
     if report.stopped and report.sent == 0:
         click.echo(f"Nothing sent: {report.stopped}.")

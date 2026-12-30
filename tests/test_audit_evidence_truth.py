@@ -408,7 +408,7 @@ class TestFirstRunAndSmallBugs:
         with runner.isolation() as (out, _err, _fn):
             _render_setup_result(_Result())
             text = out.getvalue().decode("utf-8")
-        assert text.count("Antigravity:") == 1
+        assert text.count("Antigravity") == 1
 
     def test_capture_profiles_no_longer_say_verification_is_never_recorded(self):
         from openshard.adapters.capture_agents import AGENT_PROFILES
