@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import threading
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -66,8 +67,39 @@ def read_account_days() -> list[dict[str, Any]]:
     return [{"date": day, "tokens": tokens} for day, tokens in sorted(days.items())]
 
 
-def _ask_app_server(params: dict) -> dict:
-    """One ``account/usage/read``, no turn/resume or server logs."""
+FIVE_HOURS_MINUTES = 300
+
+
+def read_five_hour_limit() -> dict[str, Any] | None:
+    """How much of the account's current five-hour limit is used, or ``None`` when no such window is open.
+
+    Everything on the ChatGPT account counts, ChatGPT Work included, so it says nothing about any one task.
+    """
+    limits = _ask_app_server({}, "account/rateLimits/read").get("rateLimits")
+    if not isinstance(limits, dict):
+        raise ValueError(_UNAVAILABLE)
+    for name in ("primary", "secondary"):
+        window = limits.get(name)
+        if not isinstance(window, dict) or window.get("windowDurationMins") != FIVE_HOURS_MINUTES:
+            continue
+        if window.get("resetsAt") is None:
+            return None
+        used = _number(window.get("usedPercent"))
+        try:
+            ends = datetime.fromtimestamp(_number(window["resetsAt"]), UTC)
+        except (OverflowError, OSError) as exc:
+            raise ValueError(_UNAVAILABLE) from exc
+        plan = limits.get("planType")
+        return {
+            "plan": plan if isinstance(plan, str) and re.fullmatch(r"[a-z0-9_]{1,40}", plan) else None,
+            "ends_at": ends.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "used_percent": min(used, 100),
+        }
+    return None
+
+
+def _ask_app_server(params: dict, method: str = "account/usage/read") -> dict:
+    """One read-only account request, no turn/resume or server logs."""
     exe = shutil.which("codex")
     if not exe or not os.path.isabs(exe):
         raise ValueError("Install Codex and sign in to read thread usage.")
@@ -98,7 +130,7 @@ def _ask_app_server(params: dict) -> dict:
                     continue
                 if reply.get("id") == 1 and not ready and "result" in reply:
                     send({"method": "initialized"})
-                    send({"id": 2, "method": "account/usage/read", "params": params})
+                    send({"id": 2, "method": method, "params": params})
                     ready = True
                 elif ready and reply.get("id") == 2:
                     result = reply.get("result")

@@ -203,3 +203,94 @@ def test_an_unreadable_account_reply_is_an_error_not_zero(monkeypatch, reply):
     monkeypatch.setattr(usage_cmd, "_send_account_days", lambda _: pytest.fail("unreadable usage must not be sent"))
     result = _account(monkeypatch, "--send", reply=reply)
     assert result.exit_code == 1 and "tokens on" not in result.output
+
+
+ENDS = 1_798_166_340  # 2026-12-25T02:39:00Z
+WINDOW = {"usedPercent": 32, "windowDurationMins": 300, "resetsAt": ENDS}
+READING = {"plan": "plus", "ends_at": "2026-12-25T02:39:00Z", "used_percent": 32}
+
+
+@pytest.fixture
+def limits(monkeypatch, tmp_path):
+    """The limits command with a fake Codex and Platform, and its setting in a folder of its own."""
+    from openshard.sync import account_limits, config, transport
+
+    posted, state = [], {"reply": {"rateLimits": {"planType": "plus", "primary": WINDOW}}, "status": 200, "reads": 0}
+
+    def ask(params, method):
+        assert (params, method) == ({}, "account/rateLimits/read")
+        state["reads"] += 1
+        return state["reply"]
+
+    link = config.PlatformLink(endpoint="https://api.example.test", organisation_id="org-1", api_key="osk_x", source="file", linked_at=None)
+    monkeypatch.setattr(lookup, "_ask_app_server", ask)
+    monkeypatch.setattr(config, "resolve_sync_link", lambda env=None: link)
+    monkeypatch.setattr(account_limits, "resolve_sync_link", lambda env=None: link)
+    monkeypatch.setattr(account_limits, "_settings_path", lambda env: tmp_path / "account-limits.json")
+    monkeypatch.setattr(account_limits, "_next_read", 0.0)
+    monkeypatch.setattr(transport.HttpsPlatformTransport, "_post",
+                        lambda self, url, body, classify: posted.append((url, body)) or classify(state["status"]))
+    state.update(posted=posted, module=account_limits, run=lambda *a: CliRunner().invoke(usage_cmd.usage_group, ["limits", *a]))
+    return state
+
+
+def test_limit_stays_on_the_computer_without_send(limits):
+    result = limits["run"]()
+    assert result.exit_code == 0, result.output
+    assert "32% of the five-hour limit" in result.output and "Not sent" in result.output
+    assert limits["posted"] == [] and limits["module"].send_when_due({}) is False
+
+
+@pytest.mark.parametrize("status,text", [(200, "Sent to your organisation."), (404, "can't take account limits yet"), (401, "Not sent")])
+def test_limit_send_posts_only_plan_percent_and_end(limits, status, text):
+    limits["status"] = status
+    result = limits["run"]("--send")
+    assert text in result.output and (result.exit_code == 0) == (status == 200)
+    assert limits["posted"] == [("https://api.example.test/v1/orgs/org-1/account-limits", {
+        "contract": "openshard.account-limits", "contract_version": "1", "provider": "openai", "plan": "plus",
+        "windows": [{"ends_at": "2026-12-25T02:39:00Z", "used_percent": 32}]})]
+
+
+def test_auto_sends_every_ten_minutes_until_turned_off(limits):
+    due = limits["module"].send_when_due
+    assert limits["run"]("--auto", "on").exit_code == 0
+    assert due({"OPENSHARD_PLATFORM_SYNC": "off"}) is False
+    assert due({}) is True and due({}) is False and len(limits["posted"]) == 1
+    limits["module"]._next_read = 0.0
+    assert limits["run"]("--auto", "off").exit_code == 0
+    assert due({}) is False and limits["reads"] == 1
+
+
+def test_auto_survives_an_unreadable_codex(limits):
+    limits["run"]("--auto", "on")
+    limits["reply"] = {}
+    assert limits["module"].send_when_due({}) is False and limits["posted"] == []
+
+
+@pytest.mark.parametrize("found,expected", [
+    ({"planType": "plus", "primary": {**WINDOW, "windowDurationMins": 10080}, "secondary": WINDOW}, READING),
+    ({"planType": "A plan", "primary": WINDOW}, {**READING, "plan": None}),
+    ({"primary": {**WINDOW, "windowDurationMins": 10080}}, None),
+    ({"primary": {**WINDOW, "resetsAt": None}}, None),
+])
+def test_only_an_open_five_hour_window_is_read(limits, found, expected):
+    limits["reply"] = {"rateLimits": found}
+    assert lookup.read_five_hour_limit() == expected
+
+
+@pytest.mark.parametrize("reply", [{}, {"rateLimits": {"primary": {**WINDOW, "usedPercent": None}}}, {"rateLimits": {"primary": {**WINDOW, "resetsAt": "soon"}}}])
+def test_an_unreadable_limit_is_an_error_not_zero(limits, reply):
+    limits["reply"] = reply
+    assert limits["run"]("--send").exit_code == 1 and limits["posted"] == []
+
+
+def test_the_sync_timer_sends_the_limit(limits, monkeypatch, tmp_path):
+    from openshard.sync import client
+
+    ticks = iter([True, False])
+    monkeypatch.setattr(client, "_next_tick", lambda stop, wait: next(ticks))
+    monkeypatch.setattr(client, "resolve_link", lambda env: object())
+    monkeypatch.setattr(client, "flush_repos", lambda *a, **k: [])
+    limits["run"]("--auto", "on")
+    client.sync_periodically(MagicMock(), repos=lambda: [], env={})
+    assert len(limits["posted"]) == 1

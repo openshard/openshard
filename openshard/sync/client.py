@@ -42,6 +42,7 @@ from openshard.history.worktree_keep import deleted_worktrees, keep_worktrees
 from openshard.sync import outbox as _outbox
 from openshard.sync import seal as _seal
 from openshard.sync import transport as _transport
+from openshard.sync.account_limits import send_when_due
 from openshard.sync.config import PlatformLink, sync_disabled
 from openshard.sync.config import (
     resolve_sync_link as resolve_link,  # sync alone may use the key-less Replicas link
@@ -902,6 +903,7 @@ def sync_periodically(
         try:
             if _more_to_send(flush_repos(_with_deleted_worktrees(repos(), env), env=env, transport=transport)):
                 wait = min(interval, BACKLOG_PAUSE_SECONDS)
+            send_when_due(env)  # does nothing unless `openshard usage limits --auto on`
         except Exception as exc:
             note_trouble("upload", exc, env)
     keep_worktrees(repos, env)
