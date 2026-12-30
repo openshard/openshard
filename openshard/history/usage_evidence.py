@@ -308,7 +308,8 @@ def _record_cost(entry: dict, model: dict[str, Any], tokens: dict[str, Any]) -> 
                 return priced
         return empty_cost()
     cost = empty_cost()
-    cost.update(usd=usd, surface=SURFACE_RECORD, complete=bool(complete))
+    part_only = bool(_as_dict(entry.get("capture")).get("unpriced_models"))  # a model with no list price is left out
+    cost.update(usd=usd, surface=SURFACE_RECORD, complete=bool(complete) and not part_only)
     if provenance == COST_PROVENANCE_OFFICIAL_RATE:
         cost.update(status=STATUS_ESTIMATED, source=SOURCE_OPENSHARD)
     elif provenance in (SOURCE_PROVIDER, SOURCE_VENDOR_TELEMETRY):

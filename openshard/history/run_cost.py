@@ -92,10 +92,15 @@ def run_cost_usd(entry: dict) -> float | None:
     return run_total_cost(entry)[0]
 
 
-def estimated_cost_label(amount: float) -> str:
-    """Retain sub-cent estimates without implying the provider billed this amount."""
+def estimated_cost_label(amount: float, entry: dict | None = None) -> str:
+    """Retain sub-cent estimates without implying the provider billed this amount.
+
+    "at least" when *entry* names models the cost leaves out (``capture.unpriced_models``).
+    """
+    capture = (entry or {}).get("capture")
+    at_least = "at least " if isinstance(capture, dict) and capture.get("unpriced_models") else ""
     if 0 < amount < 0.0001:
-        return "<$0.0001 est."
+        return f"{at_least}<$0.0001 est."
     if 0 < amount < 0.01:
-        return f"${amount:.4f} est."
-    return f"${amount:.2f} est."
+        return f"{at_least}${amount:.4f} est."
+    return f"{at_least}${amount:.2f} est."

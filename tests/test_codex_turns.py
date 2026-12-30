@@ -6,13 +6,20 @@ import json
 import subprocess
 from pathlib import Path, PureWindowsPath
 
+import jsonschema
 import pytest
 
 from openshard.adapters import codex_transcript, codex_turn
 from openshard.adapters.claude_capture_service import CaptureRecorder
 from openshard.adapters.claude_hooks import handle_hook
 from openshard.adapters.claude_queue_lines import decode_queue_text
+from openshard.history.receipt_card import build_card, plain_text
 from openshard.history.runtime_configuration import runtime_configuration_block
+from openshard.history.shard_contract import build_shard_receipt
+from openshard.sync.envelope import build_envelope
+
+RECEIPT_SCHEMA = json.loads(
+    (Path(__file__).parent / "fixtures" / "platform" / "receipt-sync-envelope.v1.json").read_text(encoding="utf-8"))
 
 SID, HELPER = "01a2a091-0000-7000-8000-000000000001", "01a2a091-0000-7000-8000-0000000000aa"
 
@@ -181,6 +188,31 @@ class TestReceipts:
         assert all(isinstance(e["capture"]["turn_sealed_at"], str) for e in (first, second))
         assert (first["prompt_tokens"], second["prompt_tokens"]) == (600, 2600)
         assert first["task_id"] == second["task_id"]
+
+    @pytest.mark.parametrize(("models", "usd", "left_out"), [
+        (("gpt-6.2-sol", "codex-auto-review"), 0.00224, ["codex-auto-review"]),  # 600 x $2 + 400 x $0.10 + 100 x $10
+        (("codex-auto-review",), None, None),  # nothing priced: unknown, never zero
+        (("gpt-6.2-sol",), 0.00224, None),
+    ])
+    def test_a_cost_that_leaves_a_model_out_says_so_everywhere(self, repo, tmp_path, models, usd, left_out):
+        r = Rollout(tmp_path)
+        _hook(repo, r, "UserPromptSubmit", prompt="Fix it")
+        _hook(repo, r, "PostToolUse", **_ran("ls", "x1"))
+        for n, model in enumerate(models):
+            r.request("t1", f"r{n}", model=model)
+        _hook(repo, r, "Stop")
+        entry = _entries(repo)[0]
+        receipt = build_shard_receipt(entry)
+        assert entry.get("estimated_cost") == (usd and pytest.approx(usd))
+        assert entry["capture"].get("cost_not_recorded_reason") == (None if usd else "no_official_rate_for_usage")
+        assert receipt.cost_display.startswith("at least $") is bool(left_out)
+        assert receipt.usage["cost"]["complete"] is (None if usd is None else not left_out)
+        card = plain_text(build_card(receipt))
+        assert ("at least ~$0.0022" in card, "no list price" in card) == (bool(left_out), bool(left_out))
+        sent = build_envelope(entry, 0, core_version="0.0.0-test")
+        jsonschema.validate(json.loads(json.dumps(sent)), RECEIPT_SCHEMA)
+        assert sent["receipt"].get("unpriced_models") == left_out
+        assert sent["receipt"]["cost_usd"] == (usd and pytest.approx(usd))
 
     def test_the_exit_code_says_whether_the_tests_passed(self, repo, tmp_path):
         r = Rollout(tmp_path)

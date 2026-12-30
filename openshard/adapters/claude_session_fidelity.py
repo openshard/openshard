@@ -59,6 +59,7 @@ REASON_SESSION_IDLE_SEALED = "session_idle_sealed"
 STALE_BUFFER_SECONDS = 60 * 60
 MAX_STALE_SWEEP = 20
 SWEEP_LOCK_TIMEOUT_SECONDS = 5.0
+MAX_UNPRICED_MODELS = 8  # the Platform contract's limit
 
 
 def prompt_source(prompt: str | None) -> str | None:
@@ -124,6 +125,42 @@ def unpriced_reason(usage: Mapping[str, Any]) -> str:
     if any(isinstance(row, dict) and int(row.get("cache_creation_unsplit") or 0) for row in by_model.values()):
         return "cache_write_duration_not_reported"  # the 5m and 1h rates differ
     return "no_official_rate_for_usage"
+
+
+def stamp_cost_gap(entry: dict, usage: Mapping[str, Any] | None, reason: str | None) -> None:
+    """Record why *entry* has no cost, or, when only some models lack a list rate, what the others cost.
+
+    A priced part is a lower bound, so ``capture.unpriced_models`` always names what it leaves
+    out. Any other gap (incomplete usage, a surcharge, an unnamed model) keeps the cost unknown.
+    """
+    if reason is None:
+        return
+    capture = entry["capture"]
+    part = _priced_part(usage) if usage and entry.get("estimated_cost") is None and unpriced_reason(usage) == reason else None
+    if part is None:
+        capture["cost_not_recorded_reason"] = reason
+        return
+    from openshard.models.pricing import COST_PROVENANCE_OFFICIAL_RATE
+
+    entry["estimated_cost"], capture["unpriced_models"] = part
+    entry["cost_provenance"] = COST_PROVENANCE_OFFICIAL_RATE
+    capture.pop("cost_not_recorded_reason", None)
+
+
+def _priced_part(usage: Mapping[str, Any]) -> tuple[float, list[str]] | None:
+    """``(list-rate USD, models left out)`` when some models that did work have no official rate; else None."""
+    from openshard.adapters.claude_hooks import _transcript_cost
+    from openshard.models.pricing import official_rate
+
+    if unpriced_reason(usage) != "no_official_rate_for_usage":
+        return None
+    rows = {m: r for m, r in (usage.get("by_model") or {}).items() if isinstance(r, Mapping)}
+    left_out = [m for m, r in rows.items() if official_rate(m) is None
+                and any(int(r.get(k) or 0) for k in ("input", "output", "cache_read", "cache_creation_5m", "cache_creation_1h"))]
+    if not left_out or len(left_out) > MAX_UNPRICED_MODELS:
+        return None
+    usd = _transcript_cost({**usage, "by_model": {m: r for m, r in rows.items() if official_rate(m) is not None}})
+    return (usd, left_out) if usd else None
 
 
 def reported_cost(buf: Mapping[str, Any], total: float, baseline: float) -> float | None:

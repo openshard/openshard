@@ -3477,8 +3477,7 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
             entry["summary"] = entry["summary"] + f" Token usage is incomplete ({note})."
     elif tokens_not_recorded is not None:
         entry["capture"]["tokens_not_recorded_reason"] = tokens_not_recorded
-    if cost_not_recorded is not None:
-        entry["capture"]["cost_not_recorded_reason"] = cost_not_recorded
+    fidelity.stamp_cost_gap(entry, transcript_usage, cost_not_recorded)
     if duration_seconds is not None:
         entry["duration_seconds"] = duration_seconds
     try:

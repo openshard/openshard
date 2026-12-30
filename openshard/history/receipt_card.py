@@ -516,13 +516,19 @@ def _cost(card: _Card, receipt: ShardReceipt, kind: str) -> None:
     if kind == KIND_ROUTING:
         for stage, model in receipt.model_stages:
             card.row(stage, model)
-    amount = "Not recorded" if usd is None else money(float(usd), estimate)
+    left_out = _dict(receipt.recorded_evidence).get("unpriced_models")
+    amount = "Not recorded" if usd is None else ("at least " if left_out else "") + money(float(usd), estimate)
     card.row(" + ".join(names) if names and len(" + ".join(names)) < 40 else "Total", amount, "muted" if usd is None else "strong")
     tokens = _token_line(receipt)
     missing = "tokens not recorded"
     if _dict(receipt.recorded_evidence).get("tokens_not_recorded_reason") == "agent_does_not_report_usage":
         missing = "this agent does not report tokens or price"
     card.add((tokens or missing, "muted"))
+    if usd is not None and isinstance(left_out, list) and left_out:
+        from openshard.history.shard_contract import display_model_name
+
+        verb = "has" if len(left_out) == 1 else "have"
+        card.add((f"{' and '.join(display_model_name(m) for m in left_out)} {verb} no list price", "muted"))
 
 
 def _test_change_lines(receipt: ShardReceipt) -> list[str]:

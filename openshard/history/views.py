@@ -314,6 +314,9 @@ def _recorded_evidence_to_dict(receipt: ShardReceipt) -> dict[str, Any]:
     billing = evidence.get("billing_basis")
     if billing:
         out["billing_basis"] = billing
+    # Additive, same rule: the models this cost leaves out, so it is "at least" (Platform ``unpriced_models``).
+    if unpriced := evidence.get("unpriced_models"):
+        out["unpriced_models"] = unpriced
     return out
 
 

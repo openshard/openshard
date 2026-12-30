@@ -1991,6 +1991,24 @@
             }
           ]
         },
+        "unpriced_models": {
+          "description": "Models that did part of the work and have no list price, so cost_usd leaves them out and is a lower bound. Absent means none recorded.",
+          "anyOf": [
+            {
+              "minItems": 1,
+              "maxItems": 8,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "billing_basis": {
           "description": "How usage is paid for, as Core recorded it. Absent means unknown.",
           "anyOf": [

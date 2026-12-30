@@ -1172,7 +1172,7 @@ def build_shard_receipt(
     if cost_raw is None:
         cost_display = "Not recorded"
     elif cost_provenance:
-        cost_display = estimated_cost_label(cost_raw)
+        cost_display = estimated_cost_label(cost_raw, entry)
     else:
         cost_display = f"${cost_raw:.4f}"
 
