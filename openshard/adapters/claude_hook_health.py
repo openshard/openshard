@@ -246,6 +246,18 @@ def _switch_issues(sources: list[SettingsSource], entries: list[dict[str, Any]])
 
 
 IGNORE_TRUST_ENV = "CLAUDE_CODE_IGNORE_PERSISTED_TRUST"
+
+
+def ignores_folder_settings(env: Mapping[str, str] | None = None) -> bool:
+    """Whether Claude Code trusts no folder in *env*, so runs no repository hooks, only user and managed ones.
+
+    ``claude --ignore-persisted-trust`` sets the same variable for its hooks. The values are the
+    ones Claude Code 2.1.358 acts on; it treats any other as off.
+    """
+    value = (os.environ if env is None else env).get(IGNORE_TRUST_ENV)
+    return str(value or "").strip().lower() in ("1", "true", "yes", "on")
+
+
 _TRUST_DETAIL = (
     "Claude Code is set not to trust folders here (CLAUDE_CODE_IGNORE_PERSISTED_TRUST), so it skips this "
     "repository's hooks; Openshard can then only record commits, rebuilt from Claude Code's transcript"
@@ -259,8 +271,7 @@ def _trust_issue(entries: list[dict[str, Any]], env: Mapping[str, str] | None) -
     Seen in Claude's cloud containers: Claude Code prints "This folder is not trusted, so these
     settings in its .claude files are ignored: hooks". User and managed settings still apply.
     """
-    value = str((os.environ if env is None else env).get(IGNORE_TRUST_ENV) or "").strip().lower()
-    if value in ("", "0", "false", "no", "off"):
+    if not ignores_folder_settings(env):
         return None
     if not entries or any(e["scope"] in (SCOPE_USER, SCOPE_MANAGED) for e in entries):
         return None

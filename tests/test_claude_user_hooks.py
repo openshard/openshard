@@ -236,6 +236,19 @@ def test_the_main_checkouts_local_hooks_count_where_claude_code_loads_them(tmp_p
     assert reason == ("this repository has its own Openshard hooks" if loaded else None)
 
 
+@pytest.mark.parametrize(("value", "skipped"), [
+    ("1", True), (" TRUE ", True), ("on", True), ("yes", True),
+    ("0", False), ("", False), ("no", False), ("2", False),
+])
+def test_repo_hooks_do_not_count_when_claude_code_trusts_no_folder(tmp_path, value, skipped):
+    """Every value tried on Claude Code 2.1.358: these four skip the repository's hooks, the rest run them."""
+    repo = _git_repo(tmp_path / "alpha")
+    _local_http_hooks(repo)
+    env = {**_openshard_on_path(tmp_path), "CLAUDE_PROJECT_DIR": str(repo), "CLAUDE_CODE_IGNORE_PERSISTED_TRUST": value}
+    reason = uh.user_scope_skip_reason(_payload("Stop", repo), env)
+    assert reason == (None if skipped else "this repository has its own Openshard hooks")
+
+
 @pytest.mark.parametrize(("marker", "agent", "local", "stands_aside"), [
     ("1", _agent("2.1.358"), True, True),
     ("1", _agent("2.1.210"), True, False),  # this version never runs the main checkout's hooks there

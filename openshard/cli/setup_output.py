@@ -28,8 +28,9 @@ _OTHER_AGENTS = (
     ("codex", "Codex:        "), ("opencode", "OpenCode:     "), ("cursor", "Grok desktop: "),
     ("antigravity", "Antigravity:  "), ("grok_build", "Grok Build:   "), ("hermes", "Hermes:       "),
     ("goose", "Goose:        "), ("deep_agents", "Deep Agents:  "), ("pi", "Pi:           "), ("devin", "Devin:        "),
+    ("droid", "Droid:        "), ("muse_code", "Muse Code:    "),
 )
-_SHOWN_WHEN_FOUND = frozenset({"goose", "deep_agents", "pi", "devin"})
+_SHOWN_WHEN_FOUND = frozenset({"goose", "deep_agents", "pi", "devin", "droid", "muse_code"})
 
 
 def render_setup_result(result) -> None:

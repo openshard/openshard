@@ -105,7 +105,7 @@ def setup_cmd(ctx: click.Context, as_agent: bool, as_json: bool, assume_yes: boo
             "antigravity": agent_statuses["antigravity"].to_dict(),
             "grok_build": agent_statuses["grok_build"].to_dict(),
             "hermes": agent_statuses["hermes"].to_dict(),
-            **{key: agent_statuses[key].to_dict() for key in ("goose", "deep_agents", "pi", "devin")},
+            **{key: agent_statuses[key].to_dict() for key in ("goose", "deep_agents", "pi", "devin", "droid", "muse_code")},
             "telemetry": _telemetry_status_for_agents(),
             "next_actions": [
                 "openshard env --json",

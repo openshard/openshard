@@ -61,6 +61,8 @@ _EXTERNAL_AGENT_LABELS: dict[str, str] = {
     "deep_agents_hooks": "Deep Agents Code (external)",
     "pi_extension": "Pi (external)",
     "devin_hooks": "Devin (external)",
+    "droid_hooks": "Factory Droid (external)",
+    "muse_code_hooks": "Muse Code (external)",
     # Grok Bot (adapters/grok_bot.py): Cursor's Action Recording export
     # (platform-observed) and the Bot's own self-report (agent_reported).
     # Same agent label; the evidence difference lives on each Event and in
@@ -173,6 +175,8 @@ RECORDED_AGENT_NAMES: dict[str, str] = {
     "deep_agents": "Deep Agents Code",
     "pi": "Pi",
     "devin": "Devin",
+    "droid": "Factory Droid",
+    "muse_code": "Muse Code",
 }
 
 

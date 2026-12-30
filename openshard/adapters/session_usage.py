@@ -1,4 +1,4 @@
-"""Token usage two agents keep in their own session files: Grok Build's terminal and Goose.
+"""Token usage three agents keep in their own session files: Grok Build's terminal, Goose and Factory Droid.
 
 Their hooks carry no counts, but each saves them on this machine as it works:
 
@@ -6,6 +6,8 @@ Their hooks carry no counts, but each saves them on this machine as it works:
   turn with a count per model. Its hook documents name that folder.
 * Goose: the ``usage_ledger`` table of ``sessions.db``, one row per model call,
   with Goose's own price when it has one.
+* Factory Droid: ``<session>.settings.json`` beside its transcript, running totals
+  for the whole session, so they count only when the session began in this Receipt.
 
 Only numbers, times and model ids are read, never a message. A row counts when
 it ended inside this Receipt's window, so work done before Openshard was
@@ -24,9 +26,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from openshard.adapters.capture_agents import AGENT_GOOSE, AGENT_GROK_BUILD
+from openshard.adapters.capture_agents import AGENT_DROID, AGENT_GOOSE, AGENT_GROK_BUILD
 
-READS_SESSION_USAGE = frozenset({AGENT_GROK_BUILD, AGENT_GOOSE})
+READS_SESSION_USAGE = frozenset({AGENT_GROK_BUILD, AGENT_GOOSE, AGENT_DROID})
 _MAX_BYTES = 16 * 1024 * 1024
 _MAX_ROWS = 20_000
 _KEYS = ("input", "output", "cache_read")
@@ -111,6 +113,40 @@ def _grok(buf: Mapping[str, Any], since: float | None) -> dict[str, Any] | None:
     return _summary(rows)
 
 
+def _droid(buf: Mapping[str, Any], since: float | None) -> dict[str, Any] | None:
+    from openshard.adapters.droid import first_reply_at, transcript
+
+    log = transcript(buf.get("transcript_path"), buf.get("session_id"))
+    if log is None:
+        return None
+    first = _epoch(first_reply_at(log))
+    if since is not None and (first is None or first < int(since)):
+        return None  # the totals include work from before this Receipt, and can't be split
+    path = log.with_suffix(".settings.json")
+    if path.stat().st_size > _MAX_BYTES:
+        return None
+    data = json.loads(path.read_text(encoding="utf-8"))
+    used = data.get("tokenUsage") if isinstance(data, dict) else None
+    models = used.get("byModel") if isinstance(used, dict) else None
+    rows = [(str(model)[:200], _droid_counts(row)) for model, row in (models.items() if isinstance(models, dict) else ())]
+    return _summary(rows)
+
+
+def _droid_counts(row: object) -> dict[str, int | None] | None:
+    """One model's counts. Droid's input leaves cached tokens out.
+
+    Droid says it leaves calls through Factory's own keys at zero for some
+    organisations, so a model that was called but has no tokens is unknown.
+    """
+    if not isinstance(row, dict):
+        return None
+    counts = {"input": _count(row.get("inputTokens")), "output": _count(row.get("outputTokens")),
+              "cache_read": _count(row.get("cacheReadTokens")), "cache_creation": _count(row.get("cacheCreationTokens"))}
+    if any(counts[k] is None for k in _KEYS) or not any(counts.values()):
+        return None
+    return counts
+
+
 def goose_db() -> Path:
     root = os.environ.get("GOOSE_PATH_ROOT")
     if root:
@@ -161,7 +197,7 @@ def read_session_usage(agent: str, buf: Mapping[str, Any]) -> dict[str, Any] | N
         return None
     since = _epoch(buf.get("started_at"))
     try:
-        return _grok(buf, since) if agent == AGENT_GROK_BUILD else _goose(buf, since)
+        return {AGENT_GROK_BUILD: _grok, AGENT_GOOSE: _goose, AGENT_DROID: _droid}[agent](buf, since)
     except (OSError, ValueError, RecursionError, sqlite3.Error):
         return None
 

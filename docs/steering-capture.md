@@ -34,6 +34,8 @@ and it is never reported as zero.
 | Deep Agents Code | live hook (`UserPromptSubmit`) | live hook (`UserPromptSubmit`) | not available (2) | not available (2) | not available (2) | from git |
 | Pi | live hook (`input`) | live hook (`input`) | live hook (`input` with `streamingBehavior`) | live hook (`agent_settled` with `aborted`) | not available (3) | from git |
 | Devin | live hook (`UserPromptSubmit`) | live hook (`UserPromptSubmit`) | not available (2) | not available (2) | not available (2) | from git |
+| Factory Droid | live hook (`UserPromptSubmit`) | live hook (`UserPromptSubmit`) | not available (2) | not available (2) | not available (2) | from git |
+| Muse Code | live hook (`UserPromptSubmit`) | live hook (`UserPromptSubmit`) | not available (2) | not available (2) | not available (2) | from git |
 
 Why not:
 
@@ -41,8 +43,9 @@ Why not:
    waiting for approval only once it is answered, with no decision field, and
    its only permission hook (`PreToolUse`) is a gate that must answer the
    prompt, which OpenShard never does.
-2. Its hooks carry nothing about this, and Openshard reads no session log of
-   it. Devin's row is from its documentation; it has not been tried.
+2. Its hooks carry nothing about this, and Openshard reads no session log for
+   it. Devin's row is from its documentation; it has not
+   been tried.
 3. Pi asks for no permission before a tool runs.
 
 What each count can say (`autonomy.permission_prompts`, `null` = the agent
@@ -51,7 +54,7 @@ does not record it): Claude Code asked / allowed / denied; Codex denied only
 `Op`s, never rollout lines); Cursor allowed / denied (no record of a prompt
 shown); OpenCode and Hermes all three; Grok Build denied (its hooks name no
 approval, and its log's permission lines are read only where present); Goose,
-Deep Agents Code, Pi and Devin none.
+Deep Agents Code, Pi, Devin, Factory Droid and Muse Code none.
 Hermes "smart" approvals are a model's decision, not a person's, and are left
 out.
 
@@ -119,6 +122,8 @@ request (below). A test keeps this table equal to
 | Deep Agents Code | `local_terminal` | live hook | live hook | not available (2) | not available (2) | not available (2) | from git |
 | Pi | `local_terminal` | live hook | live hook | live hook | live hook | not available (3) | from git |
 | Devin | `local_terminal` | live hook | live hook | not available (2) | not available (2) | not available (2) | from git |
+| Factory Droid | `local_terminal` | live hook | live hook | not available (2) | not available (2) | not available (2) | from git |
+| Muse Code | `local_terminal` | live hook | live hook | not available (2) | not available (2) | not available (2) | from git |
 | Grok Bot | `cloud_agent` | not available (E) | not available (E) | not available (E) | not available (E) | not available (E) | not available (E) |
 | Any PR-driven agent | `web` | not available (F) | from GitHub | not available (G) | not available (H) | not available (I) | not available (J) |
 

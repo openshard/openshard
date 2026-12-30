@@ -110,7 +110,7 @@ openshard setup
 ```
 
 `openshard setup` detects whichever of Claude Code, Codex, OpenCode, Google
-Antigravity, Grok Build, Goose, Pi or Deep Agents Code are available for the
+Antigravity, Grok Build, Goose, Pi, Deep Agents Code, Factory Droid or Muse Code are available for the
 repo and configures capture for each (for the Grok Build desktop app, formerly
 Cursor, without its `cursor` command on PATH, run
 `openshard capture install cursor`; for the Antigravity IDE without the `agy` CLI

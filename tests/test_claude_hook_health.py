@@ -236,7 +236,7 @@ def test_repository_hooks_are_reported_when_claude_code_trusts_no_folder(env) ->
     assert warning and "skips this repository's hooks" in warning
 
 
-@pytest.mark.parametrize("value", ["", "0", "false"])
+@pytest.mark.parametrize("value", ["", "0", "false", "2"])
 def test_no_trust_warning_when_the_setting_is_off(env, value) -> None:
     _install(env)
     env["env"]["CLAUDE_CODE_IGNORE_PERSISTED_TRUST"] = value

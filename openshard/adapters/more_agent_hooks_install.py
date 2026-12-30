@@ -1,4 +1,4 @@
-"""Install Openshard's hooks for Goose, Deep Agents Code, Pi and Devin, inside one repository.
+"""Install Openshard's hooks for Goose, Deep Agents Code, Pi, Devin, Droid and Muse Code, inside one repository.
 
 =================  ==========================================  =======================================
 Agent              File                                        Written as
@@ -7,6 +7,8 @@ Goose              ``.agents/plugins/openshard/``              Openshard's own p
 Deep Agents Code   ``.deepagents/hooks.json``                  merged beside the person's own hooks
 Pi                 ``.pi/extensions/openshard.js``             Openshard's own file
 Devin              ``.devin/hooks.v1.json``                    merged beside the person's own hooks
+Factory Droid      ``.factory/settings.local.json``            merged beside the person's own settings
+Muse Code          ``.muse/hooks.json``                        merged beside the person's own hooks
 =================  ==========================================  =======================================
 
 Every hook runs ``openshard hooks <agent> --event <Event>``. Only events that
@@ -24,7 +26,9 @@ from pathlib import Path
 from openshard.adapters.capture_agents import (
     AGENT_DEEP_AGENTS,
     AGENT_DEVIN,
+    AGENT_DROID,
     AGENT_GOOSE,
+    AGENT_MUSE_CODE,
     AGENT_PI,
     AGENT_PROFILES,
 )
@@ -48,6 +52,17 @@ HOOK_SPECS: tuple[HookSpec, ...] = (
     HookSpec("Stop", None, 5, TRANSPORT_COMMAND),
     HookSpec("SessionEnd", None, 5, TRANSPORT_COMMAND),
 )
+
+
+def hook_specs(agent: str) -> tuple[HookSpec, ...]:
+    """The events installed for *agent*."""
+    if agent in (AGENT_DROID, AGENT_DEVIN):  # they have no such event; Droid warns on every run about it
+        return tuple(s for s in HOOK_SPECS if s.event != "PostToolUseFailure")
+    if agent == AGENT_MUSE_CODE:
+        return (*HOOK_SPECS, HookSpec("PostLLMCall", None, 5, TRANSPORT_COMMAND))
+    return HOOK_SPECS
+
+
 PI_MARKER = "// openshard-pi-extension v1"
 PI_EXTENSION = PI_MARKER + r"""
 // Written by `openshard capture install pi`; `openshard capture uninstall pi` removes it.
@@ -140,6 +155,15 @@ HOOK_FILES: dict[str, HookFile] = {
         next_step="Not yet tried with a real Devin: this follows Devin's documentation. "
                   "Run one session, then `openshard last`, to see whether it works for you.",
     ),
+    AGENT_DROID: HookFile(
+        Path(".factory/settings.local.json"),
+        next_step="Start a new Droid session. If Droid asks whether you trust the folder, accept, or it skips the hooks.",
+    ),
+    AGENT_MUSE_CODE: HookFile(
+        Path(".muse/hooks.json"),
+        next_step="Muse Code runs a project's hooks only once you trust the folder: accept its prompt, "
+                  "or pass `--trust-workspace` to `muse exec`.",
+    ),
 }
 
 
@@ -187,7 +211,7 @@ def installed_hook_events(agent: str, repo_root: Path) -> tuple[list[str], str |
     settings, error = _load(agent, Path(repo_root))
     if error or settings is None:
         return [], error or "unreadable"
-    events = tuple(s.event for s in HOOK_SPECS)
+    events = tuple(s.event for s in hook_specs(agent))
     return installed_events(settings, events=events, is_ours=lambda hook: _is_ours(agent, hook)), None
 
 
@@ -223,7 +247,7 @@ def install_hooks(agent: str, *, repo_root: Path) -> ClaudeHooksInstallResult:
                 return _entry(agent, hook)
 
             merged, changes = merge_openshard_hooks(
-                settings, specs=HOOK_SPECS, build_entry=build_entry,
+                settings, specs=hook_specs(agent), build_entry=build_entry,
                 is_ours=lambda hook: _is_ours(agent, hook),
             )
             if all(change == "unchanged" for change in changes.values()):
@@ -260,7 +284,7 @@ def uninstall_hooks(agent: str, *, repo_root: Path) -> ClaudeHooksInstallResult:
         settings, error = _load(agent, root)
         if error or settings is None:
             return _result("error", path, error or f"Could not read {label}'s hooks file.")
-        merged, changes = remove_openshard_hooks(settings, specs=HOOK_SPECS, is_ours=lambda hook: _is_ours(agent, hook))
+        merged, changes = remove_openshard_hooks(settings, specs=hook_specs(agent), is_ours=lambda hook: _is_ours(agent, hook))
         if all(change == "absent" for change in changes.values()):
             return _result("not_installed", path, f"No Openshard hooks were set up for {label}.", changes)
         hooks = {event: groups for event, groups in (merged.get("hooks") or {}).items() if groups}
@@ -279,5 +303,5 @@ def uninstall_hooks(agent: str, *, repo_root: Path) -> ClaudeHooksInstallResult:
         return _result("error", path, f"Could not remove {label}'s hooks: {type(exc).__name__}")
 
 
-__all__ = ["HOOK_FILES", "HOOK_SPECS", "PI_EXTENSION", "cli_name", "install_hooks", "installed_hook_events",
+__all__ = ["HOOK_FILES", "HOOK_SPECS", "PI_EXTENSION", "cli_name", "hook_specs", "install_hooks", "installed_hook_events",
            "uninstall_hooks"]

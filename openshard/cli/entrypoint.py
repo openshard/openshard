@@ -246,7 +246,7 @@ def _try_observing_hook(sub: str, rest: list[str]) -> bool:
     always the empty object.
     """
     parsed = _parse_hooks_codex_argv(rest) if sub in (
-        "grok-build", "hermes", "goose", "deep-agents", "pi", "devin") else None
+        "grok-build", "hermes", "goose", "deep-agents", "pi", "devin", "droid", "muse-code") else None
     if parsed is None:
         return False
     import os

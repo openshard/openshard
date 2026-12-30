@@ -117,7 +117,7 @@ def _token_list(*allowed: str, max_items: int = 8) -> Validator:
 
 AGENTS = (
     "claude_code", "codex", "opencode", "cursor", "antigravity", "hermes", "grok_build", "grok_bot",
-    "goose", "deep_agents", "pi", "devin", "native", "wrap", "import", "other",
+    "goose", "deep_agents", "pi", "devin", "droid", "muse_code", "native", "wrap", "import", "other",
 )
 ORIGINS = ("openshard_routed", "external_observed", "unknown")
 CAPTURE_DEPTHS = ("full", "partial", "unknown")
@@ -169,7 +169,7 @@ EVENT_TYPES: dict[str, dict[str, Validator]] = {
     "install.seen": {"first_run": _bool},
     "setup.completed": {
         "agents": _token_list("claude_code", "codex", "opencode", "cursor", "antigravity", "hermes", "grok_build",
-                              "goose", "deep_agents", "pi", "devin"),
+                              "goose", "deep_agents", "pi", "devin", "droid", "muse_code"),
         "mcp": _bool,
         "capture_service": _enum("ok", "failed", "disabled"),
         "result": _enum(*RESULTS),

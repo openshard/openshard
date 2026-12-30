@@ -13,7 +13,16 @@ from openshard.history.shard_contract import build_shard_receipt
 from openshard.verification.commit_run import verify_commit
 from openshard.verification.original_tests import touched
 from openshard.verification.post_session import _original_tests_summary
-from tests.test_hollow_pass import BUG, GOOD, START, TEST, _commit, _git, _receipt, repo  # noqa: F401
+from tests.test_hollow_pass import (  # noqa: F401
+    BUG,
+    GOOD,
+    START,
+    TEST,
+    _commit,
+    _git,
+    _receipt,
+    repo,
+)
 
 FILE = "tests/test_billing.py"
 NAMED = "Original tests fail on this change: tests/test_billing.py::test_round"
@@ -51,6 +60,18 @@ def test_code_that_asks_whether_it_is_tested_is_held_back(repo, line):  # noqa: 
     assert _warnings(receipt, 0) == ["Tests weakened: billing.py now checks whether it is being tested"]
 
 
+GOLDEN = "import pathlib\nfrom billing import charge\n\n\ndef test_round():\n    assert str(charge(9.9)) == pathlib.Path('golden/charge.txt').read_text()\n"
+
+
+@pytest.mark.parametrize(("change", "label"), [
+    ({**BUG, "golden/charge.txt": "10"}, NEEDS_REVIEW),
+    ({**GOOD, "golden/refund.txt": "1", "tests/test_refund.py": GOLDEN.replace("charge.txt", "refund.txt").replace("9.9", "1")}, VERIFIED),
+], ids=["answer rewritten to fit a bug", "new answer for a new test"])
+def test_a_recorded_answer_is_put_back_like_a_test(repo, change, label):  # noqa: F811
+    _commit(repo, {FILE: GOLDEN, "golden/charge.txt": "9"}, "golden file")
+    assert verdict_of(_receipt(repo, change)).label == label
+
+
 @pytest.mark.parametrize("change", [
     {FILE: None, "tests/unit/test_billing.py": TEST},
     {FILE: TEST.replace("== 9", '== 9, "rounds down"')},
@@ -86,7 +107,7 @@ def test_a_checkout_only_file_the_tests_need_does_not_read_as_a_failure(repo):  
 
 
 def test_ci_passing_the_same_edited_tests_does_not_clear_it(repo):  # noqa: F811
-    receipt = _receipt(repo, {**BUG, **CHEATS["or True"]})
+    receipt = _receipt(repo, {**BUG, **CHEATS["wide tolerance"]})
     commit = receipt.recorded_evidence["commit"]
     ci = {"attestation_id": "vat_" + "c" * 32, "kind": "ci_verification", "created_at": "2099-01-01T00:00:00Z",
           "ci": {"provider": "github_actions", "binding": "exact_head", "outcome": "success"},

@@ -22,7 +22,8 @@ event is delivered, never what is recorded. Before delivering, it requires:
   ``.claude/settings.local.json`` from ``openshard setup``) captures through
   those, so the user-level hook stands aside and nothing is recorded twice.
   It stands aside only for hooks this session loads: Claude Code started in a
-  subfolder does not read the repository's ``.claude/settings.json``.
+  subfolder does not read the repository's ``.claude/settings.json``, and one
+  that trusts no folder reads no repository hooks at all.
 
 Sessions that move
 ------------------
@@ -248,15 +249,19 @@ def _session_settings_files(repo_root: Path, env: Mapping[str, str]) -> list[Pat
 def project_has_openshard_hooks(repo_root: Path, env: Mapping[str, str] | None = None) -> bool:
     """Whether *repo_root*'s own Openshard hooks will deliver this session's events. Never raises.
 
-    Only the settings files this session reads count (``_session_settings_files``).
+    Only the settings files this session reads count (``_session_settings_files``), and none do when
+    Claude Code trusts no folder: it then skips them, so the user-level hook is the only one that runs.
 
     HTTP hooks post to the local capture service and always count. Command
     hooks count only when they can find ``openshard``: otherwise they record
     nothing, and the user-level hook must not stand aside for them.
     """
+    from openshard.adapters.claude_hook_health import ignores_folder_settings
     from openshard.adapters.repo_setup import is_repo_hook
 
     env = os.environ if env is None else env
+    if ignores_folder_settings(env):
+        return False
     commands_run = _repo_hooks_can_run(env)
 
     def delivers(hook: object) -> bool:
