@@ -17,6 +17,7 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
+import jsonschema
 import pytest
 from click.testing import CliRunner
 
@@ -26,6 +27,7 @@ from openshard.adapters import more_agent_hooks_install as install
 from openshard.adapters.claude_hooks import handle_hook
 from openshard.cli.main import cli
 from openshard.history.shard import derive_shard_identity
+from openshard.sync.envelope import build_envelope
 from tests.capture_fixtures import _make_repo
 
 SECRET = "sk-proj-SECRETSECRET12345678901234567890abcdef"
@@ -155,6 +157,22 @@ def test_pi_tokens_and_price_are_counted_once_per_reply(repo):
     assert _number(record, "input_tokens", "prompt_tokens") in (120, 200)
     assert _number(record, "output_tokens", "completion_tokens") == 20
     assert _number(record, "estimated_cost", "cost_usd") == pytest.approx(0.0002)
+
+
+@pytest.mark.parametrize("agent", AGENTS)
+def test_the_hosted_app_accepts_the_receipt_with_its_usage(agent, repo, tmp_path):
+    """The Platform refuses unknown fields and would lose the whole Receipt."""
+    if agent == "goose":
+        _goose_db([(int(time.time()) + 5, "fake-1", 100, 10, 40, None, 0.001)], tmp_path / "goose")
+    _drive(agent, repo, _documents(agent, repo))
+    schema = json.loads((Path(__file__).parent / "fixtures/platform/receipt-sync-envelope.v1.json").read_text("utf-8"))
+    records = _records(repo)
+    envelope = build_envelope(records[-1], len(records) - 1, core_version="0.0.0-test")
+    jsonschema.validate(envelope, schema)
+    assert SECRET not in json.dumps(envelope)
+    expected = {"goose": (60, 10, 0.001), "pi": (120, 20, 0.0002)}.get(agent, (None, None, None))
+    sent = envelope["receipt"]
+    assert (sent.get("tokens_input"), sent.get("tokens_output"), sent.get("cost_usd")) == expected
 
 
 def _number(record: object, *names: str) -> float | None:
