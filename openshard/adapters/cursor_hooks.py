@@ -1,4 +1,4 @@
-"""Cursor hook payload translation for OpenShard capture (0.4.2).
+"""Cursor hook payload translation for Openshard capture (0.4.2).
 
 Cursor's agent hooks (``.cursor/hooks.json``) deliver a JSON document on
 stdin to a *command* hook, the same way Claude Code's and Codex's command
@@ -18,7 +18,7 @@ Confirmed against Cursor's hooks reference (``cursor.com/docs/agent/hooks``):
 * Every hook document carries ``conversation_id``, ``generation_id``,
   ``model`` (``model_id`` optionally), ``hook_event_name``,
   ``cursor_version``, ``workspace_roots``, ``user_email`` and
-  ``transcript_path``. OpenShard reads ``conversation_id`` (the session),
+  ``transcript_path``. Openshard reads ``conversation_id`` (the session),
   ``hook_event_name``, ``model``/``model_id``, ``workspace_roots[0]``
   (as the fallback working directory) and ``transcript_path``: a locator
   only, validated as this conversation's own agent transcript and read at
@@ -34,7 +34,7 @@ Confirmed against Cursor's hooks reference (``cursor.com/docs/agent/hooks``):
 * ``beforeSubmitPrompt`` (``prompt``, ``attachments``) ->
   ``UserPromptSubmit``. Only ``prompt`` is read, and only to derive the
   scrubbed, bounded task excerpt; ``attachments`` (file paths and rule
-  files) are never read. This is the one *blocking* event OpenShard
+  files) are never read. This is the one *blocking* event Openshard
   subscribes to: the hook must answer ``{"continue": true}`` on stdout,
   which ``run_cursor_hook`` does unconditionally (see there).
 * ``postToolUse`` / ``postToolUseFailure`` (``tool_name``, ``tool_input``,
@@ -75,7 +75,7 @@ Confirmed against Cursor's hooks reference (``cursor.com/docs/agent/hooks``):
   ``output``), ``beforeReadFile`` (carries file ``content``),
   ``afterAgentResponse`` / ``afterAgentThought`` (assistant text),
   ``preToolUse`` / ``beforeShellExecution`` / ``beforeMCPExecution``
-  (permission decisions OpenShard must not make), ``subagentStop``
+  (permission decisions Openshard must not make), ``subagentStop``
   (a sub-agent's turn is not the session's; its work still arrives as
   tool/file events), ``preCompact`` (context housekeeping, no evidence),
   the Tab hooks, and ``workspaceOpen``.
@@ -117,7 +117,7 @@ from openshard.adapters.claude_hooks import (
     _str_or_none,
 )
 
-# Cursor-side event names OpenShard subscribes to -> the neutral event each
+# Cursor-side event names Openshard subscribes to -> the neutral event each
 # becomes (``stop`` is refined by its ``status``; see ``_STOP_STATUS_EVENTS``).
 CURSOR_EVENT_MAP: dict[str, str] = {
     "sessionStart": EVENT_SESSION_START,
@@ -217,7 +217,7 @@ def _shell_outcome(name: str, data: Mapping[str, Any]) -> tuple[str | None, int 
 def extract_cursor_payload(data: Mapping[str, Any], *, event_override: str | None = None) -> HookPayload | None:
     """Pick the supported fields out of a decoded Cursor hook document.
 
-    Returns ``None`` for an event OpenShard does not subscribe to or when
+    Returns ``None`` for an event Openshard does not subscribe to or when
     the document is not a Cursor hook. Unknown keys are ignored. Never
     attaches a file-tool success signal; a ``Shell`` call carries only the
     exit code Cursor reported (see ``_shell_outcome``).

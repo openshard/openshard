@@ -1,7 +1,7 @@
-"""Codex hook installation for OpenShard auto-capture (PR12).
+"""Codex hook installation for Openshard auto-capture (PR12).
 
 Writes the hook configuration that delivers Codex's lifecycle hooks to
-OpenShard into the repository's project-local ``.codex/hooks.json``. The
+Openshard into the repository's project-local ``.codex/hooks.json``. The
 file shape (``{"hooks": {<Event>: [{"matcher"?, "hooks": [...]}]}}``) is the
 same matcher-group layout Claude Code uses, so the merge/remove logic is
 ``claude_hooks_install.merge_openshard_hooks`` / ``remove_openshard_hooks``
@@ -12,9 +12,9 @@ Why project-local
 Codex reads ``~/.codex/hooks.json`` (every repository on the machine) and
 ``<repo>/.codex/hooks.json`` (this repository, once the project is
 trusted). Project scope matches the Claude Code integration's "this user,
-this repository" choice: user scope would fire OpenShard in every
+this repository" choice: user scope would fire Openshard in every
 repository, including ones where the user never asked for capture. When
-OpenShard *creates* ``.codex/hooks.json`` it also adds it to the
+Openshard *creates* ``.codex/hooks.json`` it also adds it to the
 repository's local ``.git/info/exclude`` so it is not accidentally
 committed; a pre-existing (possibly shared) file is merged into and its
 git status is left to the user.
@@ -92,7 +92,7 @@ def _hook_entry(spec: HookSpec, port: int = 0) -> dict:  # noqa: ARG001 - signat
 
 
 def is_openshard_codex_hook(hook: object) -> bool:
-    """True for a hook entry that is OpenShard's Codex command hook."""
+    """True for a hook entry that is Openshard's Codex command hook."""
     if not isinstance(hook, dict) or hook.get("type") != "command":
         return False
     command = hook.get("command")
@@ -103,7 +103,7 @@ def is_openshard_codex_hook(hook: object) -> bool:
 
 
 def build_hook_config() -> dict[str, list[dict]]:
-    """The exact ``hooks`` block OpenShard installs (fresh-file shape)."""
+    """The exact ``hooks`` block Openshard installs (fresh-file shape)."""
     return {spec.event: [{"hooks": [_hook_entry(spec)]}] for spec in HOOK_SPECS}
 
 
@@ -121,7 +121,7 @@ def _error(message: str, path: Path | None = None) -> ClaudeHooksInstallResult:
 
 
 def install_codex_hooks(*, repo_root: Path) -> ClaudeHooksInstallResult:
-    """Merge OpenShard's Codex hooks into ``<repo_root>/.codex/hooks.json``. Never raises."""
+    """Merge Openshard's Codex hooks into ``<repo_root>/.codex/hooks.json``. Never raises."""
     try:
         root = Path(repo_root)
         path = root / HOOKS_RELPATH
@@ -134,7 +134,7 @@ def install_codex_hooks(*, repo_root: Path) -> ClaudeHooksInstallResult:
                 settings, specs=HOOK_SPECS, build_entry=_hook_entry, is_ours=is_openshard_codex_hook,
             )
         except ValueError as exc:
-            return _error(f"{path} has an unexpected hooks layout ({exc}); OpenShard will not modify it.", path)
+            return _error(f"{path} has an unexpected hooks layout ({exc}); Openshard will not modify it.", path)
         warnings: list[str] = []
         if all(v == "unchanged" for v in changes.values()):
             status = "already_installed"
@@ -157,7 +157,7 @@ def install_codex_hooks(*, repo_root: Path) -> ClaudeHooksInstallResult:
 
 
 def uninstall_codex_hooks(*, repo_root: Path) -> ClaudeHooksInstallResult:
-    """Remove OpenShard's Codex hooks from ``<repo_root>/.codex/hooks.json``. Never raises.
+    """Remove Openshard's Codex hooks from ``<repo_root>/.codex/hooks.json``. Never raises.
 
     Only entries identified by ``is_openshard_codex_hook`` are removed;
     unrelated hooks, matchers and keys survive. ``.openshard/`` is untouched.
@@ -172,7 +172,7 @@ def uninstall_codex_hooks(*, repo_root: Path) -> ClaudeHooksInstallResult:
         if all(v == "absent" for v in changes.values()):
             return ClaudeHooksInstallResult(
                 status="not_installed", settings_path=path, events=changes,
-                message="No OpenShard Codex hooks were configured.",
+                message="No Openshard Codex hooks were configured.",
             )
         _write_settings(path, merged)
         return ClaudeHooksInstallResult(

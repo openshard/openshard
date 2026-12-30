@@ -266,7 +266,7 @@ class TestContext:
         assert "verification" in out.lower()
         assert "infra/main.tf" in out
         assert "[High] terraform validate failed" in out
-        assert "OpenShard ran it" in out and "full capture" in out
+        assert "Openshard ran it" in out and "full capture" in out
         assert "How ranking works" in out
         # Unrelated shards are not padded in.
         assert "shard-hooks-1" not in out and "shard-native-1" not in out
@@ -274,7 +274,7 @@ class TestContext:
     def test_external_capture_is_labelled(self, repo: Path):
         out = _ok(_invoke(["context", "refactor auth middleware"], repo))
         assert "shard-hooks-1" in out
-        assert "observed externally, not executed by OpenShard" in out
+        assert "observed externally, not executed by Openshard" in out
         assert "partial capture" in out
 
     def test_no_match_is_honest(self, repo: Path):
@@ -358,12 +358,12 @@ class TestContext:
 class TestStats:
     def test_from_nested_subdirectory(self, repo: Path, nested: Path):
         out = _ok(_invoke(["stats"], nested))
-        assert out.startswith("OpenShard stats")
+        assert out.startswith("Openshard stats")
         assert "History read from the repository root (widget)." in out
         assert "4 Shards" in out
         assert "2026-08-01" in out and "2026-08-04" in out
         assert "OpenShard Native 2" in out and "Claude Code (external) 2" in out
-        assert "run by OpenShard 2" in out and "observed externally 2" in out
+        assert "run by Openshard 2" in out and "observed externally 2" in out
         assert "full 2" in out and "partial 2" in out
         assert "Claude Sonnet 4.6 2" in out and "DeepSeek V4 Pro 1" in out and "unknown 1" in out
         assert "passed 1" in out and "failed 1" in out and "not run 2" in out

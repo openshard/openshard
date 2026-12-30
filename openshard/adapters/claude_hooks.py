@@ -1,7 +1,7 @@
-"""Claude Code hook capture for OpenShard (Demo v1 PR5).
+"""Claude Code hook capture for Openshard (Demo v1 PR5).
 
 Turns the JSON payloads Claude Code's official *hooks* deliver on stdin into
-canonical OpenShard Events, and folds one Claude Code work session into one
+canonical Openshard Events, and folds one Claude Code work session into one
 normal ``.openshard/runs.jsonl`` run record (Run/Attempt -> Shard -> Receipt)
 -- no manual ``openshard import claude`` / ``openshard wrap claude`` step.
 
@@ -17,7 +17,7 @@ normal ``.openshard/runs.jsonl`` run record (Run/Attempt -> Shard -> Receipt)
 Session boundary (Demo v1, deliberately conservative)
 -----------------------------------------------------
 One Claude Code *session* (Claude's own ``session_id``) becomes one new
-OpenShard Shard, attempt 1, created the first time the session shows work
+Openshard Shard, attempt 1, created the first time the session shows work
 (a user prompt). This is the most trustworthy deterministic boundary the
 hook lifecycle offers today; it is **not** a claim that a Claude session
 *is* a Shard. A Shard is a meaningful engineering task -- a session may
@@ -31,16 +31,16 @@ import/wrap adapters do, via ``_make_shard_id``).
 
 Evidence honesty
 ----------------
-* Lifecycle facts OpenShard's own hook process was invoked for (session
+* Lifecycle facts Openshard's own hook process was invoked for (session
   started / prompt submitted / turn finished / session ended) ->
-  ``EVIDENCE_DIRECTLY_OBSERVED``: OpenShard itself observed the hook fire.
+  ``EVIDENCE_DIRECTLY_OBSERVED``: Openshard itself observed the hook fire.
 * Claims relayed *inside* the payload (tool X ran on file Y, a Bash command
-  ran) -> ``EVIDENCE_AGENT_REPORTED``: Claude Code reported them; OpenShard
+  ran) -> ``EVIDENCE_AGENT_REPORTED``: Claude Code reported them; Openshard
   did not execute or verify them. A Bash test command is recorded as a tool
   invocation; the outcome Claude Code reports for it (verification v2: a
   foreground ``PostToolUse`` = succeeded, ``PostToolUseFailure`` with
   ``Exit code N`` = failed) is recorded as ``agent_reported``, never as an
-  OpenShard-observed result -- OpenShard did not run it (``openshard verify``
+  Openshard-observed result -- Openshard did not run it (``openshard verify``
   does).
 * Files from ``git diff`` (against the HEAD snapshotted at session start,
   so commits made during the session are still seen) ->
@@ -317,7 +317,7 @@ EVENT_MODEL_INVOCATION = "ModelInvocation"
 # Unreleased: the agent reported that a tool call was denied by its permission
 # system (Grok Build ``PermissionDenied``). A directly reported fact about one
 # tool name; not work done (it never opens a record) and not a policy
-# decision OpenShard made.
+# decision Openshard made.
 EVENT_PERMISSION_DENIED = "PermissionDenied"
 # 0.4.7 (Hermes Agent): a subagent the agent delegated work to started /
 # stopped, and a human-approval gate was raised / answered. Agent-reported
@@ -351,9 +351,9 @@ SUPPORTED_HOOK_EVENTS: tuple[str, ...] = (
 
 # Tools whose tool_input.file_path names a file Claude Code says it changed.
 FILE_TOOLS: frozenset[str] = frozenset({"Edit", "Write", "MultiEdit", "NotebookEdit"})
-# Local agent/OpenShard state is never a task's work (see _git_changed_files).
+# Local agent/Openshard state is never a task's work (see _git_changed_files).
 # ``.agents/`` and ``.grok/`` also hold a user's shared rules/skills, so only
-# Antigravity's and Grok Build's OpenShard hook configuration files are
+# Antigravity's and Grok Build's Openshard hook configuration files are
 # excluded from them.
 _LOCAL_STATE_PREFIXES: tuple[str, ...] = (
     ".openshard/", ".claude/", ".codex/", ".opencode/", ".cursor/", ".agents/hooks.json",
@@ -422,7 +422,7 @@ def _now() -> str:
 
 
 def _seconds_since(stamp: object, now: datetime | None = None) -> float | None:
-    """Seconds elapsed since an OpenShard UTC timestamp string (until *now*,
+    """Seconds elapsed since an Openshard UTC timestamp string (until *now*,
     default the current time); None if unparsable."""
     if not isinstance(stamp, str) or not stamp:
         return None
@@ -443,7 +443,7 @@ def _diag(message: str) -> None:
 
 @dataclass
 class HookPayload:
-    """The subset of a Claude Code hook payload OpenShard reads.
+    """The subset of a Claude Code hook payload Openshard reads.
 
     ``prompt`` and ``command`` are held only long enough to derive a
     scrubbed, bounded excerpt; the raw strings are never written anywhere.
@@ -513,7 +513,7 @@ class HookPayload:
     effort_level: str | None = None
     # Claude Code's own permission mode on every hook payload (documented
     # ``permission_mode``: default | acceptEdits | plan | auto |
-    # bypassPermissions | dontAsk). The agent's report of the regime it ran under; OpenShard
+    # bypassPermissions | dontAsk). The agent's report of the regime it ran under; Openshard
     # observes it and never enforces it.
     permission_mode: str | None = None
     agent_surface: str | None = None
@@ -773,7 +773,7 @@ def _claude_command_outcome(
 # invokes with JSON on stdin, whose stdout becomes the rendered status line).
 # It is the only official, local, no-network surface that carries model id,
 # cumulative session cost, and token counts -- no hook payload ever does (see
-# module docstring). OpenShard reads it opportunistically, in addition to
+# module docstring). Openshard reads it opportunistically, in addition to
 # hooks, never in place of them.
 # ---------------------------------------------------------------------------
 
@@ -1633,7 +1633,7 @@ def buffer_path(repo_root: Path, session_id: str, agent: str = AGENT_CLAUDE_CODE
     """Staging-buffer file for one agent session.
 
     Scoped per agent (PR12): session ids are minted by the agents
-    themselves, so two different agents could in principle hand OpenShard
+    themselves, so two different agents could in principle hand Openshard
     the same id, and their sessions must never share a buffer (they are
     separate Shards with separate executors). Claude Code keeps the
     pre-PR12 ``<sid>.json`` name so live buffers survive an upgrade.
@@ -2170,7 +2170,7 @@ def _stamp_cloud_session(entry: dict, buf: dict) -> None:
 
     A declared link, not attribution: it lets a commit carrying the same
     session's ``Claude-Session`` trailer be matched to a Receipt that
-    OpenShard capture observed inside that session.
+    Openshard capture observed inside that session.
     """
     cloud_session = _cloud_session_or_none(buf.get("cloud_session_id"))
     if cloud_session is None:
@@ -2711,7 +2711,7 @@ def _git_changed_files(buf: dict, repo_root: Path) -> tuple[list[dict], str]:
             repo_root, base_ref="HEAD", include_untracked=True, max_files=_GIT_DIFF_MAX_FILES)
     if source == "not_available":
         buf["git_files_unknown_reason"] = FILES_GIT_UNAVAILABLE
-    # OpenShard's own store / Claude Code's local settings are never the
+    # Openshard's own store / Claude Code's local settings are never the
     # task's work, even in a repository that tracks them.
     files = [f for f in files if not str(f.get("path", "")).startswith(_LOCAL_STATE_PREFIXES)]
     return files, source
@@ -2849,7 +2849,7 @@ def _task_status(buf: dict, ended: dict | None) -> str:
 
     ``turn_completed`` as soon as one Stop has fired, regardless of whether
     the Claude session itself is still open; SessionEnd never has to happen
-    first. Never a stronger claim than "the turn finished" -- OpenShard
+    first. Never a stronger claim than "the turn finished" -- Openshard
     cannot see whether Claude considered the result successful (that would
     require reading the assistant's message, which this adapter never
     stores), so this is deliberately not "verified" or "succeeded".
@@ -3296,7 +3296,7 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
         # A test/lint command being *invoked* (see the TOOL_KIND_COMMAND
         # branch of _apply) is directly-observable from the hook stream, so
         # it is honestly reported as "attempted"; its outcome is not --
-        # OpenShard never reads Bash stdout/exit codes for an externally
+        # Openshard never reads Bash stdout/exit codes for an externally
         # observed session -- so verification_passed stays None forever
         # here (see module docstring "Evidence honesty").
         "verification_attempted": bool(buf.get("check_command_seen")),
@@ -3347,7 +3347,7 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
             "task_source": "first_user_prompt_excerpt" if task else "not_captured",
             "hook_events_dropped": int(buf.get("dropped_events") or 0),
             # v0.4.4: what this capture knows it is missing. Hook capture is
-            # ``partial`` by nature (OpenShard observed, it did not execute or
+            # ``partial`` by nature (Openshard observed, it did not execute or
             # verify); any known loss makes it ``incomplete`` with reasons.
             "completeness": build_completeness(_all_losses(buf)),
             # Dedup ids applied so far (capture-service replay idempotency).
@@ -3715,7 +3715,7 @@ def _apply(payload: ReducedHookPayload, buf: dict, repo_root: Path, *, now: str)
     if event == EVENT_PERMISSION_DENIED:
         # The agent says its permission system denied a tool call. Recorded
         # as reported (agent_reported, failed approval); it is not work done,
-        # so it neither opens a record nor counts as activity, and OpenShard
+        # so it neither opens a record nor counts as activity, and Openshard
         # never claims to know who or what decided (user, rule, or policy).
         buf["permission_denied_count"] = int(buf.get("permission_denied_count") or 0) + 1
         tool = payload.tool_name or "unknown"
@@ -3894,7 +3894,7 @@ def _observe_model(buf: dict, model_id: str | None, provider_id: str | None, sou
     """Record a model (and provider, when exposed) the agent reported. Returns True if changed.
 
     The stored ``model_current`` is ``provider/model`` when a provider id is
-    known (OpenShard's usual slug convention) and the bare slug otherwise --
+    known (Openshard's usual slug convention) and the bare slug otherwise --
     a provider is never guessed from the model name.
     """
     from openshard.adapters.claude_code_import import _sanitize_model

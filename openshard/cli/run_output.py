@@ -208,7 +208,7 @@ def render_review_fallback_memo(
     generated review report files produced during a write-allowed run.
     """
     if files:
-        lines: list[str] = ["OpenShard completed the review."]
+        lines: list[str] = ["Openshard completed the review."]
         lines.append("Structured findings were not captured for this run.")
         lines.append("")
         lines.append("Files inspected" if is_evidence else "Files created")
@@ -221,7 +221,7 @@ def render_review_fallback_memo(
             lines.append("Detailed findings are available in the generated review files.")
     else:
         lines = [
-            "OpenShard completed the review, but no structured findings were captured for this run."
+            "Openshard completed the review, but no structured findings were captured for this run."
         ]
     return "\n".join(lines)
 

@@ -1,10 +1,10 @@
-"""Claude Code's permission mode is captured as observed evidence, never as OpenShard control.
+"""Claude Code's permission mode is captured as observed evidence, never as Openshard control.
 
 Every Claude Code hook payload carries ``permission_mode`` (default |
 acceptEdits | plan | bypassPermissions | dontAsk): the regime the agent ran
 under, by its own report. The Receipt records it under
 ``runtime_configuration`` as ``agent_reported`` and the compact Receipt
-shows it on a ``Permissions`` row that says OpenShard did not enforce it.
+shows it on a ``Permissions`` row that says Openshard did not enforce it.
 """
 from __future__ import annotations
 
@@ -119,10 +119,10 @@ class TestReceipt:
         assert result.exit_code == 0, result.output
         assert (
             "Permissions default → bypassPermissions (Claude Code's own permission mode, agent-reported; "
-            "not enforced by OpenShard)"
+            "not enforced by Openshard)"
         ) in result.output or (
             "Permissions default -> bypassPermissions (Claude Code's own permission mode, agent-reported; "
-            "not enforced by OpenShard)"
+            "not enforced by Openshard)"
         ) in result.output
 
     def test_no_row_without_the_evidence(self, repo: Path):

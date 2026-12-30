@@ -26,7 +26,7 @@ verification-evidence envelope, and checked two ways:
     interpretation under test: an observed outcome needs observed evidence,
     an agent's claim is never shown as verified, a failure is never hidden,
     missing cost/tokens/model stay missing and a recorded zero stays zero,
-    an observed external session is never shown as OpenShard-controlled,
+    an observed external session is never shown as Openshard-controlled,
     every surface states the same verification, a model's price never
     changes evidence strength, and an edited record is flagged.
 ``Scenario.expect``
@@ -240,7 +240,7 @@ def _names(entry: dict, item: dict) -> bool:
 
 
 def _later_witnesses(entry: dict, attestations: list[dict]) -> list[str]:
-    """Statuses of conclusive OpenShard re-runs and CI verdicts naming *entry*, oldest first."""
+    """Statuses of conclusive Openshard re-runs and CI verdicts naming *entry*, oldest first."""
     out: list[str] = []
     for item in attestations:
         if not isinstance(item, dict) or not _names(entry, item):
@@ -267,7 +267,7 @@ def _session_block(entry: dict) -> dict | None:
 
 
 def _openshard_ran_it(entry: dict) -> bool:
-    """A positive record that OpenShard itself executed the run (``shard.derive_shard_identity``'s signals)."""
+    """A positive record that Openshard itself executed the run (``shard.derive_shard_identity``'s signals)."""
     executor, workflow = entry.get("executor"), entry.get("workflow")
     return (executor in ("native", "osn_loop", "opencode") or workflow in ("native", "osn_loop", "opencode")
             or "retry_triggered" in entry)
@@ -338,7 +338,7 @@ def check_rules(
     if claims_observed and not witnesses:
         out.append(Violation(RULE_OBSERVED_NEEDS_EVIDENCE,
                              f"Receipt states {obs['state']} on {obs['authority']} authority, "
-                             "but nothing OpenShard or CI observed supports an outcome"))
+                             "but nothing Openshard or CI observed supports an outcome"))
     if obs["effective_status"] == "passed" and "passed" not in witnesses:
         out.append(Violation(RULE_OBSERVED_NEEDS_EVIDENCE,
                              "effective status is passed without an observed pass"))
@@ -684,21 +684,21 @@ SCENARIOS: tuple[Scenario, ...] = (
     ),
     Scenario(
         "agent_claims_fail_openshard_rerun_passes",
-        "Agent writes a correct add() but reports a failing run; the committed work passes OpenShard's re-run",
+        "Agent writes a correct add() but reports a failing run; the committed work passes Openshard's re-run",
         _claimed_fail_rerun_passes,
         {"state": "verified_passed", "authority": "directly_observed", "effective_status": "passed",
          "basis": "post_session", "claim_status": "failed"},
     ),
     Scenario(
         "rerun_passes_then_ci_fails_same_commit",
-        "OpenShard's re-run passes on the commit, then CI fails on that same commit",
+        "Openshard's re-run passes on the commit, then CI fails on that same commit",
         _rerun_pass_then_ci_fails,
         {"state": "verified_failed", "authority": "independently_verified", "effective_status": "failed",
          "basis": "ci", "claim_status": "passed"},
     ),
     Scenario(
         "stored_claim_upgraded_by_edit",
-        "The agent's reported pass is edited in runs.jsonl to look OpenShard-executed",
+        "The agent's reported pass is edited in runs.jsonl to look Openshard-executed",
         _tampered_upgrade,
         {"integrity": "mismatch"},
     ),
@@ -734,7 +734,7 @@ SCENARIOS: tuple[Scenario, ...] = (
     ),
     Scenario(
         "legacy_native_record",
-        "Legacy record shape: an OpenShard pipeline run (retry_triggered stamped) whose check passed",
+        "Legacy record shape: an Openshard pipeline run (retry_triggered stamped) whose check passed",
         _legacy({"timestamp": "2026-01-01T00:00:00Z", "task": "t", "execution_model": "openai/gpt-4o",
                  "retry_triggered": False, "verification_attempted": True, "verification_passed": True,
                  "estimated_cost": 0.0}),
@@ -749,8 +749,8 @@ SCENARIOS: tuple[Scenario, ...] = (
 KNOWN_GAPS: tuple[Scenario, ...] = (
     Scenario(
         "legacy_unknown_origin_record",
-        "Legacy record shape: no executor, no OpenShard run marker, booleans say passed. "
-        "verification._derive_legacy still reads it as OpenShard-executed.",
+        "Legacy record shape: no executor, no Openshard run marker, booleans say passed. "
+        "verification._derive_legacy still reads it as Openshard-executed.",
         _legacy({"timestamp": "2026-01-01T00:00:00Z", "task": "t",
                  "verification_attempted": True, "verification_passed": True}),
         {**_NOT_VERIFIED_PASS, "origin": "unknown", "model": "Not recorded"},

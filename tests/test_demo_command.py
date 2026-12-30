@@ -16,7 +16,7 @@ class TestDemoCommand(unittest.TestCase):
 
     def test_demo_default_contains_header(self):
         result = CliRunner().invoke(cli, ["demo"])
-        self.assertIn("OpenShard demo", result.output)
+        self.assertIn("Openshard demo", result.output)
 
     def test_bare_demo_shows_the_example_receipt(self):
         out = CliRunner().invoke(cli, ["demo"]).output

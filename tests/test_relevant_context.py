@@ -204,12 +204,12 @@ class TestRelevantContextRanking:
     def test_empty_history_returns_empty(self, tmp_path: Path):
         ctx = relevant_context("terraform verification", repo_path=tmp_path)
         assert ctx.matches == []
-        assert "No relevant prior OpenShard history" in ctx.context_text
+        assert "No relevant prior Openshard history" in ctx.context_text
 
     def test_weak_no_match_returns_empty_with_honest_text(self, scenario: Path):
         ctx = relevant_context("zzz-nonexistent-topic-zzz", repo_path=scenario)
         assert ctx.matches == []
-        assert "No relevant prior OpenShard history" in ctx.context_text
+        assert "No relevant prior Openshard history" in ctx.context_text
 
 # ---------------------------------------------------------------------------
 # PR10: evidence-based ranking (file overlap, generic-noise filtering,
@@ -273,7 +273,7 @@ class TestEvidenceBasedRanking:
         ])
         ctx = relevant_context("fix the bug and add a test", repo_path=tmp_path)
         assert ctx.matches == []
-        assert "No relevant prior OpenShard history" in ctx.context_text
+        assert "No relevant prior Openshard history" in ctx.context_text
 
     def test_generic_words_do_not_block_the_specific_terms_around_them(self, tmp_path: Path):
         """Generic terms are dropped from scoring, not the whole query --

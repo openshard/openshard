@@ -7,7 +7,7 @@ verdict last, where a till receipt puts its total. Everything else stays in
 
 The card never says more than the record does:
 
-* **VERIFIED** needs a pass observed beyond the agent (an OpenShard re-run or
+* **VERIFIED** needs a pass observed beyond the agent (an Openshard re-run or
   CI) on the very commit this Receipt recorded, with no known gap in the
   record. Anything less is **NEEDS REVIEW** and the line under it says why.
 * A value that was not recorded says so. It is never shown as zero.
@@ -310,7 +310,7 @@ def _incomplete_reasons(rerun: dict[str, Any]) -> list[str]:
 
 
 def _hollow(receipt: ShardReceipt, truth: VerificationTruth) -> bool:
-    """OpenShard re-ran the tests and none passed, whatever the agent's own run said."""
+    """Openshard re-ran the tests and none passed, whatever the agent's own run said."""
     return truth.basis != BASIS_CI and "hollow_pass" in _rerun_reasons(receipt)
 
 

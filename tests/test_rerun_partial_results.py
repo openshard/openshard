@@ -115,7 +115,7 @@ class TestTetherRerun:
         (r,) = _rerun(TETHER)
         assert (r.status, r.exit_code, r.setup_failed) == ("unknown", 1, True)
         assert r.reported == ReportedTests("vitest", 69, 0, 0)
-        expected = ("OpenShard re-ran the tests: 69 / 69 passed (vitest); then Electron's binary is not "
+        expected = ("Openshard re-ran the tests: 69 / 69 passed (vitest); then Electron's binary is not "
                     "installed (its install script did not run), so the full check couldn't run")
         assert r.note == expected
         att = _attest([r])
@@ -134,7 +134,7 @@ class TestTetherRerun:
         summary = ps.summarize_attestation(_attest(_rerun(TETHER)))
         assert summary["reported_tests"] == {"runner": "vitest", "passed": 69, "failed": 0, "skipped": 0}
         assert ps.display_line(summary) == (
-            "partial — 69/69 tests passed (vitest); Electron step couldn't run @ 2650366aaaaa (OpenShard re-run)"
+            "partial — 69/69 tests passed (vitest); Electron step couldn't run @ 2650366aaaaa (Openshard re-run)"
         )
         assert ps.result_detail(_rerun(TETHER)[0]).endswith("so the full check couldn't run; exit 1")
 
@@ -143,14 +143,14 @@ class TestTetherRerun:
         truth = interpret_evidence(AGENT_PASSED, post_session_verification=summary)
         assert truth.state == STATE_AGENT_REPORTED_PASSED and truth.basis != BASIS_POST_SESSION
         label = verification_label(truth)
-        assert label.startswith("Not verified by OpenShard") and "Failed" not in label
+        assert label.startswith("Not verified by Openshard") and "Failed" not in label
 
     def test_the_platform_evidence_carries_the_unknown_block_not_the_counts(self):
         post = ps.latest_for_entry({"receipt_id": "rcp_1"}, [_attest(_rerun(TETHER))])
         (item,) = evidence_items(post)
         assert set(item) == {"attestation_id", "created_at", "kind", "verification"}
         assert item["verification"]["status"] == "unknown"
-        assert item["verification"]["reason"].startswith("OpenShard re-ran the tests: 69 / 69 passed (vitest)")
+        assert item["verification"]["reason"].startswith("Openshard re-ran the tests: 69 / 69 passed (vitest)")
 
 
 @pytest.mark.parametrize("output, runner, text", [
@@ -162,14 +162,14 @@ class TestTetherRerun:
 def test_other_runners_are_kept_the_same_way(output, runner, text):
     (r,) = _rerun(output)
     assert r.status == "unknown" and r.setup_failed and r.reported is not None and r.reported.runner == runner
-    assert r.note.startswith(f"OpenShard re-ran the tests: {text}; then Electron")
+    assert r.note.startswith(f"Openshard re-ran the tests: {text}; then Electron")
     assert ps.display_line(ps.summarize_attestation(_attest([r]))).startswith("partial — ")
 
 
 def test_a_summary_with_failures_keeps_the_could_not_run_behaviour():
     (r,) = _rerun(VITEST_WITH_FAILURE)
     assert (r.status, r.setup_failed, r.reported) == ("unknown", True, None)
-    assert r.note.startswith("OpenShard couldn't set up the project to re-run the check: Electron")
+    assert r.note.startswith("Openshard couldn't set up the project to re-run the check: Electron")
     att = _attest([r])
     assert not any(key.startswith("reported_") for key in att["checks"][0])
     summary = ps.summarize_attestation(att)

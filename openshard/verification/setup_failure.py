@@ -43,7 +43,7 @@ _SHELL_NOT_FOUND = re.compile(
 _WINDOWS_NOT_RECOGNIZED = re.compile(
     r"is not recognized as an internal or external command", re.IGNORECASE
 )
-# OpenShard's own runner when the executable could not be started at all.
+# Openshard's own runner when the executable could not be started at all.
 _RUNNER_NOT_FOUND = re.compile(r"^[^\S\n]*\[[^\]\n]*\] not found\s*$", re.IGNORECASE | re.MULTILINE)
 
 
@@ -66,7 +66,7 @@ def detect_setup_failure(exit_code: int | None, output: str | None) -> str | Non
 
 
 # ---------------------------------------------------------------------------
-# OpenShard's own re-run of a check on an exact commit (post_session.run_checks)
+# Openshard's own re-run of a check on an exact commit (post_session.run_checks)
 # ---------------------------------------------------------------------------
 #
 # A re-run often happens in an isolated copy of the commit whose JavaScript
@@ -203,7 +203,7 @@ def rerun_setup_failure(exit_code: int | None, output: str | None) -> str | None
 
 def rerun_setup_reason(reason: str) -> str:
     """The receipt/CLI sentence for a re-run that could not set the project up."""
-    return f"OpenShard couldn't set up the project to re-run the check: {reason}"
+    return f"Openshard couldn't set up the project to re-run the check: {reason}"
 
 
 # ---------------------------------------------------------------------------
@@ -297,7 +297,7 @@ def reported_tests_text(reported: ReportedTests) -> str:
 
 def rerun_partial_reason(reported: ReportedTests, reason: str) -> str:
     """The receipt/CLI sentence for a re-run whose tests passed before its setup failed."""
-    return f"OpenShard re-ran the tests: {reported_tests_text(reported)}; then {reason}, so the full check couldn't run"
+    return f"Openshard re-ran the tests: {reported_tests_text(reported)}; then {reason}, so the full check couldn't run"
 
 
 def blocked_step(reason: str | None) -> str:

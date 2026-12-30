@@ -1,7 +1,7 @@
 """Historical Ingestion v1 (docs/architecture/historical-ingestion.md).
 
 Rebuilds honestly labelled receipts from coding-agent history that already
-exists on disk, without ever claiming OpenShard observed that work live::
+exists on disk, without ever claiming Openshard observed that work live::
 
     SourceConnector -> Parser -> normalize (scrub boundary) -> enrich (git)
         -> dedupe -> ShardBuilder -> ReceiptBuilder, driven by a resumable job.

@@ -1,4 +1,4 @@
-# OpenShard Release Checklist
+# Openshard Release Checklist
 
 Releases are built and published **only** by the `Release` workflow
 (`.github/workflows/release.yml`), from the exact commit a pushed `v*` tag
@@ -45,7 +45,7 @@ After the pull request is merged:
 git checkout main
 git pull --ff-only origin main
 git status --porcelain          # must print nothing
-git tag -a vX.Y.Z -m "OpenShard vX.Y.Z"
+git tag -a vX.Y.Z -m "Openshard vX.Y.Z"
 git push origin vX.Y.Z
 ```
 

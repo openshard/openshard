@@ -85,7 +85,7 @@ class TestKnownSuccessfulOutcome:
         block = _claude_block(repo, ("PostToolUse", _bash("python -m pytest -q",
                                                           tool_response={"stdout": "3 passed", "interrupted": False})))
         assert block["status"] == "passed"
-        assert block["source"] == "agent_reported"  # Claude Code said so; OpenShard ran nothing
+        assert block["source"] == "agent_reported"  # Claude Code said so; Openshard ran nothing
         assert block["observation_mode"] == "hook_tool_event"
         assert block["checks_passed"] == 1 and block["checks_attempted"] == 1
         assert block["incomplete_reasons"] == []
@@ -539,7 +539,7 @@ class TestAttestationStore:
             fh.write("not json\n")
         found = ps.latest_for_entry({"receipt_id": "rcp_1"}, ps.load_attestations(repo / ".openshard"))
         assert found is not None and found["verification"]["status"] == "passed"
-        assert ps.display_line(found) == f"1/1 passed @ {'a' * 12} (OpenShard re-run)"
+        assert ps.display_line(found) == f"1/1 passed @ {'a' * 12} (Openshard re-run)"
         assert ps.latest_for_entry({"receipt_id": "rcp_none"}, ps.load_attestations(repo / ".openshard")) is None
 
     def test_a_forged_non_executed_block_is_never_surfaced_as_a_rerun(self):
@@ -612,4 +612,4 @@ class TestVerifyCommand:
         self._config(captured, [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "test_ok.py"])
         assert CliRunner().invoke(cli, ["verify"]).exit_code == 0
         out = CliRunner().invoke(cli, ["last", "--more"]).output
-        assert "Re-verified: 1/1 passed @" in out and "(OpenShard re-run)" in out
+        assert "Re-verified: 1/1 passed @" in out and "(Openshard re-run)" in out

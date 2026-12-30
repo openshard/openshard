@@ -69,13 +69,13 @@ Here is a real receipt for a Claude Code change (the key rows of `openshard last
   Model       Claude Opus 5.5
   Changed     2 files (billing.py, test_billing.py)
   Checks      1/1 passed (agent-reported)
-  Verified    Not verified by OpenShard (agent reported 1/1 passed)
+  Verified    Not verified by Openshard (agent reported 1/1 passed)
 ```
 
 Then the same receipt seconds later, after Openshard re-ran the checks on the agent's commit, with nobody typing a command:
 
 ```text
-  Verified    Passed (OpenShard re-ran the check(s): 1/1 passed @ 654b65e898ea)
+  Verified    Passed (Openshard re-ran the check(s): 1/1 passed @ 654b65e898ea)
   Signature   Signed · key d30b2a87
 ```
 

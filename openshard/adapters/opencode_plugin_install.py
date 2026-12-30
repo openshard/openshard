@@ -1,6 +1,6 @@
-"""OpenCode plugin installation for OpenShard auto-capture (PR12).
+"""OpenCode plugin installation for Openshard auto-capture (PR12).
 
-Writes the OpenShard capture plugin to the repository's project-local
+Writes the Openshard capture plugin to the repository's project-local
 plugin directory, ``<repo>/.opencode/plugins/openshard.js`` -- OpenCode's
 supported plugin mechanism loads every JS/TS file there automatically, so
 no ``opencode.json`` edit is needed and no other plugin or setting is
@@ -14,20 +14,20 @@ its server in an Electron utility process whose bundled Node is compiled
 without amaro; that Node refuses a ``.ts`` file (``ERR_UNKNOWN_FILE_EXTENSION``)
 so the plugin never loads and the session captures nothing. Plain ESM
 JavaScript loads under both runtimes. Install/uninstall also remove the old
-``openshard.ts`` an earlier OpenShard may have written.
+``openshard.ts`` an earlier Openshard may have written.
 
 Ownership
 ---------
 The file starts with ``PLUGIN_MARKER``. Install only ever overwrites a
-file carrying that marker (an older OpenShard plugin); a file at the same
+file carrying that marker (an older Openshard plugin); a file at the same
 path without it belongs to the user and is left alone
 (``status="skipped_existing"``). Uninstall removes the file only when the
-marker is present. When OpenShard creates the file it also adds it to the
+marker is present. When Openshard creates the file it also adds it to the
 repository's local ``.git/info/exclude``.
 
 The plugin itself
 -----------------
-Plain JavaScript with no imports, no dependencies and no OpenShard
+Plain JavaScript with no imports, no dependencies and no Openshard
 business logic: it observes ``session.created`` / ``session.idle`` /
 ``session.deleted`` / ``file.edited`` / ``message.updated`` events, and (v6)
 ``session.status`` (busy / idle, to mark a message sent mid-turn),
@@ -36,15 +36,15 @@ business logic: it observes ``session.created`` / ``session.idle`` /
 ``permission.ask`` hook, which answers the prompt -- plus the
 ``chat.message`` and ``tool.execute.after`` hooks, reduces each to a small
 JSON document (bounded strings, never tool output, never full messages; a
-shell command is sent whole since v7, up to what OpenShard reads of one)
+shell command is sent whole since v7, up to what Openshard reads of one)
 and POSTs it to ``http://127.0.0.1:<port>/hooks/opencode``. If the service
 is not reachable it keeps a small bounded in-memory buffer and asks
 ``openshard capture start`` to bring the service up -- at most once per
 ``START_COOLDOWN_MS`` (60 s) for the life of the OpenCode process, so a
 service that dies mid-session is restarted on the next failed delivery
-after the cooldown while a persistently missing OpenShard never causes a
+after the cooldown while a persistently missing Openshard never causes a
 spawn storm. Every successful delivery (and a short timer after each
-start attempt) flushes the buffer in order. If OpenShard is not installed
+start attempt) flushes the buffer in order. If Openshard is not installed
 at all the plugin fails silently. Translation to canonical Events happens
 in the service (``adapters/opencode_plugin.py``), never in the plugin.
 """
@@ -75,7 +75,7 @@ PLUGIN_MARKER = "// openshard-capture-plugin"
 # detection reparses it as ESM regardless of the project's package.json), so it
 # is the one form that works in every supported OpenCode surface.
 PLUGIN_RELPATH = Path(".opencode") / "plugins" / "openshard.js"
-# Older OpenShard wrote the plugin as TypeScript at this path. Install/uninstall
+# Older Openshard wrote the plugin as TypeScript at this path. Install/uninstall
 # clean it up so the Bun CLI does not load both files (double capture) and the
 # Desktop Node does not keep logging a load error for a file it cannot import.
 PLUGIN_LEGACY_RELPATH = Path(".opencode") / "plugins" / "openshard.ts"
@@ -86,7 +86,7 @@ _MAX_PLUGIN_BYTES = 64 * 1024
 # syntax -- see PLUGIN_RELPATH above for why the runtime cannot strip types).
 PLUGIN_SOURCE = r'''__MARKER__ v__VERSION__ -- managed by `openshard setup`; edits are overwritten on reinstall.
 // Sends bounded lifecycle facts about this OpenCode session to the local
-// OpenShard capture service (127.0.0.1 only). Never sends message bodies,
+// Openshard capture service (127.0.0.1 only). Never sends message bodies,
 // tool output, or file contents. Remove with `openshard capture uninstall opencode`.
 // Plain JavaScript on purpose: OpenCode Desktop's bundled Node cannot strip
 // TypeScript types, so a .ts plugin would silently fail to load there.
@@ -100,7 +100,7 @@ const PATH = "__HOOK_PATH__"
 const CAPABILITY = "__CAPABILITY__"
 const MAX_TEXT = 400
 // A shell command goes whole: a commit or a test run is often its last line. One character past what
-// OpenShard reads, so that it can tell when a command was longer still.
+// Openshard reads, so that it can tell when a command was longer still.
 const MAX_COMMAND = __MAX_COMMAND__
 const MAX_PENDING = 200
 // A failed delivery may ask `openshard capture start` to (re)start the
@@ -302,7 +302,7 @@ def render_plugin_source(port: int = DEFAULT_PORT, capability: str | None = None
 
 
 def installed_plugin_capability(text: object) -> str | None:
-    """The capability an installed OpenShard plugin presents, or None (absent / pre-capability)."""
+    """The capability an installed Openshard plugin presents, or None (absent / pre-capability)."""
     if not is_openshard_plugin(text):
         return None
     for line in str(text).splitlines():
@@ -338,23 +338,23 @@ def legacy_plugin_path(repo_root: Path) -> Path:
 
 
 def _legacy_ts_is_openshard(repo_root: Path) -> bool:
-    """True when an OpenShard-owned (marked) ``openshard.ts`` is present. Never raises."""
+    """True when an Openshard-owned (marked) ``openshard.ts`` is present. Never raises."""
     text, err = _read_plugin(legacy_plugin_path(repo_root))
     return bool(text) and not err and is_openshard_plugin(text)
 
 
 def _remove_legacy_ts_plugin(repo_root: Path) -> str:
-    """Delete an OpenShard-owned ``openshard.ts`` if present.
+    """Delete an Openshard-owned ``openshard.ts`` if present.
 
-    Returns ``"removed"``, ``"absent"`` (no OpenShard-owned ``.ts``), ``"tracked"``
+    Returns ``"removed"``, ``"absent"`` (no Openshard-owned ``.ts``), ``"tracked"``
     (present but git tracks it, so it was left alone) or ``"failed"``.
 
     Leaving it in place would make OpenCode load *both* files: the Bun CLI would
     register the capture plugin twice (double events) and Desktop's Node would
     keep failing to import the ``.ts`` and logging the error. A user-owned file
-    at that path (no OpenShard marker) is never touched, and neither is a file
+    at that path (no Openshard marker) is never touched, and neither is a file
     git tracks: deleting a committed file behind the user's back is not
-    OpenShard's call -- the installer warns and ``doctor`` keeps reporting the
+    Openshard's call -- the installer warns and ``doctor`` keeps reporting the
     duplicate until it is untracked and removed. Never raises.
     """
     if not _legacy_ts_is_openshard(repo_root):
@@ -373,7 +373,7 @@ def _legacy_ts_kept_warning(state: str) -> str | None:
     rel = PLUGIN_LEGACY_RELPATH.as_posix()
     if state == "tracked":
         return (
-            f"{rel} is the old TypeScript plugin and is tracked by git, so OpenShard left it in place. "
+            f"{rel} is the old TypeScript plugin and is tracked by git, so Openshard left it in place. "
             f"OpenCode will load both it and {PLUGIN_RELPATH.as_posix()} (double capture) until you "
             f"`git rm {rel}` and commit."
         )
@@ -391,14 +391,14 @@ def _read_plugin(path: Path) -> tuple[str | None, str | None]:
         return "", None
     try:
         if path.stat().st_size > _MAX_PLUGIN_BYTES:
-            return None, f"{path} is unexpectedly large; OpenShard will not modify it."
+            return None, f"{path} is unexpectedly large; Openshard will not modify it."
         return path.read_text(encoding="utf-8"), None
     except (OSError, UnicodeDecodeError) as exc:
         return None, f"Could not read {path.name}: {type(exc).__name__}"
 
 
 def installed_plugin_port(text: object) -> int | None:
-    """Port an installed OpenShard plugin targets, or None."""
+    """Port an installed Openshard plugin targets, or None."""
     if not is_openshard_plugin(text):
         return None
     for line in str(text).splitlines():
@@ -423,7 +423,7 @@ def installed_plugin_version(text: object) -> int | None:
 def detect_plugin(repo_root: Path) -> dict:
     """Read-only state of the plugin file: ``{"state", "port", "version", "error"}``.
 
-    ``state`` is ``"openshard"`` / ``"custom"`` / ``"absent"``. An OpenShard
+    ``state`` is ``"openshard"`` / ``"custom"`` / ``"absent"``. An Openshard
     plugin also reports ``capability_state`` (v0.4.4: ``ok`` / ``missing`` /
     ``stale`` / ``no_token``).
     """
@@ -431,8 +431,8 @@ def detect_plugin(repo_root: Path) -> dict:
     if err or text is None:
         return {"state": "custom", "port": None, "version": None, "error": err}
     if not text:
-        # No .js plugin. A leftover OpenShard .ts (pre-0.4.5) is reported as an
-        # OpenShard plugin so its stale version drives "run `openshard setup`" --
+        # No .js plugin. A leftover Openshard .ts (pre-0.4.5) is reported as an
+        # Openshard plugin so its stale version drives "run `openshard setup`" --
         # it is what silently fails to load in OpenCode Desktop.
         legacy_text, legacy_err = _read_plugin(legacy_plugin_path(repo_root))
         if not legacy_err and legacy_text and is_openshard_plugin(legacy_text):
@@ -446,7 +446,7 @@ def detect_plugin(repo_root: Path) -> dict:
                  "version": installed_plugin_version(text), "error": None,
                  "capability_state": plugin_capability_state(text, Path(repo_root))}
         if _legacy_ts_is_openshard(Path(repo_root)):
-            # Both the current .js and an OpenShard-owned pre-0.4.5 .ts are on
+            # Both the current .js and an Openshard-owned pre-0.4.5 .ts are on
             # disk (the installer only leaves the .ts when git tracks it).
             # OpenCode's CLI loads both -> double capture; surface it.
             found["legacy_ts_also_present"] = True
@@ -472,7 +472,7 @@ def _write_plugin(path: Path, text: str) -> None:
 
 
 def _prune_empty_plugin_dirs(path: Path) -> None:
-    """Drop now-empty ``plugins``/``.opencode`` dirs OpenShard created. Never raises."""
+    """Drop now-empty ``plugins``/``.opencode`` dirs Openshard created. Never raises."""
     try:
         # A directory with anything else in it is left alone (rmdir refuses).
         path.parent.rmdir()
@@ -486,7 +486,7 @@ def _error(message: str, path: Path | None = None) -> ClaudeHooksInstallResult:
 
 
 def install_opencode_plugin(*, repo_root: Path, port: int | None = None) -> ClaudeHooksInstallResult:
-    """Write the OpenShard plugin into ``<repo_root>/.opencode/plugins/``. Never raises."""
+    """Write the Openshard plugin into ``<repo_root>/.opencode/plugins/``. Never raises."""
     try:
         root = Path(repo_root)
         path = plugin_path(root)
@@ -518,11 +518,11 @@ def install_opencode_plugin(*, repo_root: Path, port: int | None = None) -> Clau
             return ClaudeHooksInstallResult(
                 status="skipped_existing", settings_path=path,
                 message=(
-                    f"{PLUGIN_RELPATH.as_posix()} already exists and is not OpenShard's plugin; "
-                    "OpenShard will not replace it. Move it aside and re-run to enable OpenCode capture."
+                    f"{PLUGIN_RELPATH.as_posix()} already exists and is not Openshard's plugin; "
+                    "Openshard will not replace it. Move it aside and re-run to enable OpenCode capture."
                 ),
             )
-        # Remove a pre-0.4.5 OpenShard .ts even when the .js is already current,
+        # Remove a pre-0.4.5 Openshard .ts even when the .js is already current,
         # so a repo carrying both never double-captures under the Bun CLI.
         legacy_state = _remove_legacy_ts_plugin(root)
         removed_legacy = legacy_state == "removed"
@@ -563,7 +563,7 @@ def install_opencode_plugin(*, repo_root: Path, port: int | None = None) -> Clau
 
 
 def uninstall_opencode_plugin(*, repo_root: Path) -> ClaudeHooksInstallResult:
-    """Remove the OpenShard plugin file -- only if it is OpenShard's. Never raises."""
+    """Remove the Openshard plugin file -- only if it is Openshard's. Never raises."""
     try:
         root = Path(repo_root)
         path = plugin_path(root)
@@ -571,7 +571,7 @@ def uninstall_opencode_plugin(*, repo_root: Path) -> ClaudeHooksInstallResult:
         if err or existing is None:
             return _error(err or "Could not read the OpenCode plugin file.", path)
         if not existing:
-            # No .js. Still clean up a pre-0.4.5 OpenShard .ts if one is present.
+            # No .js. Still clean up a pre-0.4.5 Openshard .ts if one is present.
             legacy_state = _remove_legacy_ts_plugin(root)
             if legacy_state == "removed":
                 _prune_empty_plugin_dirs(path)
@@ -583,15 +583,15 @@ def uninstall_opencode_plugin(*, repo_root: Path) -> ClaudeHooksInstallResult:
             if kept_warning:
                 return ClaudeHooksInstallResult(
                     status="not_installed", settings_path=path,
-                    message="No OpenShard OpenCode plugin was installed.", warnings=[kept_warning],
+                    message="No Openshard OpenCode plugin was installed.", warnings=[kept_warning],
                 )
             return ClaudeHooksInstallResult(
-                status="not_installed", settings_path=path, message="No OpenShard OpenCode plugin was installed.",
+                status="not_installed", settings_path=path, message="No Openshard OpenCode plugin was installed.",
             )
         if not is_openshard_plugin(existing):
             return ClaudeHooksInstallResult(
                 status="not_installed", settings_path=path,
-                message=f"{PLUGIN_RELPATH.as_posix()} is not OpenShard's plugin; nothing removed.",
+                message=f"{PLUGIN_RELPATH.as_posix()} is not Openshard's plugin; nothing removed.",
             )
         path.unlink()
         kept_warning = _legacy_ts_kept_warning(_remove_legacy_ts_plugin(root))

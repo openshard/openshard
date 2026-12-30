@@ -13,7 +13,7 @@ so the Receipt's ``Partial`` says why the turn stopped:
   recorded as ``unknown``, never guessed.
 
 Both are what the agent reported (``agent_reported``). The other termination
-causes stay as they were: OpenShard's own idle timeout is
+causes stay as they were: Openshard's own idle timeout is
 ``session_idle_sealed`` and a missing end is ``session_end_not_observed``. A
 lost VM is not observable from inside it, so no local reason claims one.
 """

@@ -729,7 +729,7 @@ class TestInstaller:
         assert list(data) == [HOOK_NAME] and data[HOOK_NAME] == build_hook_config()
         hook = data[HOOK_NAME]
         assert set(hook) == set(HOOK_EVENTS) == {"PreInvocation", "PostToolUse", "Stop"}
-        assert "PreToolUse" not in hook  # a permission gate OpenShard never needs
+        assert "PreToolUse" not in hook  # a permission gate Openshard never needs
         assert hook["PostToolUse"] == [{"matcher": ".*", "hooks": [
             {"type": "command", "command": f"{HOOK_COMMAND} --event PostToolUse"}]}]
         for event in ("PreInvocation", "Stop"):

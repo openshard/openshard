@@ -40,7 +40,7 @@ def _level(score: int) -> str:
 
 
 def _compute_confidence(receipt: ShardReceipt) -> str:
-    """How much evidence does OpenShard have to judge this run?"""
+    """How much evidence does Openshard have to judge this run?"""
     count = 0
     if receipt.schema_version:
         count += 1

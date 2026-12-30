@@ -1,8 +1,8 @@
-# OpenShard architecture
+# Openshard architecture
 
-OpenShard is **receipts for AI coding agents**. A Receipt is an evidence
+Openshard is **receipts for AI coding agents**. A Receipt is an evidence
 record of one coding-agent session: what was asked, which agent did it,
-what changed, what was checked, how completely OpenShard saw it, and what
+what changed, what was checked, how completely Openshard saw it, and what
 it cost. The system never claims more than its evidence supports; where
 evidence is missing the Receipt says so.
 
@@ -67,12 +67,12 @@ Local history + rendering      history/query.py, views.py, shard_contract.py
    fold. Malformed lines are quarantined and counted, never skipped; a
    transient I/O failure is retried, never treated as corruption. Every
    entrypoint falls back to in-process folding when no service is
-   reachable, and the agent itself is never blocked by OpenShard.
+   reachable, and the agent itself is never blocked by Openshard.
 4. **Canonical evidence.** Each fact becomes an `Event` with an evidence
    level. The fold never upgrades a level: a hook firing is
    `directly_observed`; a tool call the agent reported is
    `agent_reported`; a repository difference is `git_observed`. Nothing
-   is `independently_verified` unless OpenShard ran the check itself.
+   is `independently_verified` unless Openshard ran the check itself.
 5. **Shard / Receipt record.** The fold upserts one record per agent
    session into `.openshard/runs.jsonl`. `shard_id` is the history-position
    identity (`shard-YYYYMMDD-NNNN`); `receipt_id` (`rcpt_…`, v0.4.4) is

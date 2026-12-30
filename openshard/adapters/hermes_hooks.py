@@ -1,4 +1,4 @@
-"""Hermes Agent hook payload translation for OpenShard capture (0.4.7).
+"""Hermes Agent hook payload translation for Openshard capture (0.4.7).
 
 Hermes Agent (Nous Research) can run *shell hooks* declared in its
 ``config.yaml``: for every matching lifecycle event it spawns a subprocess,
@@ -9,7 +9,7 @@ service (``adapters/claude_capture_client.run_hermes_hook``) and answer with
 the empty object Hermes documents as a no-op. The service calls
 :func:`extract_hermes_payload` below on its blocking path; everything after
 that -- reduction, queue, fold, receipt -- is the shared code in
-``adapters/claude_hooks.py``. This is **observation only**: OpenShard never
+``adapters/claude_hooks.py``. This is **observation only**: Openshard never
 subscribes ``pre_tool_call`` (the one hook that can block, rewrite or
 escalate a tool call) and never returns a directive.
 
@@ -29,7 +29,7 @@ The stdin document is::
 
 ``tool_input`` is the tool's arguments; ``session_id`` falls back to the
 parent session for subagent events; ``cwd`` is the Hermes process's working
-directory; ``extra`` holds the event-specific kwargs. OpenShard reads
+directory; ``extra`` holds the event-specific kwargs. Openshard reads
 ``hook_event_name``, ``tool_name``, ``tool_input``, ``session_id``, ``cwd``
 and the named ``extra`` keys below. **``profile`` is never read**, and an
 agent label in the payload is never trusted: the agent is fixed by the
@@ -98,7 +98,7 @@ Events subscribed (the neutral event each becomes):
   when Hermes has bound its correlation context; otherwise the event has no
   session and is dropped rather than attributed to a guess.
 
-Not subscribed: ``pre_tool_call`` (a control hook -- OpenShard does not
+Not subscribed: ``pre_tool_call`` (a control hook -- Openshard does not
 enforce anything in this release), ``post_llm_call`` (needs the whole
 transcript and only repeats what ``on_session_end`` says), the stream and
 auxiliary-call hooks (per-token / per-side-call volume) and the gateway,
@@ -142,7 +142,7 @@ from openshard.adapters.claude_hooks import (
     _str_or_none,
 )
 
-# Hermes-side hook event names OpenShard subscribes to. ``on_session_end`` and
+# Hermes-side hook event names Openshard subscribes to. ``on_session_end`` and
 # ``post_tool_call`` are refined by their payload; ``post_api_request`` is not
 # a lifecycle event at all (it becomes a ``StatusPayload``).
 HERMES_EVENT_MAP: dict[str, str] = {
@@ -354,7 +354,7 @@ def extract_hermes_payload(
 ) -> HookPayload | StatusPayload | None:
     """Pick the supported fields out of a decoded Hermes shell-hook document.
 
-    Returns ``None`` for an event OpenShard does not subscribe to. Unknown keys
+    Returns ``None`` for an event Openshard does not subscribe to. Unknown keys
     are ignored and malformed shapes under-report (a tool record with no path
     or command), never raise.
     """

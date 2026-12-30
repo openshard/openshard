@@ -1,14 +1,14 @@
 """Reconcile OpenAI Codex App Server token usage onto an existing Receipt.
 
 Codex App Server publishes thread/tokenUsage/updated notifications with
-cumulative per-thread token counters. OpenShard accepts that evidence only
+cumulative per-thread token counters. Openshard accepts that evidence only
 when threadId exactly equals the session id observed by one Codex hook
 Receipt. Timing, task text, branch names and model names are never used to
 guess a match.
 
 The App Server counter is runtime usage, not a ChatGPT invoice. When the
 matching Receipt already names one model with a dated official rate,
-OpenShard may calculate an API-equivalent list-rate estimate. The estimate is
+Openshard may calculate an API-equivalent list-rate estimate. The estimate is
 kept separate from provider/runtime-reported cost and is never called billed
 spend.
 
@@ -57,7 +57,7 @@ def _count(value: object) -> int | None:
 
 
 def receipt_thread_id(entry: dict) -> str | None:
-    """The Codex session/thread id OpenShard observed on this Receipt."""
+    """The Codex session/thread id Openshard observed on this Receipt."""
     if entry.get("executor") != "codex_hooks":
         return None
     capture = entry.get("capture")

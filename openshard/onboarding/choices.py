@@ -20,13 +20,13 @@ EXECUTOR_CHOICES: list[tuple[str, str, str, bool]] = [
     ("Agent / CI setup", "agent_ci",
      "Machine-readable setup for agents, scripts, and automation.", False),
     ("Demo mode", "demo",
-     "Try OpenShard receipts without connecting an agent.", False),
+     "Try Openshard receipts without connecting an agent.", False),
 ]
 
 # Legacy executor values written by older configs. Kept so summaries and JSON
 # render them safely without migrating or rewriting existing config files.
 LEGACY_EXECUTOR_LABELS: dict[str, str] = {
-    "native": "OpenShard Native",
+    "native": "Openshard Native",
     "claude_code": "Claude Code",
     "codex": "Codex / OpenAI",
     "opencode": "OpenCode",
@@ -36,12 +36,12 @@ LEGACY_EXECUTOR_LABELS: dict[str, str] = {
 }
 
 LOCAL_FIRST_NOTICE = (
-    "OpenShard is local-first.\n\n"
+    "Openshard is local-first.\n\n"
     "  Your receipts stay on this machine by default.\n"
     ""
     "  Your code, prompts, file names, repository names and receipt contents\n"
     "  are never sent anywhere, and your runs are never used for training.\n\n"
-    "  Help improve OpenShard: on. OpenShard shares privacy-safe usage and\n"
+    "  Help improve Openshard: on. Openshard shares privacy-safe usage and\n"
     "  reliability data (counts, versions, timings, errors by category) to\n"
     "  improve the product. Richer development data stays off.\n"
     "  Turn it off any time:  openshard telemetry off\n"

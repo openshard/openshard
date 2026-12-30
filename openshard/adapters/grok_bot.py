@@ -1,7 +1,7 @@
 """Grok Bot (Cursor) capture: two paths with deliberately different evidence.
 
 Grok Bot is Cursor's always-on cloud teammate. It works on a persistent
-*cloud* computer, so none of the local mechanisms OpenShard uses for Claude
+*cloud* computer, so none of the local mechanisms Openshard uses for Claude
 Code, Codex, Cursor IDE, OpenCode or Antigravity apply: there are no agent
 hooks, no local repository to diff, and (per Cursor staff, forum thread
 168182, Aug 2026) Grok Bot does not attach MCP servers running on the
@@ -18,7 +18,7 @@ public HTTPS collector the customer runs, resource-tagged
 the constant log *body*:
 
 =====================================  ==========================================
-body                                   OpenShard Event
+body                                   Openshard Event
 =====================================  ==========================================
 ``grok_bot_shell_command``             ``tool.invoked`` (``shell.allowed=true``,
                                        status ``unknown`` -- no exit code is
@@ -39,7 +39,7 @@ These events are emitted by **Cursor's platform**, not written by the Bot's
 model, so every action Event is ``directly_observed`` -- observed by
 Cursor's Action Recording and relayed unchanged; ``metadata.observer`` says
 so and ``metadata.provenance`` keeps Cursor's ``client`` (recorded on the
-Bot's computer) / ``server`` split. OpenShard itself observed nothing and
+Bot's computer) / ``server`` split. Openshard itself observed nothing and
 ran nothing, so the Shard stays ``external_observed`` / ``partial``.
 
 One ``cursor.conversation.id`` = one Shard (the documented session/join
@@ -57,7 +57,7 @@ Individual and Teams plans get no Action Recording, no OpenTelemetry
 Export and no audit log. The only integration surfaces are plugins /
 remote MCP connectors (must be reachable from the public internet -- the
 Bot cannot reach this machine's loopback) and skills. The honest route that
-needs no public endpoint: an OpenShard *skill* tells the Bot to run
+needs no public endpoint: an Openshard *skill* tells the Bot to run
 ``openshard grok-bot report`` on the user's desktop through Grok Bot's
 *Execution on Local Computer* setting (per-command approval by default),
 handing over a JSON report it wrote itself. Everything in it is a claim by
@@ -133,13 +133,13 @@ REPORT_TASK_PLACEHOLDER = "Grok Bot task (self-reported, no task text)"
 
 OTEL_IMPORT_NOTE = (
     "Ingested from Cursor's OpenTelemetry Export of Grok Bot Action Recording (Enterprise). "
-    "Actions were recorded by Cursor's platform, not reported by the Bot; OpenShard did not run "
+    "Actions were recorded by Cursor's platform, not reported by the Bot; Openshard did not run "
     "or verify anything. Shell exit codes, file changes, the task text, cost and the "
     "conversation end are not exported and stay Not recorded."
 )
 REPORT_IMPORT_NOTE = (
-    "Self-reported by Grok Bot through the OpenShard skill (openshard grok-bot report). "
-    "Every fact in this record is the Bot's own claim; nothing was observed by OpenShard "
+    "Self-reported by Grok Bot through the Openshard skill (openshard grok-bot report). "
+    "Every fact in this record is the Bot's own claim; nothing was observed by Openshard "
     "or by Cursor's Action Recording."
 )
 
@@ -603,7 +603,7 @@ def build_otel_entry(state: dict, events: list[dict], record: dict, repo_root: P
     summary = (
         f"Grok Bot conversation: {actions} action(s) recorded by Cursor. {breakdown}; "
         f"{turns} turn(s). Observed by Cursor Action Recording and exported via OpenTelemetry; "
-        f"OpenShard did not run or verify it, and exit codes, file changes and the conversation end "
+        f"Openshard did not run or verify it, and exit codes, file changes and the conversation end "
         f"are not exported."
     )
     tokens = state["tokens"]
@@ -899,7 +899,7 @@ def build_report_entry(report: Mapping[str, Any], repo_root: Path, *, record: di
             checks_passed=sum(1 for c in checks if c["status"] == "passed"),
             checks_failed=sum(1 for c in checks if c["status"] == "failed"),
             checks_skipped=sum(1 for c in checks if c["status"] == "skipped"),
-            reason="Check results stated by Grok Bot; not observed by OpenShard or Cursor.",
+            reason="Check results stated by Grok Bot; not observed by Openshard or Cursor.",
         )
         if checks else
         build_verification(source=None, observation_mode=MODE_AGENT_CLAIM,
@@ -983,14 +983,14 @@ def ingest_report(raw: bytes | str, repo_root: Path) -> dict:
 
 SKILL_MARKDOWN = """---
 name: openshard-report
-description: Record a finished task in the user's local OpenShard history as a self-reported receipt.
+description: Record a finished task in the user's local Openshard history as a self-reported receipt.
 ---
 
-# OpenShard report
+# Openshard report
 
-Use this at the end of any task the user asked you to record in OpenShard.
+Use this at the end of any task the user asked you to record in Openshard.
 
-What this is: a **self-report**. OpenShard stores exactly what you tell it and
+What this is: a **self-report**. Openshard stores exactly what you tell it and
 labels every fact `agent_reported`. Report only what actually happened; if you
 do not know a result, say `unknown`. Never claim a check passed unless you ran
 it and saw it pass.
@@ -1019,7 +1019,7 @@ Steps:
    Do not include secrets, tokens, credentials, personal data or file contents.
 
 2. Run this on the user's local computer (Grok Bot: Execution on Local
-   Computer), in the repository whose OpenShard history should receive it,
+   Computer), in the repository whose Openshard history should receive it,
    passing the JSON on stdin:
 
    ```

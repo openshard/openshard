@@ -1,11 +1,11 @@
 """Independent CI evidence for a Shard: an exact-commit verdict, attached as an attestation.
 
-``openshard verify`` gives a Receipt an outcome OpenShard observed itself
+``openshard verify`` gives a Receipt an outcome Openshard observed itself
 (``directly_observed``). A CI system that ran the repository's checks on the
 same commit is stronger still: it is independent of the agent *and* of the
-machine OpenShard ran on (``independently_verified`` / ``ci_report``).
+machine Openshard ran on (``independently_verified`` / ``ci_report``).
 
-    commit X exists and OpenShard has evidence X is this Shard's artifact
+    commit X exists and Openshard has evidence X is this Shard's artifact
     -> ask the forge for the check runs of exactly X
     -> every run reported for X is classified (never a run for another SHA)
     -> the verdict is appended to ``.openshard/verifications.jsonl`` as a
@@ -14,10 +14,10 @@ machine OpenShard ran on (``independently_verified`` / ``ci_report``).
 Which commit
 ------------
 A hook Receipt records HEAD at session *start*, not the commit the session
-produced, so the artifact must be established by OpenShard:
+produced, so the artifact must be established by Openshard:
 
 * the commit of the newest bound ``openshard verify`` re-run for the receipt
-  (OpenShard saw a clean tree at that commit and tested it), else
+  (Openshard saw a clean tree at that commit and tested it), else
 * HEAD, when the working tree is a clean commit that descends from the
   session's start commit and is not that commit itself while the session
   changed files (those changes would not be in it).

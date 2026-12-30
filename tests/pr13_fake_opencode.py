@@ -5,7 +5,7 @@ Real OpenCode capture works entirely through a Node plugin running inside
 the real `opencode` process, which this benchmark cannot fake without a
 live OpenCode session. Instead, exactly like `pr13_fake_claude.py` does
 for Claude Code hooks, this script edits the workspace the way a real
-agent would and then calls OpenShard's *production* translator/fold
+agent would and then calls Openshard's *production* translator/fold
 (`handle_hook(..., agent="opencode")`) directly with the same document
 shapes the real plugin sends (`opencode_plugin.extract_opencode_payload`'s
 own docstring), so the resulting Shard is produced by the real capture
@@ -79,7 +79,7 @@ def parse_argv(argv: list[str]) -> dict:
 
 def deliver_opencode_hooks(ws: Path, session_id: str, prompt: str, files: list[str], model: str) -> None:
     """Post the same document shapes the real OpenCode plugin sends, straight
-    to OpenShard's production translator/fold (bypassing only the Node
+    to Openshard's production translator/fold (bypassing only the Node
     runtime and the HTTP hop -- see the module docstring)."""
     from openshard.adapters.claude_hooks import handle_hook
 

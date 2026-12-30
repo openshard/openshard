@@ -14,7 +14,7 @@ address or anything else that identifies a person or a machine, and
 Consent has three values, and events are emitted only when it is ``on``:
 
 * ``unset`` -- nobody has seen the notice yet. An install that predates
-  telemetry (and was promised "OpenShard does not send telemetry" at
+  telemetry (and was promised "Openshard does not send telemetry" at
   onboarding) stays here, silent, until the person next runs
   ``openshard setup`` and sees the new notice.
 * ``on`` -- the notice was shown (default-on with an obvious opt-out), or
@@ -62,7 +62,7 @@ _FALSEY = frozenset({"0", "off", "false", "no", "disabled"})
 # deliberately not claiming anonymity: the installation id is a random,
 # pseudonymous token, and the data is privacy-safe by schema.
 PRIVACY_NOTICE = (
-    "OpenShard is set up and ready. Basic privacy-safe product telemetry is enabled "
+    "Openshard is set up and ready. Basic privacy-safe product telemetry is enabled "
     "by default. It sends usage and reliability data such as counts, versions, timings "
     "and error categories, not code, prompts, file names, repository names or receipt "
     "contents. Disable it anytime with `openshard telemetry off`. "
@@ -180,7 +180,7 @@ def ensure_state(env: dict | os._Environ | None = None) -> tuple[TelemetryState,
 
 
 def set_consent(improve: str, *, source: str, env: dict | os._Environ | None = None) -> TelemetryState:
-    """Record the "Help improve OpenShard" decision. Never raises."""
+    """Record the "Help improve Openshard" decision. Never raises."""
     if improve not in (CONSENT_ON, CONSENT_OFF):
         raise ValueError("consent must be 'on' or 'off'")
     state, _ = ensure_state(env)

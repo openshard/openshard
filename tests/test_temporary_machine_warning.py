@@ -1,4 +1,4 @@
-"""Receipts on a temporary cloud machine are lost with it: OpenShard must say so."""
+"""Receipts on a temporary cloud machine are lost with it: Openshard must say so."""
 
 from __future__ import annotations
 

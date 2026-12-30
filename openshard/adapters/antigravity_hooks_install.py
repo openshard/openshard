@@ -1,7 +1,7 @@
-"""Google Antigravity hook installation for OpenShard auto-capture (0.4.7).
+"""Google Antigravity hook installation for Openshard auto-capture (0.4.7).
 
 Writes the hook configuration that delivers Antigravity's agent hooks to
-OpenShard into the repository's project-local ``.agents/hooks.json``.
+Openshard into the repository's project-local ``.agents/hooks.json``.
 
 Layout
 ------
@@ -20,10 +20,10 @@ other events take a plain handler list::
       "<someone else's hook>": { ... }
     }
 
-OpenShard owns exactly one name, ``openshard``, and never touches any other
+Openshard owns exactly one name, ``openshard``, and never touches any other
 key. Install is idempotent (an unchanged file is left byte-for-byte
 alone), never overwrites a file it cannot parse, refuses when an
-``openshard`` entry exists that holds a command that is not OpenShard's,
+``openshard`` entry exists that holds a command that is not Openshard's,
 and never raises from the public functions. File reading/writing and the
 git-exclude step are the shared helpers.
 
@@ -39,7 +39,7 @@ Why project-local
 -----------------
 Antigravity reads ``.agents/hooks.json`` in the workspace and
 ``~/.gemini/config/hooks.json`` for the user. Project scope matches every
-other integration's "this user, this repository" choice. A file OpenShard
+other integration's "this user, this repository" choice. A file Openshard
 *creates* is added to ``.git/info/exclude``; a pre-existing (possibly
 shared) file is merged into and its git status is left to the user.
 """
@@ -78,12 +78,12 @@ def _event_entries(event: str) -> list[dict]:
 
 
 def build_hook_config() -> dict[str, list[dict]]:
-    """The exact value OpenShard installs under its ``openshard`` hook name."""
+    """The exact value Openshard installs under its ``openshard`` hook name."""
     return {event: _event_entries(event) for event in HOOK_EVENTS}
 
 
 def is_openshard_antigravity_hook(handler: object) -> bool:
-    """True for a handler that is OpenShard's Antigravity command hook."""
+    """True for a handler that is Openshard's Antigravity command hook."""
     if not isinstance(handler, dict) or handler.get("type") not in (None, "command"):
         return False
     command = handler.get("command")
@@ -115,11 +115,11 @@ def _foreign_commands(hook: dict) -> bool:
 
 
 def merge_antigravity_hooks(settings: dict) -> tuple[dict, dict[str, str]]:
-    """Return ``(new_settings, changes)`` with OpenShard's ``openshard`` hook set.
+    """Return ``(new_settings, changes)`` with Openshard's ``openshard`` hook set.
 
     ``changes`` maps each event to ``"added"`` / ``"updated"`` /
     ``"unchanged"``. The input is never mutated. Raises ``ValueError`` when
-    an ``openshard`` entry exists that is not OpenShard's, so the caller
+    an ``openshard`` entry exists that is not Openshard's, so the caller
     refuses to write rather than clobber a user's configuration.
     """
     new_settings = copy.deepcopy(settings)
@@ -128,7 +128,7 @@ def merge_antigravity_hooks(settings: dict) -> tuple[dict, dict[str, str]]:
         if not isinstance(existing, dict):
             raise ValueError(f"'{HOOK_NAME}' is not a JSON object")
         if _foreign_commands(existing):
-            raise ValueError(f"'{HOOK_NAME}' holds commands that are not OpenShard's")
+            raise ValueError(f"'{HOOK_NAME}' holds commands that are not Openshard's")
     existing = existing or {}
     changes: dict[str, str] = {}
     for event in HOOK_EVENTS:
@@ -142,7 +142,7 @@ def merge_antigravity_hooks(settings: dict) -> tuple[dict, dict[str, str]]:
             changes[event] = "updated"
     extra = [k for k in existing if k not in HOOK_EVENTS and k != "enabled"]
     if extra:
-        changes.update({k: "updated" for k in extra})  # stale events OpenShard no longer subscribes to
+        changes.update({k: "updated" for k in extra})  # stale events Openshard no longer subscribes to
     new_settings[HOOK_NAME] = build_hook_config()
     if "enabled" in existing:
         new_settings[HOOK_NAME]["enabled"] = existing["enabled"]
@@ -150,9 +150,9 @@ def merge_antigravity_hooks(settings: dict) -> tuple[dict, dict[str, str]]:
 
 
 def remove_antigravity_hooks(settings: dict) -> tuple[dict, dict[str, str]]:
-    """Return ``(new_settings, changes)`` without OpenShard's ``openshard`` hook.
+    """Return ``(new_settings, changes)`` without Openshard's ``openshard`` hook.
 
-    Only an ``openshard`` entry made entirely of OpenShard's own commands is
+    Only an ``openshard`` entry made entirely of Openshard's own commands is
     removed; every other key survives. The input is never mutated.
     """
     new_settings = copy.deepcopy(settings)
@@ -167,7 +167,7 @@ def remove_antigravity_hooks(settings: dict) -> tuple[dict, dict[str, str]]:
 
 
 def installed_antigravity_events(settings: object) -> list[str]:
-    """Events (of ``HOOK_EVENTS``) that already carry OpenShard's handler in *settings*."""
+    """Events (of ``HOOK_EVENTS``) that already carry Openshard's handler in *settings*."""
     if not isinstance(settings, dict) or not isinstance(settings.get(HOOK_NAME), dict):
         return []
     hook = settings[HOOK_NAME]
@@ -187,7 +187,7 @@ def _error(message: str, path: Path | None = None) -> ClaudeHooksInstallResult:
 
 
 def install_antigravity_hooks(*, repo_root: Path) -> ClaudeHooksInstallResult:
-    """Add OpenShard's hook to ``<repo_root>/.agents/hooks.json``. Never raises."""
+    """Add Openshard's hook to ``<repo_root>/.agents/hooks.json``. Never raises."""
     try:
         root = Path(repo_root)
         path = root / HOOKS_RELPATH
@@ -198,7 +198,7 @@ def install_antigravity_hooks(*, repo_root: Path) -> ClaudeHooksInstallResult:
         try:
             merged, changes = merge_antigravity_hooks(settings)
         except ValueError as exc:
-            return _error(f"{path}: {exc}; OpenShard will not modify it.", path)
+            return _error(f"{path}: {exc}; Openshard will not modify it.", path)
         warnings: list[str] = []
         if merged == settings:
             status = "already_installed"
@@ -221,7 +221,7 @@ def install_antigravity_hooks(*, repo_root: Path) -> ClaudeHooksInstallResult:
 
 
 def uninstall_antigravity_hooks(*, repo_root: Path) -> ClaudeHooksInstallResult:
-    """Remove OpenShard's hook from ``<repo_root>/.agents/hooks.json``. Never raises."""
+    """Remove Openshard's hook from ``<repo_root>/.agents/hooks.json``. Never raises."""
     try:
         root = Path(repo_root)
         path = root / HOOKS_RELPATH
@@ -232,7 +232,7 @@ def uninstall_antigravity_hooks(*, repo_root: Path) -> ClaudeHooksInstallResult:
         if merged == settings:
             return ClaudeHooksInstallResult(
                 status="not_installed", settings_path=path, events=changes,
-                message="No OpenShard Antigravity hooks were configured.",
+                message="No Openshard Antigravity hooks were configured.",
             )
         _write_settings(path, merged)
         return ClaudeHooksInstallResult(

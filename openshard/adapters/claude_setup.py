@@ -128,7 +128,7 @@ class ClaudeIntegrationStatus:
 
 
 def _http_events_installed(settings: dict) -> list[str]:
-    """Events (of HTTP_EVENTS) whose installed OpenShard hook is the HTTP form."""
+    """Events (of HTTP_EVENTS) whose installed Openshard hook is the HTTP form."""
     hooks = settings.get("hooks")
     if not isinstance(hooks, dict):
         return []
@@ -481,7 +481,7 @@ def run_setup(*, repo_path: Path | None = None, include: tuple[str, ...] = ()) -
         # alone would have produced.
         readiness = "not_ready"
         next_steps.append(
-            f"{base_dir} is not writable; OpenShard cannot record local history here. "
+            f"{base_dir} is not writable; Openshard cannot record local history here. "
             "Fix directory permissions, then re-run `openshard setup`."
         )
 

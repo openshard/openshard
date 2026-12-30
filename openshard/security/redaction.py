@@ -1,12 +1,12 @@
-"""Local redaction of obviously sensitive forms in free text OpenShard stores.
+"""Local redaction of obviously sensitive forms in free text Openshard stores.
 
 ``security/secret_scan.py`` recognises credentials (API keys, tokens,
 ``password=`` assignments) and is also the *file* scanner whose findings
 become unsafe proof findings. The forms below are different: an e-mail
 address, a JWT or a PEM private-key block in a prompt excerpt or a shell
-command is something OpenShard should not keep, but their presence in a
+command is something Openshard should not keep, but their presence in a
 repository file is not by itself a finding (LICENSE files carry e-mails).
-So this module is applied only to text OpenShard stores about a session
+So this module is applied only to text Openshard stores about a session
 -- the task excerpt and the command text -- never to the secret scanner.
 A credential written in prose ("the password is ...") is redacted here
 too: it is what a person types into a prompt, and the assignment rule of

@@ -4,12 +4,12 @@ Made by the company behind Cursor, which is now the Grok Build desktop app. This
 page keeps the name Cursor where its export and settings still use it.
 
 Grok Bot is Cursor's always-on cloud teammate. It works on a persistent
-**cloud** computer, so the local mechanisms OpenShard uses for Claude
+**cloud** computer, so the local mechanisms Openshard uses for Claude
 Code, Codex, Cursor IDE, OpenCode and Antigravity (agent hooks on this
 machine, `git diff` of this repository) do not apply. This page covers
 Grok Bot only. It is **not** Grok Build.
 
-OpenShard supports two capture paths. They produce different evidence,
+Openshard supports two capture paths. They produce different evidence,
 and the receipts label them differently.
 
 | | Enterprise: Action Recording | Every plan: self-report |
@@ -30,11 +30,11 @@ and the receipts label them differently.
 | Files changed | **not observable** | the Bot's claim |
 | Checks | invoked, outcome **unknown** | the Bot's claim (`verification.source = agent_reported`, `observation_mode = agent_claim`) |
 | Tokens / model | from `api_request` logs (`tokens_provenance = vendor_telemetry`); not recorded when any `api_request` lacks its input/output counts. Agent and model stay separate: Grok Bot never implies a Grok model. Later Cursor usage can be reconciled onto the same Receipt. | model name if the Bot states it |
-| Cost | not recorded (Cursor exports cost only as a metric; Grok is not on OpenShard's list-rate card). Later Admin usage events can be reconciled onto the same Receipt when a strong Cursor id matches; until then cost stays unknown, never $0. | not recorded |
+| Cost | not recorded (Cursor exports cost only as a metric; Grok is not on Openshard's list-rate card). Later Admin usage events can be reconciled onto the same Receipt when a strong Cursor id matches; until then cost stays unknown, never $0. | not recorded |
 | Conversation end | not exported | the report itself |
 
-Neither path makes OpenShard the observer. For the Enterprise path, Cursor
-observed the actions and OpenShard relays them. For the self-report path,
+Neither path makes Openshard the observer. For the Enterprise path, Cursor
+observed the actions and Openshard relays them. For the self-report path,
 nothing was observed. Receiving an HTTP request or CLI call is not
 observation.
 
@@ -70,9 +70,9 @@ Sources:
   or `server`.
 * Exported logs have no `trace_id` / `span_id`.
 
-### How OpenShard maps it
+### How Openshard maps it
 
-| Cursor event | OpenShard Event | Status |
+| Cursor event | Openshard Event | Status |
 |---|---|---|
 | `grok_bot_shell_command`, `shell.allowed=true` | `tool.invoked` "Shell: ..." | `unknown`: no exit code is exported |
 | `grok_bot_shell_command`, `shell.allowed=false` | `approval.denied` (`decided_by = cursor_shell_policy`) | `skipped`: the command did not run |
@@ -97,7 +97,7 @@ Sources:
 
 ### Deploying it
 
-Cursor needs a public HTTPS endpoint, and OpenShard does not terminate
+Cursor needs a public HTTPS endpoint, and Openshard does not terminate
 public TLS. Run an OpenTelemetry Collector as that endpoint, then choose
 one of these:
 
@@ -127,7 +127,7 @@ openshard grok-bot ingest /var/lib/otel/cursor-logs.jsonl --repo /path/to/repo -
 
 Ingest is idempotent, so re-reading the whole file is safe.
 
-**B. Receiver.** Forward from the collector with `otlphttp` to OpenShard's
+**B. Receiver.** Forward from the collector with `otlphttp` to Openshard's
 receiver on a private address:
 
 ```bash
@@ -171,7 +171,7 @@ What they do have: **skills** (reusable instructions the Bot follows) and
 **Execution on Local Computer**, which lets a Bot run commands on the
 desktop running the Grok Bot app, with per-command approval by default.
 
-So the consumer path is a skill that tells the Bot to hand OpenShard a
+So the consumer path is a skill that tells the Bot to hand Openshard a
 structured report on your desktop:
 
 ```bash
@@ -206,11 +206,11 @@ Checks row reads `1/1 passed (agent-reported)` (Verification v2); the synced
 claims (pinned in `tests/test_verification_evidence.py`), and
 `verification.source` carries the distinction.
 
-### Why not an OpenShard MCP connector or plugin?
+### Why not an Openshard MCP connector or plugin?
 
 A Grok Bot connector has to be a **remote** MCP server reachable from
-Cursor's cloud. OpenShard's MCP server is local and read-only by design. A
-write-capable OpenShard endpoint on the public internet (or behind a
+Cursor's cloud. Openshard's MCP server is local and read-only by design. A
+write-capable Openshard endpoint on the public internet (or behind a
 tunnel) would give nothing stronger than the self-report. The Bot would
 still be the one calling it, so the evidence would still be
 `agent_reported`, and it would add a public attack surface. A Cursor

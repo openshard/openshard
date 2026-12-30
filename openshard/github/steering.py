@@ -1,6 +1,6 @@
 """Steering derived from a pull request: what a person told a PR-driven agent on GitHub.
 
-Where OpenShard has no runtime presence (Codex cloud started from ChatGPT, a
+Where Openshard has no runtime presence (Codex cloud started from ChatGPT, a
 Copilot or Cursor background agent, ``@codex`` / ``@claude`` on a pull request),
 the only steering that leaves a trace is what reaches GitHub. This module reads
 it, read-only, through the GitHub CLI and turns it into the same steering block
@@ -59,7 +59,7 @@ AGENT_HANDLES: tuple[str, ...] = (
 )
 
 NOT_AVAILABLE: dict[str, str] = {
-    "initial_prompt": "the task reaches a PR-driven agent through its own app, or an issue or chat OpenShard "
+    "initial_prompt": "the task reaches a PR-driven agent through its own app, or an issue or chat Openshard "
                       "does not read; GitHub shows only what follows on the pull request",
     "interjection": "GitHub does not show whether the agent was still working when a comment was posted",
     "interrupt": "a person stops a cloud agent in the agent's own app; nothing reaches GitHub",

@@ -1,4 +1,4 @@
-"""Detect whether Codex trusts a repository enough to run its OpenShard hooks.
+"""Detect whether Codex trusts a repository enough to run its Openshard hooks.
 
 Codex loads project hooks (``<repo>/.codex/hooks.json``) only once the
 *project* is trusted. It records that in its user config,
@@ -12,7 +12,7 @@ person has not approved, in ``codex exec`` too. Observed 2026-12-25 with 0.162.1
 and 0.180.0: a trusted project with no approval recorded nothing. With approval
 on record 0.180.0 made a Receipt, as did both with Codex's own check bypassed.
 An approval comes only from ``/hooks`` in
-Codex, and OpenShard never writes one for the person::
+Codex, and Openshard never writes one for the person::
 
     [hooks.state.'<abs path to hooks.json>:session_start:0:0']
     trusted_hash = "sha256:..."
@@ -133,12 +133,12 @@ def _present_events(repo_root: Path) -> list[str] | None:
 
 
 def codex_hook_trust(repo_root: Path, *, env: Mapping[str, str] | None = None) -> str:
-    """``trusted`` / ``untrusted`` / ``partial`` / ``unknown`` for the repo's OpenShard Codex hooks.
+    """``trusted`` / ``untrusted`` / ``partial`` / ``unknown`` for the repo's Openshard Codex hooks.
 
-    ``trusted``: Codex trusts the project, or every OpenShard event has a
+    ``trusted``: Codex trusts the project, or every Openshard event has a
     ``hooks.state`` entry. ``partial``: project not trusted but only some
     events have entries. ``untrusted``: neither. ``unknown``: Codex's config is
-    missing/unparseable or the repo has no OpenShard hooks. Never raises.
+    missing/unparseable or the repo has no Openshard hooks. Never raises.
     """
     try:
         config = _load(env)

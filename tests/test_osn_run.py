@@ -103,7 +103,7 @@ def _two_writes(*pairs):
 
 
 class TestFileEffects:
-    """The receipt's file counts and change types come from what OpenShard applied."""
+    """The receipt's file counts and change types come from what Openshard applied."""
 
 
 

@@ -1,4 +1,4 @@
-"""Whether Claude Code will actually run OpenShard's hooks, and a hash of what is installed.
+"""Whether Claude Code will actually run Openshard's hooks, and a hash of what is installed.
 
 Claude Code's command and HTTP hooks fail open: a hook that times out,
 errors, points at a command that is not on the PATH or at a port nothing
@@ -7,7 +7,7 @@ So "hooks configured" is not "capture happened". This module reads what can
 be known locally, without running Claude Code:
 
 * every settings file Claude Code merges hooks from (managed, user, project,
-  local) and the OpenShard hook entries in each;
+  local) and the Openshard hook entries in each;
 * settings that switch those hooks off (``disableAllHooks`` anywhere,
   ``allowManagedHooksOnly`` in managed settings);
 * whether each hook's target resolves: the command's executable on this
@@ -16,7 +16,7 @@ be known locally, without running Claude Code:
 * an environment in which Claude Code trusts no folder, so skips repository hooks;
 * timeouts short enough to drop events or long enough to stall the agent.
 
-``hook_config_hash`` is a stable digest of the installed OpenShard hook
+``hook_config_hash`` is a stable digest of the installed Openshard hook
 entries (scope, event, matcher, type, target, timeout, async) and of the two
 switches above. It never includes headers, so the capture credential is not
 part of it. The hook path records it when a session is first observed.
@@ -126,7 +126,7 @@ def settings_sources(
 
 
 def openshard_entries(sources: list[SettingsSource]) -> list[dict[str, Any]]:
-    """OpenShard's hook entries in *sources*: scope, event, matcher, type, target, timeout, async."""
+    """Openshard's hook entries in *sources*: scope, event, matcher, type, target, timeout, async."""
     found: list[dict[str, Any]] = []
     for source in sources:
         hooks = (source.data or {}).get("hooks")
@@ -161,7 +161,7 @@ def _switches(sources: list[SettingsSource]) -> tuple[list[SettingsSource], bool
 
 
 def config_hash(sources: list[SettingsSource]) -> str:
-    """``sha256:<24 hex>`` of the OpenShard hook entries and the switches that disable them. Order-independent."""
+    """``sha256:<24 hex>`` of the Openshard hook entries and the switches that disable them. Order-independent."""
     disabled, managed_only = _switches(sources)
     rows = sorted(
         json.dumps([e["scope"], e["event"], e["matcher"], e["type"], e["target"], e["timeout"], e["async"]])
@@ -218,7 +218,7 @@ def _command_issue(command: str, which: Callable[[str], str | None]) -> dict[str
         return _issue("command_not_found", SEVERITY_BLOCKING,
                       f"`{exe}` is not on this shell's PATH, so the SessionStart hook fails and Claude Code "
                       "carries on without it (the capture service is not started)",
-                      f"install OpenShard where the shell that starts `claude` finds `{exe}` "
+                      f"install Openshard where the shell that starts `claude` finds `{exe}` "
                       "(for example `pipx install openshard`), then run `openshard setup`")
     return None
 
@@ -231,16 +231,16 @@ def _switch_issues(sources: list[SettingsSource], entries: list[dict[str, Any]])
         if source.scope == SCOPE_MANAGED or unmanaged:
             issues.append(_issue(
                 "hooks_disabled", SEVERITY_BLOCKING,
-                f"disableAllHooks is set in {source.scope} settings ({source.path}), so Claude Code runs none of OpenShard's hooks",
+                f"disableAllHooks is set in {source.scope} settings ({source.path}), so Claude Code runs none of Openshard's hooks",
                 f"remove \"disableAllHooks\" from {source.path}" if source.scope != SCOPE_MANAGED
                 else "ask your administrator to remove disableAllHooks from managed settings",
             ))
     if managed_only and unmanaged:
         issues.append(_issue(
             "managed_hooks_only", SEVERITY_BLOCKING,
-            "managed settings set allowManagedHooksOnly, so the OpenShard hooks in "
+            "managed settings set allowManagedHooksOnly, so the Openshard hooks in "
             f"{', '.join(sorted({e['scope'] for e in unmanaged}))} settings do not run",
-            "ask your administrator to add OpenShard's hooks to managed settings or to allow non-managed hooks",
+            "ask your administrator to add Openshard's hooks to managed settings or to allow non-managed hooks",
         ))
     return issues
 
@@ -313,7 +313,7 @@ def check_claude_hooks(
 ) -> dict[str, Any]:
     """Health of the installed Claude Code hooks for ``openshard doctor``. Never raises.
 
-    ``installed``: an OpenShard hook entry exists in some settings file;
+    ``installed``: an Openshard hook entry exists in some settings file;
     ``blocked``: the first blocking problem as one plain sentence with its
     fix (None when none); ``issues``: every problem found.
     """

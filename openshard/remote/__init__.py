@@ -1,7 +1,7 @@
 """Remote capture: evidence leaves an ephemeral agent runtime while the agent works.
 
 A cloud coding task runs in a VM or container that is destroyed when the
-task ends, and sometimes before. Everything OpenShard records locally
+task ends, and sometimes before. Everything Openshard records locally
 (``.openshard/runs.jsonl``, the Receipt) dies with it. Remote capture streams
 the Events the hook adapters already build to a hosted *remote capture* on
 the Platform, in small batches, from the first hook on:

@@ -418,7 +418,7 @@ class TestCliSelectScreenPilot(unittest.TestCase):
 
         async def _run():
             Sel = _build_select_app_class()
-            app = Sel("Who is using OpenShard?", USER_TYPE_CHOICES)
+            app = Sel("Who is using Openshard?", USER_TYPE_CHOICES)
             async with app.run_test() as pilot:
                 await pilot.press("down")   # highlight index 1
                 await pilot.press("enter")  # confirm
@@ -436,7 +436,7 @@ class TestCliSelectScreenPilot(unittest.TestCase):
 
         async def _run():
             Sel = _build_select_app_class()
-            app = Sel("Who is using OpenShard?", USER_TYPE_CHOICES)
+            app = Sel("Who is using Openshard?", USER_TYPE_CHOICES)
             async with app.run_test() as pilot:
                 await pilot.press("escape")
             return app.selected_value, app.skipped
@@ -478,7 +478,7 @@ class TestOnboardingWordingAndSummary(unittest.TestCase):
     def test_finish_summary_native_recommended_wording(self):
         from openshard.cli.ui.onboarding import _finish_summary_body
         body = _finish_summary_body({"executor": "native"})
-        self.assertIn("OpenShard Native", body)
+        self.assertIn("Openshard Native", body)
         self.assertNotIn("local runner", body.lower())
 
 

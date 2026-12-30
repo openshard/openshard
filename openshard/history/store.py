@@ -21,7 +21,7 @@ three things:
 
 Amendment contract (``amend_latest_record``)
 --------------------------------------------
-OpenShard itself legitimately adds metadata to a Receipt after it was written
+Openshard itself legitimately adds metadata to a Receipt after it was written
 (``openshard note``, ``openshard feedback``). The stored ``content_hash`` is a
 fingerprint of the record's content, so appending to the record without
 re-stamping turns a truthful ``Integrity: Matches`` into a false

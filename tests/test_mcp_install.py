@@ -402,7 +402,7 @@ class TestCliInstall(unittest.TestCase):
                  patch(f"{_MODULE}.subprocess.run", side_effect=run):
                 result = runner.invoke(cli, ["mcp", "install", "claude"])
             self.assertEqual(result.exit_code, 0, msg=result.output)
-            self.assertIn("OpenShard MCP installed for Claude Code.", result.output)
+            self.assertIn("Openshard MCP installed for Claude Code.", result.output)
             self.assertIn("Restart Claude Code", result.output)
             for tool in MCP_TOOLS:
                 self.assertIn(tool, result.output)
@@ -499,7 +499,7 @@ class TestCliInstall(unittest.TestCase):
                  patch(f"{_MODULE}.subprocess.run", side_effect=run):
                 result = runner.invoke(cli, ["mcp", "install", "claude"])
             self.assertNotEqual(result.exit_code, 0)
-            self.assertIn("OpenShard MCP installed for Claude Code.", result.output)
+            self.assertIn("Openshard MCP installed for Claude Code.", result.output)
             self.assertIn("NOT configured", result.output)
             # The unparsable file was left exactly as it was.
             self.assertEqual((root / SETTINGS_RELPATH).read_text(encoding="utf-8"), "{ broken json")

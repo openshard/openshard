@@ -744,7 +744,7 @@ def _budget_number(value: Any) -> int | float | None:
 
 
 def agent_budgets_block(entry: dict) -> dict[str, Any] | None:
-    """Agent Budgets: configured limits, observed usage, the limit reached, what OpenShard did.
+    """Agent Budgets: configured limits, observed usage, the limit reached, what Openshard did.
 
     Projected to local and hosted Receipt surfaces. ``enforced`` is False when a budget was configured but the
     capability was off or unconfirmed; then only the limits and the reason

@@ -18,7 +18,7 @@ never conflated:
 * Embedded canonical Events: a
   producer that knows how to build its own Events at *observation* time —
   the Claude Code import/wrap adapters (``adapters/claude_code_import.py``,
-  ``adapters/wrap_exec.py``) and the OpenShard Native
+  ``adapters/wrap_exec.py``) and the Openshard Native
   (OSN) run pipeline itself (``run/_pipeline_helpers.py::_build_native_events``,
   called from ``_log_run``) — calls ``make_event`` directly while the facts
   are still live, and stores the result as a plain ``events: list[dict]``
@@ -130,7 +130,7 @@ EVIDENCE_GIT_OBSERVED = "git_observed"
 EVIDENCE_INDEPENDENTLY_VERIFIED = "independently_verified"
 EVIDENCE_UNKNOWN = "unknown"
 # Historical Ingestion v1 (openshard/ingest/). ``imported_transcript``: the
-# agent host's own log recorded this at the time and OpenShard read it later
+# agent host's own log recorded this at the time and Openshard read it later
 # -- never ``directly_observed``. ``git_verified``: a git object that exists
 # and is strongly linked to the session (same term as verification.SOURCES).
 EVIDENCE_IMPORTED_TRANSCRIPT = "imported_transcript"
@@ -227,7 +227,7 @@ SOURCE_CLAUDE_CODE_WRAP = "claude_code_wrap"
 SOURCE_CLAUDE_CODE_HOOKS = "claude_code_hooks"
 # The same observation-time Events, built by the shared hook adapter
 # from Codex hook payloads (``adapters/codex_hooks.py``) and from the
-# OpenShard OpenCode plugin (``adapters/opencode_plugin.py``).
+# Openshard OpenCode plugin (``adapters/opencode_plugin.py``).
 SOURCE_CODEX_HOOKS = "codex_hooks"
 SOURCE_OPENCODE_PLUGIN = "opencode_plugin"
 # 0.4.2: Cursor agent hooks (``adapters/cursor_hooks.py``), same shared fold.

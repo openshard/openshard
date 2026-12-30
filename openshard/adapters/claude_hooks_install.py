@@ -1,7 +1,7 @@
-"""Claude Code hook installation for OpenShard auto-capture.
+"""Claude Code hook installation for Openshard auto-capture.
 
 Writes the hook configuration that delivers Claude Code's lifecycle hooks
-to OpenShard into the repository's ``.claude/settings.local.json``. Every
+to Openshard into the repository's ``.claude/settings.local.json``. Every
 hook that can be an HTTP hook is one (``UserPromptSubmit``,
 ``PostToolUse``, ``PostToolUseFailure``, ``Stop``, ``SessionEnd`` POST
 their payload to the local capture service,
@@ -24,11 +24,11 @@ time, so even an accidental commit of the file would be harmless.
 
 Design constraints
 ------------------
-* Idempotent: re-running never duplicates an OpenShard hook; an unchanged
+* Idempotent: re-running never duplicates an Openshard hook; an unchanged
   configuration is left byte-for-byte alone; a stale one (different
   matcher/timeout/async) is updated in place.
 * Preserves everything else in the file: unrelated hooks (other commands,
-  other events), permissions, any other key. Only OpenShard's own hook
+  other events), permissions, any other key. Only Openshard's own hook
   entries -- identified by their exact command -- are ever touched.
 * Never overwrites a file it cannot parse: invalid JSON is reported as an
   error and left untouched.
@@ -197,7 +197,7 @@ def _group_entry(spec: HookSpec, port: int = DEFAULT_PORT, build_entry: Callable
 
 
 def build_hook_config(port: int = DEFAULT_PORT, capability: str | None = None) -> dict[str, list[dict]]:
-    """The exact ``hooks`` block OpenShard installs (fresh-file shape) for service *port*."""
+    """The exact ``hooks`` block Openshard installs (fresh-file shape) for service *port*."""
     build = _entry_builder(capability)
     return {spec.event: [_group_entry(spec, port, build)] for spec in HOOK_SPECS}
 
@@ -210,7 +210,7 @@ def _entry_builder(capability: str | None) -> Callable[[HookSpec, int], dict]:
 
 
 def installed_hook_capability(settings: object) -> str | None:
-    """The capture credential the installed OpenShard HTTP hooks present (first found), or None."""
+    """The capture credential the installed Openshard HTTP hooks present (first found), or None."""
     if not isinstance(settings, dict) or not isinstance(settings.get("hooks"), dict):
         return None
     for event in HOOK_EVENTS:
@@ -266,7 +266,7 @@ def settings_file_is_tracked(repo_root: Path, rel: str | None = None) -> bool:
 
 
 def _hook_entry_port(hook: object) -> int | None:
-    """The service port an OpenShard HTTP hook entry points at, else None."""
+    """The service port an Openshard HTTP hook entry points at, else None."""
     if not isinstance(hook, dict) or hook.get("type") != "http":
         return None
     url = hook.get("url")
@@ -280,7 +280,7 @@ def _hook_entry_port(hook: object) -> int | None:
 
 
 def is_openshard_hook(hook: object) -> bool:
-    """True for a hook entry that is OpenShard's: the command form or the HTTP form."""
+    """True for a hook entry that is Openshard's: the command form or the HTTP form."""
     if not isinstance(hook, dict):
         return False
     if hook.get("type") == "http":
@@ -299,7 +299,7 @@ def is_openshard_hook(hook: object) -> bool:
 
 
 def installed_hook_port(settings: object) -> int | None:
-    """Port the installed OpenShard HTTP hooks point at (first found), or None."""
+    """Port the installed Openshard HTTP hooks point at (first found), or None."""
     if not isinstance(settings, dict) or not isinstance(settings.get("hooks"), dict):
         return None
     for event in HOOK_EVENTS:
@@ -325,7 +325,7 @@ def merge_openshard_hooks(
     is_ours: Callable[[object], bool] | None = None,
     capability: str | None = None,
 ) -> tuple[dict, dict[str, str]]:
-    """Return ``(new_settings, changes)`` with OpenShard's hooks merged in.
+    """Return ``(new_settings, changes)`` with Openshard's hooks merged in.
 
     ``changes`` maps each event to ``"added"`` / ``"updated"`` /
     ``"unchanged"``. The input is never mutated. Raises ``ValueError`` when
@@ -370,7 +370,7 @@ def merge_openshard_hooks(
             if not ours:
                 continue
             if kept:
-                # A duplicate OpenShard entry in another group: drop it.
+                # A duplicate Openshard entry in another group: drop it.
                 group["hooks"] = others
                 changed = True
                 continue
@@ -397,7 +397,7 @@ def merge_openshard_hooks(
         ]
         if not kept:
             groups.append(_group_entry(spec, port, build))
-            # "updated" when we had to move/dedupe an existing OpenShard entry.
+            # "updated" when we had to move/dedupe an existing Openshard entry.
             changes[spec.event] = "updated" if changed else "added"
         else:
             changes[spec.event] = "updated" if changed else "unchanged"
@@ -410,11 +410,11 @@ def remove_openshard_hooks(
     specs: tuple[HookSpec, ...] = HOOK_SPECS,
     is_ours: Callable[[object], bool] | None = None,
 ) -> tuple[dict, dict[str, str]]:
-    """Return ``(new_settings, changes)`` with OpenShard's hooks removed.
+    """Return ``(new_settings, changes)`` with Openshard's hooks removed.
 
     ``changes`` maps each event to ``"removed"`` / ``"absent"``. Mirrors
     ``merge_openshard_hooks``'s identification (``is_openshard_hook``) so
-    only OpenShard's own entries are ever removed -- unrelated hooks, their
+    only Openshard's own entries are ever removed -- unrelated hooks, their
     matchers, and every other settings key are left exactly as they were.
     The input is never mutated. *specs*/*is_ours* as for the merge.
     """
@@ -455,7 +455,7 @@ def installed_events(
     events: tuple[str, ...] = HOOK_EVENTS,
     is_ours: Callable[[object], bool] | None = None,
 ) -> list[str]:
-    """Events (of *events*) that already carry an OpenShard hook in *settings*."""
+    """Events (of *events*) that already carry an Openshard hook in *settings*."""
     ours_fn = is_ours or is_openshard_hook
     if not isinstance(settings, dict) or not isinstance(settings.get("hooks"), dict):
         return []
@@ -508,11 +508,11 @@ def _read_settings(path: Path) -> tuple[dict | None, str | None]:
         data = json.loads(text)
     except json.JSONDecodeError:
         return None, (
-            f"{path} is not valid JSON; OpenShard will not modify it. "
+            f"{path} is not valid JSON; Openshard will not modify it. "
             "Fix the file (or remove it) and re-run."
         )
     if not isinstance(data, dict):
-        return None, f"{path} does not contain a JSON object; OpenShard will not modify it."
+        return None, f"{path} does not contain a JSON object; Openshard will not modify it."
     return data, None
 
 
@@ -540,7 +540,7 @@ def ensure_local_settings_ignored(
     """Make sure ``.claude/settings.local.json`` (or *rel*) is git-ignored in *repo_root*.
 
     Claude Code only adds the ignore rule when *it* creates the file, so
-    OpenShard adds ``.claude/settings.local.json`` to the repository's
+    Openshard adds ``.claude/settings.local.json`` to the repository's
     local ``.git/info/exclude`` (documented git, never committed) when git
     does not already ignore it. Returns a warning string when that could
     not be confirmed; never raises. The Codex/OpenCode installers pass
@@ -601,7 +601,7 @@ def _unconfirmed(warning: str) -> dict:
 
 
 def history_ignore_state(repo_root: Path, *, note: str = "added by openshard setup") -> dict:
-    """Keep the repository's OpenShard runtime state out of git, locally.
+    """Keep the repository's Openshard runtime state out of git, locally.
 
     ``.openshard/`` holds Receipts (``runs.jsonl``), verification attestations,
     live session buffers, learning caches and locks: per-clone state that is
@@ -700,7 +700,7 @@ def ensure_history_state_ignored(repo_root: Path, *, note: str = "added by opens
 def install_claude_hooks(
     *, repo_root: Path, port: int | None = None, env: dict | os._Environ | None = None
 ) -> ClaudeHooksInstallResult:
-    """Merge OpenShard's Claude Code hooks into ``<repo_root>/.claude/settings.local.json``.
+    """Merge Openshard's Claude Code hooks into ``<repo_root>/.claude/settings.local.json``.
 
     Idempotent and additive (see module docstring). Never raises. *port*
     is the capture service port the HTTP hooks should target (default: the
@@ -740,7 +740,7 @@ def install_claude_hooks(
             merged, changes = merge_openshard_hooks(settings, port=port, capability=capability)
         except ValueError as exc:
             return _error(
-                f"{settings_path} has an unexpected hooks layout ({exc}); OpenShard will not modify it.",
+                f"{settings_path} has an unexpected hooks layout ({exc}); Openshard will not modify it.",
                 settings_path,
             )
         if all(v == "unchanged" for v in changes.values()):
@@ -774,7 +774,7 @@ def _desired_statusline_entry() -> dict:
 
 
 def is_openshard_statusline(value: object) -> bool:
-    """True for a ``statusLine`` config object that runs OpenShard's status command."""
+    """True for a ``statusLine`` config object that runs Openshard's status command."""
     if not isinstance(value, dict) or value.get("type") != "command":
         return False
     command = value.get("command")
@@ -794,7 +794,7 @@ def install_claude_statusline(*, repo_root: Path) -> ClaudeHooksInstallResult:
     is deliberately conservative: it is installed only when the project has
     no ``statusLine`` of its own yet. An existing, different command is left
     completely untouched (status is ``"skipped_existing"``) rather than
-    wrapped or replaced -- OpenShard never risks breaking a user's status
+    wrapped or replaced -- Openshard never risks breaking a user's status
     line to capture metadata. Never raises.
     """
     try:
@@ -808,13 +808,13 @@ def install_claude_statusline(*, repo_root: Path) -> ClaudeHooksInstallResult:
         if is_openshard_statusline(existing):
             return ClaudeHooksInstallResult(
                 status="already_installed", settings_path=settings_path,
-                message="Status line already configured for OpenShard capture.",
+                message="Status line already configured for Openshard capture.",
             )
         if existing is not None:
             return ClaudeHooksInstallResult(
                 status="skipped_existing", settings_path=settings_path,
                 message=(
-                    "A custom status line is already configured for this repository; OpenShard will not "
+                    "A custom status line is already configured for this repository; Openshard will not "
                     "replace it. Model/cost/token capture will stay Unknown/Not recorded until this is "
                     "resolved (remove the existing statusLine entry and re-run install to enable it)."
                 ),
@@ -832,7 +832,7 @@ def install_claude_statusline(*, repo_root: Path) -> ClaudeHooksInstallResult:
 
 
 def uninstall_claude_hooks(*, repo_root: Path) -> ClaudeHooksInstallResult:
-    """Remove OpenShard's Claude Code hooks from ``<repo_root>/.claude/settings.local.json``.
+    """Remove Openshard's Claude Code hooks from ``<repo_root>/.claude/settings.local.json``.
 
     Reverses ``install_claude_hooks``: only entries identified by
     ``is_openshard_hook`` are removed. Unrelated hooks, matchers, and every
@@ -849,7 +849,7 @@ def uninstall_claude_hooks(*, repo_root: Path) -> ClaudeHooksInstallResult:
         if all(v == "absent" for v in changes.values()):
             return ClaudeHooksInstallResult(
                 status="not_installed", settings_path=settings_path, events=changes,
-                message="No OpenShard auto-capture hooks were configured.",
+                message="No Openshard auto-capture hooks were configured.",
             )
         _write_settings(settings_path, merged)
         return ClaudeHooksInstallResult(
@@ -861,11 +861,11 @@ def uninstall_claude_hooks(*, repo_root: Path) -> ClaudeHooksInstallResult:
 
 
 def uninstall_claude_statusline(*, repo_root: Path) -> ClaudeHooksInstallResult:
-    """Remove OpenShard's ``statusLine`` entry, but only if it is OpenShard's own.
+    """Remove Openshard's ``statusLine`` entry, but only if it is Openshard's own.
 
-    A custom status line (anything other than exactly OpenShard's command)
-    is left completely untouched -- there is nothing of OpenShard's to
-    remove, and OpenShard never removes configuration it did not add. Never
+    A custom status line (anything other than exactly Openshard's command)
+    is left completely untouched -- there is nothing of Openshard's to
+    remove, and Openshard never removes configuration it did not add. Never
     raises.
     """
     try:
@@ -878,7 +878,7 @@ def uninstall_claude_statusline(*, repo_root: Path) -> ClaudeHooksInstallResult:
         if not is_openshard_statusline(existing):
             return ClaudeHooksInstallResult(
                 status="not_installed", settings_path=settings_path,
-                message="No OpenShard status line was configured; nothing removed.",
+                message="No Openshard status line was configured; nothing removed.",
             )
         merged = copy.deepcopy(settings)
         merged.pop("statusLine", None)

@@ -14,7 +14,7 @@ agent's documented hook vocabulary, with ``@REPO@`` / ``@SID@`` filled in):
 
 What must not change on the way: the agent's own report keeps its source
 (Cursor's ``exitCode: 0`` stays ``agent_reported``; Codex reports no outcome,
-so its check stays ``unknown``), and before OpenShard's re-run the verdict is
+so its check stays ``unknown``), and before Openshard's re-run the verdict is
 ``unknown``, never verified.
 
 No real agent runs; hooks are folded in-process. ``capture_service`` sets the

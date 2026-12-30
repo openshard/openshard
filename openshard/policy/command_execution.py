@@ -1,4 +1,4 @@
-"""Enforcing policy gate for OpenShard-controlled command execution (v1).
+"""Enforcing policy gate for Openshard-controlled command execution (v1).
 
 Flow per command: proposal -> policy evaluation -> allow / ask / deny ->
 approval (ask only) -> execution -> recorded outcome. Allowed != executed and

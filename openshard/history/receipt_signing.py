@@ -29,7 +29,7 @@ What is never done
   the receipt it covers; the sidecar is never read by sync code.
 * Sealing never blocks or fails a write. When it cannot sign it appends a
   "not signed" line with a reason (or, when the sidecar itself is not
-  writable, a line in the OpenShard home) and returns.
+  writable, a line in the Openshard home) and returns.
 * A record whose stored ``content_hash`` already disagrees with its content
   is never sealed: that would bless an edit nobody can account for.
 """
@@ -67,7 +67,7 @@ if TYPE_CHECKING:
     from openshard.history.seal_batch import SealBatch
 
 SIDECAR_FILENAME = "receipt-signatures.jsonl"
-FAILURES_FILENAME = "receipt-signing-failures.jsonl"  # in the OpenShard home
+FAILURES_FILENAME = "receipt-signing-failures.jsonl"  # in the Openshard home
 PAYLOAD_TYPE = "application/vnd.in-toto+json"
 STATEMENT_TYPE = "https://in-toto.io/Statement/v1"
 PREDICATE_TYPE = "https://github.com/openshard/openshard/blob/main/docs/signing.md#seal-v1"

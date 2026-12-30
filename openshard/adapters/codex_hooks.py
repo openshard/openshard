@@ -1,4 +1,4 @@
-"""Codex hook payload translation for OpenShard capture (PR12).
+"""Codex hook payload translation for Openshard capture (PR12).
 
 Codex's structured hook system (``.codex/hooks.json`` / ``~/.codex``)
 delivers a JSON document on stdin to a *command* hook, exactly the way
@@ -18,7 +18,7 @@ Field audit -- what is read, and on what authority
 Confirmed by OpenAI's Codex hooks reference (``developers.openai.com/codex/hooks``):
 
 * Events: ``SessionStart``, ``SessionEnd``, ``UserPromptSubmit``,
-  ``Stop``, ``Interrupt``, ``PostToolUse`` are the ones OpenShard
+  ``Stop``, ``Interrupt``, ``PostToolUse`` are the ones Openshard
   subscribes to. ``Interrupt`` (the user interrupted a turn) maps to the
   neutral ``Interrupt`` event: an activity fact, never a completion.
   Codex has **no** ``PostToolUseFailure``; ``PostToolUse`` also runs for
@@ -56,7 +56,7 @@ add evidence:
   never acted on.
 
 ``transcript_path`` is retained only as a transient locator. At fold time
-OpenShard can read Codex's own cumulative ``token_count`` records from that
+Openshard can read Codex's own cumulative ``token_count`` records from that
 file after it proves the session id; transcript content and the path never
 reach the Receipt. What is never read: ``tool_response``,
 ``last_assistant_message``, ``end_reason``, and every unknown key. An
@@ -93,7 +93,7 @@ from openshard.adapters.claude_hooks import (
     _str_or_none,
 )
 
-# Codex hook events OpenShard subscribes to (see codex_hooks_install.HOOK_SPECS).
+# Codex hook events Openshard subscribes to (see codex_hooks_install.HOOK_SPECS).
 CODEX_HOOK_EVENTS: tuple[str, ...] = (
     EVENT_SESSION_START,
     EVENT_USER_PROMPT_SUBMIT,
@@ -185,7 +185,7 @@ def _observed_at(value: object) -> str | None:
 def extract_codex_payload(data: Mapping[str, Any], *, event_override: str | None = None) -> HookPayload | None:
     """Pick the supported fields out of a decoded Codex hook document.
 
-    Returns ``None`` for an event OpenShard does not subscribe to or when
+    Returns ``None`` for an event Openshard does not subscribe to or when
     the document is not a Codex hook. Unknown keys are ignored. Never
     attaches a success signal: Codex documents no such thing.
     """

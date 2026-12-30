@@ -1,17 +1,17 @@
-"""Post-session verification (verification v2): OpenShard re-runs approved checks itself.
+"""Post-session verification (verification v2): Openshard re-runs approved checks itself.
 
 An external agent's hooks can at best *report* a check's outcome
 (``agent_reported``); most report none (``unknown`` / ``outcome_not_observed``).
 ``openshard verify`` closes that gap without trusting the agent:
 
     external agent completes
-    -> OpenShard picks the checks to run: the repository's configured
+    -> Openshard picks the checks to run: the repository's configured
        verification contract, else its detected test command, plus (opt-in)
        the check commands the agent was observed running
     -> each is classified by the same safety rules native runs use
        (verification/plan.py); ``blocked`` never runs, ``needs_approval``
        runs only with explicit approval, ``safe`` runs
-    -> OpenShard executes them (argv, never a shell) and reads each exit code
+    -> Openshard executes them (argv, never a shell) and reads each exit code
     -> the outcome is recorded as ``directly_observed`` /
        ``openshard_executed``, bound to the commit git reports -- but only
        when the working tree was a clean commit before *and* after the run;
@@ -99,7 +99,7 @@ from openshard.verification.weakened_tests import KIND_EDITED, KIND_WEAKENED
 
 ATTESTATIONS_FILENAME = "verifications.jsonl"
 ATTESTATION_VERSION = 1
-# What an attestation line records. A re-run is OpenShard executing checks
+# What an attestation line records. A re-run is Openshard executing checks
 # itself; a CI attestation is an independent CI system's verdict on one exact
 # commit (verification/ci_evidence.py). Both are appended, never rewritten.
 KIND_POST_SESSION = "post_session_verification"
@@ -123,7 +123,7 @@ ORIGINALS_NOT_RUN = "The original tests could not be run on this change"
 NO_CHECKS_DOCS_ONLY = "No checks needed: documentation-only change"
 
 ORIGIN_CONTRACT = "contract"  # the repository's configured verification contract
-ORIGIN_DETECTED = "detected"  # the test command OpenShard detects for the repository
+ORIGIN_DETECTED = "detected"  # the test command Openshard detects for the repository
 ORIGIN_OBSERVED = "observed"  # a check command the agent was observed running (opt-in)
 ORIGIN_CHANGE = "change"  # selected from what the verified commit changed (verification/change_checks.py)
 ORIGIN_GUARD = "guard"  # a team guard whose scope the change touched (openshard/guards/)
@@ -183,7 +183,7 @@ class CheckRun:
     setup_failed: bool = False  # the project could not be set up to run it; ``note`` says why
     # With ``setup_failed``: what the runner's own summary reported before setup failed (all passing).
     reported: ReportedTests | None = None
-    started_at: str | None = None  # wall-clock UTC stamp when OpenShard started the process
+    started_at: str | None = None  # wall-clock UTC stamp when Openshard started the process
     # sha256 and size of everything the check printed (stdout and stderr, as read). Proof the
     # check ran and what it said, without keeping a byte of it. None when not read in full.
     output_sha256: str | None = None
@@ -338,7 +338,7 @@ def plan_commit_checks(
     change touched (``change_checks.select_checks``). A documentation-only
     change plans nothing (``docs_only_commit``); any other change that calls
     for no check (an unknown stack) falls back to the repository's detected
-    test command. A change-selected check is OpenShard's own command built
+    test command. A change-selected check is Openshard's own command built
     from a fixed script name, so it is ``safe`` unless the shared rules block
     it or the change rewrote that check's own definition (``needs_approval``).
     """
@@ -398,7 +398,7 @@ def plan_commit(
         elif check.safety_override:
             safety, reason = check.safety_override, check.override_reason
         else:
-            safety, reason = CommandSafety.safe.value, "selected by OpenShard for this change"
+            safety, reason = CommandSafety.safe.value, "selected by Openshard for this change"
         planned.append(PlannedCheck(
             name=check.label, argv=argv, kind=check.kind, origin=ORIGIN_CHANGE, safety=safety,
             reason=reason, cwd=check.cwd, why=check.why,
@@ -445,7 +445,7 @@ def tree_state(repo_root: Path) -> TreeState:
     dirty: bool | None = None
     tracked_dirty: bool | None = None
     if status is not None:
-        # OpenShard's own state never makes the tree "dirty" for binding purposes.
+        # Openshard's own state never makes the tree "dirty" for binding purposes.
         lines = [ln for ln in status.splitlines() if ln.strip() and ".openshard/" not in ln.replace("\\", "/")]
         dirty = bool(lines)
         tracked_dirty = any(not ln.startswith("??") for ln in lines)
@@ -480,11 +480,11 @@ _SESSION_ENV_PREFIXES = ("OPENSHARD_CONNECTED_", "OPENSHARD_PLATFORM_", "OPENSHA
 
 
 def check_environment(extra: dict[str, str] | None = None) -> dict[str, str]:
-    """The environment a check runs in: OpenShard's own, plus *extra*, minus what must not cross over.
+    """The environment a check runs in: Openshard's own, plus *extra*, minus what must not cross over.
 
     A venv's ``python.exe`` on Windows sets ``__PYVENV_LAUNCHER__``; a child
     interpreter that inherits it adopts *that* venv's site-packages. A
-    project's own ``.venv`` Python would then test against OpenShard's
+    project's own ``.venv`` Python would then test against Openshard's
     packages instead of the project's -- so the hint never crosses over.
     Nor does the live session, workspace or Platform connection
     (``_SESSION_ENV``), and a check never starts another automatic re-check.
@@ -792,7 +792,7 @@ def build_attestation(
     original_tests: dict | None = None,
     tests_compared: bool = False,
 ) -> dict:
-    """One ``verifications.jsonl`` line: what OpenShard ran, saw, and against which tree.
+    """One ``verifications.jsonl`` line: what Openshard ran, saw, and against which tree.
 
     With *commit* (``openshard verify --commit``) the result binds only when
     the tree that ran was exactly that commit; *checkout* says where it ran.
@@ -890,7 +890,7 @@ def _attestation_reason(results: list[CheckRun], bound: bool, before: TreeState,
                         no_checks_applicable: bool) -> str:
     """The attestation's reason: a documentation-only commit that planned nothing says so; otherwise ``_reason``."""
     if no_checks_applicable and not results:
-        return f"{NO_CHECKS_DOCS_ONLY}; OpenShard ran nothing."
+        return f"{NO_CHECKS_DOCS_ONLY}; Openshard ran nothing."
     return _reason(results, bound, before, snapshot=snapshot)
 
 
@@ -957,7 +957,7 @@ def _commit_verdict(status: str, results: list[CheckRun], *, commit: str | None,
 
 def _reason(results: list[CheckRun], bound: bool, before: TreeState, *, snapshot: bool = False) -> str:
     if not results:
-        return "OpenShard found no approved check to run."
+        return "Openshard found no approved check to run."
     ran = sum(1 for r in results if r.status in (CHECK_PASSED, CHECK_FAILED))
     setup = next((r for r in results if r.setup_failed), None)
     if setup is not None:
@@ -965,8 +965,8 @@ def _reason(results: list[CheckRun], bound: bool, before: TreeState, *, snapshot
         lead = setup.note.rstrip(".") + "."
         if ran == 0:
             return lead
-        return f"{lead} OpenShard read the exit codes of {ran} of {len(results)} check(s)."
-    parts = [f"OpenShard ran {ran} of {len(results)} check(s) and read their exit codes"]
+        return f"{lead} Openshard read the exit codes of {ran} of {len(results)} check(s)."
+    parts = [f"Openshard ran {ran} of {len(results)} check(s) and read their exit codes"]
     if bound:
         parts.append(f"on clean commit {before.head[:12] if before.head else ''}")
     elif snapshot:
@@ -1035,7 +1035,7 @@ def load_attestations(history_dir: Path, entry: dict | None = None) -> list[dict
 
 
 def commit_attested(attestations: list[dict], entry: dict, commit: str) -> bool:
-    """Whether an OpenShard re-run of exactly *commit* is already recorded for *entry*."""
+    """Whether an Openshard re-run of exactly *commit* is already recorded for *entry*."""
     sha = commit.lower()
     return any(
         isinstance(item, dict) and item.get("kind") == KIND_POST_SESSION
@@ -1093,7 +1093,7 @@ def latest_for_entry(entry: dict, attestations: list[dict]) -> dict | None:
     """The later evidence recorded for *entry*, or None when there is none.
 
     The top-level ``attestation_id`` / ``created_at`` / ``verification`` are
-    the newest OpenShard re-run (None when only CI evidence exists);
+    the newest Openshard re-run (None when only CI evidence exists);
     ``evidence`` is the full history from ``evidence_for_entry``.
     """
     evidence = evidence_for_entry(entry, attestations)
@@ -1123,7 +1123,7 @@ def summarize_attestation(item: dict) -> dict:
             ev.status = "unknown"
             ev.mark_incomplete("malformed_verification_block")
     elif ev.source != SOURCE_DIRECTLY_OBSERVED or ev.observation_mode != MODE_OPENSHARD_EXECUTED:
-        # Only an OpenShard-executed block can be surfaced as a re-run; anything
+        # Only an Openshard-executed block can be surfaced as a re-run; anything
         # else in this file is unreadable, never promoted.
         ev.status = "unknown"
         ev.mark_incomplete("malformed_verification_block")
@@ -1220,7 +1220,7 @@ def timeout_hint(results: list[CheckRun], timeout: float) -> str | None:
 
 
 def display_line(summary: dict) -> str:
-    """``2/2 passed @ 1a2b3c4d5e6f (OpenShard re-run)`` -- one receipt row."""
+    """``2/2 passed @ 1a2b3c4d5e6f (Openshard re-run)`` -- one receipt row."""
     v = summary.get("verification") or {}
     status = v.get("status")
     attempted = v.get("checks_attempted") or 0
@@ -1245,7 +1245,7 @@ def display_line(summary: dict) -> str:
         text = "Outcome unknown"
     sha = v.get("artifact_sha")
     text += f" @ {sha[:12]}" if isinstance(sha, str) and sha else " (not bound to a commit)"
-    return f"{text} (OpenShard re-run)"
+    return f"{text} (Openshard re-run)"
 
 
 __all__ = [

@@ -143,9 +143,9 @@ class TestCaptureStatusVersion:
         assert refresh.status_version_line(status) == (
             f"  version:  {__version__} (build old000) -- MISMATCH: installed Core is {__version__} (build new111)"
         )
-        assert f"running OpenShard {__version__} (build old000) while" in refresh.stale_detail(status)
+        assert f"running Openshard {__version__} (build old000) while" in refresh.stale_detail(status)
         no_build = {**status, "build": None}
-        assert f"running OpenShard an earlier {__version__} build while" in refresh.stale_detail(no_build)
+        assert f"running Openshard an earlier {__version__} build while" in refresh.stale_detail(no_build)
 
 
 class TestSetupOutput:

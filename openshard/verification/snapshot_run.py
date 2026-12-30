@@ -14,7 +14,7 @@ the default for those sessions (``post_session_verify`` unset):
        (``plan_commit`` against HEAD) and only ``safe`` ones run, in an
        isolated ``git worktree`` of the snapshot (never the live checkout,
        which the next turn may be editing)
-    -> the outcome is appended to ``verifications.jsonl`` as an OpenShard
+    -> the outcome is appended to ``verifications.jsonl`` as an Openshard
        re-run, **not bound to a commit**: a snapshot is not something anyone
        will merge. The attestation names the snapshot's tree so a reader can
        see exactly what ran.
@@ -67,7 +67,7 @@ STATUS_DRY_RUN = "dry_run"
 UNATTENDED_LOCK_WAIT_SECONDS = 1800.0
 _GIT_TIMEOUT = 120.0
 _OID = re.compile(r"[0-9a-f]{40,64}")
-# A fixed identity: the snapshot commit object is OpenShard's, never the user's,
+# A fixed identity: the snapshot commit object is Openshard's, never the user's,
 # and git must not fail for want of a configured user.
 _SNAPSHOT_IDENTITY = {
     "GIT_AUTHOR_NAME": "Openshard", "GIT_AUTHOR_EMAIL": "snapshot@openshard.invalid",
@@ -129,7 +129,7 @@ def take_snapshot(repo_root: Path) -> Snapshot | None:
 
 
 def snapshot_attested(attestations: list[dict], entry: dict, tree: str) -> bool:
-    """An OpenShard re-run of exactly this snapshot tree is already recorded for *entry*."""
+    """An Openshard re-run of exactly this snapshot tree is already recorded for *entry*."""
     ref = entry.get("receipt_id") or entry.get("run_id")
     for item in attestations:
         snap = item.get("snapshot")

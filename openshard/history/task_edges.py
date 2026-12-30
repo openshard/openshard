@@ -7,7 +7,7 @@ Two kinds of edge, each keeping its own evidence level:
   ``history/task_identity.py``). ``evidence: declared``; never inferred.
 * **Children** -- ``capture.subagent_edges``: the subagent ids the agent's own
   hooks reported (Claude Code ``SubagentStart`` / ``SubagentStop``
-  ``agent_id`` and ``agent_type``). ``evidence: agent_reported``: OpenShard
+  ``agent_id`` and ``agent_type``). ``evidence: agent_reported``: Openshard
   saw the agent say a subagent ran, not the subagent's work, and verified
   nothing about it.
 

@@ -162,7 +162,7 @@ def test_a_summary_outcome_records_no_exit_code_of_its_own():
     assert buf["checks"][0]["status"] == "passed" and "exit_code" not in buf["checks"][0]
     block = hook_verification(buf, lost=False)
     assert block["status"] == "passed" and block["checks_passed"] == 1
-    assert block["source"] == "agent_reported"  # the agent's tool output, never OpenShard's own run
+    assert block["source"] == "agent_reported"  # the agent's tool output, never Openshard's own run
 
 
 # -- through the Claude hook -----------------------------------------------------

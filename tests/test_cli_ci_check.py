@@ -47,7 +47,7 @@ _SECRET = {
 def test_no_runs_file_skips():
     result = _invoke([], entries=None)
     assert result.exit_code == 0
-    assert "OpenShard CI Check: skip" in result.output
+    assert "Openshard CI Check: skip" in result.output
 
 
 # --- core verdicts ----------------------------------------------------------
@@ -55,13 +55,13 @@ def test_no_runs_file_skips():
 def test_clean_run_passes():
     result = _invoke([], entries=[_PASS])
     assert result.exit_code == 0
-    assert "OpenShard CI Check: pass" in result.output
+    assert "Openshard CI Check: pass" in result.output
 
 
 def test_verification_failed_returns_exit_1():
     result = _invoke([], entries=[_FAIL])
     assert result.exit_code == 1
-    assert "OpenShard CI Check: fail" in result.output
+    assert "Openshard CI Check: fail" in result.output
     assert "Verification failed" in result.output
 
 
@@ -74,19 +74,19 @@ def test_approval_denied_returns_exit_1():
 def test_not_run_warns_exit_0():
     result = _invoke([], entries=[_NOT_RUN])
     assert result.exit_code == 0
-    assert "OpenShard CI Check: warn" in result.output
+    assert "Openshard CI Check: warn" in result.output
 
 
 def test_strict_promotes_warn_to_fail():
     result = _invoke(["--strict"], entries=[_NOT_RUN])
     assert result.exit_code == 1
-    assert "OpenShard CI Check: fail" in result.output
+    assert "Openshard CI Check: fail" in result.output
 
 
 def test_secret_findings_warn_by_default():
     result = _invoke([], entries=[_SECRET])
     assert result.exit_code == 0
-    assert "OpenShard CI Check: warn" in result.output
+    assert "Openshard CI Check: warn" in result.output
 
 
 def test_secret_findings_fail_under_strict():
@@ -97,7 +97,7 @@ def test_secret_findings_fail_under_strict():
 def test_uses_latest_entry():
     result = _invoke([], entries=[_FAIL, _PASS])
     assert result.exit_code == 0
-    assert "OpenShard CI Check: pass" in result.output
+    assert "Openshard CI Check: pass" in result.output
 
 
 # --- robustness -------------------------------------------------------------
@@ -105,7 +105,7 @@ def test_uses_latest_entry():
 def test_old_receipt_missing_fields_does_not_crash():
     result = _invoke([], entries=[{"task": "legacy"}])
     assert result.exit_code == 0
-    assert "OpenShard CI Check: warn" in result.output
+    assert "Openshard CI Check: warn" in result.output
 
 
 def test_corrupt_jsonl_line_is_skipped():
@@ -120,7 +120,7 @@ def test_corrupt_jsonl_line_is_skipped():
         with patch("openshard.cli.main.Path.cwd", return_value=Path(td)):
             result = runner.invoke(cli, ["ci", "check"])
     assert result.exit_code == 0
-    assert "OpenShard CI Check: pass" in result.output
+    assert "Openshard CI Check: pass" in result.output
 
 
 # --- JSON output ------------------------------------------------------------

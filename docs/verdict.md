@@ -13,7 +13,7 @@ openshard verdict --task <task_id> --json
 
 | Code | Verdict | Meaning |
 |---|---|---|
-| 0 | `verified` | an outcome OpenShard (a re-run) or CI observed passed |
+| 0 | `verified` | an outcome Openshard (a re-run) or CI observed passed |
 | 1 | `failed` | the current outcome is a failure (`authority` says who reported it) |
 | 2 | `unknown` | not checked yet, partial, not observed, or only the agent says it passed |
 | 3 | `error` | the question could not be answered (bad commit or task id, bad options) |

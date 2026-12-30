@@ -24,7 +24,7 @@ class TestHomeScreen(unittest.TestCase):
     def test_no_args_renders_home_screen(self):
         result = CliRunner().invoke(cli, [])
         self.assertEqual(result.exit_code, 0)
-        self.assertIn("OpenShard", result.output)
+        self.assertIn("Openshard", result.output)
         self.assertIn("Receipts for AI coding agents", result.output)
 
     def test_help_still_renders_click_help(self):

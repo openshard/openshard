@@ -23,7 +23,7 @@ def remote_group() -> None:
     ends. `openshard remote create` (on a machine you trust) opens a hosted
     remote capture and prints a short-lived token scoped to it. Inside the
     environment, `openshard remote attach` connects to it; from then on the
-    Events OpenShard observes are streamed out in small batches while the
+    Events Openshard observes are streamed out in small batches while the
     agent works, so what left the environment before it was destroyed is
     kept. The token can write to that one capture and nothing else. See
     docs/remote-capture.md.
@@ -59,7 +59,7 @@ def _remote_setup_lines(agent: str, capture_url: str) -> list[str]:
             "  capture may not be available there. What remains observable is the branch/PR and its",
             "  CI: run `openshard verify --ci` against the resulting commit from a trusted machine.",
         ]
-    return common + ["  Install this agent's OpenShard hooks in the environment (`openshard capture install <agent>`)."]
+    return common + ["  Install this agent's Openshard hooks in the environment (`openshard capture install <agent>`)."]
 
 
 @remote_group.command("create")
@@ -128,7 +128,7 @@ def remote_attach(capture_url: str | None, token: str | None, as_json: bool) -> 
     """Attach this environment to a remote capture (run inside the cloud environment).
 
     Checks the token against the Platform and stores the attachment under
-    the OpenShard home (mode 0600), so hooks that fire later can use it even
+    the Openshard home (mode 0600), so hooks that fire later can use it even
     when the environment's secrets are only visible during setup. From then
     on captured Events are streamed to the capture as they happen.
     """
@@ -265,7 +265,7 @@ def remote_status(as_json: bool) -> None:
         if connection is not None:
             click.echo(f"Connected capture: {len(sessions)} session(s), {local['pending']} event(s) queued")
             click.echo(f"  credential: from {connection.source}"
-                       + (" (the proxy injects it; OpenShard cannot see whether it did)"
+                       + (" (the proxy injects it; Openshard cannot see whether it did)"
                           if connection.proxy_backed else ""))
             click.echo(f"  local:     {local['spooled'] or 0} captured, {local['sent'] or 0} sent")
             if not sessions:

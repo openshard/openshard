@@ -1,8 +1,8 @@
-"""Placebo OpenShard MCP server for the PR13 control arm.
+"""Placebo Openshard MCP server for the PR13 control arm.
 
 The control arm must see exactly the tool surface the treatment arm sees --
 the same server name, the same read-only tools, the same descriptions
-and input schemas -- while receiving *empty* OpenShard history. This
+and input schemas -- while receiving *empty* Openshard history. This
 server provides that surface and nothing else:
 
 * it never reads ``.openshard/`` or any other file,
@@ -36,7 +36,7 @@ except ImportError as exc:  # pragma: no cover - the benchmark preflight require
 # they are still identical.
 SERVER_NAME = "openshard"
 SERVER_INSTRUCTIONS = (
-    "Read-only access to this repository's local OpenShard engineering history "
+    "Read-only access to this repository's local Openshard engineering history "
     "(.openshard/runs.jsonl). Use recent_shards or search_history to find past "
     "tasks (Shards), then get_shard / get_receipt for details on one of them. "
     "Before starting a new coding task, call relevant_context(task) to get a "
@@ -61,10 +61,10 @@ def _unknown_shard(shard_id: str) -> ToolError:
 def no_match_text(task: str) -> str:
     """The exact text the production server returns when nothing matches."""
     stripped = task.strip()
-    header = f'Relevant OpenShard context for: "{stripped}"' if stripped else "Relevant OpenShard context"
+    header = f'Relevant Openshard context for: "{stripped}"' if stripped else "Relevant Openshard context"
     if not stripped:
-        return header + "\n\nNo task given — nothing to match against local OpenShard history.\n"
-    return header + "\n\nNo relevant prior OpenShard history found for this task.\n"
+        return header + "\n\nNo task given — nothing to match against local Openshard history.\n"
+    return header + "\n\nNo relevant prior Openshard history found for this task.\n"
 
 
 def build_server() -> MCPServer:
@@ -73,7 +73,7 @@ def build_server() -> MCPServer:
 
     @mcp.tool()
     def recent_shards(limit: int = DEFAULT_LIMIT, repo: str | None = None) -> list[dict[str, Any]]:
-        """List the most recent OpenShard Shards (tasks) in this repository's
+        """List the most recent Openshard Shards (tasks) in this repository's
         local history, newest first. Each result is a Shard identity summary
         (shard_id, created_at, task, agent, origin); use get_receipt for a
         given shard_id to see status, model, files changed, and verification
@@ -135,7 +135,7 @@ def build_server() -> MCPServer:
     def relevant_context(
         task: str, limit: int = DEFAULT_CONTEXT_LIMIT, repo: str | None = None
     ) -> dict[str, Any]:
-        """Get compact, deterministic OpenShard context relevant to a coding
+        """Get compact, deterministic Openshard context relevant to a coding
         task before starting it: ranked prior Shards whose task text, shard
         id, or agent overlaps ``task``, each with its status, verification
         result, non-Note findings, changed files, and — for retried Shards —

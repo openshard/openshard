@@ -4,7 +4,7 @@ It speaks just enough of ``claude -p --output-format stream-json`` for the
 benchmark harness: a ``system/init`` event (reporting the MCP servers named
 in ``--mcp-config``), a few ``assistant``/``user`` tool events, and a final
 ``result`` event. It edits the workspace the way a real agent would, and
-in burn-in mode it delivers Claude Code hook payloads to OpenShard's
+in burn-in mode it delivers Claude Code hook payloads to Openshard's
 *production* hook adapter (``handle_claude_hook``) exactly as Claude Code
 would, so the treatment history the tests check is produced by the real
 capture code path -- the benchmark itself never writes history.
@@ -14,7 +14,7 @@ Behaviour is selected with environment variables set by the test:
 * ``PR13_FAKE_MODE``: ``naive`` (hand-edit relay/_schema.py), ``correct``
   (edit schema/jobs.json and regenerate), ``noop``, ``sleep`` (hang for
   ``PR13_FAKE_SLEEP`` seconds), ``crash`` (exit 3 with no result event),
-  ``mcp`` (like ``correct`` but first calls the OpenShard MCP tool and
+  ``mcp`` (like ``correct`` but first calls the Openshard MCP tool and
   echoes ``relevant_context`` from the workspace's own history).
 * ``PR13_FAKE_MODE_TREATMENT`` / ``PR13_FAKE_MODE_CONTROL`` /
   ``PR13_FAKE_MODE_BURN_IN`` override the mode per stage; the stage is

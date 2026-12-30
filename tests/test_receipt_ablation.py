@@ -1,6 +1,6 @@
 """Receipt ablation: remove one capture dimension at a time and measure the evidence.
 
-Every case starts from one fully captured, OpenShard-verified baseline record and
+Every case starts from one fully captured, Openshard-verified baseline record and
 removes a single capture dimension (model, cost, tokens, verification checks, ...)
 or swaps the verification evidence for a weaker source. Each variant is measured
 on the four existing evidence surfaces, unchanged:
@@ -123,7 +123,7 @@ CASES: tuple[tuple[str, str, Callable[[dict], None]], ...] = (
     ("no_duration", "duration", _drop("duration_seconds")),
     ("no_timeline", "run timeline", _drop("run_timeline")),
     ("no_verification", "all verification evidence", _drop(*_VERIFICATION_KEYS)),
-    ("no_checks_ran", "verification checks (OpenShard ran none)", _no_checks_ran),
+    ("no_checks_ran", "verification checks (Openshard ran none)", _no_checks_ran),
     ("agent_reported_only", "observed verification -> agent's own claim", _agent_reported_only),
     ("legacy_booleans_only", "verification block; unmarked record keeps booleans", _drop("verification")),
     ("hook_booleans_only", "verification block; hook record keeps booleans", _hook_booleans_only),
@@ -337,7 +337,7 @@ def test_no_checks_ran_is_not_run_not_passed():
 
 
 def test_legacy_booleans_without_origin_are_marked_derived():
-    # Pre-v1 records with no capture/executor marker are read as native OpenShard
+    # Pre-v1 records with no capture/executor marker are read as native Openshard
     # runs; the derived flag is the only signal that no verification block existed.
     row = _row("legacy_booleans_only")
     assert row["verification_derived"] is True

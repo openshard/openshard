@@ -1,4 +1,4 @@
-"""Google Antigravity hook payload translation for OpenShard capture (0.4.7).
+"""Google Antigravity hook payload translation for Openshard capture (0.4.7).
 
 Antigravity (the agent-first IDE and its ``agy`` CLI) runs *command* hooks
 declared in a ``hooks.json`` file: each subscribed event runs a command
@@ -27,7 +27,7 @@ parse live Antigravity payloads (atuin, AgentNotch, emdash):
   (the first entry is the working directory), ``modelName`` ("The
   name/identifier of the model handling the invocation", e.g.
   ``gemini-3.6-flash-medium`` -- kept verbatim, never split into a
-  provider), ``transcriptPath`` and ``artifactDirectoryPath``. OpenShard
+  provider), ``transcriptPath`` and ``artifactDirectoryPath``. Openshard
   reads ``conversationId``, ``workspacePaths[0]``, ``modelName`` and
   ``transcriptPath`` -- a locator only, validated as this conversation's own
   ``transcript.jsonl`` and read at fold time on this machine for steering
@@ -124,7 +124,7 @@ from openshard.adapters.claude_hooks import (
     _str_or_none,
 )
 
-# Antigravity-side event names OpenShard subscribes to -> the neutral event
+# Antigravity-side event names Openshard subscribes to -> the neutral event
 # each becomes (``PostToolUse`` / ``Stop`` are refined by their payload).
 ANTIGRAVITY_EVENT_MAP: dict[str, str] = {
     "PreInvocation": EVENT_MODEL_INVOCATION,
@@ -206,7 +206,7 @@ def extract_antigravity_payload(
 ) -> HookPayload | None:
     """Pick the supported fields out of a decoded Antigravity hook document.
 
-    Returns ``None`` for an event OpenShard does not subscribe to. Unknown
+    Returns ``None`` for an event Openshard does not subscribe to. Unknown
     keys are ignored and malformed shapes under-report (a tool record with
     no path or command), never raise.
     """

@@ -80,7 +80,7 @@ class TestDoctorHuman(unittest.TestCase):
             with _runner().isolated_filesystem():
                 result = _runner().invoke(cli, ["doctor"])
                 self.assertEqual(result.exit_code, 0, result.output)
-                self.assertIn("OpenShard Doctor", result.output)
+                self.assertIn("Openshard Doctor", result.output)
                 self.assertNotIn("sk-leak-me", result.output)
 
 

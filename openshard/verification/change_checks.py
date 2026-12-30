@@ -25,7 +25,7 @@ anything and never reads file contents beyond manifests.
 Unattended runs (``trusted_definitions=False``) do not execute a check whose
 own definition the change rewrote: a ``package.json`` script whose text differs
 between the base and the verified commit is planned ``needs_approval``, so an
-agent cannot change ``"test"`` to something else and have OpenShard run it
+agent cannot change ``"test"`` to something else and have Openshard run it
 unasked. A person can still run it with ``openshard verify --approve``.
 """
 

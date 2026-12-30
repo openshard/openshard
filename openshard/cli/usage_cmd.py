@@ -278,7 +278,7 @@ def reconcile_codex_app_server(
 ) -> None:
     """Attach exact Codex App Server thread token counters to the same Receipt.
 
-    The notification's threadId must exactly equal the session id OpenShard
+    The notification's threadId must exactly equal the session id Openshard
     observed through Codex hooks. Regular ChatGPT chats are never inferred to
     be Codex threads. Dollars, when derivable, are dated list-rate estimates,
     not ChatGPT subscription charges or an invoice.

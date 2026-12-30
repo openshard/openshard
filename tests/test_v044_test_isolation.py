@@ -2,7 +2,7 @@
 
 Every capture-related code path that falls back to ``DEFAULT_PORT`` must see
 the isolated per-test value from ``conftest``, never the real 47811, so a
-live OpenShard service on the developer's machine cannot change a test's
+live Openshard service on the developer's machine cannot change a test's
 outcome (or be stopped by one).
 """
 

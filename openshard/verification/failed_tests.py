@@ -1,4 +1,4 @@
-"""Failing test identifiers from verifier output that OpenShard itself ran.
+"""Failing test identifiers from verifier output that Openshard itself ran.
 
 Only structured identifiers are kept, never output text: a pytest node id
 (``tests/test_layout.py::test_mobile``, class-qualified ids included) or a

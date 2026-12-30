@@ -23,7 +23,7 @@ from openshard.cli.telemetry_cmd import _telemetry_status
 )
 @_telemetry_command("doctor")
 def doctor(as_json: bool, repo_path: Path | None) -> None:
-    """Diagnose OpenShard configuration and setup state, including Claude Code integration."""
+    """Diagnose Openshard configuration and setup state, including Claude Code integration."""
     from openshard.adapters.claude_mcp_install import find_repo_root
     from openshard.adapters.claude_setup import HISTORY_RELPATH, detect_claude_integration
     from openshard.adapters.claude_setup import history_writable as check_history_writable
@@ -44,7 +44,7 @@ def doctor(as_json: bool, repo_path: Path | None) -> None:
     claude_dict["hook_health"] = hook_health = _hook_health.check_claude_hooks(root)
     state["claude_code"] = claude_dict
     # PR12: Codex / OpenCode are reported independently -- none of the
-    # three agents is required for OpenShard to be "ready"; each is ready
+    # three agents is required for Openshard to be "ready"; each is ready
     # on its own terms and all share one capture service.
     service_running = bool(claude_status.capture_service.get("running"))
     # A service that is not this installation's (see service_status) is not
@@ -63,7 +63,7 @@ def doctor(as_json: bool, repo_path: Path | None) -> None:
         click.echo(json.dumps(state, indent=2))
         return
 
-    click.echo("\nOpenShard Doctor\n")
+    click.echo("\nOpenshard Doctor\n")
     click.echo(f"  version:      {state['openshard_version']}")
     click.echo(f"  config found: {'yes' if state['config_found'] else 'no'}")
     click.echo(f"  config path:  {state['config_path_display'] or '-'}")

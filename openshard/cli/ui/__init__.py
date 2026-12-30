@@ -1,1 +1,1 @@
-"""Terminal UI helpers for OpenShard."""
+"""Terminal UI helpers for Openshard."""

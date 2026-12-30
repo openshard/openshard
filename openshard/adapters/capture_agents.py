@@ -1,4 +1,4 @@
-"""Identity of the coding agents whose sessions OpenShard captures (PR12).
+"""Identity of the coding agents whose sessions Openshard captures (PR12).
 
 One small, static table -- not a framework. ``adapters/claude_hooks.py``
 folds a session into a ``runs.jsonl`` record through exactly one code path
@@ -10,7 +10,7 @@ Canonical identity rules (see ``history/shard.py``):
 
 * ``executor`` is what ``derive_shard_identity`` keys on: every value here
   is in ``_EXTERNAL_ADAPTER_EXECUTORS``, so a captured session is always
-  ``external_observed`` / ``partial`` -- never OpenShard-controlled.
+  ``external_observed`` / ``partial`` -- never Openshard-controlled.
 * ``import_source`` is the canonical Event ``actor``; ``event_source`` is
   the Event ``source`` (mechanical bookkeeping, never a truth claim).
 * ``vendor`` is a fact about the *agent product*, not the model provider:
@@ -103,7 +103,7 @@ CLAUDE_CODE_PROFILE = AgentProfile(
         "Model and cost (Claude Code's own estimate) are read from Claude Code's status line "
         "when one is configured (see `openshard mcp install claude`); token counts are summed from the API usage "
         "Claude Code records in its session transcript. Otherwise they stay Unknown/Not recorded. "
-        "OpenShard does not run checks for this capture path: any check outcome here is the "
+        "Openshard does not run checks for this capture path: any check outcome here is the "
         "agent's own report (agent_reported) until `openshard verify` re-runs it."
     ),
 )
@@ -128,7 +128,7 @@ CODEX_PROFILE = AgentProfile(
         "The model slug is the one Codex reports in its hook payloads. When the runtime transcript "
         "is readable, Openshard records its cumulative token counter as vendor telemetry and may "
         "derive a dated list-rate cost estimate for a single known model; otherwise usage stays Not recorded. "
-        "OpenShard does not run checks for this capture path: any check outcome here is the "
+        "Openshard does not run checks for this capture path: any check outcome here is the "
         "agent's own report (agent_reported) until `openshard verify` re-runs it."
     ),
 )
@@ -148,11 +148,11 @@ OPENCODE_PROFILE = AgentProfile(
     usage_provenance="agent_reported",
     task_placeholder="OpenCode session (task not captured)",
     import_note=(
-        "Captured automatically from the OpenShard OpenCode plugin. "
+        "Captured automatically from the Openshard OpenCode plugin. "
         "Tool/file facts are as reported by OpenCode; files are inferred from git diff. "
         "Provider/model identity and cost/token counts are the values OpenCode reports "
         "on its own assistant messages, recorded only when present. "
-        "OpenShard does not run checks for this capture path: any check outcome here is the "
+        "Openshard does not run checks for this capture path: any check outcome here is the "
         "agent's own report (agent_reported) until `openshard verify` re-runs it."
     ),
 )
@@ -178,7 +178,7 @@ CURSOR_PROFILE = AgentProfile(
         "The model name is the one the app reports in its hook payloads; cost and token "
         "counts are not exposed by its hooks and stay Not recorded until later "
         "usage is reconciled onto the same Receipt. "
-        "OpenShard does not run checks for this capture path: any check outcome here is the "
+        "Openshard does not run checks for this capture path: any check outcome here is the "
         "agent's own report (agent_reported) until `openshard verify` re-runs it."
     ),
 )
@@ -203,7 +203,7 @@ ANTIGRAVITY_PROFILE = AgentProfile(
         "Tool/file facts are as reported by Antigravity; files are inferred from git diff. "
         "The model is the name Antigravity reports on each hook; the task prompt, cost and "
         "token counts are not exposed to hooks and stay Not recorded. "
-        "OpenShard does not run checks for this capture path: any check outcome here is the "
+        "Openshard does not run checks for this capture path: any check outcome here is the "
         "agent's own report (agent_reported) until `openshard verify` re-runs it."
     ),
 )
@@ -228,7 +228,7 @@ GROK_BUILD_PROFILE = AgentProfile(
         "Grok Build's hook payloads name no model or token counts; those are read from the usage file "
         "Grok Build keeps for the session on this machine, and stay Not recorded when it cannot be read. "
         "The task is the prompt Grok Build delivers on its UserPromptSubmit hook. "
-        "OpenShard does not run checks for this capture path: any check outcome here is the "
+        "Openshard does not run checks for this capture path: any check outcome here is the "
         "agent's own report (agent_reported) until `openshard verify` re-runs it."
     ),
 )
@@ -253,14 +253,14 @@ HERMES_PROFILE = AgentProfile(
         "The model and provider are the ones Hermes reports on its own hooks, and token "
         "counts are the usage Hermes reports per provider request; Hermes reports no cost, "
         "so cost stays Not recorded. "
-        "OpenShard does not run checks for this capture path: any check outcome here is the "
+        "Openshard does not run checks for this capture path: any check outcome here is the "
         "agent's own report (agent_reported) until `openshard verify` re-runs it."
     ),
     opt_in_repo=True,
 )
 
 _OWN_REPORT = (
-    "OpenShard does not run checks for this capture path: any check outcome here is the "
+    "Openshard does not run checks for this capture path: any check outcome here is the "
     "agent's own report (agent_reported) until `openshard verify` re-runs it."
 )
 

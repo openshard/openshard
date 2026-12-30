@@ -32,7 +32,7 @@ from openshard.history.event import (
 
 EVIDENCE_ESTIMATED = "estimated"
 # The only evidence levels a historical fact may carry. ``directly_observed``
-# is deliberately absent: OpenShard never observed an imported session live.
+# is deliberately absent: Openshard never observed an imported session live.
 FACT_EVIDENCE: frozenset[str] = frozenset(
     {
         EVIDENCE_IMPORTED_TRANSCRIPT,

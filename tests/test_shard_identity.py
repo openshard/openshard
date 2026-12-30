@@ -53,7 +53,7 @@ def _routed_but_unlabeled_entry() -> dict:
 
 
 def _truly_ambiguous_entry() -> dict:
-    """No positive signal OpenShard produced this record at all."""
+    """No positive signal Openshard produced this record at all."""
     return {
         "task": "unknown provenance",
         "timestamp": "2026-04-13T06:24:08Z",
@@ -220,7 +220,7 @@ class TestRendererShowsHonestCapture(unittest.TestCase):
         rendered = render_compact_shard_receipt(receipt)
         self.assertIn("Capture", rendered)
         self.assertIn("partial", rendered)
-        self.assertIn("OpenShard did not execute or verify this run", rendered)
+        self.assertIn("Openshard did not execute or verify this run", rendered)
 
     def test_full_receipt_shows_capture_line_for_external_observed(self):
         receipt = build_shard_receipt(_claude_code_wrap_entry())

@@ -30,7 +30,7 @@ def verification_status_from_receipt(receipt: ShardReceipt) -> str:
     This is the ``effective_status`` of ``history.verification_truth``: the
     latest ``openshard verify`` re-run carried on the receipt wins, an
     observed outcome is reported as-is, and an agent-reported *pass* is
-    ``unknown`` (recorded, but not something OpenShard verified). Every
+    ``unknown`` (recorded, but not something Openshard verified). Every
     consumer of the flat token -- proof contract, trust score, CI policy
     check, completeness, quality summary -- therefore agrees.
     """

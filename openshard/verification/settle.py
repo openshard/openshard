@@ -15,7 +15,7 @@ A turn whose Receipt names its resulting commit is verified on commit
 (``auto.schedule_commit_verify``, unchanged); it clears the pending working-tree
 run, which that commit supersedes. Never re-run the same thing twice: a
 pending Receipt starts at most one settle run, and a clean checkout whose HEAD
-already has an OpenShard re-run on record is not run again.
+already has an Openshard re-run on record is not run again.
 
 Due checks run from the capture service's sync timer and after any later
 sealed turn or session end in the repository (inline hooks). Never raises.
@@ -208,7 +208,7 @@ def _start(repo_root: Path, pending: dict, spawner: Any) -> bool:
 
 
 def _head_attested(repo_root: Path, head: str | None) -> bool:
-    """An OpenShard re-run bound to exactly *head* (a clean checkout) is already recorded."""
+    """An Openshard re-run bound to exactly *head* (a clean checkout) is already recorded."""
     from openshard.verification.post_session import KIND_POST_SESSION, load_attestations
 
     if not head:

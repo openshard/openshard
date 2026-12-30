@@ -265,7 +265,7 @@ def run_onboarding_flow() -> None:
         return app.skipped
 
     # Screen 1
-    val = _run_select("Who is using OpenShard?", USER_TYPE_CHOICES)
+    val = _run_select("Who is using Openshard?", USER_TYPE_CHOICES)
     if val is not None:
         result["user_type"] = val
     if result["skipped"]:
@@ -273,14 +273,14 @@ def run_onboarding_flow() -> None:
         return
 
     # Screen 2
-    val = _run_select("How do you want to use OpenShard?", EXECUTOR_CHOICES)
+    val = _run_select("How do you want to use Openshard?", EXECUTOR_CHOICES)
     if val is not None:
         result["executor"] = val
     if result["skipped"]:
         _write_onboarding_config(result)
         return
 
-    # Screen 3 — local-first notice (also the "Help improve OpenShard" notice:
+    # Screen 3 — local-first notice (also the "Help improve Openshard" notice:
     # seeing it and continuing turns an undecided consent on; skipping does not)
     if _run_info(LOCAL_FIRST_NOTICE, footer="Enter finish setup   Esc skip"):
         _write_onboarding_config(result)

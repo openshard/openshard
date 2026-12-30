@@ -759,7 +759,7 @@ class TestCli:
         assert result.exit_code == 0, result.output
         data = json.loads(result.output)
         # Codex alone is a complete integration: a missing Claude Code CLI is
-        # reported as a skipped agent, never as an OpenShard readiness failure.
+        # reported as a skipped agent, never as an Openshard readiness failure.
         assert data["readiness"] == "ready"
         assert any("Claude Code CLI not found" in s for s in data["next_steps"])
         assert data["agents"]["codex"]["status"] == "installed"
@@ -840,7 +840,7 @@ class TestCommitVerification:
     """Live E2E shape: a delegated Codex session committed (8042ff9); its commit must be re-verified.
 
     Codex ran its tests inside an MCP tool, so no check is observable from its
-    hooks; verifying the commit is the only OpenShard-observed outcome.
+    hooks; verifying the commit is the only Openshard-observed outcome.
     """
 
     @pytest.fixture

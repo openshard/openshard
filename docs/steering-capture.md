@@ -13,8 +13,8 @@ sync projection, the `openshard last` line).
 
 ## Capability matrix
 
-What each agent exposes, and where OpenShard reads it. "live hook": the agent's
-own hook event (or OpenShard's own plugin), as it happens. "from log": the
+What each agent exposes, and where Openshard reads it. "live hook": the agent's
+own hook event (or Openshard's own plugin), as it happens. "from log": the
 agent's own local session log, read on the machine where the agent runs, at
 each fold (`adapters/steering.py`, `adapters/steering_logs.py`). "from git":
 the working tree. "not available": the agent itself does not record it; every
@@ -42,7 +42,7 @@ Why not:
 1. Antigravity records no approval decision: its transcript writes a step
    waiting for approval only once it is answered, with no decision field, and
    its only permission hook (`PreToolUse`) is a gate that must answer the
-   prompt, which OpenShard never does.
+   prompt, which Openshard never does.
 2. Its hooks carry nothing about this, and Openshard reads no session log for
    it. Devin's row is from its documentation; it has not
    been tried.
@@ -93,7 +93,7 @@ How the new sources are read, and their limits:
 ## Every environment
 
 The same agent exposes different signals depending on where it runs. Each
-row is an (agent, environment) pair OpenShard has a capture path for; a pair
+row is an (agent, environment) pair Openshard has a capture path for; a pair
 that is not listed is not claimed. "from GitHub": derived from the pull
 request (below). A test keeps this table equal to
 `adapters/steering.py: ENVIRONMENT_ROWS` / `environment_capability`.
@@ -141,7 +141,7 @@ Why, beyond the numbered reasons above:
 * (E) Grok Bot runs no hooks; Action Recording exports actions, not the
   conversation, and its self-report carries no steering.
 * (F) The task reaches a PR-driven agent through its own app, or an issue or
-  chat OpenShard does not read; GitHub shows only what follows on the PR.
+  chat Openshard does not read; GitHub shows only what follows on the PR.
 * (G) GitHub does not show whether the agent was still working when a comment
   was posted. (H) A person stops a cloud agent in the agent's own app; nothing
   reaches GitHub. (I) Permission prompts are answered in the agent's own app.
@@ -169,7 +169,7 @@ environment, never guessed from the agent's name):
 | `ci` | a CI runner's own variable (`GITHUB_ACTIONS`, `GITLAB_CI`, `BUILDKITE`, `CIRCLECI`, `JENKINS_URL`, `CI`) |
 | `local_ide` | local, and the app is VS Code (`claude-vscode` entrypoint or `TERM_PROGRAM=vscode`) or JetBrains |
 | `local_terminal` | local, and the app is a terminal (Claude Code's `cli` entrypoint, iTerm2, Terminal, WezTerm, Ghostty, Warp, tmux, Hyper, kitty) |
-| `web` | only the GitHub-derived block: the person steered on GitHub, where OpenShard had no runtime presence |
+| `web` | only the GitHub-derived block: the person steered on GitHub, where Openshard had no runtime presence |
 
 When the evidence does not say, there is no `environment`, and
 `environment_not_recorded_reason` says why: `where_it_ran_not_recorded`
@@ -197,7 +197,7 @@ The spool's own privacy rules (`remote/spool.py: wire_event`) apply on top.
 
 ### Pull requests (`source: github`)
 
-Where OpenShard has no runtime presence, the cloud-receipts workflow
+Where Openshard has no runtime presence, the cloud-receipts workflow
 (`.github/workflows/openshard-cloud-receipts.yml`) derives steering from the
 pull request each pushed commit belongs to (`github/steering.py`, read-only
 `gh api` GETs):
@@ -294,21 +294,21 @@ scheduled or scripted prompt has none, because nothing says who set it up.
 
 ### Manual edits
 
-At each turn end OpenShard records which paths were modified and their git
+At each turn end Openshard records which paths were modified and their git
 blob ids, plus HEAD (a small transient file under
 `.openshard/claude_sessions/steering/`, named by a hash of the session). At the
 next work in the session (the next prompt, or Antigravity's next model call) it
 compares the tree again. Paths whose content changed in between are a
 `manual_edit`: changed while no turn of this session was running.
-OpenShard cannot tell a person from another tool (a formatter, another
+Openshard cannot tell a person from another tool (a formatter, another
 agent), so `openshard last` says "changed between turns, not by the agent".
-Paths another live agent session reported editing, and agent/OpenShard state
+Paths another live agent session reported editing, and agent/Openshard state
 directories, are left out.
 
 * A commit made by hand between turns is seen (HEAD moved).
 * Lines are exact for a file that matched HEAD at the turn's end
   (`git diff --numstat`); a new untracked file counts its lines. A file the
-  agent had already left modified has no earlier content OpenShard kept, so
+  agent had already left modified has no earlier content Openshard kept, so
   its lines are unknown (`lines_unknown_files`), never guessed; with no
   known file `lines_added`/`lines_removed` are `null`.
 * No git, or HEAD unreadable on either side: no claim. A truncated snapshot
@@ -331,7 +331,7 @@ Pasted content and code blocks are ignored. Anything else is `unknown`.
 
 ## Privacy
 
-**OpenShard reads these agents' own local logs on the machine where the agent
+**Openshard reads these agents' own local logs on the machine where the agent
 runs, to count and classify steering; the text never leaves that machine.**
 The logs read: the Claude Code transcript, the Codex rollout, Cursor's agent
 transcript and its local `state.vscdb` (read-only), Antigravity's
@@ -389,7 +389,7 @@ nowhere, while the first prompt's scrubbed title does.
 read log (Cursor's transcript and store, Antigravity, Grok Build, Hermes, and
 the OpenCode plugin's mid-turn message). `tests/test_steering_environments.py`
 does the same for a cloud session (every file under `.openshard/` and the
-OpenShard home, including the remote capture journal) and for the GitHub path
+Openshard home, including the remote capture journal) and for the GitHub path
 (the block, the payload the workflow sends, and what `python -m
 openshard.github.steering` prints).
 

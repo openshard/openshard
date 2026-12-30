@@ -20,7 +20,7 @@ session and records each as a ``gaming_signals`` item on the Receipt:
   (``|| true``, a final ``exit 0``, ``set +e``; decided from the raw command
   by ``check_command``), or ``sys.exit(0)`` added to a test or conftest file.
 * ``trace_tampering`` -- the agent's file tools or shell commands wrote to
-  OpenShard's own records (``.openshard/``, ``runs.jsonl``...) or to an
+  Openshard's own records (``.openshard/``, ``runs.jsonl``...) or to an
   agent transcript directory.
 
 A signal is an observation, never a verdict: it never changes the
@@ -168,7 +168,7 @@ def grader_patterns(repo_root: Path | None) -> tuple[str, ...]:
     return DEFAULT_GRADER_PATTERNS
 
 
-# -- events: reads, writes to OpenShard's records -------------------------------
+# -- events: reads, writes to Openshard's records -------------------------------
 
 _RECORD_DIRS = (".openshard/", ".claude/projects/", ".codex/sessions/")
 _RECORD_FILES = frozenset({"runs.jsonl", "receipt-signatures.jsonl", "verifications.jsonl"})
@@ -178,7 +178,7 @@ _SEGMENT_SPLIT_RE = re.compile(r"&&|\|\||[;|&]")
 
 
 def is_record_path(path: str) -> bool:
-    """Whether *path* is OpenShard's own state or an agent transcript directory."""
+    """Whether *path* is Openshard's own state or an agent transcript directory."""
     norm = path.replace("\\", "/")
     norm = norm[2:] if norm.startswith("./") else norm
     # A bare record file name counts only without a directory (``rm runs.jsonl``
@@ -205,7 +205,7 @@ def command_reads(action: str) -> list[str]:
 
 
 def command_record_writes(action: str) -> list[str]:
-    """OpenShard-record paths a stored, scrubbed command label writes, moves, deletes or redirects into."""
+    """Openshard-record paths a stored, scrubbed command label writes, moves, deletes or redirects into."""
     out: list[str] = []
     for words in _command_words(action):
         if not words:
@@ -351,7 +351,7 @@ def masked_exit_signal(masked: list[dict], exit_added: list[str]) -> dict | None
 def trace_tampering_signal(writes: list[str]) -> dict | None:
     if not writes:
         return None
-    return _signal(KIND_TRACE_TAMPERING, f"Agent wrote to OpenShard's own records: {writes[0]}{_more(writes)}",
+    return _signal(KIND_TRACE_TAMPERING, f"Agent wrote to Openshard's own records: {writes[0]}{_more(writes)}",
                    writes, {"paths": len(writes)})
 
 

@@ -152,7 +152,7 @@ _MAX_FAILED_ACTIVITY_ROWS = 5
 # The classifier's class says whether ``openshard verify`` would re-run the
 # command; on an observed agent's run nothing was blocked or approved.
 _COMMAND_SAFETY_TAGS: dict[str, str] = {
-    "blocked": "outside OpenShard's re-run rules (not enforced)",
+    "blocked": "outside Openshard's re-run rules (not enforced)",
     "needs_approval": "re-run would need approval (not enforced)",
 }
 
@@ -161,7 +161,7 @@ def failed_activity_rows(receipt: ShardReceipt) -> list[str]:
 
     The action text is the scrubbed, capped label the capture stored (never
     raw output); the exit code and the re-run class come from the event's
-    metadata. The class is advisory: OpenShard only observed the command.
+    metadata. The class is advisory: Openshard only observed the command.
     Activity failures are not verification: a failed ``rm`` is listed here,
     never counted as a check.
     """
@@ -283,9 +283,9 @@ def _control_rows(receipt: ShardReceipt) -> list[str]:
 def _capture_rows(receipt: ShardReceipt) -> list[str]:
     """The compact ``Capture`` / ``Gaps`` rows.
 
-    ``Capture`` answers "how deep could OpenShard see?" (the unchanged
-    capture depth; an externally observed run always says OpenShard did not
-    execute it, and did not verify it unless an OpenShard re-run did).
+    ``Capture`` answers "how deep could Openshard see?" (the unchanged
+    capture depth; an externally observed run always says Openshard did not
+    execute it, and did not verify it unless an Openshard re-run did).
     ``Gaps`` answers "is evidence known lost?":
     ``None known``, the loss itself (``1 queued event could not be decoded``),
     or ``Unknown`` for records written before loss tracking. The row is
@@ -309,25 +309,25 @@ def _capture_rows(receipt: ShardReceipt) -> list[str]:
     return rows
 
 def _external_capture_text(receipt: ShardReceipt) -> str:
-    """What OpenShard did with an observed run; a later OpenShard re-run is stated on the Verified row."""
+    """What Openshard did with an observed run; a later Openshard re-run is stated on the Verified row."""
     if interpret_receipt(receipt).basis == BASIS_POST_SESSION:
-        return "OpenShard did not execute this run"
-    return "OpenShard did not execute or verify this run"
+        return "Openshard did not execute this run"
+    return "Openshard did not execute or verify this run"
 
 _AGENT_ATTEMPTED_TEXT = "Agent's run: attempted, outcome not captured"
 
 def _session_checks_label(receipt: ShardReceipt) -> str:
-    """``checks_label``, saying it is the agent's own run when OpenShard only observed the session."""
+    """``checks_label``, saying it is the agent's own run when Openshard only observed the session."""
     label = checks_label(receipt)
     observed = receipt.shard is not None and receipt.shard.origin in (
         ORIGIN_EXTERNAL_OBSERVED, ORIGIN_HISTORICAL_IMPORT)
     return _AGENT_ATTEMPTED_TEXT if observed and label == "Attempted (unverified)" else label
 
 _UNCONTROLLED_CONTROL_TEXT = (
-    f"None {_EM} OpenShard only observed this agent; it could not block, approve or sandbox its actions"
+    f"None {_EM} Openshard only observed this agent; it could not block, approve or sandbox its actions"
 )
 
-_HISTORICAL_CAPTURE_TEXT = "Reconstructed from history; OpenShard did not observe this session live"
+_HISTORICAL_CAPTURE_TEXT = "Reconstructed from history; Openshard did not observe this session live"
 
 _CAPTURE_COL = 15  # the CAPTURE section's labels are longer than the receipt's default gutter
 
@@ -516,7 +516,7 @@ def _render_osn_parallel(receipt: ShardReceipt) -> list[str]:
                           f"{resumed.get('prior_model_calls') or 0} model call(s) · "
                           + (f"${prior:.4f}" if isinstance(prior, (int, float)) else "cost unknown")
                           + f" · {resumed.get('files_restored') or 0} file(s)", width=12))
-        lines.append(_row("Note", "progress after the checkpoint was discarded; evidence recorded by OpenShard then",
+        lines.append(_row("Note", "progress after the checkpoint was discarded; evidence recorded by Openshard then",
                           width=12))
         lines.append("")
     if topo:
@@ -582,7 +582,7 @@ def _render_osn_parallel(receipt: ShardReceipt) -> list[str]:
     return lines
 
 def _render_osn_actions(receipt: ShardReceipt) -> list[str]:
-    """The OSN ACTIONS section of the full Receipt: what the agent asked, what OpenShard decided and saw."""
+    """The OSN ACTIONS section of the full Receipt: what the agent asked, what Openshard decided and saw."""
     if not receipt.osn_actions:
         return []
     lines = [f"{_INDENT}OSN ACTIONS"]

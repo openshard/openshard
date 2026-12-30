@@ -1,4 +1,4 @@
-"""Hermes Agent hook installation for OpenShard auto-capture (0.4.7).
+"""Hermes Agent hook installation for Openshard auto-capture (0.4.7).
 
 Hermes Agent reads its shell hooks from **one user-global file**,
 ``<hermes home>/config.yaml`` (there is no project-level hook file), and runs
@@ -6,7 +6,7 @@ a shell hook only once the ``(event, command)`` pair is in its allowlist,
 ``<hermes home>/shell-hooks-allowlist.json``. So unlike the repo-local
 integrations this installer edits two files under the user's Hermes home:
 
-* ``config.yaml`` -- adds OpenShard's entries under the top-level ``hooks:``
+* ``config.yaml`` -- adds Openshard's entries under the top-level ``hooks:``
   mapping::
 
       hooks:
@@ -36,7 +36,7 @@ lives in its own home, so install once per profile with ``HERMES_HOME`` set.
 Install is idempotent (an unchanged file is left byte-for-byte alone), never
 writes a file it cannot parse, refuses a ``hooks`` value of an unexpected
 shape, verifies its own output before keeping it, and never raises from the
-public functions. Uninstall removes only OpenShard's own entries.
+public functions. Uninstall removes only Openshard's own entries.
 """
 
 from __future__ import annotations
@@ -86,7 +86,7 @@ def allowlist_path(home: Path | None = None) -> Path:
 
 
 def is_openshard_hermes_hook(entry: object) -> bool:
-    """True for a hook entry that is OpenShard's Hermes command."""
+    """True for a hook entry that is Openshard's Hermes command."""
     if not isinstance(entry, dict):
         return False
     command = entry.get("command")
@@ -132,11 +132,11 @@ def _parse_config(text: str, path: Path) -> tuple[dict | None, str | None]:
     try:
         data = yaml.safe_load(text)
     except yaml.YAMLError:
-        return None, f"{path}: not valid YAML; OpenShard will not modify it."
+        return None, f"{path}: not valid YAML; Openshard will not modify it."
     if data is None:
         return {}, None
     if not isinstance(data, dict):
-        return None, f"{path}: top level is not a mapping; OpenShard will not modify it."
+        return None, f"{path}: top level is not a mapping; Openshard will not modify it."
     return data, None
 
 
@@ -150,11 +150,11 @@ def load_hermes_config(home: Path | None = None) -> tuple[dict | None, str | Non
 
 
 def merge_hermes_hooks(config: dict) -> tuple[dict, dict[str, str]]:
-    """Return ``(new_config, changes)`` with OpenShard's hooks set.
+    """Return ``(new_config, changes)`` with Openshard's hooks set.
 
     ``changes`` maps each event to ``"added"`` / ``"updated"`` / ``"unchanged"``.
     The input is never mutated. Raises ``ValueError`` when ``hooks`` (or one
-    of its event lists) has a shape OpenShard cannot merge into safely.
+    of its event lists) has a shape Openshard cannot merge into safely.
     """
     new_config = copy.deepcopy(config)
     hooks = new_config.get("hooks")
@@ -183,9 +183,9 @@ def merge_hermes_hooks(config: dict) -> tuple[dict, dict[str, str]]:
 
 
 def remove_hermes_hooks(config: dict) -> tuple[dict, dict[str, str]]:
-    """Return ``(new_config, changes)`` without OpenShard's hooks.
+    """Return ``(new_config, changes)`` without Openshard's hooks.
 
-    Only OpenShard's own entries are removed; an event left with no entries is
+    Only Openshard's own entries are removed; an event left with no entries is
     dropped, and ``hooks`` itself only if it ends up empty. The input is never
     mutated. Events that hold none of ours read ``"absent"``.
     """
@@ -211,7 +211,7 @@ def remove_hermes_hooks(config: dict) -> tuple[dict, dict[str, str]]:
 
 
 def installed_hermes_events(config: object) -> list[str]:
-    """Events (of ``HOOK_EVENTS``) that already carry OpenShard's hook in *config*."""
+    """Events (of ``HOOK_EVENTS``) that already carry Openshard's hook in *config*."""
     if not isinstance(config, dict) or not isinstance(config.get("hooks"), dict):
         return []
     hooks = config["hooks"]
@@ -233,7 +233,7 @@ def _dump_config(config: dict) -> str:
 
 
 def _strip_managed_block(text: str) -> str | None:
-    """*text* without OpenShard's marker-delimited block, or None when there is none."""
+    """*text* without Openshard's marker-delimited block, or None when there is none."""
     lines = text.splitlines(keepends=True)
     begin = next((i for i, ln in enumerate(lines) if ln.strip() == BLOCK_BEGIN), None)
     if begin is None:
@@ -261,15 +261,15 @@ def load_allowlist(home: Path | None = None) -> tuple[dict | None, str | None]:
     try:
         data = json.loads(text)
     except ValueError:
-        return None, f"{path}: not valid JSON; OpenShard will not modify it."
+        return None, f"{path}: not valid JSON; Openshard will not modify it."
     if not isinstance(data, dict) or not isinstance(data.get("approvals", []), list):
-        return None, f"{path}: unexpected shape; OpenShard will not modify it."
+        return None, f"{path}: unexpected shape; Openshard will not modify it."
     data.setdefault("approvals", [])
     return data, None
 
 
 def approved_hermes_events(allowlist: object) -> list[str]:
-    """Events (of ``HOOK_EVENTS``) whose OpenShard command Hermes has approved."""
+    """Events (of ``HOOK_EVENTS``) whose Openshard command Hermes has approved."""
     if not isinstance(allowlist, dict) or not isinstance(allowlist.get("approvals"), list):
         return []
     approved = {
@@ -316,7 +316,7 @@ def _error(message: str, path: Path | None = None) -> ClaudeHooksInstallResult:
 
 
 def install_hermes_hooks(*, home: Path | None = None) -> ClaudeHooksInstallResult:
-    """Add OpenShard's hooks to Hermes' ``config.yaml`` and allowlist them. Never raises."""
+    """Add Openshard's hooks to Hermes' ``config.yaml`` and allowlist them. Never raises."""
     try:
         home = home if home is not None else hermes_home()
         path = config_path(home)
@@ -333,7 +333,7 @@ def install_hermes_hooks(*, home: Path | None = None) -> ClaudeHooksInstallResul
         try:
             merged, changes = merge_hermes_hooks(config)
         except ValueError as exc:
-            return _error(f"{path}: {exc}; OpenShard will not modify it.", path)
+            return _error(f"{path}: {exc}; Openshard will not modify it.", path)
 
         warnings: list[str] = []
         config_changed = merged != config
@@ -377,7 +377,7 @@ def install_hermes_hooks(*, home: Path | None = None) -> ClaudeHooksInstallResul
 
 
 def uninstall_hermes_hooks(*, home: Path | None = None) -> ClaudeHooksInstallResult:
-    """Remove OpenShard's hooks and allowlist entries from Hermes' home. Never raises."""
+    """Remove Openshard's hooks and allowlist entries from Hermes' home. Never raises."""
     try:
         home = home if home is not None else hermes_home()
         path = config_path(home)
@@ -395,7 +395,7 @@ def uninstall_hermes_hooks(*, home: Path | None = None) -> ClaudeHooksInstallRes
         stripped = _strip_managed_block(text)
         new_config, changes = remove_hermes_hooks(config)
         if stripped is not None and _parse_config(stripped, path)[0] == new_config:
-            _write_text(path, stripped)  # OpenShard's own block: remove exactly it
+            _write_text(path, stripped)  # Openshard's own block: remove exactly it
             config_changed = True
         elif new_config != config:
             _backup_once(path, text)
@@ -412,7 +412,7 @@ def uninstall_hermes_hooks(*, home: Path | None = None) -> ClaudeHooksInstallRes
         if not config_changed and not allow_changed:
             return ClaudeHooksInstallResult(
                 status="not_installed", settings_path=path, events=changes,
-                message="No OpenShard Hermes hooks were configured.",
+                message="No Openshard Hermes hooks were configured.",
             )
         return ClaudeHooksInstallResult(
             status="removed", settings_path=path, events=changes,

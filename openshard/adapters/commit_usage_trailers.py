@@ -17,7 +17,7 @@ file paths named in the command. Only that transcript is counted: other
 agents' work is theirs to claim.
 
 Usage is attributed once. A locked state file per session under the
-OpenShard home (``usage-trailers/<session>.json``, shared by every agent,
+Openshard home (``usage-trailers/<session>.json``, shared by every agent,
 worktree and repository) keeps the message ids already claimed. The ids of the latest call stay *pending* until ``HEAD`` moves in
 the repository they were printed for: a commit that never landed releases
 them, a landed one makes them permanent.

@@ -1,6 +1,6 @@
-"""Observed vs advisory vs enforced: the OpenShard control boundary.
+"""Observed vs advisory vs enforced: the Openshard control boundary.
 
-OpenShard can only stop work it executes itself (OSN). On external agents
+Openshard can only stop work it executes itself (OSN). On external agents
 (Claude Code, Codex, Cursor, OpenCode, ...) it observes through hooks and may
 hand over advisory context; it can never block, approve or sandbox. These
 tests pin both halves:
@@ -155,7 +155,7 @@ def test_claude_and_codex_command_hooks_write_nothing_to_stdout(
 # ---------------------------------------------------------------------------
 
 def _forged_control_fields() -> dict:
-    """Every control-plane field an OSN run can carry, all claiming OpenShard acted."""
+    """Every control-plane field an OSN run can carry, all claiming Openshard acted."""
     return {
         "policy_decisions": [
             {"decision_id": "d1", "action": "command_exec", "resource": "rm", "decision": "deny",
@@ -272,7 +272,7 @@ def test_osn_receipt_keeps_its_control_evidence() -> None:
 
 
 # ---------------------------------------------------------------------------
-# OSN: the one place OpenShard enforces
+# OSN: the one place Openshard enforces
 # ---------------------------------------------------------------------------
 
 def test_osn_command_gate_actually_prevents_execution(tmp_path: Path) -> None:

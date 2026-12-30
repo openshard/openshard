@@ -1,6 +1,6 @@
 """Read/query layer over the local run history (``.openshard/runs.jsonl``).
 
-This is the retrieval surface an OpenShard MCP server (or any other read
+This is the retrieval surface an Openshard MCP server (or any other read
 consumer) uses to fetch canonical Shards and Receipts. It adds no storage of
 its own: every call loads the existing store via ``metrics.load_runs`` and
 builds canonical objects with ``build_shard_receipt`` / ``build_shard``.
@@ -80,7 +80,7 @@ The rule is deliberately conservative -- latest-state, not first-pair:
 
 What the observation carries is chronology and evidence only: the failed
 attempt, the files changed / tools invoked on the attempts *after* it up
-to and including the passing attempt, and the passing attempt. OpenShard
+to and including the passing attempt, and the passing attempt. Openshard
 never claims those files or tools *caused* the later pass -- only that
 they were observed between the two verification results -- and every
 rendering says so. Derivation reuses the attempt entries already loaded
@@ -1176,7 +1176,7 @@ class RecoveryObservation:
     including the passing one -- including the passing attempt's own
     activity. They describe *what was observed between the two
     verification results* -- never that they caused the later pass.
-    OpenShard has no evidence for that stronger claim and must not make it,
+    Openshard has no evidence for that stronger claim and must not make it,
     in code or in any rendered text. ``later_same_file_activity`` counts
     unverified follow-up attempts touching those same files; it is context,
     not confidence or staleness.
@@ -1322,7 +1322,7 @@ def _context_claims(receipt: ShardReceipt) -> tuple[str, str, str]:
 
     Read through ``verification_truth`` rather than the Receipt's flat
     fields: an agent-reported pass is ``unknown`` there (recorded, named as
-    the agent's claim, never equal to "OpenShard verified this"), and a later
+    the agent's claim, never equal to "Openshard verified this"), and a later
     ``openshard verify`` re-run or CI verdict describes the current outcome.
     The status is the turn status a hook capture carries (resolved by that
     later evidence), else the Receipt's own status.
@@ -1371,10 +1371,10 @@ def _build_relevant_match(group: _ShardGroup, score: int, signals: list[str]) ->
 
 def _no_match_text(task: str) -> str:
     stripped = task.strip()
-    header = f'Relevant OpenShard context for: "{stripped}"' if stripped else "Relevant OpenShard context"
+    header = f'Relevant Openshard context for: "{stripped}"' if stripped else "Relevant Openshard context"
     if not stripped:
-        return header + "\n\nNo task given — nothing to match against local OpenShard history.\n"
-    return header + "\n\nNo relevant prior OpenShard history found for this task.\n"
+        return header + "\n\nNo task given — nothing to match against local Openshard history.\n"
+    return header + "\n\nNo relevant prior Openshard history found for this task.\n"
 
 
 def _render_context_text(task: str, matches: list[RelevantMatch]) -> str:
@@ -1387,12 +1387,12 @@ def _render_context_text(task: str, matches: list[RelevantMatch]) -> str:
     if not matches:
         return _no_match_text(task)
 
-    lines = [f'Relevant OpenShard context for: "{task.strip()}"', ""]
+    lines = [f'Relevant Openshard context for: "{task.strip()}"', ""]
     for i, m in enumerate(matches, start=1):
         lines.append(f"{i}. Shard {m.shard.shard_id} — {m.shard.task_short}")
         v = f" | Verification: {m.verification_status}" if m.verification_status else ""
         if v and m.verification_reason:
-            # Who vouches for that token (the agent's own claim, an OpenShard
+            # Who vouches for that token (the agent's own claim, an Openshard
             # re-run, CI): a static sentence from verification_truth, never
             # output or paths.
             v += f" — {m.verification_reason}"

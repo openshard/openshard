@@ -85,7 +85,7 @@ def environment_from_host(host: object) -> tuple[str | None, str | None]:
     app to tell a terminal from an IDE; a headless SDK run, a desktop app or an
     unrecorded app leaves it unknown. ``web`` is never derived from a host: it
     is the GitHub-derived block's (the person steered on GitHub, where
-    OpenShard had no runtime presence).
+    Openshard had no runtime presence).
     """
     if not isinstance(host, str) or "|" not in host:
         return None, "where_it_ran_not_recorded"

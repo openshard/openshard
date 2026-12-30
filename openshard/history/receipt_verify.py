@@ -53,7 +53,7 @@ CLAIMED = ("sealed_at (local clock)", "seal reason", "Core version")
 
 
 class BundleError(ValueError):
-    """A bundle file that is not a readable OpenShard receipt bundle."""
+    """A bundle file that is not a readable Openshard receipt bundle."""
 
 
 @dataclass
@@ -399,7 +399,7 @@ def verify_bundle(bundle: object) -> SignatureVerdict:
     bundle let a signature be checked but never make it ``verified``.
     Raises :class:`BundleError` when *bundle* is not a receipt bundle."""
     if not isinstance(bundle, dict) or bundle.get("mediaType") != BUNDLE_MEDIA_TYPE:
-        raise BundleError("not an OpenShard receipt bundle")
+        raise BundleError("not an Openshard receipt bundle")
     if bundle.get("bundle_version") != BUNDLE_VERSION:
         raise BundleError(f"unsupported bundle version {bundle.get('bundle_version')!r}")
     receipt_id, projection = bundle.get("receipt_id"), bundle.get("projection")

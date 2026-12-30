@@ -1,4 +1,4 @@
-"""OpenShard package root.
+"""Openshard package root.
 
 ``__version__`` is resolved lazily (PEP 562 module ``__getattr__``): reading
 installed-package metadata via ``importlib.metadata.version`` costs tens of

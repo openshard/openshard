@@ -1,6 +1,6 @@
 """A re-run that could not set the project up is ``unknown`` with a reason, never ``failed``.
 
-OpenShard re-runs a session's checks on the exact commit, often in an isolated
+Openshard re-runs a session's checks on the exact commit, often in an isolated
 copy whose JavaScript dependencies were installed offline with install scripts
 disabled. A suite that cannot start there says nothing about the change.
 """
@@ -191,13 +191,13 @@ class TestRerunRecording:
                                 stream=False)
         (r,) = results
         assert (r.status, r.exit_code, r.setup_failed) == ("unknown", 1, True)
-        assert r.note.startswith("OpenShard couldn't set up the project to re-run the check: Electron")
+        assert r.note.startswith("Openshard couldn't set up the project to re-run the check: Electron")
         att = _attest(results)
         block = att["verification"]
         assert block["status"] == "unknown" and block["checks_failed"] == 0
         assert "verifier_setup_failed" in block["incomplete_reasons"] and block["complete"] is False
-        assert block["reason"].startswith("OpenShard couldn't set up the project to re-run the check")
-        assert att["checks"][0]["note"].startswith("OpenShard couldn't set up")
+        assert block["reason"].startswith("Openshard couldn't set up the project to re-run the check")
+        assert att["checks"][0]["note"].startswith("Openshard couldn't set up")
         assert ps.display_line(ps.summarize_attestation(att)).startswith("Could not run (project setup failed)")
 
     def test_real_async_tests_without_their_addon_did_not_run(self, tmp_path):
@@ -231,7 +231,7 @@ class TestRerunRecording:
                                 runner=_runner({"ok": _Proc(0), "npm": _Proc(1, MISSING_PACKAGE)}))
         block = _attest(results)["verification"]
         assert block["status"] == "partial" and block["checks_failed"] == 0
-        assert block["reason"].startswith("OpenShard couldn't set up")
+        assert block["reason"].startswith("Openshard couldn't set up")
 
 
 class TestReceiptVerdict:
@@ -245,12 +245,12 @@ class TestReceiptVerdict:
         truth = self._truth(results)
         assert truth.state == STATE_AGENT_REPORTED_PASSED and truth.basis != BASIS_POST_SESSION
         label = verification_label(truth)
-        assert label.startswith("Not verified by OpenShard") and "Failed" not in label
+        assert label.startswith("Not verified by Openshard") and "Failed" not in label
 
     def test_a_real_failure_still_overrides_the_agent_claim(self, tmp_path):
         results = ps.run_checks([_check("npm")], tmp_path, runner=_runner({"npm": _Proc(1, VITEST_FAILED)}),
                                 stream=False)
-        assert verification_label(self._truth(results)).startswith("Failed (OpenShard re-ran the check(s)")
+        assert verification_label(self._truth(results)).startswith("Failed (Openshard re-ran the check(s)")
 
 
 def _script(tmp_path: Path, body: str) -> list[str]:
@@ -289,11 +289,11 @@ def test_an_offline_install_that_failed_is_could_not_run_with_its_reason():
     assert [(r.status, r.setup_failed) for r in results] == [("unknown", True)]
     block = _attest(results)["verification"]
     assert block["status"] == "unknown" and "verifier_setup_failed" in block["incomplete_reasons"]
-    assert block["reason"] == ("OpenShard couldn't set up the project to re-run the check: "
+    assert block["reason"] == ("Openshard couldn't set up the project to re-run the check: "
                                "npm could not prepare dependencies offline (exit 1).")
 
 
 def test_the_cli_detail_names_the_reason_and_the_exit_code():
-    setup = ps.CheckRun(_check("npm"), "unknown", exit_code=1, note="OpenShard couldn't set up x", setup_failed=True)
-    assert ps.result_detail(setup) == "OpenShard couldn't set up x; exit 1"
+    setup = ps.CheckRun(_check("npm"), "unknown", exit_code=1, note="Openshard couldn't set up x", setup_failed=True)
+    assert ps.result_detail(setup) == "Openshard couldn't set up x; exit 1"
     assert ps.result_detail(ps.CheckRun(_check("npm"), "failed", exit_code=1)) == "exit 1"

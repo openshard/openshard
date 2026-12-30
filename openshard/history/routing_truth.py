@@ -1,6 +1,6 @@
 """Routing truth - an honest, read-only view of how a run actually routed.
 
-OpenShard carries rich per-role model-selection metadata (planner / executor /
+Openshard carries rich per-role model-selection metadata (planner / executor /
 validator), but the default execution path almost always uses a *single*
 runtime model. Per-role selection is advisory unless experimental tier dispatch
 both ran (``tier_dispatch_receipt.enabled``) and was applied

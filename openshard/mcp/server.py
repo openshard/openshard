@@ -32,13 +32,13 @@ try:
     from mcp.server.mcpserver.exceptions import ToolError
 except ImportError as exc:  # pragma: no cover - exercised via CLI, not tests
     raise ImportError(
-        "The 'mcp' package is required for the OpenShard MCP server. "
+        "The 'mcp' package is required for the Openshard MCP server. "
         "Install it with: pip install 'openshard[mcp]'"
     ) from exc
 
 SERVER_NAME = "openshard"
 SERVER_INSTRUCTIONS = (
-    "Read-only access to this repository's local OpenShard engineering history "
+    "Read-only access to this repository's local Openshard engineering history "
     "(.openshard/runs.jsonl). Use recent_shards or search_history to find past "
     "tasks (Shards), then get_shard / get_receipt for details on one of them. "
     "Before starting a new coding task, call relevant_context(task) to get a "
@@ -104,7 +104,7 @@ class _ToolCall:
 
 
 def build_server(*, repo_path: Path | None = None) -> MCPServer:
-    """Build the OpenShard MCP server, scoped to one repository's history.
+    """Build the Openshard MCP server, scoped to one repository's history.
 
     ``repo_path`` fixes which checkout's ``.openshard/runs.jsonl`` every tool
     reads (default: the process's current directory, matching
@@ -117,7 +117,7 @@ def build_server(*, repo_path: Path | None = None) -> MCPServer:
 
     @mcp.tool()
     def recent_shards(limit: int = DEFAULT_LIMIT, repo: str | None = None) -> list[dict[str, Any]]:
-        """List the most recent OpenShard Shards (tasks) in this repository's
+        """List the most recent Openshard Shards (tasks) in this repository's
         local history, newest first. Each result is a Shard identity summary
         (shard_id, created_at, task, agent, origin); use get_receipt for a
         given shard_id to see status, model, files changed, and verification
@@ -200,7 +200,7 @@ def build_server(*, repo_path: Path | None = None) -> MCPServer:
     def relevant_context(
         task: str, limit: int = DEFAULT_CONTEXT_LIMIT, repo: str | None = None
     ) -> dict[str, Any]:
-        """Get compact, deterministic OpenShard context relevant to a coding
+        """Get compact, deterministic Openshard context relevant to a coding
         task before starting it: ranked prior Shards whose task text, shard
         id, or agent overlaps ``task``, each with its status, verification
         result, non-Note findings, changed files, and — for retried Shards —

@@ -3,7 +3,7 @@
 The canonical Receipt stays in this repository's ``.openshard/runs.jsonl``.
 Sync sends a *copy* of the privacy-bounded machine receipt (the same
 projection ``openshard history --json`` prints, ``history/views.py``) to an
-OpenShard Platform organisation, wrapped in the receipt sync envelope v1.
+Openshard Platform organisation, wrapped in the receipt sync envelope v1.
 Nothing here changes a stored record, mints an identity, or infers a task.
 
 Modules

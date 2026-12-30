@@ -138,7 +138,7 @@ def collect_git_info(root: Path) -> GitInfo:
 def _porcelain_is_dirty(status_out: str | None) -> bool:
     """True if `git status --porcelain` reports changes outside ``.openshard/``.
 
-    OpenShard's own ``.openshard/`` dir (run receipts, and this very cache) must
+    Openshard's own ``.openshard/`` dir (run receipts, and this very cache) must
     not count as a repo change - otherwise writing the cache would dirty the tree
     and defeat cache hits. Mirrors the ``.openshard/`` filter in
     ``analysis/repo._detect_changed_files``.

@@ -1,6 +1,6 @@
 """One spelling of a local filesystem path for comparing, hashing and keying.
 
-The same directory reaches OpenShard spelled many ways, and on Windows the
+The same directory reaches Openshard spelled many ways, and on Windows the
 differences are only spelling: ``C:\\Users\\RUNNER~1`` and
 ``C:\\Users\\runneradmin`` (8.3 short names), ``c:`` and ``C:``, ``\\`` and
 ``/`` (Git prints ``C:/...``), a trailing separator. Anything that compares

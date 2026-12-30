@@ -59,11 +59,11 @@ class TestTelemetryCli:
     def test_status_on_off_reset_sample(self, telemetry_on):
         runner = CliRunner()
         out = runner.invoke(cli, ["telemetry", "status"])
-        assert out.exit_code == 0 and "Help improve OpenShard: off (not yet asked" in out.output
+        assert out.exit_code == 0 and "Help improve Openshard: off (not yet asked" in out.output
         assert "(none yet)" in out.output  # no installation id is minted just by asking
 
         out = runner.invoke(cli, ["telemetry", "on"])
-        assert out.exit_code == 0 and "Help improve OpenShard: on (on)" in out.output
+        assert out.exit_code == 0 and "Help improve Openshard: on (on)" in out.output
         st = state.load_state()
         assert st is not None and st.improve == "on" and st.improve_source == "cli"
         # Turning on is itself an event, and the command was counted.
@@ -86,7 +86,7 @@ class TestTelemetryCli:
         assert state.load_state().installation_id != before and state.load_state().improve == "on"
 
         out = runner.invoke(cli, ["telemetry", "off"])
-        assert out.exit_code == 0 and "Help improve OpenShard: off" in out.output
+        assert out.exit_code == 0 and "Help improve Openshard: off" in out.output
         assert state.load_state().improve == "off"
         assert queue.size() == 0  # queued events are discarded, never sent later
         assert runner.invoke(cli, ["telemetry", "sample"]).output.strip() == "No events queued."

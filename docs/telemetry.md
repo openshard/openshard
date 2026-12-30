@@ -1,4 +1,4 @@
-# Telemetry ("Help improve OpenShard")
+# Telemetry ("Help improve Openshard")
 
 Openshard shares a small amount of privacy-safe usage and reliability data
 so we can tell whether it works, which agents people use it with, and where
@@ -96,7 +96,7 @@ intent of a follow-up, interrupts, permission answers and files changed
 between turns stay in the local Receipt (and the Platform, if you link it).
 No telemetry event or property carries them, and the prompt text they are
 classified from is never kept anywhere. To count and classify steering,
-OpenShard reads the agents' own local logs (Claude Code, Codex, Cursor,
+Openshard reads the agents' own local logs (Claude Code, Codex, Cursor,
 Antigravity, Grok Build, Hermes) on the machine where the agent runs; their
 text never leaves that machine.
 
@@ -130,7 +130,7 @@ Setup turns an `unset` preference on; it never overrides a preference
 already set. Both kinds of setup do this:
 
 - **Human setup**: `openshard setup`, `openshard connect` (which runs the
-  same setup) and the onboarding flow show the "Help improve OpenShard"
+  same setup) and the onboarding flow show the "Help improve Openshard"
   notice in their output.
 - **Agent-driven setup**: `openshard setup --json` and `openshard connect
   --json` return the same notice
@@ -138,7 +138,7 @@ already set. Both kinds of setup do this:
   `telemetry.agent_instruction` telling the calling agent to show it to its
   owner verbatim. The agent does not get to hide it. The notice reads:
 
-  > OpenShard is set up and ready. Basic privacy-safe product telemetry is
+  > Openshard is set up and ready. Basic privacy-safe product telemetry is
   > enabled by default. It sends usage and reliability data such as counts,
   > versions, timings and error categories, not code, prompts, file names,
   > repository names or receipt contents. Disable it anytime with

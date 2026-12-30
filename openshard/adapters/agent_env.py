@@ -60,7 +60,7 @@ def claude_agent_env(env: Mapping[str, str] | None) -> dict[str, str]:
 
     Exactly one ``CLAUDE_CODE_USE_*`` flag names its cloud provider; none
     set means the Anthropic API -- unless ``ANTHROPIC_BASE_URL`` points
-    Claude Code at a custom gateway, whose provider OpenShard cannot know
+    Claude Code at a custom gateway, whose provider Openshard cannot know
     (left unknown, as are conflicting flags). ``surface`` is the raw,
     validated ``CLAUDE_CODE_ENTRYPOINT`` (``cli``, ``sdk-cli``,
     ``claude-vscode`` ...). ``cloud_session`` is the claude.ai cloud session

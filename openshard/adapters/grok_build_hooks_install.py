@@ -1,7 +1,7 @@
-"""Grok Build hook installation for OpenShard auto-capture (unreleased).
+"""Grok Build hook installation for Openshard auto-capture (unreleased).
 
 Writes the hook configuration that delivers Grok Build's native hooks to
-OpenShard into the repository's project-local ``.grok/hooks/openshard.json``.
+Openshard into the repository's project-local ``.grok/hooks/openshard.json``.
 
 Layout
 ------
@@ -13,17 +13,17 @@ gated), in the same nested layout Claude Code uses::
         {"type": "command", "command": "openshard hooks grok-build --event PostToolUse", "timeout": 5}
     ]}]}}
 
-Because Grok merges the whole directory, OpenShard owns exactly one file,
+Because Grok merges the whole directory, Openshard owns exactly one file,
 ``.grok/hooks/openshard.json``, and never touches any other file there. Inside
 it the shared merge/remove helpers apply (idempotent -- an unchanged file is
-left byte-for-byte alone -- and any entry that is not OpenShard's survives);
+left byte-for-byte alone -- and any entry that is not Openshard's survives);
 a file that cannot be parsed is never overwritten. No ``matcher`` is written:
 an omitted matcher matches every tool.
 
 Why command hooks
 -----------------
 Grok also offers an ``http`` handler, but its headers/authentication are not
-documented and OpenShard's capture service requires a bearer token on every
+documented and Openshard's capture service requires a bearer token on every
 request. A command hook (a fresh ``openshard hooks grok-build`` process) posts
 the raw document to the service over authenticated loopback. ``--event`` is
 passed on the command line even though Grok documents ``hookEventName``, so a
@@ -31,7 +31,7 @@ payload that omits it still routes; the command line wins.
 
 Why never ``PreToolUse``
 ------------------------
-It is the one Grok event whose stdout / exit code can deny a tool. OpenShard
+It is the one Grok event whose stdout / exit code can deny a tool. Openshard
 observes; it installs nothing on that event and never exits 2.
 
 Why project-local, and the trust step
@@ -39,9 +39,9 @@ Why project-local, and the trust step
 Project scope matches every other integration's "this user, this repository"
 choice. Grok will not run project hooks until the folder is trusted
 (``/hooks-trust`` inside Grok, or launching with ``--trust``; the decision is
-kept in ``~/.grok/trusted_folders.toml``). OpenShard cannot grant that trust,
+kept in ``~/.grok/trusted_folders.toml``). Openshard cannot grant that trust,
 does not parse the trust file (its format is undocumented), and says so in
-``capture install`` / ``doctor`` output. A file OpenShard *creates* is added to
+``capture install`` / ``doctor`` output. A file Openshard *creates* is added to
 ``.git/info/exclude``.
 """
 
@@ -91,7 +91,7 @@ def _hook_entry(spec: HookSpec, port: int = 0) -> dict:  # noqa: ARG001 - signat
 
 
 def is_openshard_grok_build_hook(hook: object) -> bool:
-    """True for a hook entry that is OpenShard's Grok Build command hook."""
+    """True for a hook entry that is Openshard's Grok Build command hook."""
     if not isinstance(hook, dict) or hook.get("type") != "command":
         return False
     command = hook.get("command")
@@ -102,7 +102,7 @@ def is_openshard_grok_build_hook(hook: object) -> bool:
 
 
 def build_hook_config() -> dict[str, list[dict]]:
-    """The exact ``hooks`` block OpenShard installs (fresh-file shape)."""
+    """The exact ``hooks`` block Openshard installs (fresh-file shape)."""
     return {spec.event: [{"hooks": [_hook_entry(spec)]}] for spec in HOOK_SPECS}
 
 
@@ -120,7 +120,7 @@ def _error(message: str, path: Path | None = None) -> ClaudeHooksInstallResult:
 
 
 def install_grok_build_hooks(*, repo_root: Path) -> ClaudeHooksInstallResult:
-    """Write OpenShard's Grok Build hooks into ``<repo_root>/.grok/hooks/openshard.json``. Never raises."""
+    """Write Openshard's Grok Build hooks into ``<repo_root>/.grok/hooks/openshard.json``. Never raises."""
     try:
         root = Path(repo_root)
         path = root / HOOKS_RELPATH
@@ -133,7 +133,7 @@ def install_grok_build_hooks(*, repo_root: Path) -> ClaudeHooksInstallResult:
                 settings, specs=HOOK_SPECS, build_entry=_hook_entry, is_ours=is_openshard_grok_build_hook,
             )
         except ValueError as exc:
-            return _error(f"{path} has an unexpected hooks layout ({exc}); OpenShard will not modify it.", path)
+            return _error(f"{path} has an unexpected hooks layout ({exc}); Openshard will not modify it.", path)
         warnings: list[str] = []
         if all(v == "unchanged" for v in changes.values()):
             status = "already_installed"
@@ -156,7 +156,7 @@ def install_grok_build_hooks(*, repo_root: Path) -> ClaudeHooksInstallResult:
 
 
 def uninstall_grok_build_hooks(*, repo_root: Path) -> ClaudeHooksInstallResult:
-    """Remove OpenShard's Grok Build hooks from ``<repo_root>/.grok/hooks/openshard.json``. Never raises.
+    """Remove Openshard's Grok Build hooks from ``<repo_root>/.grok/hooks/openshard.json``. Never raises.
 
     Only entries identified by ``is_openshard_grok_build_hook`` are removed;
     unrelated hooks, matchers and keys survive. ``.openshard/`` is untouched.
@@ -171,7 +171,7 @@ def uninstall_grok_build_hooks(*, repo_root: Path) -> ClaudeHooksInstallResult:
         if all(v == "absent" for v in changes.values()):
             return ClaudeHooksInstallResult(
                 status="not_installed", settings_path=path, events=changes,
-                message="No OpenShard Grok Build hooks were configured.",
+                message="No Openshard Grok Build hooks were configured.",
             )
         hooks = merged.get("hooks")
         if isinstance(hooks, dict):
@@ -180,7 +180,7 @@ def uninstall_grok_build_hooks(*, repo_root: Path) -> ClaudeHooksInstallResult:
             if not hooks:
                 del merged["hooks"]
         if not merged:
-            path.unlink()  # OpenShard's own file, and nothing else was ever in it
+            path.unlink()  # Openshard's own file, and nothing else was ever in it
         else:
             _write_settings(path, merged)
         return ClaudeHooksInstallResult(

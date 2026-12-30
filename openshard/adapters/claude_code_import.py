@@ -1,4 +1,4 @@
-"""Claude Code receipt import for OpenShard.
+"""Claude Code receipt import for Openshard.
 
 Turns a Claude Code session into a Shard-compatible run record without
 live orchestration. Input: a task description + current repo git state.
@@ -47,7 +47,7 @@ _STATUS_TO_CHANGE_TYPE: dict[str, str] = {
 }
 
 
-# Paths under these prefixes are OpenShard's / Claude Code's own local state,
+# Paths under these prefixes are Openshard's / Claude Code's own local state,
 # never evidence of the task's work, so they are excluded from untracked-file
 # inference when a repository does not gitignore them.
 _UNTRACKED_EXCLUDED_PREFIXES: tuple[str, ...] = (".openshard/", ".claude/")
@@ -124,7 +124,7 @@ def _parse_git_changed_files(
     ``include_untracked`` additionally reports untracked, not-ignored files
     (``git ls-files --others --exclude-standard``) as ``create`` -- plain
     ``git diff`` never lists a brand-new file, which is the common case for
-    an external agent session. OpenShard's own ``.openshard/`` and Claude
+    an external agent session. Openshard's own ``.openshard/`` and Claude
     Code's ``.claude/`` state and Python's ``__pycache__`` files (binary, so one
     of them used to hide the whole task's line count) are excluded, and so is every path in
     ``skip_untracked`` (files the caller knows were there before the session).
@@ -269,7 +269,7 @@ def _build_import_events(entry: dict, changed_files: list[dict], files_source: s
 
     Evidence mirrors ``event.build_event_from_adapter_entry``'s import
     logic unchanged: git-diff-sourced facts are EVIDENCE_GIT_OBSERVED,
-    everything else EVIDENCE_AGENT_REPORTED -- OpenShard did not execute
+    everything else EVIDENCE_AGENT_REPORTED -- Openshard did not execute
     this run, so no fact here is ever EVIDENCE_DIRECTLY_OBSERVED.
     """
     try:
@@ -407,7 +407,7 @@ def build_claude_code_import_entry(
         "import_note": (
             "Imported from Claude Code. "
             "Files inferred from git diff. "
-            "Model, cost, and verification not recorded by OpenShard."
+            "Model, cost, and verification not recorded by Openshard."
         ),
         "files_source": files_source,
         **({"files_base_ref": base_ref} if base_ref else {}),

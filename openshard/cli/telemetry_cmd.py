@@ -76,7 +76,7 @@ def _telemetry_after_setup(result) -> None:
 
 @click.group("telemetry")
 def telemetry_group() -> None:
-    """"Help improve OpenShard": privacy-safe usage and reliability data (docs/telemetry.md).
+    """"Help improve Openshard": privacy-safe usage and reliability data (docs/telemetry.md).
 
     Basic telemetry is on by default after `openshard setup` (a person sees
     the notice; `--json`/`--agent` results carry it for the agent to show
@@ -91,7 +91,7 @@ def telemetry_group() -> None:
 
 
 def _render_telemetry_status(doc: dict) -> None:
-    click.echo(f"Help improve OpenShard: {'on' if doc.get('enabled') else 'off'} ({doc.get('reason')})")
+    click.echo(f"Help improve Openshard: {'on' if doc.get('enabled') else 'off'} ({doc.get('reason')})")
     click.echo(f"  preference:      {doc.get('consent')}"
                + (f" (set by {doc.get('consent_source')} at {doc.get('consent_decided_at')})"
                   if doc.get("consent_decided_at") else ""))
@@ -119,7 +119,7 @@ def telemetry_status(as_json: bool) -> None:
 @telemetry_group.command("on")
 @_telemetry_command("telemetry.on")
 def telemetry_on() -> None:
-    """Turn "Help improve OpenShard" on for this user."""
+    """Turn "Help improve Openshard" on for this user."""
     from openshard.telemetry.state import set_consent
 
     set_consent("on", source="cli")
@@ -129,7 +129,7 @@ def telemetry_on() -> None:
 @telemetry_group.command("off")
 @_telemetry_command("telemetry.off")
 def telemetry_off() -> None:
-    """Turn "Help improve OpenShard" off for this user. Nothing is sent from then on."""
+    """Turn "Help improve Openshard" off for this user. Nothing is sent from then on."""
     from openshard.telemetry import queue as telemetry_queue
     from openshard.telemetry.state import set_consent
 

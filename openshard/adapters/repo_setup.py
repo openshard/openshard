@@ -4,32 +4,32 @@ Cloud agents (Claude Code on the web, Cursor cloud agents, the GitHub Copilot
 cloud agent, OpenHands, a devcontainer/Codespace) start from a fresh clone and
 never see user-level config (``~/.claude``, ``~/.cursor`` ...), and the local
 installers write per-user, git-excluded files. This module writes the files a
-team commits so those agents pick OpenShard up from the repository alone.
+team commits so those agents pick Openshard up from the repository alone.
 
 Rules
 -----
 * Merge, never clobber: other hooks, keys, steps and lines are kept; a file
   that cannot be parsed is reported and left untouched. Only entries carrying
-  ``REPO_HOOK_MARKER`` / ``SETUP_MARKER`` (or OpenShard's own local hook
+  ``REPO_HOOK_MARKER`` / ``SETUP_MARKER`` (or Openshard's own local hook
   entries, which the repository form replaces) are ever changed.
 * Idempotent: a second run reports ``unchanged`` and writes nothing.
   ``dry_run`` plans everything and writes nothing.
 * No credentials: the files name environment variables, never values. A
-  file whose new content looks like it holds an OpenShard credential is not
+  file whose new content looks like it holds an Openshard credential is not
   written. Remote capture links only when ``OPENSHARD_REMOTE_CAPTURE_URL`` /
   ``OPENSHARD_REMOTE_TOKEN`` are set in the environment (``openshard remote
   attach``, or the hook path's own environment fallback); otherwise capture
   stays local to wherever the agent runs, and the setup step says so.
 * Fail open: every hook command exits 0 and never blocks the agent. When
-  OpenShard is not installed the event is skipped with a note on stderr (a
+  Openshard is not installed the event is skipped with a note on stderr (a
   gap, not a failure). Only in a recognised agent sandbox
   (``CLOUD_SANDBOX_MARKERS``: Claude Code on the web, Replicas, E2B) or with
   ``OPENSHARD_REPO_BOOTSTRAP=1`` does the Claude
   SessionStart hook start a background install; a teammate's machine never
   gets one silently. ``OPENSHARD_REPO_BOOTSTRAP=0`` turns it off anywhere.
 
-Copilot and OpenHands have no OpenShard hook adapter in Core: their hooks only
-deliver what OpenShard already recorded in that environment (for example an
+Copilot and OpenHands have no Openshard hook adapter in Core: their hooks only
+deliver what Openshard already recorded in that environment (for example an
 ``openshard verify`` attestation). Their sessions are not captured event by
 event, and the output says so.
 """
@@ -87,7 +87,7 @@ OPENHANDS_SETUP = Path(".openhands") / "setup.sh"
 OPENHANDS_HOOKS = Path(".openhands") / "hooks.json"
 DEVCONTAINER_FILES = (Path(".devcontainer") / "devcontainer.json", Path(".devcontainer.json"))
 
-# Anything that looks like an OpenShard credential: remote (osr_), connected
+# Anything that looks like an Openshard credential: remote (osr_), connected
 # (osc_), API key (osk_), or a repository capture capability (r2.).
 _CREDENTIAL_RE = re.compile(r"(?<![A-Za-z0-9])(?:os[rck]_[A-Za-z0-9_-]{8,}|r2\.[A-Za-z0-9_-]{16,})")
 _GIT_TIMEOUT = 5.0
@@ -167,7 +167,7 @@ def hook_command(
 
     *defer_if* ``(needle, file)``: exit 0 when *file* contains *needle* (this
     clone's local install already delivers the event). *missing_reply*: the
-    stdout reply the agent expects when OpenShard is missing.
+    stdout reply the agent expects when Openshard is missing.
     """
     parts = [("export " if defer_if else "") + REPO_HOOK_MARKER]
     if defer_if:
@@ -383,9 +383,9 @@ def _plan_command_field(agent: str, root: Path, rel: Path, key: str, *, create: 
     if state == "manual":
         return FileChange(agent, rel.as_posix(), "manual", f"{key} is not a shell string; add: {SETUP_ONE_LINE}")
     if state == "present":
-        return FileChange(agent, rel.as_posix(), "unchanged", f"an older OpenShard step is in {key}; left as is")
+        return FileChange(agent, rel.as_posix(), "unchanged", f"an older Openshard step is in {key}; left as is")
     merged = {**data, key: value}
-    return _json_change(agent, root, rel, data, merged, f"{key}: OpenShard install step added")
+    return _json_change(agent, root, rel, data, merged, f"{key}: Openshard install step added")
 
 
 def _flush_hook(timeout: int) -> dict:
@@ -515,7 +515,7 @@ def _plan_copilot_workflow(root: Path) -> FileChange:
     manual = f"add a step to the {COPILOT_JOB} job:\n" + "\n".join(_copilot_step_lines("      "))
     if not path.exists():
         text = _COPILOT_TEMPLATE + "\n".join(_copilot_step_lines("      ")) + "\n"
-        return FileChange("copilot", rel, "created", f"{COPILOT_JOB} job with an OpenShard install step", text)
+        return FileChange("copilot", rel, "created", f"{COPILOT_JOB} job with an Openshard install step", text)
     try:
         text = path.read_text(encoding="utf-8")
         data = yaml.safe_load(text)
@@ -527,14 +527,14 @@ def _plan_copilot_workflow(root: Path) -> FileChange:
         return FileChange("copilot", rel, "manual", f"no {COPILOT_JOB} job with a steps list; {manual}")
     ours = [s for s in steps if isinstance(s, dict) and s.get("name") == COPILOT_STEP_NAME]
     if ours:
-        state = "already configured" if ours[0] == desired else "a different OpenShard step is present; left as is"
+        state = "already configured" if ours[0] == desired else "a different Openshard step is present; left as is"
         return FileChange("copilot", rel, "unchanged", state)
     new_text = _insert_copilot_step(text)
     new_job = _copilot_job(yaml.safe_load(new_text)) if new_text else None
     new_steps = new_job.get("steps") if new_job else None
     if not isinstance(new_steps, list) or new_steps[-1] != desired or new_steps[:-1] != steps:
         return FileChange("copilot", rel, "manual", f"could not place the step safely; {manual}")
-    return FileChange("copilot", rel, "updated", f"OpenShard install step appended to {COPILOT_JOB}", new_text)
+    return FileChange("copilot", rel, "updated", f"Openshard install step appended to {COPILOT_JOB}", new_text)
 
 
 def _setup_block() -> str:
@@ -547,7 +547,7 @@ def _plan_openhands(root: Path) -> list[FileChange]:
     rel = OPENHANDS_SETUP.as_posix()
     block = _setup_block()
     if not path.exists():
-        out.append(FileChange("openhands", rel, "created", "OpenShard install block", "#!/bin/bash\n" + block, True))
+        out.append(FileChange("openhands", rel, "created", "Openshard install block", "#!/bin/bash\n" + block, True))
     else:
         try:
             text = path.read_text(encoding="utf-8")
@@ -562,10 +562,10 @@ def _plan_openhands(root: Path) -> list[FileChange]:
                     out.append(FileChange("openhands", rel, "unchanged", "already configured"))
                 else:
                     new = text[:start] + block + text[stop + len(BLOCK_END):].lstrip("\n")
-                    out.append(FileChange("openhands", rel, "updated", "OpenShard block refreshed", new))
+                    out.append(FileChange("openhands", rel, "updated", "Openshard block refreshed", new))
             else:
                 sep = "" if text.endswith("\n") or not text else "\n"
-                out.append(FileChange("openhands", rel, "updated", "OpenShard install block appended", text + sep + block))
+                out.append(FileChange("openhands", rel, "updated", "Openshard install block appended", text + sep + block))
     hooks, err = _read_json(root / OPENHANDS_HOOKS)
     if hooks is None:
         out.append(FileChange("openhands", OPENHANDS_HOOKS.as_posix(), "error", err or ""))
@@ -601,7 +601,7 @@ _PLANNERS: dict[str, Callable[[Path], list[FileChange]]] = {
 
 _NOTES = {
     "claude": (
-        "Claude Code: hooks run `openshard hooks claude` when OpenShard is installed and stand aside when this "
+        "Claude Code: hooks run `openshard hooks claude` when Openshard is installed and stand aside when this "
         "clone has local hooks (.claude/settings.local.json). In a recognised agent sandbox (Claude Code on the "
         "web, Replicas, E2B) a missing install starts a background install; events before it "
         "finishes are not captured. Multi-repository cloud sessions load "
@@ -612,12 +612,12 @@ _NOTES = {
         "event before relying on capture."
     ),
     "copilot": (
-        "Copilot: OpenShard has no Copilot hook adapter. The hooks only deliver evidence OpenShard already "
+        "Copilot: Openshard has no Copilot hook adapter. The hooks only deliver evidence Openshard already "
         "recorded in that environment (e.g. `openshard verify`); Copilot sessions are not captured event by event. "
         "copilot-setup-steps.yml takes effect once it is on the default branch."
     ),
     "openhands": (
-        "OpenHands: OpenShard has no OpenHands hook adapter. The Stop hook only delivers evidence OpenShard already recorded "
+        "OpenHands: Openshard has no OpenHands hook adapter. The Stop hook only delivers evidence Openshard already recorded "
         "(e.g. `openshard verify`); OpenHands sessions are not captured event by event."
     ),
 }
@@ -628,7 +628,7 @@ def snippet_lines(agent: str) -> list[str]:
     return [
         f"{agent}: add to the environment's setup/startup script (nothing written):",
         *(f"    {line}" for line in SETUP_LINES),
-        "  No OpenShard hook adapter exists for it: only `openshard verify` and git/CI evidence are captured.",
+        "  No Openshard hook adapter exists for it: only `openshard verify` and git/CI evidence are captured.",
     ]
 
 
@@ -669,7 +669,7 @@ def run_repo_setup(repo_root: Path, agents: list[str], *, dry_run: bool = False)
     for change in result.changes:
         if change.content is not None and _CREDENTIAL_RE.search(change.content):
             change.status, change.content = "error", None
-            change.detail = "contains what looks like an OpenShard credential; not written (remove it first)"
+            change.detail = "contains what looks like an Openshard credential; not written (remove it first)"
     if dry_run:
         return result
     for change in result.changes:
@@ -685,7 +685,7 @@ def run_repo_setup(repo_root: Path, agents: list[str], *, dry_run: bool = False)
 
 
 def render(result: RepoSetupResult) -> list[str]:
-    head = "OpenShard repository setup" + (" (dry run: nothing written)" if result.dry_run else "")
+    head = "Openshard repository setup" + (" (dry run: nothing written)" if result.dry_run else "")
     lines = [head]
     width = max((len(c.path) for c in result.changes), default=0)
     for c in result.changes:

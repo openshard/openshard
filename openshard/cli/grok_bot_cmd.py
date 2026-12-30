@@ -79,7 +79,7 @@ def grok_bot_ingest(source: str, repo_path: Path | None, team_id: int | None, fm
     for s in data["shards"]:
         click.echo(f"  {s['shard_id']}  conversation {s['conversation_id']}  ({s['outcome']})")
     if data["accepted"]:
-        click.echo("Evidence: observed by Cursor's platform (not the Bot's own claims); OpenShard ran and verified nothing.")
+        click.echo("Evidence: observed by Cursor's platform (not the Bot's own claims); Openshard ran and verified nothing.")
 
 
 @grok_bot_group.command("serve")
@@ -149,7 +149,7 @@ def grok_bot_report(source: str, repo_path: Path | None, as_json: bool) -> None:
 @click.option("--output", "output", type=click.Path(dir_okay=False, path_type=Path), default=None,
               help="Write SKILL.md here instead of printing it.")
 def grok_bot_skill(output: Path | None) -> None:
-    """Print the OpenShard self-report skill to give to Grok Bot."""
+    """Print the Openshard self-report skill to give to Grok Bot."""
     from openshard.adapters.grok_bot import SKILL_MARKDOWN
 
     if output is None:

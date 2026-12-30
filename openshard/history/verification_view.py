@@ -1,7 +1,7 @@
 """The human-facing verification view of a Receipt: four separate facts, plus history.
 
 An externally captured session used to read as one blended grey state.
-``verification_truth`` already decides what OpenShard can claim; this module
+``verification_truth`` already decides what Openshard can claim; this module
 only lays that claim out so four questions are never answered by one word:
 
 ``work``
@@ -11,10 +11,10 @@ only lays that claim out so four questions are never answered by one word:
     What did the checks say, in counts: passed / failed / unknown.
 ``evidence``
     Who vouches for that outcome, and for which commit: independent CI,
-    OpenShard itself, or only the agent.
+    Openshard itself, or only the agent.
 ``capture``
-    How complete OpenShard's record of the session is. A partial capture
-    does not grey out a verification OpenShard observed itself, and a
+    How complete Openshard's record of the session is. A partial capture
+    does not grey out a verification Openshard observed itself, and a
     complete capture does not upgrade an agent's claim.
 
 ``original`` keeps the session's own record when later evidence describes
@@ -80,7 +80,7 @@ _WORK_LABELS: dict[str, str] = {
     WORK_ENDED_WITHOUT_FINAL_EVENT: "Session ended without final event",
 }
 
-# Upper case is reserved for an outcome OpenShard or an independent system
+# Upper case is reserved for an outcome Openshard or an independent system
 # observed; an agent's own account stays in ordinary case.
 _HEADLINES: dict[str, str] = {
     STATE_VERIFIED_PASSED: "PASSED",
@@ -95,10 +95,10 @@ _HEADLINES: dict[str, str] = {
     STATE_NOT_RUN: "Not run",
 }
 
-_HISTORY_WHO: dict[str, str] = {"session": "Session", "rerun": "OpenShard re-run", "ci": "Independent CI"}
+_HISTORY_WHO: dict[str, str] = {"session": "Session", "rerun": "Openshard re-run", "ci": "Independent CI"}
 _SOURCE_WORDS: dict[str, str] = {
     SOURCE_AGENT_REPORTED: "agent reported",
-    "directly_observed": "OpenShard observed",
+    "directly_observed": "Openshard observed",
     SOURCE_GIT_VERIFIED: "git verified",
     SOURCE_INDEPENDENTLY_VERIFIED: "independently verified",
 }
@@ -139,15 +139,15 @@ def _evidence(truth: VerificationTruth) -> dict[str, Any]:
     if truth.basis == BASIS_CI:
         label = "Independent CI"
     elif truth.basis == BASIS_POST_SESSION:
-        label = "OpenShard verified"
+        label = "Openshard verified"
     elif truth.authority == SOURCE_INDEPENDENTLY_VERIFIED:
         label = "Independently verified"
     elif truth.authority == SOURCE_GIT_VERIFIED:
         label = "Git verified"
     elif truth.authority == SOURCE_AGENT_REPORTED:
-        label = "Agent reported (not verified by OpenShard)"
+        label = "Agent reported (not verified by Openshard)"
     elif truth.observed:
-        label = "OpenShard verified"
+        label = "Openshard verified"
     else:
         label = "None"
     bound: bool | None = bool(sha) if truth.basis in (BASIS_CI, BASIS_POST_SESSION) else None
@@ -157,9 +157,9 @@ def _evidence(truth: VerificationTruth) -> dict[str, Any]:
 def _capture(completeness: dict[str, Any]) -> dict[str, Any]:
     """Capture depth and completeness as one row that agrees with the receipt's ``Capture`` / ``Gaps`` rows.
 
-    ``Partial`` when OpenShard only observed the run through an agent's
+    ``Partial`` when Openshard only observed the run through an agent's
     hooks (depth) or when evidence is known lost (completeness); ``Complete``
-    only for a run OpenShard executed itself with nothing known missing.
+    only for a run Openshard executed itself with nothing known missing.
     """
     status = str(completeness.get("status") or "unknown")
     depth = str(completeness.get("depth") or "unknown")
@@ -213,7 +213,7 @@ def build_verification_view(receipt: ShardReceipt) -> dict[str, Any]:
         "verification": {
             "state": truth.state,
             "headline": headline,
-            # True only for a pass OpenShard or an independent system observed.
+            # True only for a pass Openshard or an independent system observed.
             "confirmed_pass": truth.state == STATE_VERIFIED_PASSED,
             "checks_passed": passed,
             "checks_failed": failed,

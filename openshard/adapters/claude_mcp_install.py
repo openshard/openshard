@@ -1,7 +1,7 @@
-"""Claude Code MCP installation for OpenShard.
+"""Claude Code MCP installation for Openshard.
 
-Registers the local OpenShard MCP server (``openshard mcp serve``) with
-Claude Code's own CLI, so Claude Code can call OpenShard's read-only
+Registers the local Openshard MCP server (``openshard mcp serve``) with
+Claude Code's own CLI, so Claude Code can call Openshard's read-only
 history tools for one specific repository:
 
     openshard mcp install claude
@@ -150,7 +150,7 @@ def find_repo_root(start: Path | None = None) -> Path | None:
 
 
 def build_server_argv(repo_root: Path) -> list[str]:
-    """Return the argv Claude Code should launch to start the OpenShard MCP server for *repo_root*.
+    """Return the argv Claude Code should launch to start the Openshard MCP server for *repo_root*.
 
     Uses the bare `openshard` command (resolved via PATH at launch time) rather
     than an absolute interpreter/source path, so the configuration keeps
@@ -254,7 +254,7 @@ def _error(message: str) -> ClaudeMcpInstallResult:
 
 
 def install_claude_mcp(*, repo_path: Path | None = None, need_extra: bool = False) -> ClaudeMcpInstallResult:
-    """Configure Claude Code (local scope) to launch the OpenShard MCP server for this repo.
+    """Configure Claude Code (local scope) to launch the Openshard MCP server for this repo.
 
     Idempotent: a matching existing entry is left untouched; a stale one
     (e.g. pointing at a different repo path) is replaced. Never raises --
@@ -278,7 +278,7 @@ def install_claude_mcp(*, repo_path: Path | None = None, need_extra: bool = Fals
     if not openshard_avail.available:
         return _error(
             "The 'openshard' executable was not found on PATH. Claude Code needs to "
-            "be able to launch it by name -- install OpenShard so its console script "
+            "be able to launch it by name -- install Openshard so its console script "
             "is on PATH (e.g. `pip install openshard`), then retry."
         )
 
@@ -365,11 +365,11 @@ class ClaudeMcpUninstallResult:
 
 
 def uninstall_claude_mcp(*, repo_path: Path | None = None) -> ClaudeMcpUninstallResult:
-    """Remove OpenShard's local-scope Claude Code MCP entry for this repository, if present.
+    """Remove Openshard's local-scope Claude Code MCP entry for this repository, if present.
 
     Only removes the local-scope ``openshard`` entry that matches this
     repository -- an entry pointing at a different repository, or not owned
-    by OpenShard's own local scope, is left untouched. A missing ``claude``
+    by Openshard's own local scope, is left untouched. A missing ``claude``
     CLI, a missing repository, or no matching entry are all reported as
     ``status="not_installed"`` rather than an error: there is simply nothing
     to undo. Never raises.
@@ -392,7 +392,7 @@ def uninstall_claude_mcp(*, repo_path: Path | None = None) -> ClaudeMcpUninstall
     existing = get_existing_entry(claude_bin)
     if existing is None:
         return ClaudeMcpUninstallResult(
-            status="not_installed", repo_root=root, message="No OpenShard MCP entry was configured.",
+            status="not_installed", repo_root=root, message="No Openshard MCP entry was configured.",
         )
 
     already_local = bool(existing.scope) and "local" in (existing.scope or "").lower()
@@ -402,7 +402,7 @@ def uninstall_claude_mcp(*, repo_path: Path | None = None) -> ClaudeMcpUninstall
     if not (already_local and same_target):
         return ClaudeMcpUninstallResult(
             status="not_installed", repo_root=root,
-            message="OpenShard MCP entry is not configured for this repository; nothing removed.",
+            message="Openshard MCP entry is not configured for this repository; nothing removed.",
         )
 
     try:

@@ -139,6 +139,7 @@ INVARIANT_TEST_FILES: tuple[str, ...] = (
     "tests/test_secret_scan.py",
     "tests/test_shell_policy.py",
     "tests/test_platform_sync.py",
+    "tests/test_brand_spelling.py",  # half a second; a slip can be in any file
     "tests/test_redteam_receipt_honesty.py",
     "tests/test_cursor_usage.py",
     "tests/test_architecture_boundaries.py",

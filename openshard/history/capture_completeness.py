@@ -1,8 +1,8 @@
-"""Capture completeness: what OpenShard knows it did *not* see (v0.4.4).
+"""Capture completeness: what Openshard knows it did *not* see (v0.4.4).
 
 Two separate questions, two separate answers:
 
-* **Capture depth** (``history/shard.py``, unchanged): how deep OpenShard
+* **Capture depth** (``history/shard.py``, unchanged): how deep Openshard
   could ever observe or control this run. ``full`` for runs it executed
   itself, ``partial`` for sessions observed through an agent's hooks,
   ``unknown`` otherwise. This module reads it, it does not redefine it.
@@ -18,7 +18,7 @@ Two separate questions, two separate answers:
 
 Hook records written by this version store ``capture.completeness =
 {"status", "reasons"}``; everything else is derived at read time and
-labelled ``derived``. "Everything OpenShard observed" must never read as
+labelled ``derived``. "Everything Openshard observed" must never read as
 "everything", and a healthy partial capture must never read as a full one.
 
 Reasons (``kind`` values) and what produces them:
@@ -229,7 +229,7 @@ def derive_capture_completeness(entry: object) -> dict:
       is ``incomplete`` when its one pre-existing counter
       (``hook_events_dropped``) is non-zero, else ``unknown`` -- its writer
       could not detect the other kinds of loss, so no claim is made;
-    * a run OpenShard executed itself (depth ``full``) is ``complete``:
+    * a run Openshard executed itself (depth ``full``) is ``complete``:
       there is no capture queue to lose evidence in;
     * unknown origin is ``unknown``.
 

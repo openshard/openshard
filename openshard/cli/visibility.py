@@ -2,7 +2,7 @@
 
     openshard last      -- what just happened
     openshard history   -- recent work
-    openshard context   -- what OpenShard would surface for a task, and why
+    openshard context   -- what Openshard would surface for a task, and why
     openshard stats     -- honest counts over recorded history
 
 Pure functions only: each takes canonical history objects and returns the
@@ -55,8 +55,8 @@ _ARROW = "→" if _UNICODE_OK else "->"
 _TIMES = "×" if _UNICODE_OK else "x"
 
 _ORIGIN_TEXT: dict[str, str] = {
-    ORIGIN_OPENSHARD_ROUTED: "OpenShard ran it",
-    ORIGIN_EXTERNAL_OBSERVED: "observed externally, not executed by OpenShard",
+    ORIGIN_OPENSHARD_ROUTED: "Openshard ran it",
+    ORIGIN_EXTERNAL_OBSERVED: "observed externally, not executed by Openshard",
     ORIGIN_HISTORICAL_IMPORT: "reconstructed from imported history, not observed live",
 }
 _CAPTURE_TEXT: dict[str, str] = {
@@ -124,7 +124,7 @@ def fmt_duration(seconds: float | None) -> str:
 def cost_label(receipt: ShardReceipt) -> str:
     """Cost with an explicit estimate marker, or ``not recorded``.
 
-    Every cost OpenShard knows is an estimate (OpenShard's own figure is
+    Every cost Openshard knows is an estimate (Openshard's own figure is
     tokens x list price; agent-reported figures are documented as
     approximate), so the marker is never dropped here.
     """
@@ -157,7 +157,7 @@ def status_label(receipt: ShardReceipt) -> str:
 
 
 def checks_label(receipt: ShardReceipt) -> str:
-    # Later evidence (an OpenShard re-run, a CI verdict bound to the commit)
+    # Later evidence (an Openshard re-run, a CI verdict bound to the commit)
     # describes the current outcome and wins over the session's own display,
     # exactly as the Verified row of `openshard last` already reads it.
     later = checks_row_label(interpret_receipt(receipt))
@@ -410,7 +410,7 @@ _COMPLETION_LABELS = {
 }
 _CAPTURE_LABELS = {CAPTURE_FULL: "full", CAPTURE_PARTIAL: "partial", "unknown": "unknown"}
 _ORIGIN_LABELS = {
-    ORIGIN_OPENSHARD_ROUTED: "run by OpenShard",
+    ORIGIN_OPENSHARD_ROUTED: "run by Openshard",
     ORIGIN_EXTERNAL_OBSERVED: "observed externally",
     ORIGIN_HISTORICAL_IMPORT: "imported history",
     "unknown": "origin unknown",
@@ -418,7 +418,7 @@ _ORIGIN_LABELS = {
 
 
 def render_stats(stats: HistoryStats, loc: HistoryLocation, *, limited_to: int | None = None) -> list[str]:
-    lines = [f"OpenShard stats {_EM} {repo_heading(loc)}"]
+    lines = [f"Openshard stats {_EM} {repo_heading(loc)}"]
     lines += repo_note_lines(loc)
     if limited_to is not None:
         lines.append(f"{_INDENT}Most recent {limited_to} Shards only.")

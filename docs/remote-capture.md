@@ -2,14 +2,14 @@
 
 A cloud coding task (Codex cloud, Claude Code on the web, a Cursor cloud
 agent, a CI job) runs in a VM or container that is destroyed when the task
-ends, and sometimes before. Everything OpenShard records locally, including
+ends, and sometimes before. Everything Openshard records locally, including
 the Receipt, dies with it.
 
 Remote capture streams the evidence out while the agent works:
 
 ```
 temporary agent environment
-  hook event -> Event (the one OpenShard already builds)
+  hook event -> Event (the one Openshard already builds)
              -> appended to a local spool first (never blocks the hook)
              -> sent in small batches, seconds later, with a short-lived token
              -> acknowledged only once the Platform stored it
@@ -18,16 +18,16 @@ permanent hosted account
   is finalised, and honest about how the session ended
 ```
 
-The environment is temporary. The OpenShard record is permanent. The
+The environment is temporary. The Openshard record is permanent. The
 Platform runs nothing and owns no model: the agent belongs to whoever runs
-it; OpenShard observes what it can, gets it out, and strengthens it later.
+it; Openshard observes what it can, gets it out, and strengthens it later.
 
 ## Commands
 
 | Where | Command | What it does |
 |---|---|---|
 | a machine you trust | `openshard remote create --agent codex\|claude-code\|cursor [--ttl 480]` | opens a hosted remote capture with the Platform link from `openshard sync connect` and prints its token once, with the setup lines for that agent |
-| the environment | `openshard remote attach` | reads `OPENSHARD_REMOTE_CAPTURE_URL` / `OPENSHARD_REMOTE_TOKEN` (or `--url` / `--token`), checks them against the Platform and stores the attachment under the OpenShard home (mode 0600) |
+| the environment | `openshard remote attach` | reads `OPENSHARD_REMOTE_CAPTURE_URL` / `OPENSHARD_REMOTE_TOKEN` (or `--url` / `--token`), checks them against the Platform and stores the attachment under the Openshard home (mode 0600) |
 | the environment | `openshard remote status`, `openshard remote flush`, `openshard remote detach` | what is attached and queued; send now; forget |
 | a machine you trust | `openshard remote list`, `openshard remote revoke <id>` | the organisation's captures; close a token early |
 
@@ -130,7 +130,7 @@ Current official references:
 - OpenAI [hook documentation](https://learn.chatgpt.com/docs/hooks): local
   command/plugin/environment hooks are unsupported for cloud-orchestrated
   ChatGPT Work tasks. Admin-managed remote MCP hooks may be available, but
-  OpenShard has not implemented that separate integration. Trusted command
+  Openshard has not implemented that separate integration. Trusted command
   hooks require scripts in a supported execution environment.
 - OpenAI sandbox/vault docs: an environment-variable credential gives sandbox
   code only a placeholder; a network proxy replaces it for approved HTTPS hosts.
@@ -186,8 +186,8 @@ in an environment variable or a file:
 3. Allow outbound HTTPS to the Platform host and run the usual setup script
    (`pip install -U openshard && openshard setup --yes`).
 
-OpenShard sends `Authorization: Bearer proxy-injected` through the same
-transport as any other token and the proxy replaces it. OpenShard cannot see
+Openshard sends `Authorization: Bearer proxy-injected` through the same
+transport as any other token and the proxy replaces it. Openshard cannot see
 whether that happened: if nothing is injected, the Platform answers 401 and
 the collector stops with `unauthorized`, exactly as for an expired token
 (see **Failure handling**); if a credential of the wrong kind is injected,
@@ -211,13 +211,13 @@ untouched, is idempotent, and prints what changed per file.
 | Agent | Files | What runs |
 |---|---|---|
 | `claude` | `.claude/settings.json` | every capture hook runs `openshard hooks claude`; it stands aside when the clone has the local hooks (`.claude/settings.local.json`) |
-| `cursor` | `.cursor/hooks.json`, `.cursor/environment.json` (`install`) | the Cursor hooks; the install step installs OpenShard and links remote capture |
-| `copilot` | `.github/workflows/copilot-setup-steps.yml` (job `copilot-setup-steps`), `.github/hooks/openshard.json` | the setup step installs OpenShard and links; `sessionEnd`/`agentStop` run `openshard remote flush` |
+| `cursor` | `.cursor/hooks.json`, `.cursor/environment.json` (`install`) | the Cursor hooks; the install step installs Openshard and links remote capture |
+| `copilot` | `.github/workflows/copilot-setup-steps.yml` (job `copilot-setup-steps`), `.github/hooks/openshard.json` | the setup step installs Openshard and links; `sessionEnd`/`agentStop` run `openshard remote flush` |
 | `openhands` | `.openhands/setup.sh` (a marked block), `.openhands/hooks.json` (`stop`) | as for Copilot |
 | `devcontainer` | `postCreateCommand` of an existing `.devcontainer/devcontainer.json` or `.devcontainer.json` (never created) | the install step |
 | `devin`, `amp`, `replicas`, `boat` | none: the setup-script lines are printed | the install step |
 
-Every hook command exits 0. When OpenShard is not installed the event is
+Every hook command exits 0. When Openshard is not installed the event is
 skipped with a note on stderr: a gap, not a failure. Only in Claude Code on
 the web (`CLAUDE_CODE_REMOTE=true`) or with `OPENSHARD_REPO_BOOTSTRAP=1` does
 the Claude SessionStart hook start a background install (once per machine;
@@ -231,17 +231,17 @@ when `OPENSHARD_REMOTE_CAPTURE_URL` and `OPENSHARD_REMOTE_TOKEN` are set in
 the environment (for Copilot, the repository's Agents secrets, which it
 exposes as environment variables); otherwise it says remote capture is not
 linked and capture stays in that environment. A file whose new content looks
-like it holds an OpenShard credential is not written.
+like it holds an Openshard credential is not written.
 
-Copilot and OpenHands have no OpenShard hook adapter. Their hooks only
-deliver what OpenShard already recorded in that environment (for example an
+Copilot and OpenHands have no Openshard hook adapter. Their hooks only
+deliver what Openshard already recorded in that environment (for example an
 `openshard verify` attestation); their sessions are not captured event by
 event. Cursor cloud lifecycle hooks (`sessionStart`/`sessionEnd`) may not
 fire; verify a first Remote event before relying on capture.
 
 ## Fallback: Git and CI only
 
-Where OpenShard cannot run, be installed, reach the network or install
+Where Openshard cannot run, be installed, reach the network or install
 hooks, nothing about the session is observable. What remains is what the
 agent pushes: a branch, a pull request, CI. From a trusted checkout,
 `openshard verify --ci` attaches the CI verdict for that exact commit to a

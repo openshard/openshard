@@ -20,7 +20,7 @@ class TestDemoShardHuman(unittest.TestCase):
     def test_exits_zero_and_leads_with_header(self):
         result = CliRunner().invoke(cli, ["demo", "shard"])
         self.assertEqual(result.exit_code, 0, msg=result.output)
-        self.assertTrue(result.output.startswith("OpenShard demo"), msg=result.output)
+        self.assertTrue(result.output.startswith("Openshard demo"), msg=result.output)
 
     def test_receipt_section(self):
         out = CliRunner().invoke(cli, ["demo", "shard"]).output
@@ -28,7 +28,7 @@ class TestDemoShardHuman(unittest.TestCase):
         self.assertIn("Task: Fix a failing test", out)
         self.assertIn("Status: completed", out)
         self.assertIn("Files changed: 1", out)
-        self.assertIn("Verification: Passed (OpenShard ran the check(s))", out)
+        self.assertIn("Verification: Passed (Openshard ran the check(s))", out)
 
     def test_proof_section(self):
         out = CliRunner().invoke(cli, ["demo", "shard"]).output

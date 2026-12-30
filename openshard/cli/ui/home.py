@@ -24,9 +24,9 @@ QUICK_COMMANDS = [
     ("setup",    "Connect your coding agents"),
     ("last",     "Inspect latest receipt"),
     ("history",  "Recent work in this repo"),
-    ("context",  "What OpenShard would surface for a task"),
+    ("context",  "What Openshard would surface for a task"),
     ("stats",    "Counts over recorded Shards"),
-    ("demo shard", "Preview OpenShard output"),
+    ("demo shard", "Preview Openshard output"),
 ]
 
 
@@ -55,7 +55,7 @@ def gather_home_state() -> HomeState:
 
 
 def render_home_screen() -> None:
-    """Render the OpenShard home screen without provider/model side effects."""
+    """Render the Openshard home screen without provider/model side effects."""
     state = gather_home_state()
     console = make_console()
     console.print(_build_cockpit_panel(state))
@@ -76,7 +76,7 @@ def render_brand_panel(state: HomeState) -> Table:
     outer.add_column()
 
     header = Text()
-    header.append("* OpenShard", style=BRAND_STYLE)
+    header.append("* Openshard", style=BRAND_STYLE)
     outer.add_row(header)
     outer.add_row(Text(TAGLINE, style=MUTED_STYLE))
     outer.add_row(Text(""))
@@ -133,7 +133,7 @@ def render_recent_receipts(receipts: list[dict[str, Any]]) -> Table:
 
 def render_controls_row() -> Text:
     t = Text()
-    t.append("OpenShard records:  ", style=SECTION_STYLE)
+    t.append("Openshard records:  ", style=SECTION_STYLE)
     for i, label in enumerate(("Risk", "Verify", "Cost", "Receipt")):
         if i:
             t.append("  ")
@@ -191,8 +191,8 @@ def _title() -> str:
     try:
         version = metadata.version("openshard")
     except metadata.PackageNotFoundError:
-        return "OpenShard dev"
-    return f"OpenShard v{version}"
+        return "Openshard dev"
+    return f"Openshard v{version}"
 
 
 def _config_found() -> bool:
@@ -288,7 +288,7 @@ def _load_attestations(log_path: Path) -> list[dict[str, Any]]:
 def _verify_label(entry: dict[str, Any], attestations: list[dict[str, Any]] | None = None) -> str:
     """The Verify cell: the same interpretation ``last`` / ``proof`` / ``trust`` use.
 
-    ``verified`` only when OpenShard (or an independent system) observed the
+    ``verified`` only when Openshard (or an independent system) observed the
     outcome; an agent's own reported pass is ``reported``, never ``verified``.
     """
     from openshard.history.shard_contract import build_shard_receipt

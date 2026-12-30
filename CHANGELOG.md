@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to OpenShard are documented here.
+All notable changes to Openshard are documented here.
 
 ## Unreleased
 

@@ -595,7 +595,7 @@ class TestPrivacy:
         assert receipt["verification"]["observation_mode"] == "imported_transcript"
         assert receipt["verification"]["source"] == "agent_reported"
         assert receipt["tokens_provenance"] == "imported_transcript"
-        # Reconstructed evidence is never upgraded on the wire: no OpenShard
+        # Reconstructed evidence is never upgraded on the wire: no Openshard
         # execution, control or permission evidence, and no claimed base commit.
         assert receipt["verification"]["source"] != "directly_observed"
         assert receipt["verification"]["observation_mode"] != "openshard_executed"

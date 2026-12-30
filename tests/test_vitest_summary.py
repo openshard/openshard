@@ -129,7 +129,7 @@ def test_a_piped_passing_vitest_run_is_recorded_passed_as_agent_reported(repo):
     _hook(repo, "Stop")
     block = _verification(repo)
     assert (block["status"], block["checks_passed"]) == ("passed", 1)
-    assert block["source"] == "agent_reported"  # the agent's tool output, never OpenShard's own run
+    assert block["source"] == "agent_reported"  # the agent's tool output, never Openshard's own run
     assert "outcome_not_observed" not in (block.get("incomplete_reasons") or [])
     assert "SECRET-OUTPUT" not in (repo / ".openshard" / "runs.jsonl").read_text(encoding="utf-8")
 

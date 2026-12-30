@@ -346,7 +346,7 @@ def _render_connect_result(link, stored: bool, check, result, next_steps: list[s
 @click.option("--force", is_flag=True, default=False, help="Overwrite existing onboarding without prompting.")
 def init(as_json: bool, assume_yes: bool, mode: str | None, provider: str | None,
          model_mode: str | None, output_mode: str | None, force: bool) -> None:
-    """Set OpenShard's onboarding preferences (output mode).
+    """Set Openshard's onboarding preferences (output mode).
 
     Kept for compatibility and scripting. New users should run `openshard
     setup` instead -- it covers this same onboarding step plus coding-agent

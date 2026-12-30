@@ -919,11 +919,11 @@ class TestInstaller:
         _drive_inline(repo)
         result = uninstall_opencode_plugin(repo_root=repo)
         assert result.status == "removed" and not (repo / PLUGIN_RELPATH).exists()
-        assert not (repo / ".opencode").exists()  # only the directories OpenShard created
+        assert not (repo / ".opencode").exists()  # only the directories Openshard created
         assert len(_lines(repo)) == 1  # history untouched
 
     def test_install_migrates_legacy_ts_to_js(self, repo):
-        # A pre-0.4.5 OpenShard .ts is what silently fails to load in OpenCode
+        # A pre-0.4.5 Openshard .ts is what silently fails to load in OpenCode
         # Desktop. Installing the .js must remove it, so OpenCode never loads
         # both (double capture under Bun / repeated load errors under Node).
         legacy = repo / PLUGIN_LEGACY_RELPATH
@@ -940,14 +940,14 @@ class TestInstaller:
     def test_install_leaves_user_owned_ts_alone(self, repo):
         legacy = repo / PLUGIN_LEGACY_RELPATH
         legacy.parent.mkdir(parents=True)
-        legacy.write_text("export const Mine = async () => ({})\n", encoding="utf-8")  # no OpenShard marker
+        legacy.write_text("export const Mine = async () => ({})\n", encoding="utf-8")  # no Openshard marker
         result = install_opencode_plugin(repo_root=repo, port=47811)
         assert result.status == "installed" and legacy.exists()
         assert legacy.read_text(encoding="utf-8") == "export const Mine = async () => ({})\n"
 
     def test_legacy_ts_only_is_detected_as_needing_upgrade(self, repo):
         # Only the old .ts present (never re-run setup): doctor must see an
-        # OpenShard plugin at an old version so it prompts a reinstall, rather
+        # Openshard plugin at an old version so it prompts a reinstall, rather
         # than reporting "absent".
         legacy = repo / PLUGIN_LEGACY_RELPATH
         legacy.parent.mkdir(parents=True)

@@ -1,4 +1,4 @@
-"""Organisation policy fetched from the OpenShard Platform at OSN run start.
+"""Organisation policy fetched from the Openshard Platform at OSN run start.
 
 A linked organisation policy is a hard control-plane input, not a UI hint.
 OSN reads it once before work begins, combines it with repository policy using

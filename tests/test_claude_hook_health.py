@@ -29,7 +29,7 @@ def _write(path: Path, data: dict) -> Path:
 
 @pytest.fixture
 def env(tmp_path: Path) -> dict:
-    """Isolated user config dir, an empty managed dir and a repo with OpenShard's hooks installed."""
+    """Isolated user config dir, an empty managed dir and a repo with Openshard's hooks installed."""
     repo = tmp_path / "repo"
     repo.mkdir()
     return {

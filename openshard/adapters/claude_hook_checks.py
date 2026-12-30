@@ -182,7 +182,7 @@ def _record_check(
 def hook_verification(buf: dict, *, lost: bool) -> dict:
     """The record's ``verification`` block (history/verification.py) for a hook session.
 
-    OpenShard receives the hook events itself, so a check-shaped command's
+    Openshard receives the hook events itself, so a check-shaped command's
     invocation is ``directly_observed`` -- but its exit code never is. So an
     observed check is ``unknown`` with ``outcome_not_observed`` (never
     ``passed``); a tool failure the agent's hook reported is ``failed`` and
@@ -294,12 +294,12 @@ def _single_exit_code(checks: list[dict]) -> int | None:
 def _reason(latest_failed: int, latest_passed: int, unknown: int, superseded: int, unattributed: bool) -> str:
     """The block's plain-language reason for its status."""
     if latest_failed:
-        reason = "The agent's hook reported a check command as failed; OpenShard did not run it."
+        reason = "The agent's hook reported a check command as failed; Openshard did not run it."
     elif superseded and latest_passed and not unknown:
         reason = (f"The agent's hook reported {superseded} failed check run(s) that passed on a later re-run "
-                  "or a later full-suite run of the same tests; OpenShard did not run them.")
+                  "or a later full-suite run of the same tests; Openshard did not run them.")
     elif latest_passed and not unknown:
-        reason = "The agent's hook reported the check command outcome(s); OpenShard did not run them."
+        reason = "The agent's hook reported the check command outcome(s); Openshard did not run them."
     elif latest_passed:
         reason = "The agent's hook reported some check outcomes; the rest were not observed."
     else:

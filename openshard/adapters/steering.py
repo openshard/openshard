@@ -21,7 +21,7 @@ staging buffer, and stamps them on the Receipt as ``capture.steering``:
   transcript records a person's rejection, never an approval).
 * ``manual_edit``: files that changed in the working tree between a turn's end
   and the next work in the session, while no turn of this session was running
-  (git). OpenShard cannot tell a person from another tool, so the claim is
+  (git). Openshard cannot tell a person from another tool, so the claim is
   "not this agent", stated as such.
 
 Privacy. Prompt text is read only here, on the user's machine, to classify
@@ -140,9 +140,9 @@ CAPABILITIES: dict[str, dict[str, tuple[str, str]]] = {
     AGENT_OPENCODE: {
         KIND_INITIAL: (LIVE_HOOK, "chat.message"),
         KIND_FOLLOW_UP: (LIVE_HOOK, "chat.message"),
-        KIND_INTERJECTION: (LIVE_HOOK, "chat.message while session.status is busy (OpenShard plugin v6)"),
-        KIND_INTERRUPT: (LIVE_HOOK, "session.error MessageAbortedError (OpenShard plugin v6)"),
-        KIND_PERMISSION: (LIVE_HOOK, "permission.asked / permission.replied once, always, reject (OpenShard "
+        KIND_INTERJECTION: (LIVE_HOOK, "chat.message while session.status is busy (Openshard plugin v6)"),
+        KIND_INTERRUPT: (LIVE_HOOK, "session.error MessageAbortedError (Openshard plugin v6)"),
+        KIND_PERMISSION: (LIVE_HOOK, "permission.asked / permission.replied once, always, reject (Openshard "
                                      "plugin v6)"),
         KIND_MANUAL_EDIT: _GIT,
     },
@@ -195,7 +195,7 @@ AGENT_GROK_BOT = "grok_bot"  # adapters/grok_bot.py (not imported here: the hook
 AGENT_PR = "pull_request_agent"  # any agent driven from a pull request, with or without a Core adapter
 
 # The environment dimension (docs/steering-capture.md, "Every environment"): the (agent,
-# environment) pairs OpenShard has a capture path for. A pair that is absent is not claimed.
+# environment) pairs Openshard has a capture path for. A pair that is absent is not claimed.
 ENVIRONMENT_ROWS: tuple[tuple[str, str], ...] = (
     (AGENT_CLAUDE_CODE, "local_terminal"), (AGENT_CLAUDE_CODE, "local_ide"),
     (AGENT_CLAUDE_CODE, "cloud_workspace"), (AGENT_CLAUDE_CODE, "cloud_agent"), (AGENT_CLAUDE_CODE, "ci"),
@@ -871,7 +871,7 @@ def _line_counts(repo_root: Path, head: str | None, paths: list[str], dirty_befo
     Exact for a file that matched the turn-end HEAD then (``git diff --numstat
     <head> -- path`` against the working tree; an untracked new file counts its
     lines). A file the agent had already left modified at the turn end has no
-    earlier content OpenShard kept, so its lines are unknown, never guessed.
+    earlier content Openshard kept, so its lines are unknown, never guessed.
     """
     from openshard.util.git import run_git
 

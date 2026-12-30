@@ -302,7 +302,7 @@ class TestMissingFieldsDoNotCrash(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# 5. External-observed Event does not imply OpenShard execution
+# 5. External-observed Event does not imply Openshard execution
 # ---------------------------------------------------------------------------
 
 class TestExternalObservedHonesty(unittest.TestCase):

@@ -1,4 +1,4 @@
-\# OpenShard Engineering Instructions
+\# Openshard Engineering Instructions
 
 
 
@@ -50,7 +50,7 @@ For substantial work:
 
 
 
-\## OpenShard truth rules
+\## Openshard truth rules
 
 
 
@@ -74,7 +74,7 @@ Observation is not control.
 
 
 
-Never claim OpenShard blocked, allowed, approved, verified or controlled something unless the underlying execution/evidence proves that claim.
+Never claim Openshard blocked, allowed, approved, verified or controlled something unless the underlying execution/evidence proves that claim.
 
 
 
@@ -82,7 +82,7 @@ Historical/reconstructed evidence must not be upgraded into directly observed ev
 
 
 
-External-agent observation must not be represented as OpenShard-controlled execution.
+External-agent observation must not be represented as Openshard-controlled execution.
 
 
 
@@ -90,7 +90,7 @@ External-agent observation must not be represented as OpenShard-controlled execu
 
 
 
-Preserve the canonical OpenShard flow:
+Preserve the canonical Openshard flow:
 
 
 
@@ -170,7 +170,7 @@ Do not create decorative Settings, Policies or Permissions functionality.
 
 
 
-Do not broaden OpenShard's claimed authority beyond the execution boundaries it actually controls.
+Do not broaden Openshard's claimed authority beyond the execution boundaries it actually controls.
 
 
 

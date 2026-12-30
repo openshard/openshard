@@ -353,7 +353,7 @@ def test_unreadable_bundle_is_an_error_not_a_verdict(tmp_path):
     result = _invoke("verify", "--signature", "--file", str(path), "--json")
     assert result.exit_code == 1
     body = json.loads(result.output)
-    assert body["status"] == "error" and "not an OpenShard receipt bundle" in body["message"]
+    assert body["status"] == "error" and "not an Openshard receipt bundle" in body["message"]
 
 
 def test_no_bundle_for_an_unsigned_receipt(repo, tmp_path, monkeypatch):

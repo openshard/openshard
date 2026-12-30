@@ -190,7 +190,7 @@ def verification_block(hs: HistoricalSession) -> dict[str, Any]:
         checks_failed=failed,
         started_at=min(starts) if starts else None,
         reason=("Check outcomes as recorded in the agent's own history (agent-reported); "
-                "OpenShard did not run these checks.") if reported
+                "Openshard did not run these checks.") if reported
         else "Check command(s) recorded in the imported history; outcome not recorded.",
         incomplete_reasons=incomplete,
     )
@@ -215,7 +215,7 @@ def _events(hs: HistoricalSession, common: dict) -> list[dict]:
             meta["command_kind"] = cmd.kind
             if cmd.outcome in (OUTCOME_PASSED, OUTCOME_FAILED):
                 # The outcome is the agent host's own account of a command
-                # OpenShard never ran (Verification v2 rule).
+                # Openshard never ran (Verification v2 rule).
                 status = STATUS_PASSED if cmd.outcome == OUTCOME_PASSED else STATUS_FAILED
                 evidence = EVIDENCE_AGENT_REPORTED
                 meta["outcome_ref"] = cmd.outcome_ref
@@ -246,7 +246,7 @@ def _summary(hs: HistoricalSession) -> str:
     return (
         f"Reconstructed from {label} history. "
         f"{tools} tool call(s), {len(hs.commands)} command(s), {len(hs.file_edits)} file(s) edited, "
-        f"{verified} git-verified commit(s). Outcomes are agent-reported; OpenShard did not observe this session live."
+        f"{verified} git-verified commit(s). Outcomes are agent-reported; Openshard did not observe this session live."
     )
 
 
