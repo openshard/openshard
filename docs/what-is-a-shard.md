@@ -3,7 +3,7 @@
 **A Receipt is the saved record of an AI coding run.**
 
 When Claude Code, Codex, Grok Build, OpenCode, Google Antigravity, Hermes Agent,
-Goose, Pi, Deep Agents Code or Grok Bot writes or changes code, Openshard records what
+Goose, Pi, Deep Agents Code, Factory Droid or Grok Bot writes or changes code, Openshard records what
 happened: the task, the agent and model where known, the files touched, the
 checks that ran, the result, the estimated cost, and how completely
 Openshard could see the run.

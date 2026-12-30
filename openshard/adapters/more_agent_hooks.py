@@ -1,4 +1,4 @@
-"""Hook payload translation for Goose, Deep Agents Code, Pi and Devin.
+"""Hook payload translation for Goose, Deep Agents Code, Pi, Devin, Factory Droid and Muse Code.
 
 Each of these agents runs a command at its own lifecycle events and passes one
 JSON document on stdin. ``openshard hooks <agent>`` hands that document to the
@@ -7,7 +7,8 @@ after that is the shared code in ``adapters/claude_hooks.py``.
 
 What was checked, and how
 -------------------------
-* **Goose** 1.64.0, **Deep Agents Code** (``dcode``) 0.1.88 and **Pi** 1.12.0:
+* **Goose** 1.64.0, **Deep Agents Code** (``dcode``) 0.1.88, **Pi** 1.12.0,
+  **Factory Droid** 1.42.0 and **Muse Code** 1.5.5:
   the shapes read here are the ones the real programs sent in a session that
   wrote a file, ran a passing command and ran a failing one.
 * **Devin**: written from Devin's hooks reference (``docs.devin.ai``) and *not*
@@ -17,7 +18,7 @@ What was checked, and how
 Read here: the event, the session id, the working directory, the prompt (only
 to derive the scrubbed, bounded task excerpt), the tool's name, one file path
 or the command line, whether the tool failed, and a command's exit code. Pi
-also reports model, tokens and price for each reply. Command output, file
+and Muse Code also report model, tokens and price for each reply. Command output, file
 content and assistant text are never read.
 
 A command's exit code is the agent's own report, so a check outcome from it is
@@ -27,12 +28,20 @@ and nothing here ever answers an agent with a decision.
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Callable, Mapping
 from pathlib import PureWindowsPath
 from typing import Any
 
-from openshard.adapters.capture_agents import AGENT_DEEP_AGENTS, AGENT_DEVIN, AGENT_GOOSE, AGENT_PI
+from openshard.adapters.capture_agents import (
+    AGENT_DEEP_AGENTS,
+    AGENT_DEVIN,
+    AGENT_DROID,
+    AGENT_GOOSE,
+    AGENT_MUSE_CODE,
+    AGENT_PI,
+)
 from openshard.adapters.claude_hooks import (
     _SESSION_ID_RE,
     EVENT_INTERRUPT,
@@ -42,6 +51,7 @@ from openshard.adapters.claude_hooks import (
     EVENT_SESSION_START,
     EVENT_STOP,
     EVENT_USER_PROMPT_SUBMIT,
+    OUTCOME_NOT_COMPLETED,
     TOOL_KIND_COMMAND,
     TOOL_KIND_FILE,
     TOOL_KIND_OTHER,
@@ -64,6 +74,7 @@ EVENT_MAP: dict[str, str] = {
 # Goose runs a sub-agent as a session of its own and puts this line above its task.
 _GOOSE_SUBAGENT_RE = re.compile(r"\ASubagent ID: \S+\s+")
 PI_USAGE_EVENT = "Usage"
+MUSE_USAGE_EVENT = "PostLLMCall"
 PI_INTERRUPT_EVENT = "Interrupt"
 
 # Lower-case tool name -> kind. A name not listed is recorded by name only.
@@ -71,6 +82,10 @@ _TOOL_KINDS: dict[str, str] = {
     "shell": TOOL_KIND_COMMAND, "bash": TOOL_KIND_COMMAND, "powershell": TOOL_KIND_COMMAND, "exec": TOOL_KIND_COMMAND,
     "write": TOOL_KIND_FILE, "edit": TOOL_KIND_FILE, "notebook_edit": TOOL_KIND_FILE,
     "read": TOOL_KIND_READ,
+    # Factory Droid
+    "execute": TOOL_KIND_COMMAND, "create": TOOL_KIND_FILE, "applypatch": TOOL_KIND_FILE,
+    # Muse Code
+    "write_file": TOOL_KIND_FILE, "edit_file": TOOL_KIND_FILE, "apply_patch": TOOL_KIND_FILE, "read_file": TOOL_KIND_READ,
 }
 
 
@@ -216,9 +231,113 @@ def _pi_usage(data: Mapping[str, Any]) -> StatusPayload | None:
     )
 
 
+def extract_droid_payload(data: Mapping[str, Any], *, event_override: str | None = None) -> HookPayload | None:
+    """Factory Droid: Claude-shaped documents. Failures come from ``adapters/droid.py``, which adds ``exit_code``."""
+    from openshard.adapters.droid import exit_code
+
+    name = _event(data, "hook_event_name", event_override)
+    if name not in EVENT_MAP:
+        return None
+    payload = _base(data, AGENT_DROID, name, data.get("cwd"))
+    payload.transcript_path = _str_or_none(data.get("transcript_path"), 2_000)
+    if name == "UserPromptSubmit":
+        payload.prompt = _str_or_none(data.get("prompt"))
+    elif name == "PostToolUse":  # Droid runs it only for a tool that worked
+        _tool(payload, data, succeeded=True, exit_code=exit_code(data.get("tool_response")))
+    elif name == "PostToolUseFailure":
+        _tool(payload, data, succeeded=False, exit_code=data.get("exit_code"))
+        if payload.tool_kind == TOOL_KIND_COMMAND and payload.command_exit_code is None:
+            payload.command_outcome = OUTCOME_NOT_COMPLETED  # refused, stopped or timed out: it has no result
+    _patched_files(payload, data)
+    return payload
+
+
+def _patched_files(payload: HookPayload, data: Mapping[str, Any]) -> None:
+    """The files an apply-patch tool names in its patch headers."""
+    if payload.tool_kind == TOOL_KIND_FILE and payload.file_path is None:
+        from openshard.adapters.codex_hooks import patch_files
+
+        payload.file_paths = patch_files(_mapping(data.get("tool_input")))
+
+
+def extract_muse_code_payload(
+    data: Mapping[str, Any], *, event_override: str | None = None
+) -> HookPayload | StatusPayload | None:
+    """Muse Code: Claude-shaped documents, plus ``PostLLMCall`` with one model reply's token counts."""
+    name = _event(data, "hook_event_name", event_override)
+    if name == MUSE_USAGE_EVENT:
+        return _muse_usage(data)
+    if name not in EVENT_MAP:
+        return None
+    payload = _base(data, AGENT_MUSE_CODE, name, data.get("cwd"))
+    payload.model_id = _muse_model(data)
+    payload.provider_id = _str_or_none(data.get("model_provider"), 80)
+    if name == "UserPromptSubmit":
+        payload.prompt = _str_or_none(data.get("prompt"))
+    elif name in ("PostToolUse", "PostToolUseFailure"):
+        _tool(payload, data, succeeded=name == "PostToolUse",
+              exit_code=_muse_exit_code(data.get("tool_response") if name == "PostToolUse" else data.get("error")))
+        _patched_files(payload, data)
+    return payload
+
+
+def _muse_exit_code(result: object) -> object:
+    """The exit code in a command's result, which arrives as JSON inside a string."""
+    if isinstance(result, str):
+        try:
+            result = json.loads(result)
+        except (ValueError, RecursionError):
+            return None  # a refused or unstarted command says so in plain words
+    return _mapping(result).get("exit_code")
+
+
+def _muse_model(data: Mapping[str, Any]) -> str | None:
+    model = _str_or_none(data.get("model"), 200)
+    return None if model == "unknown" else model
+
+
+def _first_count(usage: Mapping[str, Any], *names: str) -> int | None:
+    return next((n for name in names if (n := _int_or_none(usage.get(name))) is not None), None)
+
+
+def _muse_usage(data: Mapping[str, Any]) -> StatusPayload | None:
+    """One model reply's token counts.
+
+    Cached tokens are inside the input count for some providers and beside it for
+    others. Meta's own service counts them inside (seen with 1.5.5); for the rest only
+    the reply's own total can say, and a reply without one is not counted.
+    """
+    session_id = data.get("session_id")
+    key = _str_or_none(data.get("request_id"), 60) or _str_or_none(data.get("response_id"), 60)
+    usage = _mapping(data.get("usage"))
+    if not isinstance(session_id, str) or not _SESSION_ID_RE.match(session_id) or key is None or not usage:
+        return None
+    prompt, output = _first_count(usage, "input_tokens", "inputTokens"), _first_count(usage, "output_tokens", "outputTokens")
+    cached = _first_count(usage, "cached_tokens", "cachedTokens", "cache_read_tokens", "cacheReadTokens",
+                          "cache_read_input_tokens")
+    if cached is None:
+        cached = _first_count(_mapping(usage.get("input_tokens_details")), "cached_tokens")
+    total = _first_count(usage, "total_tokens", "totalTokens")
+    if prompt is None or output is None:
+        return None
+    inside = total == prompt + output or (total is None and data.get("model_provider") == "meta")
+    if cached and inside and cached <= prompt:
+        prompt -= cached
+    elif cached and total != prompt + cached + output:
+        return None
+    return StatusPayload(
+        session_id=session_id, cwd=_str_or_none(data.get("cwd"), 1_000), model_id=_muse_model(data),
+        provider_id=_str_or_none(data.get("model_provider") or data.get("provider"), 80),
+        tokens_input=prompt, tokens_output=output, tokens_cache_read=cached,
+        agent=AGENT_MUSE_CODE, usage_key=f"{key}:{_exit_code(data.get('attempt')) or 0}",
+    )
+
+
 EXTRACTORS: dict[str, Callable[..., HookPayload | StatusPayload | None]] = {
     AGENT_GOOSE: extract_goose_payload,
     AGENT_DEEP_AGENTS: extract_deep_agents_payload,
     AGENT_PI: extract_pi_payload,
     AGENT_DEVIN: extract_devin_payload,
+    AGENT_DROID: extract_droid_payload,
+    AGENT_MUSE_CODE: extract_muse_code_payload,
 }

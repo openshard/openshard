@@ -14,7 +14,7 @@ def capture_group() -> None:
 
 
 _AGENT_CHOICE = click.Choice(
-    ["claude", "codex", "opencode", "cursor", "antigravity", "hermes", "grok-build", "goose", "deep-agents", "pi", "devin"], case_sensitive=False
+    ["claude", "codex", "opencode", "cursor", "antigravity", "hermes", "grok-build", "goose", "deep-agents", "pi", "devin", "droid", "muse-code"], case_sensitive=False
 )
 
 
@@ -90,7 +90,9 @@ def capture_install(
     grok-build: writes OpenShard's own .grok/hooks/openshard.json (Grok Build runs project
     hooks only for a trusted folder: `/hooks-trust` or `--trust`). goose, deep-agents, pi: write
     .agents/plugins/openshard/, .deepagents/hooks.json and .pi/extensions/openshard.js in this repository.
-    devin: writes .devin/hooks.v1.json, following Devin's documentation; not yet tried with a real Devin. All are
+    devin: writes .devin/hooks.v1.json, following Devin's documentation; not yet tried with a real Devin.
+    droid: writes .factory/settings.local.json. muse-code: writes .muse/hooks.json, following Meta's
+    documentation; not yet tried with the real program. All are
     idempotent and target the shared local capture service. Safe to re-run.
     """
     from openshard.adapters.agent_setup import install_agent

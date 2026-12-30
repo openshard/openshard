@@ -63,6 +63,7 @@ from openshard.adapters import steering as st
 from openshard.adapters.capture_agents import (
     AGENT_ANTIGRAVITY,
     AGENT_CURSOR,
+    AGENT_DROID,
     AGENT_GROK_BUILD,
 )
 
@@ -137,6 +138,8 @@ def valid_log_path(agent: str, raw: object, session_id: object) -> str | None:
                   and _under(path, Path.home() / ".gemini"))
         elif agent == AGENT_GROK_BUILD:
             ok = session_id in (path.name, path.parent.name) and _under(path, grok_home() / "sessions")
+        elif agent == AGENT_DROID:  # read by adapters/droid.py for failures and usage, not for steering
+            ok = path.name == f"{session_id}.jsonl" and _under(path, Path.home() / ".factory" / "sessions")
         else:
             ok = False
     except (OSError, ValueError):

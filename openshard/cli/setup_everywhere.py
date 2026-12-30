@@ -23,7 +23,7 @@ import click
 def setup_options(fn):
     """Register local, repository and Claude setup options together."""
     options = [
-        click.option("--include", multiple=True, type=click.Choice(["codex", "opencode", "cursor", "antigravity", "grok-build", "goose", "deep-agents", "pi"]),
+        click.option("--include", multiple=True, type=click.Choice(["codex", "opencode", "cursor", "antigravity", "grok-build", "goose", "deep-agents", "pi", "droid"]),
                       help="Also configure a local agent even when its CLI is missing. Repeat for multiple agents."),
         click.option("--agent", "as_agent", is_flag=True, default=False,
                       help="Read-only machine-readable status; makes no changes (for agent/CI use)."),

@@ -4375,7 +4375,7 @@ def _apply_status(payload: StatusPayload, buf: dict, *, now: str | None = None) 
             "cache_creation": payload.tokens_cache_creation,
             "cache_read": payload.tokens_cache_read or 0,
             "model": payload.model_id,
-        }, input_excludes_cache=profile.key in ("opencode", "pi")) or changed
+        }, input_excludes_cache=profile.key in ("opencode", "pi", "muse_code")) or changed
         return changed
 
     if payload.cost_total_usd is not None:
