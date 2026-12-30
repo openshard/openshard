@@ -184,6 +184,13 @@ def receipt_to_dict(receipt: ShardReceipt, *, extended: bool = False) -> dict[st
         "context_quality": receipt.context_quality,
         "findings": [finding_to_dict(f) for f in findings[:MAX_FINDINGS]],
     }
+    if receipt.files_changed == 0 and (receipt.recorded_evidence or {}).get(
+            "git_files_unknown_reason") == "git_diff_unavailable":
+        # Git could not list the files and the agent named none: unknown, never 0. Only this reason,
+        # which no Receipt had before: the projection is signed, so older Receipts must not change.
+        d["files_changed"] = None
+        if isinstance(receipt.changes, dict):
+            d["changes"] = {**receipt.changes, "git_observed": None}
     # Additive, MCP get_receipt shape only (the extended form carries the same facts in
     # ``session``): per-turn Receipts (docs/per-turn-receipts.md); every other key set is unchanged.
     turn = None if extended else _turn_to_dict(receipt)

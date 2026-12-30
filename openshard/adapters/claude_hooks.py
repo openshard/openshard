@@ -205,7 +205,10 @@ from openshard.adapters.capture_agents import (
 from openshard.adapters.claude_cross_checkout import usage_until
 from openshard.adapters.claude_git_outcome import (  # noqa: F401  (re-exported for callers and tests)
     _MAX_SESSION_COMMITS,
+    FILES_GIT_UNAVAILABLE,
+    _commit_range,
     _files_attr_text,
+    _files_count_text,
     _merge_git_outcome,
     _own_result_commit,
     _recorded_start_branch,
@@ -2700,16 +2703,14 @@ def _git_changed_files(buf: dict, repo_root: Path) -> tuple[list[dict], str]:
     if not known:
         return [], "not_available"  # branch switch git cannot place: git-observed set unknown
     files, source = _parse_git_changed_files(
-        repo_root,
-        base_ref=base if isinstance(base, str) and base else "HEAD",
-        include_untracked=True,
-        max_files=_GIT_DIFF_MAX_FILES,
-    )
+        repo_root, base_ref=base if isinstance(base, str) and base else "HEAD",
+        include_untracked=True, max_files=_GIT_DIFF_MAX_FILES)
     if source == "not_available" and isinstance(base, str) and base:
         # The snapshotted commit may be unreachable (e.g. rewritten history); fall back.
         files, source = _parse_git_changed_files(
-            repo_root, base_ref="HEAD", include_untracked=True, max_files=_GIT_DIFF_MAX_FILES,
-        )
+            repo_root, base_ref="HEAD", include_untracked=True, max_files=_GIT_DIFF_MAX_FILES)
+    if source == "not_available":
+        buf["git_files_unknown_reason"] = FILES_GIT_UNAVAILABLE
     # OpenShard's own store / Claude Code's local settings are never the
     # task's work, even in a repository that tracks them.
     files = [f for f in files if not str(f.get("path", "")).startswith(_LOCAL_STATE_PREFIXES)]
@@ -2987,15 +2988,15 @@ def _session_git_outcome(buf: dict, repo_root: Path, previous: dict | None = Non
         if end is None:
             return None
         outcome: dict[str, Any] = {"source": ATTR_GIT_OBSERVED, "end_head": end, "commits": None, "truncated": False}
-        start = _sha_or_none(buf.get("git_head_commit_hash"))
+        commit_range = _commit_range(buf, repo_root, end)
         started = _parse_utc(buf.get("commits_from") or buf.get("started_at"))
         last = _parse_utc(buf.get("last_activity_at")) or started
         reflog = _reflog_created(repo_root)
-        if start is not None and started is not None and last is not None and reflog is not None:
+        if commit_range is not None and started is not None and last is not None and reflog is not None:
             lo, hi = int(started.timestamp()), int(last.timestamp()) + _SESSION_COMMIT_GRACE_SECONDS
             writes = [int(t.timestamp()) for t in (_parse_utc(s) for s in (buf.get("git_write_at") or [])) if t]
             log = run_git(repo_root, [
-                "log", "--topo-order", f"--max-count={_MAX_SESSION_COMMITS + 1}", "--format=%H %ct", f"{start}..{end}",
+                "log", "--topo-order", f"--max-count={_MAX_SESSION_COMMITS + 1}", "--format=%H %ct", commit_range,
             ])
             if log is not None:
                 commits: list[str] = []
@@ -3186,7 +3187,7 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
     # short; the compact receipt lists the failed commands under Activity.
     _failed_text = f" {command_failures} command(s) exited non-zero." if command_failures else ""
     summary = (
-        f"{profile.label} session: {len(changed_files)} file(s) changed, {tool_calls} tool call(s)."
+        f"{profile.label} session: {_files_count_text(buf, len(changed_files))}, {tool_calls} tool call(s)."
         f"{_failed_text}{_attr_text} {prompt_count} prompt(s), {_task_status_text}, observed via hooks.{end_text}"
     )
 

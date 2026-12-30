@@ -176,6 +176,8 @@ class TestPerFileCounts:
         repo = tmp_path / "empty"
         repo.mkdir()
         _git(repo, "init", "-q")
+        # No reflog, so nothing proves the first commit was made during the session: the base is unknown.
+        _git(repo, "config", "core.logAllRefUpdates", "false")
         _start(repo)
         _write(repo, "calc.py", "x = 1\n")
         _commit(repo)
