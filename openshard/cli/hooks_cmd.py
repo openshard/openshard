@@ -107,7 +107,7 @@ def hooks_codex(event_override: str | None, no_spawn: bool, scope: str) -> None:
     help="Never start the capture service from this hook (used for Cursor's short-timeout sessionEnd).",
 )
 def hooks_cursor(event_override: str | None, no_spawn: bool) -> None:
-    """Cursor hook entrypoint: read one Cursor hook payload (JSON) from stdin and record it.
+    """Grok Build desktop app (formerly Cursor) hook entrypoint: read one hook payload (JSON) from stdin and record it.
 
     Installed into this repository's .cursor/hooks.json by `openshard setup`
     / `openshard capture install cursor`. Observational only: never blocks
@@ -232,3 +232,28 @@ def hooks_claude_status() -> None:
     from openshard.adapters.claude_capture_client import run_status_via_service
 
     click.echo(run_status_via_service(sys.stdin, env=os.environ))
+
+
+def _observing_hook(name: str, agent_name: str, installed_in: str) -> None:
+    """Register ``openshard hooks <name>`` for an agent whose hooks only ever watch."""
+
+    @hooks_group.command(name, help=(
+        f"{agent_name} hook entrypoint: read one JSON document from stdin and record it. Installed in "
+        f"{installed_in} by `openshard capture install {name}`. It only watches: it prints `{{}}`, always "
+        "exits 0 and never allows or denies anything."
+    ))
+    @click.option("--event", "event_override", default=None, help="The event, when the document does not name it.")
+    @click.option("--no-spawn", is_flag=True, default=False, help="Never start the capture service from this hook.")
+    def _hook(event_override: str | None, no_spawn: bool) -> None:
+        from openshard.adapters.claude_capture_client import run_observing_hook
+
+        _label, reply = run_observing_hook(
+            name.replace("-", "_"), sys.stdin, env=os.environ, event_override=event_override, spawn=not no_spawn,
+        )
+        click.echo(reply)
+
+
+_observing_hook("goose", "Goose", ".agents/plugins/openshard/")
+_observing_hook("deep-agents", "Deep Agents Code", ".deepagents/hooks.json")
+_observing_hook("pi", "Pi", ".pi/extensions/openshard.js")
+_observing_hook("devin", "Devin", ".devin/hooks.v1.json")

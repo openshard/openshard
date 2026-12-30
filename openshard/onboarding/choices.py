@@ -20,7 +20,7 @@ EXECUTOR_CHOICES: list[tuple[str, str, str, bool]] = [
     ("Connect an installed CLI agent", "cli_agent",
      "Use Claude Code CLI, Codex CLI, OpenCode, etc. if already installed.", False),
     ("Review output from another tool", "review",
-     "Use this if you work in Claude.ai, Claude Desktop, Cursor, VS Code, or another tool.", False),
+     "Use this if you work in Claude.ai, Claude Desktop, Grok Build, VS Code, or another tool.", False),
     ("Agent / CI setup", "agent_ci",
      "Machine-readable setup for agents, scripts, and automation.", False),
     ("Demo mode", "demo",

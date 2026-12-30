@@ -61,7 +61,7 @@ def _telemetry_after_setup(result) -> None:
         service_state = str(service.get("state") or "")
         _telemetry_emit(
             "setup.completed",
-            agents=[a for a in result.configured_agents() if a in ("claude_code", "codex", "opencode", "cursor", "antigravity", "hermes", "grok_build")],
+            agents=[a for a in result.configured_agents() if a in ("claude_code", "codex", "opencode", "cursor", "antigravity", "hermes", "grok_build", "goose", "deep_agents", "pi", "devin")],
             mcp=bool(result.mcp is not None and result.mcp.status in ("installed", "updated", "already_installed")),
             capture_service=(
                 "ok" if service_state in ("running", "started", "restarted", "restart_failed")

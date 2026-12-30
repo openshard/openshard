@@ -1,4 +1,4 @@
-"""Cursor hook installation for OpenShard auto-capture (0.4.2).
+"""Grok Build desktop app (formerly Cursor) hook installation for OpenShard auto-capture (0.4.2).
 
 Writes the hook configuration that delivers Cursor's agent hooks to
 OpenShard into the repository's project-local ``.cursor/hooks.json``.
@@ -207,7 +207,7 @@ def install_cursor_hooks(*, repo_root: Path) -> ClaudeHooksInstallResult:
         existed = path.exists()
         settings, err = _read_settings(path)
         if err or settings is None:
-            return _error(err or "Could not read Cursor hooks configuration.", path)
+            return _error(err or "Could not read .cursor/hooks.json.", path)
         try:
             merged, changes = merge_cursor_hooks(settings)
         except ValueError as exc:
@@ -215,11 +215,11 @@ def install_cursor_hooks(*, repo_root: Path) -> ClaudeHooksInstallResult:
         warnings: list[str] = []
         if all(v == "unchanged" for v in changes.values()):
             status = "already_installed"
-            message = "Cursor auto-capture hooks already configured for this repository."
+            message = "Grok Build desktop app hooks already configured for this repository."
         else:
             _write_settings(path, merged)
             status = "installed" if all(v == "added" for v in changes.values()) else "updated"
-            message = "Cursor auto-capture hooks configured."
+            message = "Grok Build desktop app hooks configured."
         if not existed:
             ignore_warning = ensure_local_settings_ignored(
                 root, HOOKS_RELPATH.as_posix(), note="added by openshard capture install cursor",
@@ -230,7 +230,7 @@ def install_cursor_hooks(*, repo_root: Path) -> ClaudeHooksInstallResult:
             status=status, settings_path=path, events=changes, message=message, warnings=warnings,
         )
     except Exception as exc:
-        return _error(f"Failed to configure Cursor hooks: {type(exc).__name__}")
+        return _error(f"Failed to configure the Grok Build desktop app's hooks: {type(exc).__name__}")
 
 
 def uninstall_cursor_hooks(*, repo_root: Path) -> ClaudeHooksInstallResult:
@@ -244,16 +244,16 @@ def uninstall_cursor_hooks(*, repo_root: Path) -> ClaudeHooksInstallResult:
         path = root / HOOKS_RELPATH
         settings, err = _read_settings(path)
         if err or settings is None:
-            return _error(err or "Could not read Cursor hooks configuration.", path)
+            return _error(err or "Could not read .cursor/hooks.json.", path)
         merged, changes = remove_cursor_hooks(settings)
         if all(v == "absent" for v in changes.values()):
             return ClaudeHooksInstallResult(
                 status="not_installed", settings_path=path, events=changes,
-                message="No OpenShard Cursor hooks were configured.",
+                message="No Openshard hooks were configured for the Grok Build desktop app.",
             )
         _write_settings(path, merged)
         return ClaudeHooksInstallResult(
-            status="removed", settings_path=path, events=changes, message="Cursor auto-capture hooks removed.",
+            status="removed", settings_path=path, events=changes, message="Grok Build desktop app hooks removed.",
         )
     except Exception as exc:
-        return _error(f"Failed to remove Cursor hooks: {type(exc).__name__}")
+        return _error(f"Failed to remove the Grok Build desktop app's hooks: {type(exc).__name__}")

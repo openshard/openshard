@@ -1,7 +1,19 @@
-# Agent capture: Claude Code, Codex, Cursor, OpenCode, Google Antigravity, Hermes Agent and Grok Build
+# Agent capture
 
-Openshard records the coding-agent work you already do. Six agents feed
-**one** capture path:
+Openshard records work from Claude Code, Codex, OpenCode, Google Antigravity,
+Grok Build (its desktop app and its terminal), Hermes Agent, Goose, Pi and
+Deep Agents Code. Devin can be tried, but has not been tested with a real Devin
+yet.
+
+**Cursor is now Grok Build.** On 30 November 2026 Cursor became the
+[Grok Build](https://grok.com/news/cursor-is-now-grok-build) desktop app, beside
+the Grok Build terminal program (`grok`). Existing installs keep working, and so
+does Openshard: the desktop app still reads `.cursor/hooks.json`, so its command
+is still `openshard capture install cursor`. New Receipts from either one say
+"Grok Build"; Receipts recorded as Cursor keep that name. Below, "Cursor" means
+the desktop app and its hook format.
+
+Every agent feeds **one** capture path:
 
 ```text
 Claude Code hooks (HTTP + SessionStart command) ─┐
@@ -10,7 +22,9 @@ Cursor hooks (command) ───────────────────
 Antigravity hooks (command) ─────────────────────┤
 Hermes shell hooks (command) ────────────────────┤
 Grok Build hooks (command) ──────────────────────┼──> local capture service (127.0.0.1, authenticated)
-OpenCode plugin (fetch) ─────────────────────────┘        POST /hooks/{claude,codex,cursor,antigravity,hermes,grok-build,opencode}
+Goose, Deep Agents Code, Devin hooks (command) ──┤        POST /hooks/{claude,codex,cursor,antigravity,hermes,grok-build,
+Pi extension (command) ──────────────────────────┤                    goose,deep-agents,pi,devin,opencode}
+OpenCode plugin (fetch) ─────────────────────────┘
                                                                │  blocking path: authenticate -> validate -> translate -> reduce -> fsync queue -> 200
                                                                ▼  background: replay through the shared fold (undecodable lines quarantined)
                                                     canonical Events -> Run/Attempt -> Shard -> Receipt
@@ -26,7 +40,7 @@ another local account, a sandboxed process or a web page's cross-origin
 
 | Credential | Where it lives | Who presents it | Authorises |
 |---|---|---|---|
-| **Capture token** -- 64 hex chars, random, generated locally on first use | `<OPENSHARD_HOME>/capture-token` (`~/.openshard/capture-token`), mode 0600, never inside a repository | our own processes only: `openshard hooks claude` (SessionStart), `openshard hooks claude-status`, `openshard hooks codex`, `openshard hooks cursor`, `openshard hooks antigravity`, `openshard hooks hermes`, `openshard hooks grok-build`, `openshard capture stop` | every endpoint, including `/shutdown` |
+| **Capture token** -- 64 hex chars, random, generated locally on first use | `<OPENSHARD_HOME>/capture-token` (`~/.openshard/capture-token`), mode 0600, never inside a repository | our own processes only: `openshard hooks claude` (SessionStart), `openshard hooks claude-status`, `openshard hooks codex`, `openshard hooks cursor`, `openshard hooks antigravity`, `openshard hooks hermes`, `openshard hooks grok-build`, `openshard hooks goose`, `openshard hooks deep-agents`, `openshard hooks pi`, `openshard hooks devin`, `openshard capture stop` | every endpoint, including `/shutdown` |
 | **Scoped capability** -- `r2.` + HMAC-SHA256(token, normalised repo root + `\n` + agent key) | third-party configuration that runs no process of ours at delivery time: the `X-OpenShard-Capture-Token` header of the Claude Code HTTP hook entries in `.claude/settings.local.json` (agent `claude_code`); the `CAPABILITY` constant in `.opencode/plugins/openshard.js` (agent `opencode`) | Claude Code's HTTP hooks; the OpenCode plugin | events **for that repository and that agent only**; never shutdown |
 
 The service checks a capability against the agent the receiver path records
@@ -35,8 +49,8 @@ under (`/hooks/claude` -> `claude_code`, `/status/claude` -> `claude_code`,
 -> `antigravity`, `/hooks/hermes` -> `hermes`, `/hooks/grok-build` -> `grok_build`, `/hooks/opencode` -> `opencode`), so a leaked Claude capability for repo A cannot submit
 Cursor, Codex or OpenCode events for repo A, a Cursor capability cannot
 submit Claude events, and no capability for repo A works for repo B.
-Codex, Cursor, Antigravity, Hermes and Grok Build need no capability: their hooks run
-`openshard hooks codex|cursor|antigravity|hermes|grok-build`, a process of ours that reads the
+Every agent except Claude Code and OpenCode needs no capability: its hooks run
+`openshard hooks <agent>`, a process of ours that reads the
 token file. The master
 token never appears in any agent's configuration.
 
@@ -320,7 +334,12 @@ the sync projection is unchanged apart from the `task_id` it already carries.
 | Codex | `codex_hooks` | Codex (external) | `codex` / OpenAI | model slug from every hook payload; provider **not** exposed, so not recorded |
 | OpenCode | `opencode_plugin` | OpenCode (external) | `opencode` / — | `providerID/modelID` OpenCode reports on the user/assistant message, only when present |
 | Google Antigravity | `antigravity_hooks` | Google Antigravity (external) | `antigravity` / Google | `modelName` from every hook payload; every distinct model kept; provider **not** exposed (Antigravity also runs non-Google models), so not recorded |
-| Grok Build | `grok_build_hooks` | Grok Build (external) | `grok_build` / xAI | **none**: the documented hook payload names no model, provider, tokens or cost, so all stay Not recorded; xAI is the vendor of the *agent*, never inferred as the model provider |
+| Grok Build | `grok_build_hooks` | Grok Build (external) | `grok_build` / SpaceXSI | the terminal's hooks name neither. Model and token counts come from the session's own `usage.json`, matched to the turns the Receipt covers; provider not recorded; no price, because Openshard has no official rate for Grok models yet. SpaceXSI (formerly xAI) is the vendor of the *agent*, never inferred as the model provider |
+| Grok Build desktop app (formerly Cursor) | `cursor_hooks` | Grok Build (external); Cursor (external) on Receipts recorded under that name | `cursor` / SpaceXSI | `model` from the hooks; tokens and price only from a later matched usage report |
+| Goose | `goose_hooks` | Goose (external) | `goose` / — | model, provider and token counts from Goose's own session database (`usage_ledger`), plus its price when it has one |
+| Deep Agents Code | `deep_agents_hooks` | Deep Agents Code (external) | `deep_agents` / LangChain | model from `SessionStart`; no token counts or price reach a hook or the session file |
+| Pi | `pi_extension` | Pi (external) | `pi` / — | model, provider, tokens and price Pi reports for each reply |
+| Devin (untested) | `devin_hooks` | Devin (external) | `devin` / Cognition | none documented |
 | Hermes Agent | `hermes_hooks` | Hermes Agent (external) | `hermes` / Nous Research | `model` and `provider` Hermes reports on its request hooks (`provider/model` slug), only when present; token counts as Hermes reports them; no cost |
 
 Every one of these is `origin = external_observed`, `capture_depth =
@@ -668,6 +687,10 @@ events, also what telemetry reports) is unchanged.
 | Google Antigravity 2.0 | `PostToolUse` `run_command` (`CommandLine`) | `error`: "detailed runtime error message if the tool call failed. Empty if successful" | non-empty `error` only; no exit code; `exit status N` is display text | `transcriptPath` (full conversation, no schema; read for steering only) | `modelName` every event; no provider | non-empty `error` -> `failed`; empty `error` stays `unknown` (see below) |
 | Hermes Agent | `post_tool_call` `terminal` | `status` `ok` / `error` / `blocked` / `cancelled` | `error_type` / `error_message` (text; not read); exit code only in `result` text | `~/.hermes/state.db` (read for steering only) | `model`, `provider` on request hooks | `error` -> `failed`; `blocked` / `cancelled` -> `unknown`; `ok` stays `unknown` (not documented as exit 0) |
 | Grok Build | `PostToolUse` `run_terminal_command` | `toolResult.exit_code` (bundled hooks reference); `PostToolUse` fires even for non-zero exits | `exit_code`; `toolResultTruncated` | `updates.jsonl` (read for steering only) | not in hooks | `exit_code` -> `passed` / `failed`; truncated -> `unknown` |
+| Goose 1.64.0 | `PostToolUse` / `PostToolUseFailure` `shell` | `tool_output.structuredContent.exit_code` | the same exit code on a failure | sessions.db (read for usage only) | session database | exit code -> `passed` / `failed`; none -> `unknown` |
+| Deep Agents Code 0.1.88 | `PostToolUse` / `PostToolUseFailure` `Bash` | `tool_response.artifact.exit_code` | the same exit code on a failure | not read | `SessionStart` | exit code -> `passed` / `failed`; none -> `unknown` |
+| Pi 1.12.0 | `tool_result` `bash` | `structuredContent.exit_code` | the same exit code on a failure | not read | every event | exit code -> `passed` / `failed`; none -> `unknown` |
+| Devin (untested) | `PostToolUse` `exec` | `tool_response.success` only | no exit code documented | not read | none | `unknown` |
 | Grok Bot (Cursor) | OTel shell action | none attributable: shell actions carry no exit code or output; the only shell status is a metric without correlation ids | none | none | none | unchanged: `unknown` (`outcome_not_observed`) |
 
 **Antigravity 2.0 specifically.** The current contract includes
@@ -1287,15 +1310,47 @@ Shard.
   `openshard capture install grok-build`, `openshard capture uninstall
   grok-build`. Trust the folder, then restart Grok Build if it was running.
 
+* **One session, one Receipt**: with `cursor_hook_entries` switched on, the
+  terminal also runs `.cursor/hooks.json`. Those copies are ignored when
+  Openshard's own `.grok/hooks/openshard.json` is installed in the workspace.
+* **Tokens**: Grok writes each turn's counts to
+  `~/.grok/sessions/<folder>/<session>/usage.json` after `Stop` and before
+  `SessionEnd`, so they are read when the Receipt is written. Only turns that
+  ended after the Receipt's work started are counted.
+
+## Goose, Deep Agents Code, Pi and Devin
+
+| Agent | Set up with | File in the repository | You also need to |
+|---|---|---|---|
+| Goose | `openshard capture install goose` | `.agents/plugins/openshard/` | nothing; on Windows Goose runs hooks through `sh` (Git for Windows has it) |
+| Deep Agents Code | `openshard capture install deep-agents` | `.deepagents/hooks.json` | trust the folder, or pass `--trust-project-hooks` with `dcode -n` |
+| Pi | `openshard capture install pi` | `.pi/extensions/openshard.js` | trust the folder, or pass `--approve` with `pi -p` |
+| Devin | `openshard capture install devin` | `.devin/hooks.v1.json` | see below |
+
+`openshard setup` sets up the first three when it finds `goose`, `dcode` or `pi`
+on PATH. Each file is kept out of git, other hooks in it are left alone, and
+`openshard capture uninstall <agent>` removes only Openshard's part. None of
+them can stop or approve anything the agent does.
+
+What was tested: the real Goose 1.64.0, Deep Agents Code 0.1.88 and Pi 1.12.0,
+on Linux, each in a session that wrote a file, ran a passing test and ran a
+failing command, against a stand-in model. Not tested: Windows, macOS, their
+desktop apps, sub-agents, and interrupted sessions.
+
+**Devin is not tested.** `openshard capture install devin` follows Devin's
+hooks documentation, and `openshard setup` never does it for you. Devin also runs
+the `.claude` hooks of a repository; those copies are ignored, so its work is
+not recorded as Claude Code's.
+
 ### Fidelity compared with the other agents
 
 | Fact | Claude Code | Google Antigravity | Hermes Agent | Grok Build |
 |---|---|---|---|---|
 | Session identity | `session_id` | `conversationId` | `session_id` | `sessionId` (UUIDv7) |
 | Task | first prompt excerpt (documented `prompt`) | never (no prompt to hooks) | `user_message` on `pre_llm_call` | first prompt excerpt (`prompt`, observed) |
-| Model | status line (`model.id`) | `modelName` on every hook | `model` on request hooks | not exposed |
+| Model | status line (`model.id`) | `modelName` on every hook | `model` on request hooks | session `usage.json` |
 | Provider | not exposed | not exposed | `provider` on request hooks | not exposed |
-| Tokens / cost | status line, `provider_reported` | not exposed | tokens per request; no cost | not exposed |
+| Tokens / cost | status line, `provider_reported` | not exposed | tokens per request; no cost | tokens per turn from `usage.json`; no cost |
 | Tool success signal | `PostToolUse` documented success-only -> `passed` edits | empty `error` string | `status: ok` -> `passed` edits | none (`PostToolUse` fires for every tool that ran, even a non-zero exit) -> file tools `unknown` |
 | Tool failure | `PostToolUseFailure` | non-empty `error` | `status: error` / `blocked` | `PostToolUseFailure` (dispatch / MCP failures only) |
 | Changed files | git plus hook-reported | git plus hook-reported | git plus hook-reported | git only (`git_observed`) |

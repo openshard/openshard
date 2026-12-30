@@ -46,7 +46,7 @@ cd your-project
 openshard setup            # finds your agents and sets them up
 ```
 
-Now use Claude Code, Codex, Cursor or any [supported agent](#works-with) exactly as you do today. When it finishes:
+Now use Claude Code, Codex, Grok Build or any [supported agent](#works-with) exactly as you do today. When it finishes:
 
 ```bash
 openshard last             # the receipt for that run
@@ -101,8 +101,11 @@ The gate uses the hosted dashboard, so it needs a Pro or Team plan. Setup takes 
 
 | Agent | How it connects |
 | --- | --- |
-| Claude Code, Codex, Cursor, OpenCode | Set up automatically by `openshard setup` |
-| Google Antigravity, Grok Build | Their own hooks, set up by `openshard setup` (Grok Build asks you to trust the folder once) |
+| Claude Code, Codex, OpenCode | Set up automatically by `openshard setup` |
+| Grok Build, desktop app (formerly Cursor) | Its own hooks, set up by `openshard setup` or `openshard capture install cursor` |
+| Grok Build, terminal | Its own hooks, set up by `openshard setup`; it asks you to trust the folder once |
+| Google Antigravity | Its own hooks, set up by `openshard setup` |
+| Goose, Pi, Deep Agents Code | Their own hooks, set up by `openshard setup` (Pi and Deep Agents ask you to trust the folder once) |
 | Hermes Agent | Shell hooks, after a one-time approval in Hermes |
 | Claude chats that write code (desktop, web, phone) | [The Openshard plugin](docs/claude-plugin.md) for your Claude account |
 | Cloud agents (Claude Code on the web, Codex cloud, CI) | [Remote capture](docs/remote-capture.md) |

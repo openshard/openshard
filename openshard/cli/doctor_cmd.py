@@ -163,11 +163,10 @@ def doctor(as_json: bool, repo_path: Path | None) -> None:
         else f"running on 127.0.0.1:{claude_status.capture_service.get('port')}" if service_running
         else "not running; it starts automatically at the next session (`openshard capture start`)"
     )
-    for key, status in agent_statuses.items():
+    for key, status in _worth_showing(agent_statuses).items():
         label = agent_label(key)
         integration_label = (
-            "Auto-capture hooks" if key in ("codex", "cursor", "antigravity", "hermes", "grok_build")
-            else "Capture plugin"
+            "Capture plugin" if key == "opencode" else "Auto-capture hooks"
         )
         cli_detail = _AGENT_CLI_MISSING_DETAIL.get(key, "CLI not found on PATH")
         integration_ok = status.configured
@@ -222,6 +221,13 @@ def doctor(as_json: bool, repo_path: Path | None) -> None:
     click.echo("")
 
 
+def _worth_showing(statuses: dict) -> dict:
+    """Leave out the newest agents where they are not used: a block of red marks would say nothing."""
+    from openshard.adapters.more_agent_hooks_install import HOOK_FILES
+
+    return {k: s for k, s in statuses.items() if not (k in HOOK_FILES and s.state == "absent" and not s.cli_available)}
+
+
 # What doctor says when an agent's CLI is not on PATH (Claude Code has its own line).
 _AGENT_CLI_MISSING_DETAIL: dict[str, str] = {
     "cursor": "not found on PATH (`cursor` / `cursor-agent`); `openshard capture install cursor` still works",
@@ -243,6 +249,13 @@ _CAPTURE_UNVERIFIED_WHY: dict[str, str] = {
         "Grok Build skips project hooks until the folder is trusted: `/hooks-trust` inside Grok Build, "
         "or launch with `--trust`"
     ),
+    "goose": "if a completed session records nothing, check that `openshard` is on the PATH Goose runs with",
+    "deep_agents": (
+        "Deep Agents Code skips a project's hooks until the folder is trusted: accept its prompt, "
+        "or pass `--trust-project-hooks`"
+    ),
+    "pi": "Pi skips a project's extensions until the folder is trusted: accept its prompt, or pass `--approve`",
+    "devin": "recording Devin follows its documentation and has not been tried with a real Devin yet",
     "hermes": "if a completed session records nothing, Hermes has not approved the hooks or runs in safe mode",
 }
 

@@ -91,7 +91,7 @@ def no_usage_reason(buf: Mapping[str, Any], tokens_current: object) -> str | Non
     """Why the session's token totals can't be known, or None when nothing hides them.
 
     ``transcript_unavailable``: only the status line's last call was seen, or the agent named no
-    transcript at all (some cloud sessions send an empty path). ``no_agent_reply_seen``: the agent
+    transcript at all (some cloud sessions send an empty path), or Grok Build's or Goose's own file has none. ``no_agent_reply_seen``: the agent
     was asked, but no reply, finished tool call or finished turn ever reached Openshard, so there is
     no usage to read and no model to name. Codex only: ``earlier_usage_not_separable``, a session picked
     up partway whose earlier total was not read or no longer fits, so this part can't be told apart; and
@@ -99,6 +99,8 @@ def no_usage_reason(buf: Mapping[str, Any], tokens_current: object) -> str | Non
     """
     if buf.get("tokens_scope") == "last_call":
         return "transcript_unavailable"
+    if buf.get("agent") in ("grok_build", "goose") and not tokens_current:
+        return "transcript_unavailable"  # their counts come from the session's own file (session_usage.py)
     if buf.get("agent") not in ("claude_code", "codex") or tokens_current:
         return None
     if not buf.get("transcript_path"):

@@ -235,6 +235,7 @@ def _target_of(subcommand: str, args: list[str]) -> str | None:
 CAPTURE_AGENT = {
     "claude": "claude_code", "codex": "codex", "cursor": "cursor", "opencode": "opencode",
     "agy": "antigravity", "grok": "grok_build", "hermes": "hermes",
+    "goose": "goose", "pi": "pi", "devin": "devin",
 }
 
 

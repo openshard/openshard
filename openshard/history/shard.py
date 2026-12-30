@@ -57,6 +57,10 @@ _EXTERNAL_AGENT_LABELS: dict[str, str] = {
     "antigravity_hooks": "Google Antigravity (external)",
     "grok_build_hooks": "Grok Build (external)",
     "hermes_hooks": "Hermes Agent (external)",
+    "goose_hooks": "Goose (external)",
+    "deep_agents_hooks": "Deep Agents Code (external)",
+    "pi_extension": "Pi (external)",
+    "devin_hooks": "Devin (external)",
     # Grok Bot (adapters/grok_bot.py): Cursor's Action Recording export
     # (platform-observed) and the Bot's own self-report (agent_reported).
     # Same agent label; the evidence difference lives on each Event and in
@@ -117,6 +121,12 @@ def derive_shard_identity(entry: dict) -> tuple[str, str, str]:
     workflow = entry.get("workflow") or ""
     adapter = entry.get("adapter") or ""
 
+    if executor == "cursor_hooks":
+        # Cursor became the Grok Build desktop app on 30 Nov 2026. A record keeps the
+        # name it was made under; only one that says so itself carries the new name.
+        capture = entry.get("capture")
+        if isinstance(capture, dict) and capture.get("agent_name") == "Grok Build":
+            return _EXTERNAL_AGENT_LABELS["grok_build_hooks"], ORIGIN_EXTERNAL_OBSERVED, CAPTURE_PARTIAL
     if executor in _EXTERNAL_ADAPTER_EXECUTORS:
         return _EXTERNAL_AGENT_LABELS[executor], ORIGIN_EXTERNAL_OBSERVED, CAPTURE_PARTIAL
 
@@ -155,10 +165,14 @@ RECORDED_AGENT_NAMES: dict[str, str] = {
     "antigravity": "Google Antigravity",
     "claude_code": "Claude Code",
     "codex": "Codex",
-    "cursor": "Cursor",
+    "cursor": "Grok Build",  # the desktop app; called Cursor until 30 Nov 2026
     "grok_build": "Grok Build",
     "hermes": "Hermes Agent",
     "opencode": "OpenCode",
+    "goose": "Goose",
+    "deep_agents": "Deep Agents Code",
+    "pi": "Pi",
+    "devin": "Devin",
 }
 
 

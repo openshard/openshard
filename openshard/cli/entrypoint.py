@@ -238,43 +238,29 @@ def _try_fast_path(argv: list[str]) -> bool:
         sys.stdout.flush()
         return True
 
-    if sub == "grok-build":
-        # Unreleased: Grok Build command hooks; stdout is discarded on every
-        # event OpenShard subscribes to except Stop (an optional decision),
-        # so the reply is always the empty object.
-        parsed = _parse_hooks_codex_argv(rest)
-        if parsed is None:
-            return False
-        import os
+    return _try_observing_hook(sub, rest)
 
-        from openshard.adapters.claude_capture_client import run_grok_build_hook
 
-        _label, reply = run_grok_build_hook(  # type: ignore[arg-type]
-            sys.stdin, env=os.environ, event_override=parsed[0], spawn=parsed[1],
-        )
-        sys.stdout.write(reply + "\n")
-        sys.stdout.flush()
-        return True
+def _try_observing_hook(sub: str, rest: list[str]) -> bool:
+    """Agents whose hooks only watch: one process start per event, so they stay on the fast path.
 
-    if sub == "hermes":
-        # 0.4.7: Hermes Agent runs shell hooks (one process start per
-        # subscribed event, so this stays on the fast path) and reads stdout
-        # as an optional directive; the reply is always the empty object.
-        parsed = _parse_hooks_codex_argv(rest)
-        if parsed is None:
-            return False
-        import os
+    Each may read stdout as an optional decision or directive, so the reply is
+    always the empty object.
+    """
+    parsed = _parse_hooks_codex_argv(rest) if sub in (
+        "grok-build", "hermes", "goose", "deep-agents", "pi", "devin") else None
+    if parsed is None:
+        return False
+    import os
 
-        from openshard.adapters.claude_capture_client import run_hermes_hook
+    from openshard.adapters.claude_capture_client import run_observing_hook
 
-        _label, reply = run_hermes_hook(  # type: ignore[arg-type]
-            sys.stdin, env=os.environ, event_override=parsed[0], spawn=parsed[1],
-        )
-        sys.stdout.write(reply + "\n")
-        sys.stdout.flush()
-        return True
-
-    return False
+    _label, reply = run_observing_hook(
+        sub.replace("-", "_"), sys.stdin, env=os.environ, event_override=parsed[0], spawn=parsed[1],
+    )
+    sys.stdout.write(reply + "\n")
+    sys.stdout.flush()
+    return True
 
 
 def _try_git_hook(argv: list[str]) -> bool:

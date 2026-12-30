@@ -608,7 +608,7 @@ _NOTES = {
         "hooks from the parent directory only (docs/claude-cloud-prelaunch.md), so these do not fire there."
     ),
     "cursor": (
-        "Cursor: cloud-agent lifecycle hooks (sessionStart/sessionEnd) may not fire; verify a first Remote "
+        "Grok Build (formerly Cursor): cloud-agent lifecycle hooks (sessionStart/sessionEnd) may not fire; verify a first Remote "
         "event before relying on capture."
     ),
     "copilot": (

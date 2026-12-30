@@ -10,11 +10,11 @@ import click
 
 @click.group("capture")
 def capture_group() -> None:
-    """The local capture service shared by Claude Code, Codex, OpenCode, Cursor, Google Antigravity, Hermes Agent and Grok Build, and its per-agent integrations."""
+    """The local capture service every supported agent shares, and its per-agent integrations."""
 
 
 _AGENT_CHOICE = click.Choice(
-    ["claude", "codex", "opencode", "cursor", "antigravity", "hermes", "grok-build"], case_sensitive=False
+    ["claude", "codex", "opencode", "cursor", "antigravity", "hermes", "grok-build", "goose", "deep-agents", "pi", "devin"], case_sensitive=False
 )
 
 
@@ -42,7 +42,7 @@ def _render_agent_result(result, *, verb: str) -> None:
         when = "will be recorded as Shards once you have done that" if result.agent == "codex" and result.next_steps \
             else "are now recorded as Shards automatically"
         click.echo(f"\n{label} sessions in this repository {when}.")
-        if result.agent != "cursor":  # Cursor hot-reloads .cursor/hooks.json
+        if result.agent != "cursor":  # the desktop app hot-reloads .cursor/hooks.json
             click.echo(f"Restart {label} if it is already running.")
     if verb == "uninstall":
         click.echo("\nLocal Shard/Receipt history under .openshard/ was not touched.")
@@ -84,8 +84,8 @@ def capture_install(
     unrelated hooks preserved). opencode: writes the OpenShard plugin to
     .opencode/plugins/openshard.js (never overwrites a file that is not
     OpenShard's). cursor: merges `openshard hooks cursor` into
-    .cursor/hooks.json (project-local; unrelated hooks preserved; Cursor
-    reloads it without a restart). antigravity: adds an `openshard` hook to
+    .cursor/hooks.json, which the Grok Build desktop app (formerly Cursor)
+    reads (project-local; unrelated hooks preserved; no restart needed). antigravity: adds an `openshard` hook to
     .agents/hooks.json (project-local; other named hooks preserved). hermes:
     adds `openshard hooks hermes` to the `hooks:` section of Hermes' user-global
     config.yaml (other hooks preserved) and records Hermes' first-use consent
@@ -93,7 +93,9 @@ def capture_install(
     repository is captured once it has an .openshard/ directory (created when
     you run this inside it). All are idempotent and target the shared local
     grok-build: writes OpenShard's own .grok/hooks/openshard.json (Grok Build runs project
-    hooks only for a trusted folder: `/hooks-trust` or `--trust`). All are
+    hooks only for a trusted folder: `/hooks-trust` or `--trust`). goose, deep-agents, pi: write
+    .agents/plugins/openshard/, .deepagents/hooks.json and .pi/extensions/openshard.js in this repository.
+    devin: writes .devin/hooks.v1.json, following Devin's documentation; not yet tried with a real Devin. All are
     idempotent and target the shared local capture service. Safe to re-run.
     """
     from openshard.adapters.agent_setup import install_agent
@@ -204,7 +206,7 @@ def _render_hosted_learning(learning: dict | None) -> None:
 @click.option("--global", "global_scope", is_flag=True, default=False,
               help="claude and codex: remove the hooks `capture install <agent> --global` put in that agent's user settings.")
 def capture_uninstall(agent: str, repo_path: Path | None, as_json: bool, global_scope: bool) -> None:
-    """Remove OpenShard's Claude, Codex, OpenCode, Cursor, Antigravity, Hermes or Grok Build capture integration.
+    """Remove Openshard's capture integration for one agent.
 
     Only OpenShard's own entries/files are removed; unrelated hooks, plugins
     and settings survive. Local history under .openshard/ is never deleted.

@@ -21,9 +21,13 @@ A model name can be supplied by a commit author. Check the original source befor
 | Codex CLI | Per turn: model, effort, approval policy, sandbox, network, tokens and price of every request (sub-agents included), command exit codes | A setting that changed inside one Receipt; per-turn detail on a Codex too old to label its requests |
 | OpenCode | Per-message model, tokens and cost | Provider fields omitted by the plugin |
 | Hermes | Model, provider and usage on an identified API request | Missing request ID or usage |
-| Cursor | Hook model and later matched usage | Hook alone lacks a price |
+| Grok Build desktop app (formerly Cursor) | Hook model and later matched usage | Hook alone lacks tokens and a price |
 | Antigravity | Invocation model and hook activity | Hook has no token counts or cost |
-| Grok Build | Hook activity and files | Hook has no model or usage |
+| Grok Build terminal | Hook activity; model and tokens per turn from the session's `usage.json` | A price: Openshard has no official rate for Grok models yet |
+| Goose | Model, provider and tokens from Goose's session database | A price, when Goose has no rate for the model |
+| Pi | Model, provider, tokens and price for each reply | A price, when Pi has no rate for the model |
+| Deep Agents Code | Model | Tokens and price: neither its hooks nor its session file carries them |
+| Devin | Untested. Its documentation shows no model, tokens or price | Everything, until it is tried |
 | GitHub-only cloud work | Commit and independent check results | Agent, model, effort and usage need separate evidence |
 
 Do not advertise full usage coverage for a surface until a live test passes. Keep the GitHub-only case in the test set to catch false claims of zero cost.

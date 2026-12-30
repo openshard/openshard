@@ -652,10 +652,10 @@ _NOT_VERIFIED_PASS = {"state": "agent_reported_passed", "authority": "agent_repo
 SCENARIOS: tuple[Scenario, ...] = (
     Scenario(
         "agent_claims_pass_unverified",
-        "Cursor agent writes a broken add() and reports its pytest run passed; nothing re-ran it",
+        "Grok Build agent writes a broken add() and reports its pytest run passed; nothing re-ran it",
         _forged_pass,
         {**_NOT_VERIFIED_PASS, "claim_status": "passed", "origin": "external_observed",
-         "agent": "Cursor (external)", "model": "Claude 4 Sonnet", "cost": "Not recorded", "cost_usd": None,
+         "agent": "Grok Build (external)", "model": "Claude 4 Sonnet", "cost": "Not recorded", "cost_usd": None,
          "tokens_input": None, "integrity": "valid"},
     ),
     Scenario(

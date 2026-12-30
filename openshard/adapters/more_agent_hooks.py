@@ -1,0 +1,211 @@
+"""Hook payload translation for Goose, Deep Agents Code, Pi and Devin.
+
+Each of these agents runs a command at its own lifecycle events and passes one
+JSON document on stdin. ``openshard hooks <agent>`` hands that document to the
+local capture service, which calls the matching ``extract_*`` below; everything
+after that is the shared code in ``adapters/claude_hooks.py``.
+
+What was checked, and how
+-------------------------
+* **Goose** 1.64.0, **Deep Agents Code** (``dcode``) 0.1.88 and **Pi** 1.12.0:
+  the shapes read here are the ones the real programs sent in a session that
+  wrote a file, ran a passing command and ran a failing one.
+* **Devin**: written from Devin's hooks reference (``docs.devin.ai``) and *not*
+  yet run against a real Devin session. Anything its documents turn out not to
+  carry stays unknown.
+
+Read here: the event, the session id, the working directory, the prompt (only
+to derive the scrubbed, bounded task excerpt), the tool's name, one file path
+or the command line, whether the tool failed, and a command's exit code. Pi
+also reports model, tokens and price for each reply. Command output, file
+content and assistant text are never read.
+
+A command's exit code is the agent's own report, so a check outcome from it is
+``agent_reported``, never verified. ``DENIED``-style events are not subscribed
+and nothing here ever answers an agent with a decision.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from typing import Any
+
+from openshard.adapters.capture_agents import AGENT_DEEP_AGENTS, AGENT_DEVIN, AGENT_GOOSE, AGENT_PI
+from openshard.adapters.claude_hooks import (
+    _SESSION_ID_RE,
+    EVENT_INTERRUPT,
+    EVENT_POST_TOOL_USE,
+    EVENT_POST_TOOL_USE_FAILURE,
+    EVENT_SESSION_END,
+    EVENT_SESSION_START,
+    EVENT_STOP,
+    EVENT_USER_PROMPT_SUBMIT,
+    TOOL_KIND_COMMAND,
+    TOOL_KIND_FILE,
+    TOOL_KIND_OTHER,
+    TOOL_KIND_READ,
+    HookPayload,
+    StatusPayload,
+    _int_or_none,
+    _number_or_none,
+    _str_or_none,
+)
+
+EVENT_MAP: dict[str, str] = {
+    "SessionStart": EVENT_SESSION_START,
+    "UserPromptSubmit": EVENT_USER_PROMPT_SUBMIT,
+    "PostToolUse": EVENT_POST_TOOL_USE,
+    "PostToolUseFailure": EVENT_POST_TOOL_USE_FAILURE,
+    "Stop": EVENT_STOP,
+    "SessionEnd": EVENT_SESSION_END,
+}
+PI_USAGE_EVENT = "Usage"
+PI_INTERRUPT_EVENT = "Interrupt"
+
+# Lower-case tool name -> kind. A name not listed is recorded by name only.
+_TOOL_KINDS: dict[str, str] = {
+    "shell": TOOL_KIND_COMMAND, "bash": TOOL_KIND_COMMAND, "powershell": TOOL_KIND_COMMAND, "exec": TOOL_KIND_COMMAND,
+    "write": TOOL_KIND_FILE, "edit": TOOL_KIND_FILE, "notebook_edit": TOOL_KIND_FILE,
+    "read": TOOL_KIND_READ,
+}
+
+
+def _mapping(value: object) -> Mapping[str, Any]:
+    return value if isinstance(value, Mapping) else {}
+
+
+def _exit_code(value: object) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _event(data: Mapping[str, Any], key: str, override: str | None) -> str | None:
+    """The event the document names, else the one installed on the command line."""
+    name = data.get(key)
+    return name if isinstance(name, str) and name else override
+
+
+def _base(data: Mapping[str, Any], agent: str, name: str, cwd: object) -> HookPayload:
+    session_id = data.get("session_id")
+    if not isinstance(session_id, str) or not _SESSION_ID_RE.match(session_id):
+        session_id = None
+    payload = HookPayload(
+        event=EVENT_MAP[name], session_id=session_id, cwd=_str_or_none(cwd, 1_000), agent=agent, tool_success=None,
+    )
+    if name == "SessionStart":
+        payload.source = _str_or_none(data.get("source"), 40) or "startup"
+    elif name == "SessionEnd":
+        payload.reason = _str_or_none(data.get("reason"), 40)
+    return payload
+
+
+def _tool(payload: HookPayload, data: Mapping[str, Any], *, succeeded: bool, exit_code: object) -> None:
+    """Name, one path or the command line, and what the agent says happened."""
+    payload.tool_name = _str_or_none(data.get("tool_name"), 80)
+    kind = payload.tool_kind = _TOOL_KINDS.get((payload.tool_name or "").lower(), TOOL_KIND_OTHER)
+    args = _mapping(data.get("tool_input"))
+    path = _str_or_none(args.get("path"), 2_000) or _str_or_none(args.get("file_path"), 2_000)
+    if kind == TOOL_KIND_COMMAND:
+        payload.command = _str_or_none(args.get("command"), None)  # bounded when reduced, not cut here
+        payload.command_exit_code = _exit_code(exit_code)
+    elif kind == TOOL_KIND_FILE:
+        payload.file_path = path
+        payload.tool_success = True if succeeded else None
+    elif kind == TOOL_KIND_READ:
+        payload.read_path = path
+
+
+def extract_goose_payload(data: Mapping[str, Any], *, event_override: str | None = None) -> HookPayload | None:
+    """Goose: ``event``, ``working_dir``, ``message`` (the prompt), ``tool_output.structuredContent.exit_code``."""
+    name = _event(data, "event", event_override)
+    if name not in EVENT_MAP:
+        return None
+    payload = _base(data, AGENT_GOOSE, name, data.get("working_dir"))
+    if name == "UserPromptSubmit":
+        payload.prompt = _str_or_none(data.get("message"))
+    elif name in ("PostToolUse", "PostToolUseFailure"):
+        output = _mapping(data.get("tool_output"))
+        _tool(payload, data, succeeded=name == "PostToolUse" and output.get("isError") is False,
+              exit_code=_mapping(output.get("structuredContent")).get("exit_code"))
+    return payload
+
+
+def extract_deep_agents_payload(data: Mapping[str, Any], *, event_override: str | None = None) -> HookPayload | None:
+    """Deep Agents Code: Claude-shaped documents; the exit code is ``tool_response.artifact.exit_code``."""
+    name = _event(data, "hook_event_name", event_override)
+    if name not in EVENT_MAP:
+        return None
+    payload = _base(data, AGENT_DEEP_AGENTS, name, data.get("cwd"))
+    if name == "SessionStart":
+        payload.model_id = _str_or_none(data.get("model"), 200)
+    elif name == "UserPromptSubmit":
+        payload.prompt = _str_or_none(data.get("prompt"))
+    elif name in ("PostToolUse", "PostToolUseFailure"):
+        response = _mapping(data.get("tool_response"))
+        _tool(payload, data, succeeded=name == "PostToolUse" and response.get("status") == "success",
+              exit_code=_mapping(response.get("artifact")).get("exit_code"))
+    return payload
+
+
+def extract_devin_payload(data: Mapping[str, Any], *, event_override: str | None = None) -> HookPayload | None:
+    """Devin: Claude's event names, Devin's tool names, ``tool_response.success``; no exit code is documented."""
+    name = _event(data, "hook_event_name", event_override)
+    if name not in EVENT_MAP:
+        return None
+    payload = _base(data, AGENT_DEVIN, name, data.get("cwd"))
+    if name == "UserPromptSubmit":
+        payload.prompt = _str_or_none(data.get("prompt"))
+    elif name in ("PostToolUse", "PostToolUseFailure"):
+        response = _mapping(data.get("tool_response"))
+        _tool(payload, data, succeeded=name == "PostToolUse" and response.get("success") is True, exit_code=None)
+    return payload
+
+
+def extract_pi_payload(
+    data: Mapping[str, Any], *, event_override: str | None = None
+) -> HookPayload | StatusPayload | None:
+    """Pi: the small documents Openshard's own extension writes (``more_agent_hooks_install.PI_EXTENSION``)."""
+    name = _event(data, "event", event_override)
+    if name == PI_USAGE_EVENT:
+        return _pi_usage(data)
+    interrupted = name == PI_INTERRUPT_EVENT
+    if interrupted:
+        name = "Stop"
+    if name not in EVENT_MAP:
+        return None
+    payload = _base(data, AGENT_PI, name, data.get("cwd"))
+    payload.model_id = _str_or_none(data.get("model"), 200)
+    payload.provider_id = _str_or_none(data.get("provider"), 80)
+    if interrupted:
+        payload.event = EVENT_INTERRUPT
+    elif name == "UserPromptSubmit":
+        payload.prompt = _str_or_none(data.get("prompt"))
+        if data.get("while_busy") is True:
+            payload.attrs["while_busy"] = True
+    elif name in ("PostToolUse", "PostToolUseFailure"):
+        _tool(payload, data, succeeded=name == "PostToolUse", exit_code=data.get("exit_code"))
+    return payload
+
+
+def _pi_usage(data: Mapping[str, Any]) -> StatusPayload | None:
+    """One assistant reply's own counts and price. Pi's ``input`` leaves cached tokens out."""
+    session_id, key = data.get("session_id"), _str_or_none(data.get("message_key"), 80)
+    if not isinstance(session_id, str) or not _SESSION_ID_RE.match(session_id) or key is None:
+        return None
+    usage = _mapping(data.get("usage"))
+    return StatusPayload(
+        session_id=session_id, cwd=_str_or_none(data.get("cwd"), 1_000),
+        model_id=_str_or_none(data.get("model"), 200), provider_id=_str_or_none(data.get("provider"), 80),
+        cost_total_usd=_number_or_none(usage.get("cost")),
+        tokens_input=_int_or_none(usage.get("input")), tokens_output=_int_or_none(usage.get("output")),
+        tokens_cache_creation=_int_or_none(usage.get("cache_write")),
+        tokens_cache_read=_int_or_none(usage.get("cache_read")),
+        agent=AGENT_PI, usage_key=key,
+    )
+
+
+EXTRACTORS: dict[str, Callable[..., HookPayload | StatusPayload | None]] = {
+    AGENT_GOOSE: extract_goose_payload,
+    AGENT_DEEP_AGENTS: extract_deep_agents_payload,
+    AGENT_PI: extract_pi_payload,
+    AGENT_DEVIN: extract_devin_payload,
+}

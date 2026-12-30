@@ -809,7 +809,8 @@ def test_capability_matrix_in_docs_matches_the_code():
     doc = (Path(__file__).parent.parent / "docs" / "steering-capture.md").read_text(encoding="utf-8")
     labels = {"live_hook": "live hook", "from_log": "from log", "from_git": "from git",
               "not_available": "not available"}
-    names = {"claude_code": "Claude Code", "codex": "Codex", "cursor": "Cursor", "opencode": "OpenCode",
+    names = {"claude_code": "Claude Code", "codex": "Codex", "cursor": "Grok Build desktop app", "opencode": "OpenCode",
+             "goose": "Goose", "deep_agents": "Deep Agents Code", "pi": "Pi", "devin": "Devin",
              "antigravity": "Google Antigravity", "grok_build": "Grok Build", "hermes": "Hermes Agent"}
     for agent, signals in steering.CAPABILITIES.items():
         row = next((line for line in doc.splitlines() if line.startswith(f"| {names[agent]} |")), None)

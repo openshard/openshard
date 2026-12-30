@@ -32,7 +32,7 @@ ROUTES = {
     "codex": ("codex", GPT, "high", (1000, 200), "priced"),
     "cursor": ("cursor", CLAUDE, None, SILENT, SILENT),
     "antigravity": ("antigravity", "gemini-3.8-flash", None, SILENT, SILENT),
-    "grok_build": ("grok_build", None, None, SILENT, SILENT),
+    "grok_build": ("grok_build", None, None, UNREADABLE, UNREADABLE),
     "opencode": ("opencode", GPT, None, (1000, 200), "priced"),
     "hermes": ("hermes", CLAUDE, None, (1000, 200), "priced"),
 }

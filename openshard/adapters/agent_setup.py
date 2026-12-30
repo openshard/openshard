@@ -1,4 +1,4 @@
-"""Codex, OpenCode, Cursor, Google Antigravity, Hermes Agent and Grok Build integration detection and setup (PR12).
+"""Every agent but Claude Code: integration detection and setup (PR12).
 
 Claude also has an explicit capture-only install/uninstall path here for
 cloud prelaunch setup; automatic local onboarding remains in ``claude_setup``.
@@ -36,7 +36,13 @@ from openshard.adapters.antigravity_hooks_install import (
     load_antigravity_hooks,
     uninstall_antigravity_hooks,
 )
-from openshard.adapters.capture_agents import AGENT_CLAUDE_CODE
+from openshard.adapters.capture_agents import (
+    AGENT_CLAUDE_CODE,
+    AGENT_DEEP_AGENTS,
+    AGENT_DEVIN,
+    AGENT_GOOSE,
+    AGENT_PI,
+)
 from openshard.adapters.claude_hooks import _is_forbidden_capture_root
 from openshard.adapters.claude_hooks_install import install_claude_hooks, uninstall_claude_hooks
 from openshard.adapters.claude_workspace import unhooked_parent_warning
@@ -98,6 +104,14 @@ from openshard.adapters.hermes_hooks_install import (
 from openshard.adapters.hermes_hooks_install import (
     load_allowlist as load_hermes_allowlist,
 )
+from openshard.adapters.more_agent_hooks_install import (
+    HOOK_FILES,
+    HOOK_SPECS,
+    cli_name,
+    install_hooks,
+    installed_hook_events,
+    uninstall_hooks,
+)
 from openshard.adapters.opencode_plugin_install import (
     PLUGIN_RELPATH as OPENCODE_PLUGIN_RELPATH,
 )
@@ -116,12 +130,14 @@ AGENT_HERMES = "hermes"
 AGENT_GROK_BUILD = "grok_build"
 SUPPORTED_AGENTS: tuple[str, ...] = (
     AGENT_CODEX, AGENT_OPENCODE, AGENT_CURSOR, AGENT_ANTIGRAVITY, AGENT_HERMES, AGENT_GROK_BUILD,
+    AGENT_GOOSE, AGENT_DEEP_AGENTS, AGENT_PI, AGENT_DEVIN,
 )
 # Agents ``openshard setup`` never configures on its own: their hooks live in a
 # user-global file (Hermes: ``~/.hermes/config.yaml``), which is a bigger change
 # than a repo-local file, so it happens only on an explicit
-# ``openshard capture install <agent>``.
-EXPLICIT_INSTALL_ONLY: frozenset[str] = frozenset({AGENT_HERMES})
+# ``openshard capture install <agent>``. Devin is here because its integration
+# follows Devin's documentation and has not been tried with a real Devin yet.
+EXPLICIT_INSTALL_ONLY: frozenset[str] = frozenset({AGENT_HERMES, AGENT_DEVIN})
 
 # Executables that mean "this agent is installed", first found wins. Cursor
 # is an IDE: its ``cursor`` shell command is added to PATH by the Windows
@@ -138,28 +154,37 @@ _CLI_NAMES: dict[str, tuple[str, ...]] = {
     AGENT_ANTIGRAVITY: ("agy", "antigravity"),
     AGENT_GROK_BUILD: ("grok",),
     AGENT_HERMES: ("hermes",),
+    AGENT_GOOSE: ("goose",),
+    AGENT_DEEP_AGENTS: ("dcode", "deepagents-code"),
+    AGENT_PI: ("pi",),
+    AGENT_DEVIN: ("devin",),
 }
 _LABELS: dict[str, str] = {
     AGENT_CLAUDE_CODE: "Claude Code",
-    AGENT_CODEX: "Codex", AGENT_OPENCODE: "OpenCode", AGENT_CURSOR: "Cursor",
+    AGENT_CODEX: "Codex", AGENT_OPENCODE: "OpenCode", AGENT_CURSOR: "Grok Build desktop app (formerly Cursor)",
     AGENT_ANTIGRAVITY: "Google Antigravity", AGENT_GROK_BUILD: "Grok Build",
-    AGENT_HERMES: "Hermes Agent",
+    AGENT_HERMES: "Hermes Agent", AGENT_GOOSE: "Goose", AGENT_DEEP_AGENTS: "Deep Agents Code",
+    AGENT_PI: "Pi", AGENT_DEVIN: "Devin",
 }
 _INSTALL_GUIDANCE: dict[str, str] = {
     AGENT_CODEX: "npm install -g @openai/codex",
     AGENT_OPENCODE: "npm install -g opencode-ai",
-    AGENT_CURSOR: "install Cursor and enable its `cursor` shell command",
+    AGENT_CURSOR: "install the Grok Build desktop app (formerly Cursor) and enable its `cursor` shell command",
     AGENT_ANTIGRAVITY: "install Google Antigravity or its `agy` CLI",
     AGENT_GROK_BUILD: "install Grok Build (the `grok` CLI)",
     AGENT_HERMES: "install Hermes Agent (https://hermes-agent.nousresearch.com)",
+    AGENT_GOOSE: "install Goose",
+    AGENT_DEEP_AGENTS: "pip install deepagents-code",
+    AGENT_PI: "npm install -g @earendil-works/pi-coding-agent",
+    AGENT_DEVIN: "install Devin's `devin` CLI",
 }
 # Agents whose "not found" message is not "install it": Cursor may well be
 # installed without its shell command on PATH.
 _SKIPPED_MESSAGES: dict[str, str] = {
     AGENT_CURSOR: (
-        "Cursor not found on PATH (`cursor` / `cursor-agent`); skipped. If you use Cursor, run "
-        "`openshard capture install cursor` in this repository (or enable Cursor's `cursor` shell "
-        "command and re-run `openshard setup`)."
+        "The Grok Build desktop app (formerly Cursor) was not found on PATH (`cursor` / `cursor-agent`); "
+        "skipped. If you use it, run `openshard capture install cursor` in this repository (or enable its "
+        "`cursor` shell command and re-run `openshard setup`)."
     ),
     AGENT_ANTIGRAVITY: (
         "Google Antigravity not found on PATH (`agy` / `antigravity`); skipped. If you use the "
@@ -178,6 +203,10 @@ _OPT_IN_MESSAGES: dict[str, str] = {
     AGENT_HERMES: (
         "Hermes Agent detected. `openshard setup` does not edit Hermes' user-global config "
         "(~/.hermes/config.yaml); run `openshard capture install hermes` in this repository to enable capture."
+    ),
+    AGENT_DEVIN: (
+        "Devin detected. Recording Devin follows its documentation and has not been tried with a real Devin yet, "
+        "so `openshard setup` leaves it to you: run `openshard capture install devin` in this repository to try it."
     ),
 }
 
@@ -749,6 +778,31 @@ def detect_hermes_integration(repo_root: Path | None) -> AgentIntegrationStatus:
     )
 
 
+def detect_hooks_integration(agent: str, repo_root: Path | None) -> AgentIntegrationStatus:
+    """Read-only snapshot of a ``more_agent_hooks_install`` agent (Goose, Deep Agents Code, Pi, Devin)."""
+    available, path = detect_agent_cli(agent)
+    rel = HOOK_FILES[agent].relpath.as_posix()
+    events = [spec.event for spec in HOOK_SPECS]
+    if repo_root is None:
+        return AgentIntegrationStatus(agent, available, path, None, "absent", "Not checked (no repository).", rel,
+                                      events_missing=events)
+    installed, err = installed_hook_events(agent, repo_root)
+    missing = [e for e in events if e not in installed]
+    if err:
+        state, detail = "error", err
+    elif not installed:
+        state, detail = "absent", "not configured"
+    elif missing:
+        state, detail = "partial", f"hooks missing for {', '.join(missing)}; run `openshard capture install {cli_name(agent)}`"
+    else:
+        state, detail = "openshard", f"configured ({rel})"
+    return AgentIntegrationStatus(
+        agent, available, path, repo_root, state, detail, rel,
+        events_installed=installed, events_missing=missing, config_error=err,
+        capture_observed=agent_capture_observed(agent, repo_root) if state == "openshard" else None,
+    )
+
+
 def detect_agent_integrations(repo_root: Path | None, *, service_port: int | None = None) -> dict[str, AgentIntegrationStatus]:
     return {
         AGENT_CODEX: detect_codex_integration(repo_root),
@@ -757,6 +811,7 @@ def detect_agent_integrations(repo_root: Path | None, *, service_port: int | Non
         AGENT_ANTIGRAVITY: detect_antigravity_integration(repo_root),
         AGENT_GROK_BUILD: detect_grok_build_integration(repo_root),
         AGENT_HERMES: detect_hermes_integration(repo_root),
+        **{agent: detect_hooks_integration(agent, repo_root) for agent in HOOK_FILES},
     }
 
 
@@ -824,7 +879,7 @@ def install_agent(agent: str, *, repo_root: Path | None, port: int | None = None
         result = install_cursor_hooks(repo_root=repo_root)
         steps = []
         if result.status in ("installed", "updated"):
-            steps.append("Cursor reloads .cursor/hooks.json automatically; no restart is needed.")
+            steps.append("The desktop app reloads .cursor/hooks.json automatically; no restart is needed.")
     elif agent == AGENT_ANTIGRAVITY:
         result = install_antigravity_hooks(repo_root=repo_root)
         steps = []
@@ -842,6 +897,9 @@ def install_agent(agent: str, *, repo_root: Path | None, port: int | None = None
                 "`/hooks-trust` inside Grok Build, or launch it with `--trust`. Restart Grok Build "
                 "if it is already running."
             )
+    elif agent in HOOK_FILES:
+        result = install_hooks(agent, repo_root=repo_root)
+        steps = [HOOK_FILES[agent].next_step] if result.status in ("installed", "updated", "already_installed") else []
     else:
         return AgentSetupResult(agent, available, path, "error", f"unknown agent {agent!r}")
     if result.status == "error":
@@ -907,6 +965,8 @@ def uninstall_agent(agent: str, *, repo_root: Path | None) -> AgentSetupResult:
         result = uninstall_antigravity_hooks(repo_root=repo_root)
     elif agent == AGENT_GROK_BUILD:
         result = uninstall_grok_build_hooks(repo_root=repo_root)
+    elif agent in HOOK_FILES:
+        result = uninstall_hooks(agent, repo_root=repo_root)
     else:
         return AgentSetupResult(agent, available, path, "error", f"unknown agent {agent!r}")
     return AgentSetupResult(

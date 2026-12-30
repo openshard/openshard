@@ -21,13 +21,14 @@ _STATE_LABELS = {"installed": "installed", "updated": "updated", "already_instal
 _AGENT_STATE_LABELS = {
     **_STATE_LABELS,
     "skipped": "not found (skipped)", "skipped_existing": "skipped (custom file present)",
-    "skipped_optin": "detected; run `openshard capture install hermes`",
     "error": "NOT configured",
 }
 _OTHER_AGENTS = (
-    ("codex", "Codex:        "), ("opencode", "OpenCode:     "), ("cursor", "Cursor:       "),
+    ("codex", "Codex:        "), ("opencode", "OpenCode:     "), ("cursor", "Grok desktop: "),
     ("antigravity", "Antigravity:  "), ("grok_build", "Grok Build:   "), ("hermes", "Hermes:       "),
+    ("goose", "Goose:        "), ("deep_agents", "Deep Agents:  "), ("pi", "Pi:           "), ("devin", "Devin:        "),
 )
+_SHOWN_WHEN_FOUND = frozenset({"goose", "deep_agents", "pi", "devin"})
 
 
 def render_setup_result(result) -> None:
@@ -74,10 +75,13 @@ def render_components(result, link: PlatformLinkStatus | None = None) -> None:
         click.echo(f"  Git ignore:    .openshard/ local state ({where})")
     agent_commit_trailer.echo_setup_line(result, click.echo)
     click.echo(f"  Improve Openshard: {_telemetry_line(_telemetry_status())}")
-    for key, label in _OTHER_AGENTS:  # one line per additional agent, whether or not it was found
+    for key, label in _OTHER_AGENTS:  # one line per additional agent; the newest four only when found
         agent_result = (result.agents or {}).get(key)
-        if agent_result is not None:
-            click.echo(f"  {label} {_AGENT_STATE_LABELS.get(agent_result.status, agent_result.status)}")
+        if agent_result is None or (key in _SHOWN_WHEN_FOUND and agent_result.status == "skipped"):
+            continue
+        state = (f"detected; run `openshard capture install {key}`" if agent_result.status == "skipped_optin"
+                 else _AGENT_STATE_LABELS.get(agent_result.status, agent_result.status))
+        click.echo(f"  {label} {state}")
 
 
 def configured_agent_names(result) -> list[str]:

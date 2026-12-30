@@ -1,4 +1,4 @@
-"""Tests for Cursor capture (0.4.2): translator, installer, service path, CLI.
+"""Tests for the Grok Build desktop app (formerly Cursor) capture (0.4.2): translator, installer, service path, CLI.
 
 Every test drives the adapter with synthetic Cursor hook documents in a
 throw-away git repository. No real Cursor is ever run; where the
@@ -247,7 +247,7 @@ class TestCanonicalRecord:
         assert entry["execution_model"] == "claude-4-sonnet"
         cap = entry["capture"]
         assert cap["source"] == "cursor_hooks" and cap["agent"] == "cursor"
-        assert cap["agent_vendor"] == "Anysphere" and cap["provider"] is None
+        assert cap["agent_vendor"] == "SpaceXSI" and cap["provider"] is None
         assert cap["model_source"] == "cursor_hook"
         assert cap["session_id"] == SID and cap["session_end_observed"] is True
         assert cap["session_end_reason"] == "completed" and cap["start_source"] == "startup"
@@ -284,21 +284,21 @@ class TestCanonicalRecord:
         assert shell_ev.status == "unknown"
         assert not [e for e in events if e.event_type.startswith("verification.")]
         started = next(e for e in events if e.event_type == "session.started")
-        assert "Cursor session observed" in started.action and started.evidence == "directly_observed"
+        assert "Grok Build session observed" in started.action and started.evidence == "directly_observed"
 
     def test_receipt_identity(self, repo):
         _drive_inline(repo)
         receipt = build_shard_receipt(_lines(repo)[0])
-        assert receipt.agent == "Cursor (external)"
+        assert receipt.agent == "Grok Build (external)"
         assert receipt.shard.origin == ORIGIN_EXTERNAL_OBSERVED
         assert receipt.shard.capture_depth == CAPTURE_PARTIAL
         assert receipt.tokens_input is None and receipt.cost_provenance is None
         text = render_compact_shard_receipt(receipt)
-        assert "Cursor (external)" in text and "did not execute or verify" in text
+        assert "Grok Build (external)" in text and "did not execute or verify" in text
         assert SECRET not in text
         shards = list_shards(repo_path=repo)
-        assert len(shards) == 1 and shards[0].agent == "Cursor (external)"
-        assert get_receipt(shards[0].shard_id, repo_path=repo).agent == "Cursor (external)"
+        assert len(shards) == 1 and shards[0].agent == "Grok Build (external)"
+        assert get_receipt(shards[0].shard_id, repo_path=repo).agent == "Grok Build (external)"
 
     def test_aborted_stop_is_activity_and_errored_stop_is_idle(self, repo):
         _run(repo, "sessionStart", session_id=SID)
@@ -332,7 +332,7 @@ class TestCanonicalRecord:
         entry = _lines(root)[0]
         assert entry["files_source"] == "cursor_hook_reported"
         assert entry["files_detail"] == [
-            {"path": "made.py", "change_type": "update", "summary": "reported by Cursor hook",
+            {"path": "made.py", "change_type": "update", "summary": "reported by Grok Build hook",
              "attribution": "agent_reported", "pre_existing": False}
         ]
         fe = [e for e in entry["events"] if e["event_type"] == "file.changed"]
@@ -720,7 +720,7 @@ class TestCli:
         with patch("shutil.which", side_effect=_which):
             result = runner.invoke(cli, ["setup", "--repo-path", str(repo), "--yes"])
         assert result.exit_code == 0, result.output
-        assert "Cursor:" in result.output and "Use Cursor normally" in result.output
+        assert "Grok desktop:" in result.output and "Use Grok Build desktop app (formerly Cursor) normally" in result.output
 
     def test_cursor_agent_cli_also_counts_as_detected(self, repo):
         runner = CliRunner()
@@ -752,11 +752,11 @@ class TestCli:
         assert cursor["events_missing"] == [] and cursor["capture_observed"] is None
         # Installed hooks are structural evidence only: a hook command that
         # never runs (not on the launching process's PATH) leaves no trace.
-        assert "\nCursor\n" in human.output
-        assert "no Cursor session captured in this repository yet" in human.output
+        assert "\nGrok Build desktop app (formerly Cursor)\n" in human.output
+        assert "no Grok Build desktop app (formerly Cursor) session captured in this repository yet" in human.output
         assert "`openshard hooks cursor` did not run" in human.output
-        assert "Configured but unverified: Cursor" in human.output
-        assert "Ready -- use Cursor normally" not in human.output
+        assert "Configured but unverified: Grok Build desktop app (formerly Cursor)" in human.output
+        assert "Ready -- use Grok Build desktop app (formerly Cursor) normally" not in human.output
         (repo / ".openshard").mkdir(exist_ok=True)
         (repo / ".openshard" / "runs.jsonl").write_text(
             json.dumps({"timestamp": "2026-10-08T07:00:00Z", "run_id": "r1", "task": "t",
@@ -767,7 +767,7 @@ class TestCli:
             proven = runner.invoke(cli, ["doctor", "--json", "--repo-path", str(repo)])
             proven_human = runner.invoke(cli, ["doctor", "--repo-path", str(repo)])
         assert json.loads(proven.output)["cursor"]["capture_observed"] is True
-        assert "✓ Capture verified" in proven_human.output and "Ready -- use Cursor normally" in proven_human.output
+        assert "✓ Capture verified" in proven_human.output and "Ready -- use Grok Build desktop app (formerly Cursor) normally" in proven_human.output
         with patch("shutil.which", return_value=None):
             absent = runner.invoke(cli, ["doctor", "--repo-path", str(repo)])
         assert "openshard capture install cursor" in absent.output

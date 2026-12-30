@@ -14,7 +14,7 @@ when reasoning about receipts.
 ## Primary product: the receipt path
 
 ```text
-External coding agent          Claude Code · Codex · Cursor · OpenCode
+External coding agent          Claude Code · Codex · Grok Build · OpenCode
         │  hooks / plugin (agent-native mechanisms; fail-open for the agent)
         ▼
 Adapters                       adapters/claude_hooks.py (shared fold)
