@@ -71,6 +71,42 @@ _REFLOG_SWITCH_RE = re.compile(r"^checkout: moving from (\S+) to (\S+)$")
 
 # Why a Receipt's changed files are not taken from git (``capture.git_files_unknown_reason``).
 FILES_BRANCH_SWITCH_UNKNOWN = "branch_switch_base_unknown"
+FILES_GIT_UNAVAILABLE = "git_diff_unavailable"
+
+# git's built-in id for a tree with no files, by the repository's object format.
+_EMPTY_TREES = {
+    "sha1": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+    "sha256": "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321",
+}
+
+
+def _empty_start(buf: dict, repo_root: Path) -> str | None:
+    """The empty tree when the session began before the repository's first commit, else None. Never raises.
+
+    There is no start HEAD to compare with, but what was committed then is known: nothing.
+    Proven by a HEAD that is still unborn, or by the reflog's first entry being the
+    repository's first commit, made since the session began; anything else stays unknown.
+    """
+    started = _parse_utc(buf.get("commits_from") or buf.get("started_at"))
+    if _sha_or_none(buf.get("git_head_commit_hash")) is not None or started is None:
+        return None
+    if run_git(repo_root, ["rev-parse", "--verify", "--quiet", "HEAD"]) is None:
+        if not (run_git(repo_root, ["symbolic-ref", "--quiet", "HEAD"]) or "").strip():
+            return None  # git can't be read at all
+    else:
+        log = run_git(repo_root, ["reflog", "show", "--date=unix", "--format=%gd%x09%gs", "-n", "500", "HEAD"])
+        stamp = re.search(r"@\{(\d+)\}\tcommit \(initial\):", (log or "").strip().rpartition("\n")[2])
+        if stamp is None or int(stamp.group(1)) < int(started.timestamp()):
+            return None
+    return _EMPTY_TREES.get((run_git(repo_root, ["rev-parse", "--show-object-format"]) or "sha1").strip())
+
+
+def _commit_range(buf: dict, repo_root: Path, end: str) -> str | None:
+    """The ``git log`` range the session's commits are in, or None when where it began is unknown."""
+    start = _sha_or_none(buf.get("git_head_commit_hash"))
+    if start is not None:
+        return f"{start}..{end}"
+    return end if _empty_start(buf, repo_root) else None
 
 
 def _files_base_after_switch(
@@ -125,6 +161,9 @@ def _session_files_base(buf: dict, repo_root: Path, grace: int) -> tuple[str | N
     is unknown (``git_files_unknown_reason``), never a guess.
     """
     base = buf.get("git_head_commit_hash")
+    buf.pop("files_base_tree", None)
+    if empty := _empty_start(buf, repo_root):
+        base = buf["files_base_tree"] = empty
     started = _parse_utc(buf.get("started_at"))
     last = _parse_utc(buf.get("last_activity_at")) or started
     window = None
@@ -186,7 +225,18 @@ def _stamp_files_base(entry: dict, buf: dict) -> str | None:
         entry["capture"]["files_base_commit"] = files_base
     if buf.get("git_files_unknown_reason") == FILES_BRANCH_SWITCH_UNKNOWN:
         entry["capture"]["git_files_unknown_reason"] = FILES_BRANCH_SWITCH_UNKNOWN
-    return files_base
+    elif _files_unknown(buf, len(entry.get("files_detail") or [])):
+        entry["capture"]["git_files_unknown_reason"] = FILES_GIT_UNAVAILABLE
+    return files_base or _sha_or_none(buf.get("files_base_tree"))
+
+
+def _files_unknown(buf: dict, reported: int) -> bool:
+    """Git could not list the changed files and the agent named none: how many changed is unknown, not 0."""
+    return reported == 0 and isinstance(buf.get("git_files_unknown_reason"), str)
+
+
+def _files_count_text(buf: dict, count: int) -> str:
+    return "changed files not recorded" if _files_unknown(buf, count) else f"{count} file(s) changed"
 
 
 def _own_result_commit(repo_root: Path, commits: list[str], end: str) -> str | None:

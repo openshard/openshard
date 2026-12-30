@@ -116,7 +116,9 @@ class TestHookCapture:
     def test_no_base_commit_records_unknown(self, tmp_path):
         repo = tmp_path / "empty"
         repo.mkdir()
-        _git(repo, "init", "-q")  # no commit: HEAD at session start is unknown
+        _git(repo, "init", "-q")
+        # No reflog, so nothing proves the first commit was made during the session: the base is unknown.
+        _git(repo, "config", "core.logAllRefUpdates", "false")
         _start(repo)
         _write(repo, "calc.py", "x = 1\n")
         _commit(repo)

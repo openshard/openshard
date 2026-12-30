@@ -810,6 +810,7 @@ def lines_changed_display(receipt: ShardReceipt) -> str:
 
 _FILES_UNKNOWN_PHRASES = {
     "branch_switch_base_unknown": "files changed on the final branch unknown (branch switch could not be placed)",
+    "git_diff_unavailable": "files changed unknown (git could not be read)",
 }
 
 
