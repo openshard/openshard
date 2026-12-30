@@ -87,7 +87,7 @@ openshard last --full                              # Show full stored/debug deta
 openshard verify                                   # Re-run approved checks for the latest receipt (OpenShard-observed evidence)
 openshard verify --dry-run                         # Show which checks would run, and their safety class
 openshard verify --from-observed --approve         # Also re-run the agent's observed checks; allow needs-approval commands
-openshard verify --strict                          # Same, but exit 1 when a check failed and 2 when a planned check could not run
+openshard verify --strict                          # Same, but exit 0 only when verified: 1 when a check failed, 2 when a check could not run or the result needs review
 openshard verify --ci                              # Attach the GitHub check-run verdict for this Shard's exact commit (independent evidence; needs gh)
 openshard verdict --commit <sha> --json            # Verified / failed / unknown for one commit, from recorded evidence (exit 0/1/2; 3 error; docs/verdict.md)
 openshard verdict --task <task_id> --json          # Same for a task: its latest Receipt decides

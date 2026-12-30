@@ -13,7 +13,7 @@ import sys
 
 import click
 
-from openshard.cli.verify_commit import _emit, _sync_receipt_now
+from openshard.cli.verify_commit import _sync_receipt_now, stop_unchecked
 
 
 def run_verify_snapshot(entry: dict, loc, receipt_label: str, *, unattended: bool, dry_run: bool, timeout: float,
@@ -21,8 +21,8 @@ def run_verify_snapshot(entry: dict, loc, receipt_label: str, *, unattended: boo
     from openshard.cli.main import (
         _machine_envelope,
         _remote_request_delivery,
-        _strict_verify_exit_code,
     )
+    from openshard.cli.verify_strict import strict_exit_code, strict_line
     from openshard.config.settings import load_config_safe
     from openshard.history.jsonl_store import LockTimeoutError
     from openshard.verification import snapshot_run
@@ -50,7 +50,7 @@ def run_verify_snapshot(entry: dict, loc, receipt_label: str, *, unattended: boo
         )
     except LockTimeoutError:
         message = "Another verification is still running; this one was not started."
-        _emit(as_json, _machine_envelope("verify", "busy", message=message), message)
+        stop_unchecked(as_json, strict, _machine_envelope("verify", "busy", message=message), message)
         return
     messages = {
         snapshot_run.STATUS_NO_SNAPSHOT: "Git could not snapshot this checkout; nothing was run.",
@@ -58,7 +58,7 @@ def run_verify_snapshot(entry: dict, loc, receipt_label: str, *, unattended: boo
         snapshot_run.STATUS_ALREADY_VERIFIED: "These exact uncommitted changes were already checked for this receipt.",
     }
     if run.status in messages:
-        _emit(as_json, _machine_envelope("verify", run.status, receipt=receipt_label), messages[run.status])
+        stop_unchecked(as_json, strict, _machine_envelope("verify", run.status, receipt=receipt_label), messages[run.status])
         return
     if run.status == snapshot_run.STATUS_DRY_RUN:
         if as_json:
@@ -73,7 +73,7 @@ def run_verify_snapshot(entry: dict, loc, receipt_label: str, *, unattended: boo
         _sync_receipt_now(loc.root, entry)
     attestation = run.attestation or {}
     summary = summarize_attestation(attestation)
-    strict_exit = _strict_verify_exit_code(run.results) if strict else 0
+    strict_exit = strict_exit_code(run.results, summary, entry, loc.runs_path.parent) if strict else 0
     if as_json:
         click.echo(json.dumps(_machine_envelope(
             "verify", "ok", receipt=receipt_label, snapshot=attestation.get("snapshot"),
@@ -89,6 +89,8 @@ def run_verify_snapshot(entry: dict, loc, receipt_label: str, *, unattended: boo
         click.echo(f"\nRe-verified: {display_line(summary)}")
         click.echo("Recorded in .openshard/verifications.jsonl (evidence: directly_observed).")
     if strict_exit:
+        if not as_json:
+            click.echo(strict_line(strict_exit))
         sys.exit(strict_exit)
 
 

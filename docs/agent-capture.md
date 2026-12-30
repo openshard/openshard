@@ -727,8 +727,10 @@ external agent completes
   the outcome. `--strict` makes the exit code carry the result for scripts
   and CI: `1` when an executed check failed, `2` when a planned check could
   not run (blocked, needing approval without `--approve`, executable not
-  found, timed out) or nothing was planned, `0` otherwise. The attestation is
-  recorded in every case. A future release may make strict the default
+  found, timed out), nothing was run, or the result still needs review (the
+  change weakened its own tests, or fails them as they were before it). `0`
+  means every check passed and nothing holds the result back; with uncommitted
+  changes it is still not bound to a commit. The attestation is recorded in every case. A future release may make strict the default
   behind a deprecation notice; until then the default stays evidence-only.
 * **`--commit <sha>`** picks checks from what the commit changed
   (`verification/change_checks.py`); a configured `verification_commands`
@@ -850,7 +852,8 @@ Only run names and conclusions are stored: no logs, no URLs, no token. The
 hook Receipt itself records HEAD at session *start*, never an end commit,
 which is why the artifact commit must come from a clean tree OpenShard saw.
 `--strict` exits 1 on a CI failure and 2 when nothing conclusive could be
-attached. `openshard ci check` reads the current state, so a re-run or CI
+attached, or when CI passed but an Openshard re-run of that commit is held
+back over its tests, because CI ran the same edited tests. `openshard ci check` reads the current state, so a re-run or CI
 verdict counts there too (in both directions).
 
 ### Post-session verification of uncommitted work (on by default)

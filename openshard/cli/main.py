@@ -1393,7 +1393,8 @@ def _select_entry(runs_path: Path, ref: str | None) -> dict | None:
               help="Machine-readable output (check output is not shown).")
 @click.option("--strict", is_flag=True, default=False,
               help="Exit 1 when an executed check fails and 2 when a planned check could not run "
-                   "(blocked, needing approval, not found, timed out) or nothing was planned. "
+                   "(blocked, needing approval, not found, timed out), nothing was run, or the "
+                   "result still needs review. Exit 0 means every check passed and nothing holds it back. "
                    "The attestation is recorded either way.")
 @click.option("--ci", "from_ci", is_flag=True, default=False,
               help="Run nothing locally: attach the GitHub check-run verdict for this Shard's exact commit "
@@ -1419,8 +1420,9 @@ def verify(receipt_ref: str | None, from_observed: bool, approve: bool, dry_run:
     ``directly_observed``, bound to the commit only when the working tree is
     clean. The receipt itself is never modified. This records evidence; by
     default it never blocks anything and exits 0 whatever the checks'
-    outcome. With --strict the exit code carries the result (1: a check
-    failed; 2: a planned check could not run), for scripts and CI.
+    outcome. With --strict the exit code carries the result (0: verified;
+    1: a check failed; 2: not verified, so a check could not run or the
+    result needs review), for scripts and CI.
 
     With --ci nothing runs locally. OpenShard asks GitHub for the check runs
     of the one commit it can tie to this Shard (the commit a clean re-run was
@@ -1431,6 +1433,7 @@ def verify(receipt_ref: str | None, from_observed: bool, approve: bool, dry_run:
     With --signature nothing runs: the Receipt's seals are checked offline
     (or a bundle's, with --file) and the verdict says what they prove.
     """
+    from openshard.cli.verify_strict import strict_exit_code, strict_line
     from openshard.config.settings import load_config_safe
     from openshard.verification.checkout_tests import attest_checkout
     from openshard.verification.post_session import (
@@ -1505,7 +1508,7 @@ def verify(receipt_ref: str | None, from_observed: bool, approve: bool, dry_run:
     record_attestation(repo_root, attestation)
     _remote_request_delivery(repo_root)
     summary = summarize_attestation(attestation)
-    strict_exit = _strict_verify_exit_code(results) if strict else 0
+    strict_exit = strict_exit_code(results, summary, entry, loc.runs_path.parent) if strict else 0
 
     if as_json:
         click.echo(json.dumps(_machine_envelope(
@@ -1527,11 +1530,8 @@ def verify(receipt_ref: str | None, from_observed: bool, approve: bool, dry_run:
         click.echo("Baseline diagnostic (does not change the verdict):")
         click.echo(json.dumps(attestation["baseline_comparison"], indent=2))
     click.echo("Recorded in .openshard/verifications.jsonl (evidence: directly_observed).")
-    if strict_exit == 1:
-        click.echo("Strict: an executed check failed (exit 1).")
-    elif strict_exit == 2:
-        click.echo("Strict: a planned check could not run, or nothing was planned (exit 2).")
     if strict_exit:
+        click.echo(strict_line(strict_exit))
         sys.exit(strict_exit)
 
 
@@ -1586,18 +1586,6 @@ def _echo_timeout_hint(results: list, timeout: float) -> None:
     hint = timeout_hint(results, timeout)
     if hint:
         click.echo(hint)
-
-
-def _strict_verify_exit_code(results: list) -> int:
-    """``--strict`` exit code: 1 when any executed check failed, 2 when any planned
-    check has no outcome (skipped / not run to completion) or nothing was planned, else 0."""
-    if not results:
-        return 2
-    if any(r.status == "failed" for r in results):
-        return 1
-    if any(r.status in ("skipped", "unknown") for r in results):
-        return 2
-    return 0
 
 
 def _utc_stamp() -> str:

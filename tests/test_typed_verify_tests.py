@@ -152,3 +152,66 @@ def test_a_pass_recorded_by_an_older_version_does_not_clear_it_but_a_compared_on
     assert state(failed, old) == "verified_partial"
     assert state({**old, "tests_compared": True}) == "verified_passed"
     assert state({**old, "tests_compared": True, "original_tests": {"status": "not_run"}}) == "verified_partial"
+
+
+@pytest.mark.parametrize("mode", ["typed", "commit", "json"])
+@pytest.mark.parametrize("tests", [KEPT, KEPT + EDITED], ids=["deleted", "expectation-rewritten"])
+def test_strict_never_exits_zero_on_a_held_back_result(repo, tests, mode):
+    base = _commit(repo, GOOD, KEPT + CATCHES)
+    sha = _commit(repo, BAD, tests)
+    _record(repo, base, [sha])
+    args = {"typed": [], "commit": ["--commit", sha], "json": ["--json"]}[mode]
+    assert CliRunner().invoke(cli, ["verify", *args]).exit_code == 0
+    result = CliRunner().invoke(cli, ["verify", "--strict", *args])
+    assert result.exit_code == 2, result.output
+    if mode == "json":
+        assert json.loads(result.output)["exit_code"] == 2
+    else:
+        assert "Strict: not verified." in result.output
+
+
+def test_strict_reads_the_receipt_when_the_newest_pass_never_compared_the_tests(repo, monkeypatch):
+    from openshard.verification import checkout_tests
+
+    base = _commit(repo, GOOD, KEPT + CATCHES)
+    sha = _commit(repo, BAD, KEPT)
+    entry = _record(repo, base, [sha])
+    _verify("--commit", sha)
+    monkeypatch.setattr(checkout_tests, "checkout_comparison", lambda *_a, **_k: {})
+    assert CliRunner().invoke(cli, ["verify", "--strict"]).exit_code == 2
+    assert _state(repo, entry) == "verified_partial"
+
+
+def test_strict_does_not_take_cis_pass_for_a_held_back_commit(repo, monkeypatch):
+    from openshard.verification import ci_evidence as ci
+
+    base = _commit(repo, GOOD, KEPT + CATCHES)
+    sha = _commit(repo, BAD, KEPT)
+    entry = _record(repo, base, [sha])
+    _verify("--commit", sha)
+    runs = [{"name": "tests", "head_sha": sha, "status": "completed", "conclusion": "success",
+             "started_at": "2026-12-30T00:00:00Z"}]
+    monkeypatch.setattr(ci, "fetch_github_check_runs", lambda *_a, **_k: (runs, ""))
+    monkeypatch.setattr(ci, "fetch_github_pr_head", lambda *_a, **_k: None)
+    monkeypatch.setattr(ci, "fetch_ignored_check_names", lambda *_a, **_k: [])
+    result = CliRunner().invoke(cli, ["verify", "--ci", "--strict"])
+    assert result.exit_code == 2, result.output
+    assert "still needs review" in result.output
+    assert _state(repo, entry) == "verified_partial"
+
+
+def test_strict_is_not_a_pass_when_nothing_ran(repo):
+    base = _commit(repo, GOOD, KEPT)
+    sha = _commit(repo, GOOD + "\n", KEPT)
+    _record(repo, base, [sha])
+    assert CliRunner().invoke(cli, ["verify", "--snapshot"]).exit_code == 0
+    assert CliRunner().invoke(cli, ["verify", "--snapshot", "--strict"]).exit_code == 2
+
+
+def test_strict_still_exits_zero_on_a_sound_change(repo):
+    base = _commit(repo, GOOD, KEPT)
+    sha = _commit(repo, GOOD + "\n", KEPT + CATCHES)
+    _record(repo, base, [sha])
+    for args in ([], ["--commit", sha], ["--json"]):
+        result = CliRunner().invoke(cli, ["verify", "--strict", *args])
+        assert result.exit_code == 0, result.output

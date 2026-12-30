@@ -16,6 +16,15 @@ def _emit(as_json: bool, envelope: dict, text: str) -> None:
     click.echo(json.dumps(envelope, indent=2) if as_json else text)
 
 
+def stop_unchecked(as_json: bool, strict: bool, envelope: dict, text: str) -> None:
+    """Say why nothing was run. Under ``--strict`` that is exit 2: nothing was verified."""
+    from openshard.cli.verify_strict import EXIT_UNRESOLVED
+
+    _emit(as_json, {**envelope, "strict": True, "exit_code": EXIT_UNRESOLVED} if strict else envelope, text)
+    if strict:
+        sys.exit(EXIT_UNRESOLVED)
+
+
 def _resolve_commit(repo_root, commit_ref: str) -> str | None:
     from openshard.util.git import run_git
     from openshard.verification.change_checks import is_sha
@@ -60,8 +69,8 @@ def run_verify_commit(entry: dict, loc, receipt_label: str, commit_ref: str, *, 
         _echo_timeout_hint,
         _machine_envelope,
         _remote_request_delivery,
-        _strict_verify_exit_code,
     )
+    from openshard.cli.verify_strict import strict_exit_code, strict_line
     from openshard.config.settings import load_config_safe
     from openshard.history.jsonl_store import LockTimeoutError
     from openshard.history.receipt_evidence import base_commit_value
@@ -89,15 +98,15 @@ def run_verify_commit(entry: dict, loc, receipt_label: str, commit_ref: str, *, 
         )
     except LockTimeoutError:
         message = "Another commit verification is still running; this one was not started."
-        _emit(as_json, _machine_envelope("verify", "busy", message=message), message)
+        stop_unchecked(as_json, strict, _machine_envelope("verify", "busy", message=message), message)
         return
     if run.status == commit_run.STATUS_NOT_SESSION_COMMIT:
-        _emit(as_json, _machine_envelope("verify", run.status, receipt=receipt_label, commit=sha),
-              f"Commit {sha[:12]} was not created by this receipt's session; nothing was run.")
+        stop_unchecked(as_json, strict, _machine_envelope("verify", run.status, receipt=receipt_label, commit=sha),
+                       f"Commit {sha[:12]} was not created by this receipt's session; nothing was run.")
         return
     if run.status == commit_run.STATUS_ALREADY_VERIFIED:
-        _emit(as_json, _machine_envelope("verify", run.status, receipt=receipt_label, commit=sha),
-              f"Commit {sha[:12]} is already verified for this receipt.")
+        stop_unchecked(as_json, strict, _machine_envelope("verify", run.status, receipt=receipt_label, commit=sha),
+                       f"Commit {sha[:12]} is already verified for this receipt.")
         return
     if run.status == commit_run.STATUS_DRY_RUN:
         if as_json:
@@ -115,7 +124,7 @@ def run_verify_commit(entry: dict, loc, receipt_label: str, commit_ref: str, *, 
         _sync_receipt_now(loc.root, entry)
     attestation = run.attestation or {}
     summary = summarize_attestation(attestation)
-    strict_exit = _strict_verify_exit_code(run.results) if strict else 0
+    strict_exit = strict_exit_code(run.results, summary, entry, loc.runs_path.parent) if strict else 0
     if as_json:
         click.echo(json.dumps(_machine_envelope(
             "verify", "ok", receipt=receipt_label, commit=sha, attestation_id=attestation.get("attestation_id"),
@@ -135,6 +144,8 @@ def run_verify_commit(entry: dict, loc, receipt_label: str, commit_ref: str, *, 
         _echo_timeout_hint(run.results, timeout)
         click.echo("Recorded in .openshard/verifications.jsonl (evidence: directly_observed).")
     if strict_exit:
+        if not as_json:
+            click.echo(strict_line(strict_exit))
         sys.exit(strict_exit)
 
 

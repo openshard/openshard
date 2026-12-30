@@ -11,6 +11,7 @@ import click
 def run_verify_from_ci(entry: dict, loc, receipt_label, *, as_json: bool, strict: bool, dry_run: bool) -> None:
     """``openshard verify --ci``: attach the CI verdict for this Shard's exact commit, if there is one."""
     from openshard.cli.main import _machine_envelope, _remote_request_delivery, _utc_stamp
+    from openshard.cli.verify_strict import still_held
     from openshard.verification import ci_evidence as ci
     from openshard.verification.post_session import (
         commit_tree,
@@ -102,6 +103,9 @@ def run_verify_from_ci(entry: dict, loc, receipt_label, *, as_json: bool, strict
         "The Receipt and earlier evidence are unchanged." + note
     )
     exit_code = {ci.OUTCOME_PASSED: 0, ci.OUTCOME_FAILED: 1}.get(result.outcome, 2)
+    if exit_code == 0 and still_held(entry, loc.runs_path.parent):
+        lines.append("The Receipt still needs review: an Openshard re-run was held back, and CI ran the same tests.")
+        exit_code = 2
     finish("ok", "\n".join(lines), exit_code, commit=target.sha, binding=target.binding,
            outcome=result.outcome, runs=counts, attestation_id=attestation["attestation_id"],
            excluded=[{"name": n, "reason": r} for n, r in result.excluded],
