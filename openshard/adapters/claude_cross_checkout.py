@@ -68,11 +68,15 @@ def usage_since(buf: dict) -> Any:
 
 
 def usage_until(buf: dict) -> str | None:
-    """Where a sealed turn Receipt's usage ends (exclusive): the end of the second its ``Stop`` was observed.
+    """Where a closed Receipt's usage ends (exclusive): the end of the second its ``Stop`` was observed.
 
     The fold runs after the hook returned, sometimes after the next turn's
     replies are already in the transcript; they are that turn's, never this one's.
+    A cloud Receipt closes at its ``Stop`` without being sealed (``usage_ends_at``).
     """
+    closed = buf.get("usage_ends_at")
+    if isinstance(closed, str):
+        return end_of_second(closed)
     sealed = buf.get("turn_sealed_at")
     if buf.get("receipt_scope") != "turn" or not isinstance(sealed, str):
         return None
