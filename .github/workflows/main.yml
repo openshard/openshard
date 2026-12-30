@@ -11,6 +11,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      paid-macs:
+        description: Run the macOS jobs on Blacksmith, paid by the minute. For when GitHub has no free Mac.
+        type: boolean
+        default: false
 
 # One validation per branch at a time. A run that has started is never cancelled.
 # While it runs, only the newest push waits: a push that lands behind it replaces
@@ -55,6 +60,9 @@ jobs:
   test-full-matrix:
     name: Tests
     uses: ./.github/workflows/full-suite.yml
+    with:
+      # A push has no inputs, so a merge always stays on GitHub's free Macs.
+      macos-runner: ${{ inputs.paid-macs && 'blacksmith-6vcpu-macos-latest' || 'macos-latest' }}
 
   summary:
     name: Full Main Validation
