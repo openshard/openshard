@@ -24,16 +24,6 @@ This configures every checkout directly under the directory (for sessions that s
 
 Agent identity comes from Claude Code's own hooks reaching the capture service with the workspace capability, not from commit trailers. GitHub checks attach to matching session Receipts for the exact repository and commit. For a non-main branch head without agent metadata or a session claim, `record_branch` requests a partial CI Receipt if no match exists. It records no agent identity or usage. A human push can also produce this evidence.
 
-## Guidance before the task starts
-
-Add `--learn` to either install line to also install the hosted prompt-learning hook (`openshard learn hook claude --hosted`, see `docs/hosted-learning.md`) in the workspace and in every checkout:
-
-```bash
-openshard capture install claude --defer-service --learn --workspace /home/user
-```
-
-On each `UserPromptSubmit` the hook asks the Platform for bounded, verified check history for this repository and similar task terms, and hands it to Claude as advisory context. A cloud environment holds no organisation read key: the hook uses the connection's own credential (the proxy marker in Claude Cloud, a runtime secret in Cursor), and the Platform answers only for repositories that connection has itself captured, with check names, pass/fail counts and supporting Receipt ids, never Receipts. The Receipt records whether context was emitted (`learning.context_delivery`); it never records that the agent used it. Missing access, a 403, a timeout or empty history emit nothing and never delay the prompt.
-
 ## Who the Receipt names
 
 The hosted Receipt keeps Core's `owner` exactly as recorded (only an explicit `openshard config set-owner`, which a cloud environment does not have). Beside it, the dashboard shows the Openshard account that created the connection under Settings -> Agents as "connected by": a sign-in-verified identity, but the credential's owner, not proof of who launched the task, because anyone using the environment presents the same credential and the host does not say who pressed start.

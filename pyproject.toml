@@ -20,13 +20,10 @@ dependencies = [
     "httpx>=0.27",
     "rich>=13.7",
     "textual>=0.70",
-    "duckdb>=1.5.6,<2",
     "cryptography>=42",
 ]
 
 [project.optional-dependencies]
-anthropic = ["anthropic>=0.40"]
-openai = ["openai>=1.0"]
 mcp = ["mcp>=2.0,<3"]
 dev = [
     "pytest>=8.0",
@@ -52,10 +49,6 @@ openshard = "openshard.cli.entrypoint:main"
 where = ["."]
 include = ["openshard*"]
 
-[tool.setuptools.package-data]
-"openshard.tui"    = ["*.tcss"]
-"openshard.config" = ["*.yml"]
-
 [tool.ruff]
 line-length = 100
 
@@ -74,11 +67,7 @@ strict = false
 # last holdouts. Ratchet: do not turn this off to make a change pass.
 check_untyped_defs = true
 ignore_missing_imports = true
-exclude = ["tests/", "openshard/run/pipeline\\.py"]
-
-[[tool.mypy.overrides]]
-module = "openshard.run.pipeline"
-ignore_errors = true
+exclude = ["tests/"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

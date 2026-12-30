@@ -6,8 +6,6 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from openshard.history.jsonl_store import append_jsonl
-
 _NATIVE_STEPS_PATH = Path(".openshard") / "native_steps.jsonl"
 
 
@@ -84,13 +82,6 @@ def _dict_to_event(d: dict) -> NativeStepEvent:
         metadata=d.get("metadata") or {},
         raw_content_stored=False,
     )
-
-
-def log_native_step_event(event: NativeStepEvent) -> None:
-    steps_path = Path.cwd() / _NATIVE_STEPS_PATH
-    d = _event_to_dict(event)
-    d["raw_content_stored"] = False
-    append_jsonl(steps_path, d)
 
 
 def load_native_step_events() -> list[NativeStepEvent]:

@@ -92,10 +92,6 @@ WINDOWS_SMOKE_TEST_FILES: tuple[str, ...] = (
     "tests/test_cli_repo_map.py",
     "tests/test_first_run_ux.py",
     "tests/test_repo_map.py",
-    "tests/test_sandbox.py",
-    "tests/test_sandbox_apply.py",
-    "tests/test_sandbox_apply_receipts.py",
-    "tests/test_sandbox_diff.py",
     "tests/test_adapters_wrap_exec.py",
     "tests/test_billing_basis.py",  # Claude/Codex login files under HOME vs USERPROFILE / APPDATA
 )
@@ -130,25 +126,18 @@ INVARIANT_TEST_FILES: tuple[str, ...] = (
     "tests/test_v044_change_attribution.py",
     "tests/test_v044_test_isolation.py",
     "tests/test_provenance.py",
-    "tests/test_native_context_provenance.py",
     "tests/test_routing_truth_provenance.py",
     "tests/test_evidence_filter.py",
     "tests/test_verification_evidence.py",
-    "tests/test_verification_contract_result.py",
     "tests/test_verification_v2.py",
     "tests/test_verification_hardening.py",
     "tests/test_history_amend_integrity.py",
     "tests/test_jsonl_store.py",
     "tests/test_event_receipt_wiring.py",
     "tests/test_native_receipt.py",
-    "tests/test_sandbox_apply_receipts.py",
-    "tests/test_path_safety.py",
     "tests/test_secret_scan.py",
-    "tests/test_presend_secret_guard.py",
     "tests/test_shell_policy.py",
-    "tests/test_stack_guard.py",
     "tests/test_platform_sync.py",
-    "tests/test_run_history.py",
     "tests/test_redteam_receipt_honesty.py",
     "tests/test_cursor_usage.py",
     "tests/test_architecture_boundaries.py",
@@ -168,7 +157,6 @@ SENSITIVE_PREFIXES: tuple[str, ...] = (
     "openshard/telemetry/",     # off-machine, privacy-sensitive
     "openshard/mcp/",           # exposes history to agents
     "openshard/util/",          # home/git primitives everything persists through
-    "openshard/native/sandbox_",  # sandbox diff/apply -> Receipt evidence
 )
 
 # CI infrastructure: a change here changes how tests run, so run them all.
@@ -203,7 +191,7 @@ DOCS_PATTERNS: tuple[str, ...] = (
 
 # Python roots whose modules the dependency graph knows about. ``tests`` is
 # included so ``from tests.capture_fixtures import ...`` resolves.
-PY_ROOTS: tuple[str, ...] = ("openshard", "tests", "evals", "scripts", "demos", "examples")
+PY_ROOTS: tuple[str, ...] = ("openshard", "tests", "evals", "scripts")
 
 # If a targeted plan would run more than this share of the parallel-safe
 # files anyway, just run the full suite: simpler to reason about and the

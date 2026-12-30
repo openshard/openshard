@@ -1,17 +1,12 @@
 from __future__ import annotations
 
-import subprocess
-import tempfile
-from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import click
 import pytest
 from click.testing import CliRunner
 
 from openshard.history.native_steps import NativeStepEvent
-from openshard.native.context import build_native_command_policy_preview
-from openshard.verification.executor import run_verification_plan
 from openshard.verification.plan import (
     CommandSafety,
     VerificationCommand,
@@ -209,87 +204,10 @@ def test_grep_with_pipe_is_blocked() -> None:
     assert "metacharacter" in reason.lower() or "shell" in reason.lower()
 
 
-def test_timeout_enforced_non_capture() -> None:
-    with tempfile.TemporaryDirectory() as td:
-        plan = _safe_plan()
-        with patch(
-            "subprocess.run",
-            side_effect=subprocess.TimeoutExpired(cmd=["python"], timeout=5.0),
-        ):
-            result = run_verification_plan(plan, Path(td), timeout=5.0)
-    assert result == 1
-
-
-def test_timeout_enforced_capture() -> None:
-    with tempfile.TemporaryDirectory() as td:
-        plan = _safe_plan()
-        with patch(
-            "subprocess.run",
-            side_effect=subprocess.TimeoutExpired(cmd=["python"], timeout=5.0),
-        ):
-            exit_code, output = run_verification_plan(  # type: ignore[misc]
-                plan, Path(td), capture=True, timeout=5.0
-            )
-    assert exit_code == 1
-    assert "timed out" in output
-
-
 def test_native_step_event_raw_content_always_false() -> None:
     """NativeStepEvent.__post_init__ enforces raw_content_stored=False."""
     event = NativeStepEvent(raw_content_stored=True)  # type: ignore[call-arg]
     assert event.raw_content_stored is False
-
-
-def test_exec_run_verification_metadata_no_raw_output() -> None:
-    """_exec_run_verification metadata carries output_chars but not raw stdout text."""
-    from openshard.native.tools import _exec_run_verification
-
-    fake_facts = MagicMock()
-    fake_facts.test_command = "python -m pytest"
-
-    with tempfile.TemporaryDirectory() as td:
-        with (
-            patch("openshard.analysis.repo.analyze_repo", return_value=fake_facts),
-            patch(
-                "openshard.verification.executor.subprocess.run",
-                return_value=_proc(0, "5 passed"),
-            ),
-        ):
-            result = _exec_run_verification(Path(td))
-
-    meta = result.metadata
-    assert meta.get("raw_content_stored") is False
-    assert isinstance(meta.get("output_chars"), int)
-    assert "5 passed" not in str(meta)
-
-
-def test_verification_still_runs() -> None:
-    with tempfile.TemporaryDirectory() as td:
-        plan = _safe_plan()
-        with patch("subprocess.run", return_value=_proc(0, "3 passed")) as mock_run:
-            exit_code, output = run_verification_plan(  # type: ignore[misc]
-                plan, Path(td), capture=True
-            )
-    assert exit_code == 0
-    mock_run.assert_called_once()
-
-
-def test_blocked_commands_metadata() -> None:
-    """_exec_run_verification for a blocked command records classification=blocked."""
-    from openshard.native.tools import _exec_run_verification
-
-    fake_facts = MagicMock()
-    fake_facts.test_command = "rm -rf ."
-
-    with tempfile.TemporaryDirectory() as td:
-        with patch("openshard.analysis.repo.analyze_repo", return_value=fake_facts):
-            result = _exec_run_verification(Path(td))
-
-    assert result.ok is False
-    meta = result.metadata
-    assert meta.get("classification") == "blocked"
-    assert meta.get("raw_content_stored") is False
-    assert meta.get("exit_code") == 1
 
 
 def test_old_run_records_render_safely() -> None:
@@ -305,63 +223,3 @@ def test_default_output_clean() -> None:
     assert "command policy" not in out
 
 
-def test_last_more_compact_policy() -> None:
-    """--full renders compact command policy summary line."""
-    entry = _native_entry_with_policy(safe=2, approval=1, blocked=0)
-    out = _render(entry, detail="full")
-    assert "command policy: 2 safe, 1 approval, 0 blocked" in out
-
-
-def test_last_full_detailed_policy() -> None:
-    """--full renders per-command detail lines after the compact summary."""
-    vplan = [
-        {
-            "name": "tests",
-            "argv": ["python", "-m", "pytest", "tests/"],
-            "kind": "test",
-            "source": "detected",
-            "safety": "safe",
-            "reason": "matches safe prefix: python -m pytest",
-        }
-    ]
-    entry = _native_entry_with_policy(safe=1, vplan_cmds=vplan)
-    out = _render(entry, detail="full")
-    assert "command policy: 1 safe" in out
-    assert "[safe]" in out
-    assert "matches safe prefix" in out
-
-
-def test_last_full_blocked_detail() -> None:
-    """--full shows [blocked] classification for blocked commands."""
-    vplan = [
-        {
-            "name": "verification",
-            "argv": ["git", "push"],
-            "kind": "unknown",
-            "source": "detected",
-            "safety": "blocked",
-            "reason": "blocked command: git push",
-        }
-    ]
-    entry = _native_entry_with_policy(safe=0, blocked=1, vplan_cmds=vplan)
-    out = _render(entry, detail="full")
-    assert "[blocked]" in out
-    assert "blocked command" in out
-
-
-def test_command_policy_preview_records_populated() -> None:
-    plan = _safe_plan(["python", "-m", "pytest", "tests/"])
-    preview = build_native_command_policy_preview(plan)
-    assert preview.safe_count == 1
-    assert len(preview.command_records) == 1
-    rec = preview.command_records[0]
-    assert rec["classification"] == "safe"
-    assert rec["command"] == "python -m pytest tests/"
-    assert rec["raw_content_stored"] is False
-
-
-def test_command_policy_preview_blocked_records() -> None:
-    plan = _blocked_plan()
-    preview = build_native_command_policy_preview(plan)
-    assert preview.blocked_count == 1
-    assert preview.command_records[0]["classification"] == "blocked"

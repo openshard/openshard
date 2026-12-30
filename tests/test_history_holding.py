@@ -18,7 +18,6 @@ from openshard.history import run_attempt, store
 from openshard.history.shard_hash import compute_shard_hash
 from openshard.history.store import history_holding, load_history
 from openshard.history.task_identity import new_task_id
-from openshard.learning.signals import last_entry_by, read_entries
 
 TASK, OTHER_TASK = new_task_id(), new_task_id()
 SHARD = "shard-20261018-0001"
@@ -81,19 +80,8 @@ def test_it_holds_what_a_whole_load_holds_on_random_histories(tmp_path, coerce) 
     assert found > 200
 
 
-def test_the_last_entry_by_an_executor_is_the_one_a_whole_read_finds(tmp_path) -> None:
-    rng, found = random.Random(31), 0
-    for _ in range(400):
-        runs = _write(tmp_path, _random_history(rng))
-        expected = next((e for e in reversed(read_entries(runs)[0]) if e.get("executor") == "osn_loop"), None)
-        assert last_entry_by(runs, executor="osn_loop") == expected
-        found += expected is not None
-    assert found > 20
 
 
-def test_a_missing_history_is_empty(tmp_path) -> None:
-    assert history_holding(tmp_path / "runs.jsonl", TASK) == []
-    assert last_entry_by(tmp_path / "runs.jsonl", executor="osn_loop") is None
 
 
 @pytest.mark.parametrize("command", [
@@ -150,3 +138,7 @@ def test_a_new_attempt_finds_its_shard_without_loading_the_history(tmp_path, mon
     _write(tmp_path, MISS + "\n")
     unknown = CliRunner().invoke(cli, command)
     assert unknown.exit_code == 2 and "No existing Shard" in unknown.output
+
+
+def test_a_missing_history_is_empty(tmp_path) -> None:
+    assert history_holding(tmp_path / "runs.jsonl", TASK) == []

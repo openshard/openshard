@@ -18,7 +18,7 @@ openshard control uninstall claude # turn it off
 | Blocked commands | Refused | Refused |
 | Models, providers and spend | Not applied | Not applied |
 
-Model and spend rules apply only to Openshard Native. Openshard's own built-in
+Openshard does not apply model and spend rules to these agents. Openshard's own built-in
 file rules are not applied to Claude Code or Codex. When no rule applies
 Openshard says nothing, so the agent's usual permission prompts still appear.
 
@@ -38,7 +38,7 @@ still applies. If you never logged in to Openshard, there are no rules to apply.
 The agent is stopped at every edit and command, never let through. This happens when:
 
 - Openshard can't be reached and there is no saved copy yet.
-- The saved login is damaged. `openshard run` stops too.
+- The saved login is damaged.
 - The check itself can't start, fails or takes too long, for example because
   Openshard was uninstalled. This needs Claude Code 2.1.295 or later. Older
   versions carry on without the check.

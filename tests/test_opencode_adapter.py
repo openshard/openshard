@@ -1,10 +1,9 @@
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
-from openshard.execution.opencode_adapter import (
+from openshard.adapters.opencode_detect import (
     OpenCodeAvailability,
     detect_opencode,
     get_opencode_install_guidance,
@@ -14,7 +13,7 @@ from openshard.execution.opencode_adapter import (
 class TestDetectOpencode(unittest.TestCase):
     def test_unavailable_when_not_on_path(self):
         with patch("shutil.which", return_value=None):
-            with patch("openshard.execution.opencode_adapter.sys") as mock_sys:
+            with patch("openshard.adapters.opencode_detect.sys") as mock_sys:
                 mock_sys.platform = "linux"
                 result = detect_opencode()
         self.assertFalse(result.available)
@@ -59,7 +58,7 @@ class TestAdapterDoctor(unittest.TestCase):
 
         from openshard.cli.main import cli
 
-        with patch("openshard.execution.opencode_adapter.shutil.which", return_value="/usr/bin/opencode"):
+        with patch("openshard.adapters.opencode_detect.shutil.which", return_value="/usr/bin/opencode"):
             runner = CliRunner()
             result = runner.invoke(cli, ["adapters", "doctor"])
         self.assertEqual(result.exit_code, 0, result.output)
@@ -70,8 +69,8 @@ class TestAdapterDoctor(unittest.TestCase):
 
         from openshard.cli.main import cli
 
-        with patch("openshard.execution.opencode_adapter.shutil.which", return_value=None):
-            with patch("openshard.execution.opencode_adapter.sys") as mock_sys:
+        with patch("openshard.adapters.opencode_detect.shutil.which", return_value=None):
+            with patch("openshard.adapters.opencode_detect.sys") as mock_sys:
                 mock_sys.platform = "linux"
                 runner = CliRunner()
                 result = runner.invoke(cli, ["adapters", "doctor"])
@@ -85,8 +84,8 @@ class TestAdapterDoctor(unittest.TestCase):
         from openshard.cli.main import cli
 
         with patch("subprocess.run") as mock_sub:
-            with patch("openshard.execution.opencode_adapter.shutil.which", return_value=None):
-                with patch("openshard.execution.opencode_adapter.sys") as mock_sys:
+            with patch("openshard.adapters.opencode_detect.shutil.which", return_value=None):
+                with patch("openshard.adapters.opencode_detect.sys") as mock_sys:
                     mock_sys.platform = "linux"
                     runner = CliRunner()
                     runner.invoke(cli, ["adapters", "doctor"])
@@ -97,7 +96,7 @@ class TestAdapterDoctor(unittest.TestCase):
 
         from openshard.cli.main import cli
 
-        with patch("openshard.execution.opencode_adapter.shutil.which", return_value="/usr/local/bin/opencode"):
+        with patch("openshard.adapters.opencode_detect.shutil.which", return_value="/usr/local/bin/opencode"):
             runner = CliRunner()
             result = runner.invoke(cli, ["adapters", "doctor"])
         self.assertIn("/usr/local/bin/opencode", result.output)
@@ -149,39 +148,6 @@ class TestShardReceiptLabel(unittest.TestCase):
         self.assertEqual(receipt.agent, "OpenCode")
 
 
-class TestAdapterMetaCapture(unittest.TestCase):
-    """Tests for adapter_meta populated by OpenCodeExecutor.generate()."""
-
-    def _make_proc(self, returncode=0, stdout="Task complete.\nOpenCode done."):
-        mock = MagicMock()
-        mock.returncode = returncode
-        mock.stdout = stdout
-        return mock
-
-    def _make_snapshot(self):
-        return {}
-
-    def test_adapter_meta_populated_on_success(self):
-        from openshard.execution.opencode_executor import OpenCodeExecutor
-
-        with patch("openshard.execution.opencode_executor._resolve_opencode_binary", return_value="/usr/bin/opencode"):
-            with patch("openshard.execution.opencode_executor._snapshot", return_value=self._make_snapshot()):
-                with patch("openshard.execution.opencode_executor._classify_changes", return_value=[]):
-                    with patch("subprocess.run", return_value=self._make_proc()):
-                        with patch("openshard.execution.opencode_executor.load_config", return_value={
-                            "model_tiers": [{"name": "balanced", "model": "claude-sonnet-4-6"}]
-                        }):
-                            executor = OpenCodeExecutor()
-                            result = executor.generate("fix tests", workspace=Path("/repo"))
-
-        self.assertIsNotNone(result.adapter_meta)
-        meta = result.adapter_meta
-        self.assertEqual(meta["adapter"], "opencode")
-        self.assertTrue(meta["adapter_available"])
-        self.assertEqual(meta["adapter_exit_code"], 0)
-        self.assertIsInstance(result.adapter_meta["adapter_duration_ms"], int)
-        self.assertIsInstance(result.adapter_meta["adapter_command"], list)
-        self.assertIsNone(result.adapter_meta["adapter_stderr_summary"])
 
 class TestAdapterShardReceipt(unittest.TestCase):
     """Tests for adapter metadata fields in ShardReceipt and receipt rendering."""

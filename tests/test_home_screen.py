@@ -37,9 +37,9 @@ class TestHomeScreen(unittest.TestCase):
 
     def test_existing_safe_subcommands_still_dispatch(self):
         runner = CliRunner()
-        result = runner.invoke(cli, ["demo-run"])
+        result = runner.invoke(cli, ["demo"])
         self.assertEqual(result.exit_code, 0)
-        self.assertIn("Task:", result.output)
+        self.assertIn("Receipt:", result.output)
 
         result = runner.invoke(cli, ["export-runs", "--help"])
         self.assertEqual(result.exit_code, 0)
@@ -79,22 +79,9 @@ class TestHomeScreen(unittest.TestCase):
     def test_home_output_includes_control_labels(self):
         result = CliRunner().invoke(cli, [])
         self.assertEqual(result.exit_code, 0)
-        for label in ("Route", "Risk", "Verify", "Cost", "Receipt"):
+        for label in ("Risk", "Verify", "Cost", "Receipt"):
             self.assertIn(label, result.output)
 
-    def test_home_does_not_call_providers_or_models(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            with (
-                patch("openshard.cli.main.PlanGenerator") as plan_generator,
-                patch("openshard.cli.main.RunPipeline") as run_pipeline,
-                patch("openshard.providers.manager.ProviderManager") as provider_manager,
-            ):
-                result = runner.invoke(cli, [])
-            self.assertEqual(result.exit_code, 0)
-            plan_generator.assert_not_called()
-            run_pipeline.assert_not_called()
-            provider_manager.assert_not_called()
 
     def test_malformed_run_history_is_ignored(self):
         runner = CliRunner()
@@ -166,7 +153,7 @@ class TestHomeScreen(unittest.TestCase):
             self.assertFalse((Path(".openshard") / "runs.jsonl").exists())
         self.assertEqual(result.exit_code, 0)
         self.assertIn("Quick commands", result.output)
-        self.assertIn("run", result.output)
+        self.assertIn("setup", result.output)
         # Command suggestions are consistent on "demo shard" (the real command).
         self.assertIn("demo shard", result.output)
         self.assertNotIn("demo-run", result.output)
@@ -201,35 +188,6 @@ class TestHomeScreen(unittest.TestCase):
         self.assertIn("Cost", result.output)
         self.assertIn("Verify", result.output)
         self.assertIn("$0.0017", result.output)
-
-
-class TestFriendlyModelDisplay(unittest.TestCase):
-    def test_friendly_model_strips_provider_prefix(self):
-        from openshard.cli.ui.home import _friendly_model
-        self.assertEqual(
-            _friendly_model("anthropic/claude-sonnet-4.6"), "Claude Sonnet 4.6"
-        )
-
-    def test_friendly_model_passthrough_sentinel(self):
-        from openshard.cli.ui.home import _friendly_model
-        self.assertEqual(_friendly_model("Not configured"), "Not configured")
-
-    def test_friendly_model_unknown_id_falls_back(self):
-        from openshard.cli.ui.home import _friendly_model
-        # Unknown ids with no registry display name fall back to the raw id.
-        self.assertEqual(_friendly_model("some/unknown-model"), "some/unknown-model")
-
-    def test_dashboard_shows_friendly_not_raw_model(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            with patch(
-                "openshard.cli.ui.home.load_config_safe",
-                return_value=({"execution_model": "anthropic/claude-sonnet-4.6"}, True, Path(".openshard/config.yml")),
-            ):
-                result = runner.invoke(cli, [])
-        self.assertEqual(result.exit_code, 0)
-        self.assertIn("Claude Sonnet 4.6", result.output)
-        self.assertNotIn("anthropic/claude-sonnet-4.6", result.output)
 
 
 if __name__ == "__main__":

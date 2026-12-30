@@ -6,10 +6,9 @@ import pytest
 
 from openshard.history.metrics import load_runs  # noqa: F401  (import side: metrics module loads)
 from openshard.history.receipt_evidence import retry_block
-from openshard.history.run_cost import retry_attempt_record, run_cost_usd
+from openshard.history.run_cost import run_cost_usd
 from openshard.history.shard_contract import build_shard_receipt
 from openshard.history.views import receipt_to_dict
-from openshard.providers.base import UsageStats
 from openshard.sync.envelope import build_envelope
 
 SONNET = "anthropic/claude-sonnet-4.6"
@@ -17,8 +16,7 @@ OPUS = "anthropic/claude-opus-4.7"
 
 
 def _attempt(model, cost, tokens=150):
-    u = UsageStats(prompt_tokens=tokens - 50, completion_tokens=50, total_tokens=tokens, estimated_cost=cost)
-    return retry_attempt_record(model, u)
+    return {"model": model, "prompt_tokens": tokens - 50, "completion_tokens": 50, "total_tokens": tokens, "estimated_cost": cost}
 
 
 def _entry(**extra) -> dict:

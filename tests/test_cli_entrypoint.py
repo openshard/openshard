@@ -232,21 +232,21 @@ class TestStdioEncodingHardening:
 
     def test_real_entrypoint_survives_cp1252_stdout(self, tmp_path: Path):
         """End-to-end: a real CLI command with no Unicode-safe wrapping of
-        its own (`openshard roster validate`, which echoes an em dash)
+        its own (`openshard doctor`, which echoes tick marks)
         must not crash when stdout reports CP1252, via the installed
         console script or `python -m openshard.cli.entrypoint`."""
         import os
 
         env = {**os.environ, "PYTHONIOENCODING": "cp1252"}
         result = subprocess.run(
-            _openshard_argv() + ["roster", "validate"],
+            _openshard_argv() + ["doctor"],
             cwd=tmp_path, capture_output=True, env=env, timeout=30,
         )
         stdout = result.stdout.decode("cp1252")
         stderr = result.stderr.decode("cp1252")
         assert result.returncode == 0, stderr
         assert "UnicodeEncodeError" not in stderr
-        assert "nothing to validate" in stdout
+        assert "? Local history" in stdout  # the tick has no CP1252 character
 
     def test_harden_skips_streams_without_reconfigure(self):
         """Streams that don't support `.reconfigure()` (e.g. test capture

@@ -37,7 +37,7 @@ class TestRootHelpSections(unittest.TestCase):
         """Every visible top-level command must land in exactly one section."""
         result = _runner().invoke(cli, ["--help"])
         out = result.output
-        for name in ("last", "history", "run", "tui", "mcp", "roster", "eval"):
+        for name in ("last", "history", "verify", "mcp", "guard", "doctor"):
             self.assertIn(f"\n  {name}", out)
 
 

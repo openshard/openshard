@@ -45,8 +45,6 @@ MCP_TOOLS: tuple[str, ...] = (
     "get_receipts_by_task",
     "search_history",
     "relevant_context",
-    "learning_signals",
-    "authority_snapshot",
 )
 
 _CLAUDE_TIMEOUT_SECONDS = 15.0

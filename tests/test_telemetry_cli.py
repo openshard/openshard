@@ -377,16 +377,3 @@ class TestOnboardingConsent:
         assert telemetry_summary_line().startswith("Off (off")
         assert "anonymous" not in body.lower() and "local only" not in telemetry_summary_line().lower()
 
-    def test_cli_and_tui_notice_hooks(self, telemetry_on):
-        from openshard.cli.ui.onboarding import _record_telemetry_notice_seen
-        from openshard.onboarding.choices import LOCAL_FIRST_NOTICE
-        from openshard.tui.onboarding_screen import OnboardingScreen
-
-        assert "does not send telemetry" not in LOCAL_FIRST_NOTICE and "anonymous" not in LOCAL_FIRST_NOTICE
-        assert "Help improve OpenShard: on" in LOCAL_FIRST_NOTICE and "openshard telemetry off" in LOCAL_FIRST_NOTICE
-        assert "Richer development data stays off" in LOCAL_FIRST_NOTICE
-        _record_telemetry_notice_seen()
-        assert state.load_state().improve == "on" and state.load_state().improve_source == "onboarding"
-        state.set_consent("off", source="cli")
-        OnboardingScreen._record_telemetry_notice_seen()
-        assert state.load_state().improve == "off"  # a decision is never overridden

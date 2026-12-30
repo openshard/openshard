@@ -918,24 +918,6 @@ class TestRecoveryBoundedWork:
 
 
 class TestRecoveryNativeToolEvidence:
-    def test_native_tool_trace_yields_intervening_tools(self, tmp_path: Path):
-        """Regression: the real native path (tool_trace -> _build_native_events
-        -> embedded ``events``) must expose tool identity to recovery
-        observations, exactly like the Claude hooks path does."""
-        from openshard.run._pipeline_helpers import _build_native_events
-
-        failed, recovery = _recovery_pair("s")
-        recovery["tool_trace"] = [
-            {"tool": "read_file", "ok": True, "approved": True, "output_chars": 12, "error": None},
-            {"tool": "write_file", "ok": True, "approved": True, "output_chars": 0, "error": None},
-            {"tool": "read_file", "ok": True, "approved": True, "output_chars": 40, "error": None},
-            {"tool": "run_verification", "ok": True, "approved": True, "output_chars": 3, "error": None},
-        ]
-        recovery["events"] = _build_native_events(recovery, [], True, True, False)
-        failed["events"] = _build_native_events(failed, [], True, False, False)
-        _write(tmp_path, [failed, recovery])
-        ro = _recovery_of(tmp_path, "s")
-        assert ro.intervening_tools == ["read_file", "write_file", "run_verification"]
 
     def test_native_tool_events_without_structured_identity_are_skipped(self, tmp_path: Path):
         """A native record written before metadata["tool"] existed has no

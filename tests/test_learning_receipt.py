@@ -5,8 +5,11 @@ import json
 
 from openshard.history.receipt_evidence import learning_block, project_entry_evidence
 from openshard.history.shard_contract import build_shard_receipt, render_full_shard_receipt
+from openshard.history.verification import build_verification
 from openshard.sync.envelope import build_envelope
-from tests.learning_fixtures import MOBILE_CHECK, osn_entry
+
+MOBILE_CHECK = {"fingerprint": "f00dcafe00000001", "label": "pnpm test:e2e -- mobile",
+                "label_complete": True, "kind": "test"}
 
 USED = {
     "version": 1, "consulted": True, "status": "used", "used": True,
@@ -27,9 +30,31 @@ USED = {
 MOBILE = "tests/test_layout.py::test_mobile_viewport_rejects_non_positive_widths"
 
 
+def _run(task="Fix responsive dashboard layout", learning=None):
+    """A run Openshard Native stored: one failed attempt, then a pass."""
+    entry = {
+        "schema_version": "1.2", "timestamp": "2026-09-30T00:00:00Z", "receipt_id": "rcpt-0001",
+        "shard_id": "shard-20260930-0001", "task": task, "executor": "osn_loop", "workflow": "osn_loop",
+        "execution_model": "m/b", "fixer_model": "m/b", "retry_triggered": True, "retry_attempts": [{"model": "m/b"}],
+        "estimated_cost": 0.01, "retry_estimated_cost": 0.01, "duration_seconds": 12.5, "verification_passed": True,
+        "verification": build_verification(
+            source="directly_observed", observation_mode="openshard_executed", status="passed",
+            checks=[{"name": "verify_command", "status": "passed", "kind": "other"}],
+            checks_attempted=1, checks_passed=1, checks_failed=0,
+        ),
+        "files_detail": [{"path": "src/dashboard/layout.tsx", "change_type": "update"}],
+        "osn_loop": {"status": "verified", "stop_reason": "verification_passed", "attempts": [
+            {"n": 1, "verification": {"ran": True, "passed": False, "timed_out": False, "exit_code": 1}},
+            {"n": 2, "verification": {"ran": True, "passed": True, "timed_out": False, "exit_code": 0}},
+        ]},
+    }
+    if learning:
+        entry["learning"] = dict(learning)
+    return entry
+
+
 def _entry(learning=USED):
-    e = osn_entry("Update the dashboard analytics layout", attempts=[("m/a", "failed"), ("m/b", "passed")],
-                  learning=learning)
+    e = _run("Update the dashboard analytics layout", learning=learning)
     e["osn_loop"]["attempts"][0]["verification"]["failed_tests"] = [MOBILE]
     return e
 
@@ -66,7 +91,7 @@ def test_full_receipt_shows_a_compact_learning_section():
 
 
 def test_receipts_without_learning_render_no_learning_section():
-    e = osn_entry(record_models=False)
+    e = _run()
     assert project_entry_evidence(e)["learning"] is None
     rendered = render_full_shard_receipt(build_shard_receipt(e, index=0))
     assert "LEARNING" not in rendered

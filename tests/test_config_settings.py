@@ -8,29 +8,11 @@ from unittest.mock import patch
 
 import yaml
 
-from openshard.config.settings import _DEFAULTS, load_config
+from openshard.config.settings import load_config
 
 # ---------------------------------------------------------------------------
 # _DEFAULTS structure
 # ---------------------------------------------------------------------------
-
-class TestDefaults(unittest.TestCase):
-
-    def test_defaults_have_model_tiers(self):
-        tiers = _DEFAULTS["model_tiers"]
-        self.assertIsInstance(tiers, list)
-        self.assertGreater(len(tiers), 0)
-        names = {t["name"] for t in tiers}
-        self.assertIn("balanced", names)
-
-    def test_defaults_approval_mode(self):
-        self.assertEqual(_DEFAULTS["approval_mode"], "smart")
-
-    def test_defaults_workflow(self):
-        self.assertEqual(_DEFAULTS["workflow"], "auto")
-
-    def test_defaults_cost_gate(self):
-        self.assertIsInstance(_DEFAULTS["cost_gate_threshold"], float)
 
 
 # ---------------------------------------------------------------------------
@@ -112,26 +94,3 @@ class TestEnvVar(unittest.TestCase):
 # Bundled default_config.yml via importlib.resources
 # ---------------------------------------------------------------------------
 
-class TestBundledConfig(unittest.TestCase):
-
-    def test_bundled_config_accessible(self):
-        from importlib.resources import files
-        pkg_cfg = files("openshard.config").joinpath("default_config.yml")
-        with pkg_cfg.open("r", encoding="utf-8") as fh:
-            data = yaml.safe_load(fh)
-        self.assertIsInstance(data, dict)
-        self.assertIn("model_tiers", data)
-
-    def test_load_config_returns_dict_in_clean_environment(self):
-        """No env var, no local config in CWD → must return a dict, never raise."""
-        clean_env = {k: v for k, v in os.environ.items() if k != "OPENSHARD_CONFIG"}
-        with tempfile.TemporaryDirectory() as tmp:
-            orig = os.getcwd()
-            os.chdir(tmp)
-            try:
-                with patch.dict(os.environ, clean_env, clear=True):
-                    cfg = load_config()
-                self.assertIsInstance(cfg, dict)
-                self.assertIn("model_tiers", cfg)
-            finally:
-                os.chdir(orig)

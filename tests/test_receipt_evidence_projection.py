@@ -123,14 +123,6 @@ class TestPermissionScopes:
             {"scope": "verification:execute", "state": "granted"},
         ]
 
-    def test_policy_decisions_can_be_compacted_before_recording_permission_evidence(self):
-        permissions = ev.permission_scopes_block([
-            {"action": "file_write", "decision": "allow"},
-            {"action": "file_write", "decision": "ask", "approval_granted": None},
-            {"action": "file_write", "decision": "deny"},
-        ])
-        assert permissions == [{"scope": "repo:write", "state": "blocked"}]
-
 
 class TestApprovalDetail:
     def test_shape_and_provenance_split(self):

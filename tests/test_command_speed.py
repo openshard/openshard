@@ -29,7 +29,6 @@ FEW = {
     ("last",): 3,
     ("verify", "--receipt", RECEIPT): 6,
     ("ci", "check"): 3,
-    ("diff-last",): 3,
     ("usage", "show"): 3,
 }
 

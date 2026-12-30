@@ -10,8 +10,6 @@ from pathlib import Path
 import pytest
 
 from openshard.analysis.repo_map import _walk_repo_map
-from openshard.native.osn_observation import build_osn_observation
-from openshard.review.domain_files import find_review_domain_files
 from openshard.util import walk
 from openshard.util.walk import paths_outside
 
@@ -63,10 +61,7 @@ def test_a_missing_folder_lists_nothing(tmp_path):
     assert list(paths_outside(tmp_path / "gone", SKIP)) == []
 
 
-@pytest.mark.parametrize("read", [
-    _walk_repo_map, build_osn_observation, lambda root: find_review_domain_files(root, "auth_security"),
-])
-def test_no_reader_opens_node_modules(tmp_path, monkeypatch, read):
+def test_the_repo_map_never_opens_node_modules(tmp_path, monkeypatch):
     (tmp_path / "src").mkdir()
     (tmp_path / "src" / "auth.py").write_text("x", encoding="utf-8")
     (tmp_path / "node_modules" / "pkg").mkdir(parents=True)
@@ -79,7 +74,6 @@ def test_no_reader_opens_node_modules(tmp_path, monkeypatch, read):
         return scandir(folder)
 
     monkeypatch.setattr(walk.os, "scandir", watched)
-    monkeypatch.setattr("openshard.native.osn_observation._has_tf_files", lambda root: False)
-    assert "auth.py" in str(read(tmp_path))
+    assert "auth.py" in str(_walk_repo_map(tmp_path))
     assert "src" in opened
     assert "node_modules" not in opened

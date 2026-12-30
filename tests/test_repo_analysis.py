@@ -424,7 +424,6 @@ def test_detect_test_command_agrees_with_the_full_facts(tmp_path, files):
 
 
 def test_finding_the_check_to_run_gathers_no_other_facts(tmp_path, monkeypatch):
-    from openshard.cli.osn_cmd import _contract_or_detected_verify
     from openshard.verification.post_session import plan_checks
 
     (tmp_path / "go.mod").touch()
@@ -432,5 +431,4 @@ def test_finding_the_check_to_run_gathers_no_other_facts(tmp_path, monkeypatch):
     monkeypatch.setattr(repo_module, "_walk_repo", lambda root: gathered.append("walk") or iter(()))
     monkeypatch.setattr(repo_module, "_detect_changed_files", lambda root: gathered.append("git") or [])
     assert [check.argv for check in plan_checks(tmp_path, {}, None)] == [["go", "test", "./..."]]
-    assert _contract_or_detected_verify(tmp_path)[0] == ["go", "test", "./..."]
     assert gathered == []

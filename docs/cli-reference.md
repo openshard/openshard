@@ -65,19 +65,6 @@ openshard ingest resume ijob_...                   # Resume a paused/interrupted
 openshard ingest cancel ijob_...                   # Stop a job at its next checkpoint
 ```
 
-Most developers who want the interactive experience should start with the TUI:
-
-```bash
-openshard tui                                      # Launch the Openshard terminal UI
-```
-
-Run tasks:
-
-```bash
-openshard run "Review this repo for risks"         # Run a task through Openshard from the shell
-openshard run --workflow native "Fix this bug"     # Run using the native workflow path
-```
-
 Inspect what Openshard captured (local, offline, works from any subdirectory of the repo):
 
 ```bash
@@ -100,18 +87,6 @@ openshard history                                  # Recent receipts for this re
 openshard history --limit 20 --json                # Same, more rows, machine-readable
 openshard context "fix the flaky auth test"        # What relevant_context would give an agent, and why
 openshard context --text "fix the flaky auth test" # Just the block an agent would receive
-openshard learn signals                            # Evidence-backed learning signals for this repo (see learning.md)
-openshard learn signals "update dashboard layout"  # The signals an OSN run would get for a task, and why
-openshard learn inspect ls_9a779064fd35            # One signal: counts, freshness, supporting Receipts
-openshard learn last                               # What learning did on the latest OSN run, and its outcome
-openshard learn impact                             # Outcomes with vs without learning (observational)
-openshard learn scoreboard                         # Each agent-and-model pair: verified outcomes, claims, cost
-openshard learn shadow                             # Which pair Openshard would have picked for past work (changes nothing)
-openshard insights overview                        # Fast evidence-backed analytics over local Receipts
-openshard insights models --task visual            # Model outcomes for one recorded task class
-openshard insights costs --by agent                # Known cost only; unknown is never treated as $0
-openshard insights graph --find rcpt_...            # Receipt relationship neighborhood
-openshard insights ask "Which model performs best?" # Plain-English query with conservative evidence rules
 openshard stats                                    # Counts over recorded receipts (agents, models, checks, est. cost)
 openshard stats completeness                       # Receipt completeness heuristic
 openshard stats failures                           # Failure categories over recent runs
@@ -139,49 +114,3 @@ Infer local session signals:
 ```bash
 openshard session infer                            # Infer local behavioural/session signals from run history
 ```
-
-Workflow packs:
-
-```bash
-openshard packs list                               # List available workflow packs
-openshard packs show production-iac-hardening      # Show details for a workflow pack
-openshard packs prompt production-iac-hardening    # Print the pack prompt
-```
-
-Model registry and policy:
-
-```bash
-openshard models list                              # List registered models
-openshard models role reasoning                    # Show reasoning-capable models
-openshard models role cheap_control                # Show low-cost/control models
-openshard models mode ask                          # Show Ask Mode model policy
-openshard models mode plan                         # Show Plan Mode model policy
-```
-
-Local evals:
-
-```bash
-openshard eval list                                # List eval suites
-openshard eval validate --suite basic              # Validate an eval suite
-openshard eval run --suite basic                   # Run an eval suite
-openshard eval report                              # Show latest eval report
-openshard eval compare                             # Compare models by eval results
-openshard eval stats                               # Show eval stats
-```
-
-Useful TUI commands:
-
-```text
-/ask what models do you support?                   # Ask Openshard product/model questions
-/plan review this repo for production readiness    # Generate a local plan without writing files
-/packs                                             # List workflow packs inside the TUI
-/pack production-iac-hardening                     # Load a workflow pack inside the TUI
-/last                                              # Show the latest run
-/last more                                         # Show expanded run details
-/last full                                         # Show full debug/audit details
-/feedback accepted                                 # Record feedback for the latest run
-/clear                                             # Clear the output panel
-/quit                                              # Exit the TUI
-```
-
-After a run completes, the TUI shows command hints for `openshard reflect last` and `openshard pr comment`.

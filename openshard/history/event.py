@@ -243,7 +243,6 @@ SOURCE_GOOSE_HOOKS = "goose_hooks"
 SOURCE_DEEP_AGENTS_HOOKS = "deep_agents_hooks"
 SOURCE_PI_EXTENSION = "pi_extension"
 SOURCE_DEVIN_HOOKS = "devin_hooks"
-SOURCE_NATIVE_RUN = "native_run"
 # Historical Ingestion v1: Events rebuilt from an agent's on-disk history.
 SOURCE_CLAUDE_CODE_HISTORY = "claude_code_history"
 SOURCE_CODEX_HISTORY = "codex_history"

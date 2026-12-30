@@ -1,7 +1,0 @@
-{
-  "id": "cli_flag",
-  "title": "Add --json output flag to report command",
-  "category": "standard",
-  "expected_files": ["tools/demo_cli.py"],
-  "verification_command": "python -m pytest tests/test_cli_flag.py -q"
-}

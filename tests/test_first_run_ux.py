@@ -10,12 +10,7 @@ import yaml
 from click.testing import CliRunner
 
 from openshard.cli.main import cli
-from openshard.config.settings import (
-    detect_provider,
-    is_agent_environment,
-    is_ci_or_agent_environment,
-    load_config,
-)
+from openshard.config.settings import is_agent_environment, is_ci_or_agent_environment, load_config
 
 _NO_API_KEYS = {
     "OPENROUTER_API_KEY": "",
@@ -24,51 +19,26 @@ _NO_API_KEYS = {
     "OPENSHARD_CONFIG": "",
 }
 
-_REQUIRED_KEYS = {"model_tiers", "planning_model", "execution_model", "workflow", "approval_mode"}
-
-
 def _runner() -> CliRunner:
     return CliRunner()
 
 
 class TestLoadConfigNoFile(unittest.TestCase):
 
-    def test_load_config_default_has_required_keys(self):
-        """Returned default dict has the keys the pipeline expects."""
-        with patch.dict(os.environ, _NO_API_KEYS, clear=False):
+    def test_no_file_means_an_empty_config(self):
+        with patch.dict(os.environ, {**_NO_API_KEYS, "CI": "", "GITHUB_ACTIONS": "", "GITLAB_CI": "", "OPENSHARD_AGENT": ""}):
             with _runner().isolated_filesystem():
-                cfg = load_config()
-                for key in _REQUIRED_KEYS:
-                    self.assertIn(key, cfg, f"Missing required key: {key!r}")
-                self.assertIsInstance(cfg["model_tiers"], list)
-                self.assertGreater(len(cfg["model_tiers"]), 0)
+                self.assertEqual(load_config(), {})
+
+    def test_api_keys_never_enter_the_config(self):
+        keys = {"OPENROUTER_API_KEY": "k1", "ANTHROPIC_API_KEY": "k2", "OPENAI_API_KEY": "k3", "OPENSHARD_CONFIG": ""}
+        with patch.dict(os.environ, keys):
+            with _runner().isolated_filesystem():
+                self.assertFalse(set(keys.values()) & set(map(str, load_config().values())))
 
 
 class TestLoadConfigApiKeyInjection(unittest.TestCase):
 
-    def test_load_config_injects_openrouter_key_from_env(self):
-        """When OPENROUTER_API_KEY is set, the default config contains it."""
-        env = {**_NO_API_KEYS, "OPENROUTER_API_KEY": "test-openrouter-key"}
-        with patch.dict(os.environ, env, clear=False):
-            with _runner().isolated_filesystem():
-                cfg = load_config()
-                self.assertEqual(cfg.get("openrouter_api_key"), "test-openrouter-key")
-
-    def test_load_config_injects_anthropic_key_from_env(self):
-        """When ANTHROPIC_API_KEY is set, the default config contains it."""
-        env = {**_NO_API_KEYS, "ANTHROPIC_API_KEY": "test-anthropic-key"}
-        with patch.dict(os.environ, env, clear=False):
-            with _runner().isolated_filesystem():
-                cfg = load_config()
-                self.assertEqual(cfg.get("anthropic_api_key"), "test-anthropic-key")
-
-    def test_load_config_injects_openai_key_from_env(self):
-        """When OPENAI_API_KEY is set, the default config contains it."""
-        env = {**_NO_API_KEYS, "OPENAI_API_KEY": "test-openai-key"}
-        with patch.dict(os.environ, env, clear=False):
-            with _runner().isolated_filesystem():
-                cfg = load_config()
-                self.assertEqual(cfg.get("openai_api_key"), "test-openai-key")
 
     def test_load_config_env_key_not_injected_when_absent(self):
         """Unset env vars do not appear as keys (or are None/empty) in the default config."""
@@ -122,36 +92,6 @@ _NO_KEYS = {
     "OPENSHARD_AGENT": "",
     "OPENSHARD_CONFIG": "",
 }
-
-
-class TestDetectProvider(unittest.TestCase):
-
-    def test_returns_openrouter_when_key_set(self):
-        with patch.dict(os.environ, {**_NO_KEYS, "OPENROUTER_API_KEY": "key"}, clear=True):
-            self.assertEqual(detect_provider(), "openrouter")
-
-    def test_returns_anthropic_without_openrouter(self):
-        with patch.dict(os.environ, {**_NO_KEYS, "ANTHROPIC_API_KEY": "ant"}, clear=True):
-            self.assertEqual(detect_provider(), "anthropic")
-
-    def test_returns_openai_when_only_openai_set(self):
-        with patch.dict(os.environ, {**_NO_KEYS, "OPENAI_API_KEY": "oai"}, clear=True):
-            self.assertEqual(detect_provider(), "openai")
-
-    def test_openrouter_wins_over_anthropic(self):
-        env = {**_NO_KEYS, "OPENROUTER_API_KEY": "or", "ANTHROPIC_API_KEY": "ant"}
-        with patch.dict(os.environ, env, clear=True):
-            self.assertEqual(detect_provider(), "openrouter")
-
-    def test_raises_when_no_key_set(self):
-        with patch.dict(os.environ, _NO_KEYS, clear=True):
-            with self.assertRaises(ValueError) as cm:
-                detect_provider()
-            msg = str(cm.exception)
-            self.assertIn("OPENROUTER_API_KEY", msg)
-            self.assertIn("ANTHROPIC_API_KEY", msg)
-            self.assertIn("OPENAI_API_KEY", msg)
-            self.assertIn("openshard init", msg)
 
 
 # ---------------------------------------------------------------------------
@@ -212,21 +152,6 @@ class TestIsCiOrAgentEnvironment(unittest.TestCase):
             self.assertFalse(is_ci_or_agent_environment())
 
 
-class TestRunNoKeyCleanError(unittest.TestCase):
-
-    def test_error_mentions_all_three_providers(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            with patch.dict(os.environ, _NO_KEYS, clear=True):
-                result = runner.invoke(cli, ["run", "say hello"])
-        self.assertIn("OPENROUTER_API_KEY", result.output)
-        self.assertIn("ANTHROPIC_API_KEY", result.output)
-        self.assertIn("OPENAI_API_KEY", result.output)
-        self.assertNotIn("Traceback", result.output)
-        self.assertNotIn("RuntimeError", result.output)
-        self.assertIn("openshard init", result.output)
-        self.assertNotEqual(result.exit_code, 0)
-
 # ---------------------------------------------------------------------------
 # 9. openshard env command
 # ---------------------------------------------------------------------------
@@ -246,7 +171,7 @@ class TestEnvCommand(unittest.TestCase):
     def test_exits_zero(self):
         result = self._run()
         self.assertEqual(result.exit_code, 0, msg=result.output)
-        self.assertIn("not set", result.output)
+        self.assertIn("Agent mode", result.output)
 
     def test_shows_agent_yes_with_ci(self):
         result = self._run({"CI": "true"})
@@ -257,9 +182,6 @@ class TestEnvCommand(unittest.TestCase):
         result = self._run({"OPENROUTER_API_KEY": "sk-super-secret-key-xyz"})
         self.assertNotIn("sk-super-secret-key-xyz", result.output)
 
-    def test_shows_provider_name_when_key_present(self):
-        result = self._run({"OPENROUTER_API_KEY": "any-key"})
-        self.assertIn("openrouter", result.output)
 
 # ---------------------------------------------------------------------------
 # 10. First-run gate: _should_run_onboarding + CLI entrypoint
@@ -330,21 +252,6 @@ class TestFirstRunGate(unittest.TestCase):
                     from openshard.config.onboarding import is_first_run
                     self.assertFalse(is_first_run())
 
-    def test_api_key_status_shows_no_values(self):
-        """_build_key_status_body() output contains no actual key values."""
-        from openshard.cli.ui.onboarding import _build_key_status_body
-        env = {**_NO_AGENT_ENV, "ANTHROPIC_API_KEY": "sk-super-secret-anthropic-key-xyz"}
-        with patch.dict(os.environ, env, clear=False):
-            body = _build_key_status_body()
-        self.assertNotIn("sk-super-secret-anthropic-key-xyz", body)
-        self.assertIn("✓ set", body)
-
-    def test_api_key_status_no_keys_shows_not_set(self):
-        """_build_key_status_body() shows not-set when no keys present."""
-        from openshard.cli.ui.onboarding import _build_key_status_body
-        with patch.dict(os.environ, _NO_AGENT_ENV, clear=False):
-            body = _build_key_status_body()
-        self.assertIn("✗ not set", body)
 
     def test_no_api_keys_written_to_config(self):
         """After writing onboarding config, no _API_KEY appears in config file."""
@@ -370,28 +277,6 @@ class TestFirstRunGate(unittest.TestCase):
                 cfg = yaml.safe_load(Path(".openshard/config.yml").read_text(encoding="utf-8"))
         self.assertEqual(cfg["onboarding"]["executor"], "claude_code")
 
-    def test_onboarding_config_saves_provider_route(self):
-        """_write_onboarding_config saves provider_route field."""
-        import yaml
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            with patch.dict(os.environ, _NO_AGENT_ENV, clear=False):
-                from openshard.cli.ui.onboarding import _write_onboarding_config
-                _write_onboarding_config({"provider_route": "direct", "provider": "anthropic"})
-                cfg = yaml.safe_load(Path(".openshard/config.yml").read_text(encoding="utf-8"))
-        self.assertEqual(cfg["onboarding"]["provider_route"], "direct")
-        self.assertEqual(cfg["onboarding"]["provider"], "anthropic")
-
-    def test_onboarding_config_saves_safety_profile(self):
-        """_write_onboarding_config saves safety_profile field."""
-        import yaml
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            with patch.dict(os.environ, _NO_AGENT_ENV, clear=False):
-                from openshard.cli.ui.onboarding import _write_onboarding_config
-                _write_onboarding_config({"safety_profile": "strict"})
-                cfg = yaml.safe_load(Path(".openshard/config.yml").read_text(encoding="utf-8"))
-        self.assertEqual(cfg["onboarding"]["safety_profile"], "strict")
 
     def test_planned_executor_saves_value_no_routing_change(self):
         """Selecting a planned executor saves its value; no routing fields are set."""
@@ -406,16 +291,6 @@ class TestFirstRunGate(unittest.TestCase):
         # No routing-related keys outside onboarding block
         self.assertNotIn("routing", cfg)
 
-    def test_planned_direct_provider_saves_value(self):
-        """Selecting a planned direct provider saves provider value."""
-        import yaml
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            with patch.dict(os.environ, _NO_AGENT_ENV, clear=False):
-                from openshard.cli.ui.onboarding import _write_onboarding_config
-                _write_onboarding_config({"provider_route": "direct", "provider": "google"})
-                cfg = yaml.safe_load(Path(".openshard/config.yml").read_text(encoding="utf-8"))
-        self.assertEqual(cfg["onboarding"]["provider"], "google")
 
     def test_onboarding_preserves_existing_config_keys(self):
         """Writing onboarding block preserves other config keys."""
@@ -485,13 +360,6 @@ class TestSetupAgentJson(unittest.TestCase):
         data = json.loads(result.output)
         self.assertTrue(data["onboarding_completed"])
 
-    def test_detected_providers_booleans_only(self):
-        import json
-        result = self._run({"ANTHROPIC_API_KEY": "sk-test-key"})
-        data = json.loads(result.output)
-        # Key names are present but no key values in output
-        self.assertNotIn("sk-test-key", result.output)
-        self.assertIn("anthropic", data["detected_providers"])
 
     def test_next_actions_present(self):
         import json
@@ -500,39 +368,6 @@ class TestSetupAgentJson(unittest.TestCase):
         self.assertIsInstance(data["next_actions"], list)
         self.assertGreater(len(data["next_actions"]), 0)
 
-    def test_clearer_fields_present(self):
-        import json
-        result = self._run()
-        data = json.loads(result.output)
-        for field in ("selected_route", "selected_provider", "available_routes",
-                      "recommended_next_action"):
-            self.assertIn(field, data)
-        # Back-compat fields are retained.
-        self.assertIn("provider_route", data)
-        self.assertIn("provider", data)
-
-    def test_defaults_to_demo_when_unconfigured(self):
-        import json
-        result = self._run()
-        data = json.loads(result.output)
-        self.assertEqual(data["selected_route"], "demo")
-        self.assertEqual(data["selected_provider"], "none")
-        self.assertIn("demo", data["available_routes"])
-
-    def test_recommended_next_action_when_key_but_demo(self):
-        import json
-        result = self._run({"OPENROUTER_API_KEY": "any-key"})
-        data = json.loads(result.output)
-        self.assertIn("openrouter", data["detected_providers"])
-        self.assertIn("openrouter", data["available_routes"])
-        self.assertIsNotNone(data["recommended_next_action"])
-        self.assertIn("openshard setup", data["recommended_next_action"])
-
-    def test_no_recommended_action_when_no_key(self):
-        import json
-        result = self._run()
-        data = json.loads(result.output)
-        self.assertIsNone(data["recommended_next_action"])
 
     def test_legacy_executor_value_preserved(self):
         import json
@@ -552,7 +387,7 @@ class TestSetupAgentJson(unittest.TestCase):
                 result = runner.invoke(cli, ["setup", "--agent", "--json"])
         data = json.loads(result.output)
         # Legacy executor value passes through unchanged (advisory only).
-        self.assertEqual(data["recommended_executor"], "claude_code")
+        self.assertEqual(data["executor"], "claude_code")
 
 
 class TestExistingCommandsUnbroken(unittest.TestCase):
@@ -624,127 +459,6 @@ class TestCliSelectScreenPilot(unittest.TestCase):
 
         self.assertFalse(asyncio.run(_run("enter")))
         self.assertTrue(asyncio.run(_run("escape")))
-
-
-class TestTuiOnboardingScreenPilot(unittest.TestCase):
-    """TUI first-run behaviour: drive OnboardingScreen via pilot in a host app."""
-
-    def _drive(self, presses: list[str]) -> dict:
-        import asyncio
-
-        import yaml
-        from textual.app import App
-
-        from openshard.tui.onboarding_screen import OnboardingScreen
-
-        class _Host(App):
-            def __init__(self) -> None:
-                super().__init__()
-                self.dismissed = False
-
-            def on_mount(self) -> None:
-                self.push_screen(OnboardingScreen(), lambda _r: setattr(self, "dismissed", True))
-
-        async def _run(td: Path) -> dict:
-            app = _Host()
-            async with app.run_test() as pilot:
-                for p in presses:
-                    await pilot.press(p)
-                await pilot.pause()
-            cfg = td / ".openshard" / "config.yml"
-            out: dict = {"exists": cfg.exists(), "dismissed": app.dismissed}
-            if cfg.exists():
-                out["onboarding"] = yaml.safe_load(cfg.read_text(encoding="utf-8")).get("onboarding")
-            return out
-
-        runner = CliRunner()
-        with runner.isolated_filesystem() as fs:
-            with patch.dict(os.environ, _NO_AGENT_ENV, clear=False):
-                return asyncio.run(_run(Path(fs)))
-
-    def test_full_completion_writes_all_fields(self):
-        # 4 select screens (user_type, executor, route, safety) + 3 info screens
-        out = self._drive(["enter"] * 7)
-        self.assertTrue(out["exists"])
-        self.assertTrue(out["dismissed"])
-        ob = out["onboarding"]
-        self.assertFalse(ob["skipped"])
-        self.assertEqual(ob["user_type"], "human")
-        self.assertEqual(ob["executor"], "native")
-        self.assertEqual(ob["provider_route"], "openrouter")
-        self.assertEqual(ob["provider"], "openrouter")
-        self.assertEqual(ob["safety_profile"], "recommended")
-
-    def test_escape_skips_and_writes_marker(self):
-        out = self._drive(["escape"])
-        self.assertTrue(out["exists"])
-        self.assertTrue(out["dismissed"])
-        self.assertTrue(out["onboarding"]["skipped"])
-        self.assertIn("completed_at", out["onboarding"])
-
-    def test_direct_route_injects_provider_screen(self):
-        # user_type(enter) + executor(enter) + route: down->direct(enter)
-        # + direct provider(enter=anthropic) + key info(enter) + safety(enter)
-        # + local-first(enter) + finish(enter)
-        out = self._drive(["enter", "enter", "down", "enter", "enter", "enter", "enter", "enter", "enter"])
-        self.assertTrue(out["exists"])
-        ob = out["onboarding"]
-        self.assertEqual(ob["provider_route"], "direct")
-        self.assertEqual(ob["provider"], "anthropic")
-
-    def test_no_api_keys_in_written_config(self):
-        env = {**_NO_AGENT_ENV, "ANTHROPIC_API_KEY": "sk-secret-xyz"}
-        import asyncio
-
-        from textual.app import App
-
-        from openshard.tui.onboarding_screen import OnboardingScreen
-
-        class _Host(App):
-            def on_mount(self) -> None:
-                self.push_screen(OnboardingScreen())
-
-        async def _run(td: Path) -> str:
-            app = _Host()
-            async with app.run_test() as pilot:
-                await pilot.press("escape")
-                await pilot.pause()
-            return (td / ".openshard" / "config.yml").read_text(encoding="utf-8")
-
-        runner = CliRunner()
-        with runner.isolated_filesystem() as fs:
-            with patch.dict(os.environ, env, clear=False):
-                raw = asyncio.run(_run(Path(fs)))
-        self.assertNotIn("API_KEY", raw)
-        self.assertNotIn("sk-secret-xyz", raw)
-
-
-class TestTuiAppFirstRunGate(unittest.TestCase):
-    """OpenShardTui.on_mount pushes OnboardingScreen only when the gate allows."""
-
-    def _push_happened(self, gate_value: bool) -> bool:
-        import asyncio
-
-        from openshard.tui.app import OpenShardTui
-        from openshard.tui.onboarding_screen import OnboardingScreen
-
-        async def _run() -> bool:
-            app = OpenShardTui()
-            with patch("openshard.cli.ui.onboarding._should_run_onboarding", return_value=gate_value):
-                async with app.run_test() as pilot:
-                    await pilot.pause()
-                    return any(isinstance(s, OnboardingScreen) for s in app.screen_stack)
-
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            with patch.dict(os.environ, _NO_AGENT_ENV, clear=False):
-                return asyncio.run(_run())
-
-    def test_pushes_screen_when_gate_true(self):
-        self.assertTrue(self._push_happened(True))
-
-    def test_no_screen_when_gate_false(self):
-        self.assertFalse(self._push_happened(False))
 
 
 class TestOnboardingWordingAndSummary(unittest.TestCase):

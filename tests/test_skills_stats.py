@@ -1,11 +1,7 @@
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
 
-from click.testing import CliRunner
-
-from openshard.cli.main import cli
 from openshard.history.metrics import compute_skill_stats
 
 
@@ -115,71 +111,6 @@ class TestComputeSkillStats(unittest.TestCase):
 # ---------------------------------------------------------------------------
 # CLI integration tests
 # ---------------------------------------------------------------------------
-
-class TestSkillsStatsCLI(unittest.TestCase):
-
-    def _invoke(self, entries: list[dict] | None) -> str:
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            if entries is not None:
-                Path(".openshard").mkdir()
-                with open(".openshard/runs.jsonl", "w") as f:
-                    for e in entries:
-                        f.write(__import__("json").dumps(e) + "\n")
-            result = runner.invoke(cli, ["skills", "stats"])
-        return result.output
-
-    def test_no_file_shows_message(self):
-        out = self._invoke(None)
-        self.assertIn("No run history", out)
-
-    def test_empty_file_shows_message(self):
-        out = self._invoke([])
-        self.assertIn("No runs recorded", out)
-
-    def test_no_skill_data_shows_message(self):
-        out = self._invoke([_run(), _run(matched_skills=[])])
-        self.assertIn("No skill data in run history.", out)
-
-    def test_header_line_shown(self):
-        out = self._invoke([_run(matched_skills=["my-skill"])])
-        self.assertIn("[skill stats]", out)
-
-    def test_run_count_shown(self):
-        out = self._invoke([_run(matched_skills=["s"])] * 3)
-        self.assertIn("3", out)
-
-    def test_multiple_skills_each_shown(self):
-        out = self._invoke([
-            _run(matched_skills=["alpha"]),
-            _run(matched_skills=["beta"]),
-        ])
-        self.assertIn("alpha", out)
-        self.assertIn("beta", out)
-
-    def test_pass_rate_shown_when_verification_present(self):
-        out = self._invoke([_run(matched_skills=["s"], verification_passed=True)] * 2)
-        self.assertIn("100%", out)
-
-    def test_cost_shown_with_dollar_sign(self):
-        out = self._invoke([_run(matched_skills=["s"], estimated_cost=0.0123)])
-        self.assertIn("$", out)
-
-    def test_malformed_jsonl_line_skipped(self):
-        runner = CliRunner()
-        with runner.isolated_filesystem():
-            Path(".openshard").mkdir()
-            with open(".openshard/runs.jsonl", "w") as f:
-                f.write("not json\n")
-                f.write(__import__("json").dumps(_run(matched_skills=["s"])) + "\n")
-            result = runner.invoke(cli, ["skills", "stats"])
-        self.assertIn("[skill stats]", result.output)
-
-    def test_skills_group_help_accessible(self):
-        runner = CliRunner()
-        result = runner.invoke(cli, ["skills", "--help"])
-        self.assertEqual(result.exit_code, 0, result.output)
-        self.assertIn("stats", result.output, result.output)
 
 
 if __name__ == "__main__":

@@ -9,7 +9,6 @@ from __future__ import annotations
 import hashlib
 import re
 from dataclasses import dataclass, field
-from pathlib import Path
 
 _MAX_FILE_BYTES = 512 * 1024  # 512 KB
 
@@ -106,15 +105,6 @@ class SecretScanResult:
     omitted: bool = False
 
 
-def _is_noisy_path(path_str: str) -> bool:
-    parts = path_str.replace("\\", "/").split("/")
-    if not parts:
-        return False
-    if any(part in _SKIP_ANY_SEGMENT for part in parts):
-        return True
-    return parts[0] in _SKIP_ROOT_SEGMENT
-
-
 def _fingerprint(raw: str) -> str:
     return hashlib.sha256(raw.encode("utf-8", errors="replace")).hexdigest()[:12]
 
@@ -135,33 +125,6 @@ def _is_placeholder(value: str) -> bool:
     if len(value) < 12:
         return True
     return False
-
-
-def _scan_line(
-    line: str,
-    lineno: int,
-    path_str: str | None,
-    seen_fingerprints: set[str],
-    findings: list[SecretFinding],
-) -> None:
-    for kind, pattern, value_group in _PATTERNS:
-        for m in pattern.finditer(line):
-            raw_value = m.group(value_group) if value_group else m.group(0)
-            if _is_placeholder(raw_value):
-                continue
-            fp = _fingerprint(raw_value)
-            if fp in seen_fingerprints:
-                continue
-            seen_fingerprints.add(fp)
-            severity = "Critical" if kind in ("aws_access_key_id",) else "High"
-            findings.append(SecretFinding(
-                kind=kind,
-                path=path_str,
-                line=lineno,
-                redacted=_redact(raw_value),
-                severity=severity,
-                fingerprint=fp,
-            ))
 
 
 def _scrub_line(
@@ -267,74 +230,6 @@ def scrub_text_for_secrets(
     )
     return scrubbed_text, SecretScanResult(
         scanned_files_count=0,
-        findings=findings,
-        blocked=False,
-        summary=summary,
-    )
-
-
-def scan_paths_for_secrets(
-    paths: list[Path],
-    root: Path | None = None,
-) -> SecretScanResult:
-    """Scan a bounded list of paths for obvious secret-like values.
-
-    Skips noisy dirs, binary files, and files above the size limit.
-    Never raises — returns partial results on error.
-    """
-    seen_fingerprints: set[str] = set()
-    findings: list[SecretFinding] = []
-    scanned = 0
-
-    for path in paths:
-        path_str = str(path)
-        # Normalise to repo-relative for display if root is provided
-        display_path: str | None
-        try:
-            display_path = str(path.relative_to(root)) if root else path_str
-        except ValueError:
-            display_path = path_str
-
-        # Skip noisy paths
-        check_str = display_path or path_str
-        if _is_noisy_path(check_str):
-            continue
-
-        # Skip missing
-        try:
-            if not path.is_file():
-                continue
-        except OSError:
-            continue
-
-        # Skip oversized files
-        try:
-            if path.stat().st_size > _MAX_FILE_BYTES:
-                continue
-        except OSError:
-            continue
-
-        # Read as text; skip binary/unreadable
-        try:
-            text = path.read_text(encoding="utf-8")
-        except (UnicodeDecodeError, OSError):
-            continue
-
-        scanned += 1
-        for lineno, line in enumerate(text.splitlines(), start=1):
-            _scan_line(line, lineno, display_path, seen_fingerprints, findings)
-
-    findings.sort(key=lambda f: (f.path or "", f.line or 0, f.kind))
-
-    count = len(findings)
-    summary = (
-        f"{count} potential secret{'s' if count != 1 else ''} detected in {scanned} scanned file{'s' if scanned != 1 else ''}"
-        if count
-        else f"No secrets detected in {scanned} scanned file{'s' if scanned != 1 else ''}"
-    )
-
-    return SecretScanResult(
-        scanned_files_count=scanned,
         findings=findings,
         blocked=False,
         summary=summary,

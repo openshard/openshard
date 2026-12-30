@@ -121,27 +121,6 @@ def test_install_writes_workspace_and_checkout_hooks(workspace):
     assert not (workspace / "core" / ".openshard" / "workspace.json").exists()
 
 
-def test_install_with_learn_adds_the_hosted_prompt_hook_to_workspace_and_checkouts(workspace):
-    from click.testing import CliRunner
-
-    from openshard.cli.main import cli
-
-    result = CliRunner().invoke(
-        cli, ["capture", "install", "claude", "--defer-service", "--learn", "--workspace", str(workspace), "--json"], catch_exceptions=False,
-    )
-    assert result.exit_code == 0, result.output
-    payload = json.loads(result.output)
-    assert payload["status"] == "installed"
-    assert payload["learning"]["hook"] == "openshard learn hook claude --hosted"
-    assert set(payload["learning"]["installed"].values()) == {"installed"}
-    for directory in (workspace, workspace / "core", workspace / "platform"):
-        settings = json.loads((directory / ".claude" / "settings.local.json").read_text())
-        commands = [h["command"] for g in settings["hooks"]["UserPromptSubmit"] for h in g["hooks"] if h.get("type") == "command"]
-        assert commands.count("openshard learn hook claude --hosted") == 1
-        assert "openshard hooks claude-watchdog" in commands  # capture's own prompt hook is kept beside it
-        assert "Stop" in settings["hooks"]
-
-
 def test_install_accepts_a_workspace_under_a_parent_repository(tmp_path, monkeypatch):
     # A home directory kept as a dotfiles checkout must not block a workspace beneath it.
     monkeypatch.setenv("OPENSHARD_HOME", str(tmp_path / "openshard-home"))
@@ -362,7 +341,6 @@ def test_work_after_an_early_session_end_is_recorded_not_dropped(workspace):
     assert ended["capture"]["session_end_reason"] == "other"
     assert {f["path"] for f in after["files_detail"] if f.get("attribution") != "pre_existing"} == {"a.py"}
     assert after["task_id"] == ended["task_id"]
-
 
 
 def test_a_local_workspace_session_records_into_the_touched_checkout(workspace, monkeypatch):

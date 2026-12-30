@@ -12,9 +12,8 @@ from rich.table import Table
 from rich.text import Text
 
 from openshard.analysis.repo import RepoFacts, analyze_repo
+from openshard.cli.run_entries import _LOG_PATH
 from openshard.config.settings import load_config_safe
-from openshard.models.registry import display_name_for
-from openshard.run.pipeline import _LOG_PATH
 
 from .console import make_console
 from .theme import ACCENT_STYLE, BORDER_STYLE, BRAND_STYLE, MUTED_STYLE, SECTION_STYLE, TIP_STYLE
@@ -22,12 +21,11 @@ from .theme import ACCENT_STYLE, BORDER_STYLE, BRAND_STYLE, MUTED_STYLE, SECTION
 TAGLINE = "Receipts for AI coding agents."
 
 QUICK_COMMANDS = [
-    ("run",      "Make a controlled change"),
+    ("setup",    "Connect your coding agents"),
     ("last",     "Inspect latest receipt"),
     ("history",  "Recent work in this repo"),
     ("context",  "What OpenShard would surface for a task"),
     ("stats",    "Counts over recorded Shards"),
-    ("models",     "View model route"),
     ("demo shard", "Preview OpenShard output"),
 ]
 
@@ -36,7 +34,6 @@ QUICK_COMMANDS = [
 class HomeState:
     title: str
     mode: str
-    model: str
     repo_short: str
     git_state: str
     stack_state: str
@@ -45,15 +42,11 @@ class HomeState:
 
 def gather_home_state() -> HomeState:
     cwd = Path.cwd()
-    config, configured = _safe_load_config()
+    configured = _config_found()
     facts = _safe_analyze_repo(cwd)
-    # Bundled defaults are not the person's configuration: without a config
-    # file of their own, Home says so rather than naming the default model.
-    execution_model = _extract_model(config) if configured else None
     return HomeState(
         title=_title(),
-        mode="Configured" if (configured and execution_model) else "Not configured",
-        model=execution_model or "Not configured",
+        mode="Configured" if configured else "Not configured",
         repo_short=_repo_short(cwd),
         git_state=_git_state(cwd, facts),
         stack_state=_stack_state(facts),
@@ -92,7 +85,6 @@ def render_brand_panel(state: HomeState) -> Table:
     status.add_column(style=SECTION_STYLE, no_wrap=True)
     status.add_column()
     status.add_row("Mode:", state.mode)
-    status.add_row("Model:", _friendly_model(state.model))
     status.add_row("Repo:", state.repo_short)
     status.add_row("Git:", state.git_state)
     status.add_row("Stack:", state.stack_state)
@@ -105,10 +97,10 @@ def render_tips_panel() -> Text:
     t = Text()
     t.append("Tips for getting started\n", style=ACCENT_STYLE)
     for tip in (
-        'openshard run "explain this repo"',
+        "openshard setup",
         "openshard last --full",
         "openshard demo shard",
-        "openshard models",
+        "openshard doctor",
     ):
         t.append(f"  > {tip}\n", style=TIP_STYLE)
     return t
@@ -141,8 +133,8 @@ def render_recent_receipts(receipts: list[dict[str, Any]]) -> Table:
 
 def render_controls_row() -> Text:
     t = Text()
-    t.append("OpenShard controls:  ", style=SECTION_STYLE)
-    for i, label in enumerate(("Route", "Risk", "Verify", "Cost", "Receipt")):
+    t.append("OpenShard records:  ", style=SECTION_STYLE)
+    for i, label in enumerate(("Risk", "Verify", "Cost", "Receipt")):
         if i:
             t.append("  ")
         t.append(label, style=BRAND_STYLE)
@@ -190,7 +182,7 @@ def _build_quick_commands_panel() -> Panel:
 def _build_prompt_hint_panel() -> Panel:
     t = Text()
     t.append("> ", style=BRAND_STYLE)
-    t.append('Type a command or try: openshard run "explain this repo"', style=MUTED_STYLE)
+    t.append("Type a command or try: openshard last", style=MUTED_STYLE)
     return Panel(t, border_style=BORDER_STYLE, box=box.ROUNDED, padding=(0, 2))
 
 
@@ -203,17 +195,12 @@ def _title() -> str:
     return f"OpenShard v{version}"
 
 
-def _safe_load_config() -> tuple[dict[str, Any], bool]:
-    """``(config, configured)``: *configured* only when a user config file resolved.
-
-    ``load_config_safe`` reports the resolved path; ``None`` means the values
-    came from the bundled defaults, which never count as configured.
-    """
+def _config_found() -> bool:
+    """Whether this repository has a config file of its own."""
     try:
-        config, _valid, path = load_config_safe()
-        return (config or {}), path is not None
+        return load_config_safe()[2] is not None
     except Exception:
-        return {}, False
+        return False
 
 
 def _safe_analyze_repo(path: Path) -> RepoFacts | None:
@@ -221,34 +208,6 @@ def _safe_analyze_repo(path: Path) -> RepoFacts | None:
         return analyze_repo(path)
     except Exception:
         return None
-
-
-def _friendly_model(model: str) -> str:
-    """Human-friendly model name for the dashboard, e.g. 'Claude Sonnet 4.6'.
-
-    Uses the registry display name and drops the '<Provider>: ' prefix so the
-    dashboard reads naturally. Raw model IDs are kept elsewhere (JSON/debug/registry).
-    """
-    if not model or model == "Not configured":
-        return model
-    display = display_name_for(model)
-    _provider, sep, name = display.partition(": ")
-    return name if sep else display
-
-
-def _extract_model(config: dict[str, Any]) -> str | None:
-    if not config:
-        return None
-    model = config.get("execution_model") or _tier_model(config, "balanced")
-    return str(model) if model else None
-
-
-def _tier_model(config: dict[str, Any], tier_name: str) -> str | None:
-    for tier in config.get("model_tiers", []) or []:
-        if isinstance(tier, dict) and tier.get("name") == tier_name:
-            model = tier.get("model")
-            return str(model) if model else None
-    return None
 
 
 def _repo_short(path: Path) -> str:

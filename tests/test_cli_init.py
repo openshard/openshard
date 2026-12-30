@@ -29,12 +29,12 @@ class TestInitJsonDiscovery(unittest.TestCase):
                 payload = json.loads(result.output)
                 self.assertIn("options", payload)
                 self.assertIn("state", payload)
-                self.assertIn("modes", payload["options"])
+                self.assertIn("output_modes", payload["options"])
                 self.assertFalse(_CONFIG_REL.exists())
 
 
 class TestInitYes(unittest.TestCase):
-    def test_yes_writes_and_preserves_model_tiers(self):
+    def test_the_retired_flags_are_accepted_and_ignored(self):
         with patch.dict(os.environ, _NO_KEYS, clear=False):
             with _runner().isolated_filesystem():
                 result = _runner().invoke(
@@ -43,31 +43,19 @@ class TestInitYes(unittest.TestCase):
                 self.assertTrue(_CONFIG_REL.exists())
                 data = yaml.safe_load(_CONFIG_REL.read_text(encoding="utf-8"))
                 self.assertIn("onboarding", data)
-                self.assertIn("model_tiers", data)
-                self.assertEqual(data["onboarding"]["mode"], "local_only")
-                self.assertEqual(data["onboarding"]["provider"], "skip")
+                self.assertNotIn("model_tiers", data)
+                self.assertNotIn("mode", data["onboarding"])
+                self.assertNotIn("provider", data["onboarding"])
 
-    def test_yes_no_key_defaults_local_only_skip_balanced_human(self):
+    def test_yes_defaults_to_human_output(self):
         with patch.dict(os.environ, _NO_KEYS, clear=False):
             with _runner().isolated_filesystem():
                 result = _runner().invoke(cli, ["init", "--yes"])
                 self.assertEqual(result.exit_code, 0, result.output)
                 data = yaml.safe_load(_CONFIG_REL.read_text(encoding="utf-8"))
                 ob = data["onboarding"]
-                self.assertEqual(ob["mode"], "local_only")
-                self.assertEqual(ob["provider"], "skip")
-                self.assertEqual(ob["model_mode"], "balanced")
                 self.assertEqual(ob["output_mode"], "human")
 
-    def test_yes_with_key_defaults_native_and_provider(self):
-        env = {**_NO_KEYS, "OPENROUTER_API_KEY": "or-key"}
-        with patch.dict(os.environ, env, clear=False):
-            with _runner().isolated_filesystem():
-                result = _runner().invoke(cli, ["init", "--yes"])
-                self.assertEqual(result.exit_code, 0, result.output)
-                data = yaml.safe_load(_CONFIG_REL.read_text(encoding="utf-8"))
-                self.assertEqual(data["onboarding"]["mode"], "native")
-                self.assertEqual(data["onboarding"]["provider"], "openrouter")
 
     def test_yes_json_emits_state(self):
         with patch.dict(os.environ, _NO_KEYS, clear=False):
@@ -75,14 +63,14 @@ class TestInitYes(unittest.TestCase):
                 result = _runner().invoke(
                     cli, ["init", "--yes", "--json", "--mode", "local_only"])
                 self.assertEqual(result.exit_code, 0, result.output)
-                state = json.loads(result.output)
-                self.assertEqual(state["mode"], "local_only")
+                state = json.loads(result.stdout)
+                self.assertEqual(state["output_mode"], "human")
                 self.assertIn("warnings", state)
 
     def test_invalid_choice_rejected(self):
         with patch.dict(os.environ, _NO_KEYS, clear=False):
             with _runner().isolated_filesystem():
-                result = _runner().invoke(cli, ["init", "--yes", "--mode", "bogus"])
+                result = _runner().invoke(cli, ["init", "--yes", "--output-mode", "bogus"])
                 self.assertNotEqual(result.exit_code, 0)
 
 
@@ -130,18 +118,6 @@ class TestInitOverwriteForce(unittest.TestCase):
                 self.assertEqual(data["model_tiers"][0]["name"], "custom")
                 self.assertEqual(data["model_tiers"][0]["max_tokens"], 42)
                 self.assertIn("onboarding", data)
-
-
-class TestInitWarnings(unittest.TestCase):
-    def test_free_mode_anthropic_warns(self):
-        env = {**_NO_KEYS, "ANTHROPIC_API_KEY": "sk"}
-        with patch.dict(os.environ, env, clear=False):
-            with _runner().isolated_filesystem():
-                result = _runner().invoke(
-                    cli, ["init", "--yes", "--json", "--provider", "anthropic",
-                          "--model-mode", "free"])
-                state = json.loads(result.output)
-                self.assertTrue(any("free-model mode" in w for w in state["warnings"]))
 
 
 if __name__ == "__main__":

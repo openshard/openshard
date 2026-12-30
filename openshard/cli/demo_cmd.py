@@ -8,78 +8,6 @@ from openshard.cli.export_cmd import _export_run_entry
 from openshard.cli.shared import _machine_envelope
 
 
-def _demo_default() -> None:
-    click.echo("OpenShard demo")
-    click.echo("")
-    click.echo("This walkthrough shows the main steps OpenShard can follow during a task.")
-    click.echo("")
-    click.echo("1. Understand the task")
-    click.echo("   OpenShard reads your task prompt and decides whether it involves")
-    click.echo("   reading (questions, explanations) or writing (code changes, new files).")
-    click.echo("")
-    click.echo("2. Choose a workflow")
-    click.echo("   A workflow is selected — direct (single pass), staged (plan then code),")
-    click.echo("   or native (agent loop). You can override this with --workflow.")
-    click.echo("")
-    click.echo("3. Choose models")
-    click.echo("   One or more models are chosen based on task complexity and your config.")
-    click.echo("   The planning step typically uses a strong reasoning model.")
-    click.echo("")
-    click.echo("4. Protect files")
-    click.echo("   Read-only tasks (questions, explain, summarise) never write files.")
-    click.echo("   Write-guarded paths block accidental changes outside the project root.")
-    click.echo("")
-    click.echo("5. Record the run")
-    click.echo("   Each run is appended to .openshard/runs.jsonl with timing, model,")
-    click.echo("   cost, and file counts so you can review history later.")
-    click.echo("")
-    click.echo("6. Capture feedback")
-    click.echo("   After a run you can record feedback with 'openshard feedback accept'.")
-    click.echo("   Feedback is stored alongside the run entry.")
-
-
-def _demo_readonly() -> None:
-    click.echo("Scenario: readonly")
-    click.echo("")
-    click.echo("Read-only tasks are prompts that ask a question or request an explanation")
-    click.echo("without asking OpenShard to change anything — for example:")
-    click.echo("")
-    click.echo('  openshard run "what does openshard/cli/main.py do?"')
-    click.echo('  openshard run "explain the pipeline execution flow"')
-    click.echo("")
-    click.echo("OpenShard detects these tasks automatically and enforces two protections:")
-    click.echo("")
-    click.echo("  - File writes are blocked. Even if a model returns file changes, they")
-    click.echo("    are discarded and a notice is shown.")
-    click.echo("  - The model receives an explicit instruction not to return file changes.")
-    click.echo("")
-    click.echo("File protection behaviour")
-    click.echo("  The write guard is enforced regardless of the --write flag.")
-    click.echo("  This means a read-only task cannot accidentally write files even if")
-    click.echo("  you pass --write on the command line.")
-
-
-def _demo_tier_dispatch() -> None:
-    click.echo("Scenario: tier-dispatch")
-    click.echo("")
-    click.echo("Tier dispatch is a model selection strategy where the routing stage")
-    click.echo("assigns each part of a task to a tier (fast, standard, capable),")
-    click.echo("then resolves those tier names to actual model IDs before execution.")
-    click.echo("")
-    click.echo("Model plan / dispatch")
-    click.echo("  Planning usually uses the strongest reasoning model because it decides")
-    click.echo("  how the task should be handled.")
-    click.echo("  A work model is then dispatched for the main task. For standard tasks")
-    click.echo("  this can be a balanced model like GLM-5.1; for harder tasks it can be")
-    click.echo("  a stronger model.")
-    click.echo("")
-    click.echo("  To enable tier dispatch on a run:")
-    click.echo('    openshard run "your task" --experimental-tier-dispatch')
-    click.echo("")
-    click.echo("  The dispatch decision is recorded in the run log and visible at:")
-    click.echo("    openshard last --more")
-
-
 def _demo_feedback() -> None:
     click.echo("Scenario: feedback")
     click.echo("")
@@ -103,23 +31,19 @@ def _demo_feedback() -> None:
 @click.group("demo", invoke_without_command=True)
 @click.option(
     "--scenario",
-    type=click.Choice(["readonly", "tier-dispatch", "feedback"], case_sensitive=False),
+    type=click.Choice(["feedback"], case_sensitive=False),
     default=None,
     help="Show a focused walkthrough for a specific scenario.",
 )
 @click.pass_context
 def demo(ctx: click.Context, scenario: str | None) -> None:
-    """Show a walkthrough of OpenShard concepts and common scenarios."""
+    """Show an example Receipt and what each part means."""
     if ctx.invoked_subcommand is not None:
         # A subcommand (e.g. `demo shard`) will run; the scenario walkthrough
         # only applies to the bare `openshard demo` invocation.
         return
     if scenario is None:
-        _demo_default()
-    elif scenario.lower() == "readonly":
-        _demo_readonly()
-    elif scenario.lower() == "tier-dispatch":
-        _demo_tier_dispatch()
+        _demo_shard(as_json=False)
     else:
         _demo_feedback()
 
@@ -173,8 +97,7 @@ _DEMO_SHARD_ENTRY: dict = {
 }
 
 _DEMO_NEXT_COMMANDS: list[str] = [
-    'openshard repo plan "review this repo"',
-    'openshard run "fix a small bug" --verify',
+    "openshard setup",
     "openshard last",
     "openshard proof last",
     "openshard trust last",
@@ -256,6 +179,10 @@ def demo_shard(as_json: bool) -> None:
     run history. The Receipt, Proof, and Trust values are produced by the same
     builders used by real runs, so the example is genuine rather than faked.
     """
+    _demo_shard(as_json=as_json)
+
+
+def _demo_shard(*, as_json: bool) -> None:
     entry, receipt, contract, quality, trust = _demo_shard_artifacts()
 
     if as_json:
@@ -290,43 +217,3 @@ def demo_shard(as_json: bool) -> None:
 
     for line in _demo_shard_human_lines(receipt, contract, quality, trust):
         click.echo(line)
-
-
-def _demo_run() -> None:
-    click.echo("Task: Add rate limiting to the API gateway")
-    click.echo("")
-    click.echo("Execution")
-    click.echo("  Mode: Run")
-    click.echo("")
-    click.echo("Routing")
-    click.echo("  Category: standard")
-    click.echo("  Initial candidate: Sonnet 4.6")
-    click.echo("  Candidates: 8")
-    click.echo("  Workflow: staged")
-    click.echo("  Reason: standard coding task")
-    click.echo("")
-    click.echo("Model plan")
-    click.echo("  Planning: Sonnet 4.6")
-    click.echo("  Work: GLM-5.1")
-    click.echo("  Validator: Sonnet 4.6 (reserved)")
-    click.echo("")
-    click.echo("Dispatch")
-    click.echo("  Applied: yes")
-    click.echo("  Source: demo")
-    click.echo("  Work model: GLM-5.1")
-    click.echo("  Initial candidate: Sonnet 4.6")
-    click.echo("")
-    click.echo("Verification")
-    click.echo("  Name: tests")
-    click.echo("  Safety: safe")
-    click.echo("  Source: demo")
-    click.echo("  Command: python -m pytest")
-    click.echo("")
-    click.echo("Time: 9.5s   Cost: $0.0133")
-    click.echo("Feedback: openshard feedback accept")
-
-
-@click.command("demo-run")
-def demo_run() -> None:
-    """Show a realistic sample run without making provider calls or writing files."""
-    _demo_run()

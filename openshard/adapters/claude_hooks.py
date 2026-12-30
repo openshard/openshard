@@ -3489,9 +3489,6 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
             entry[REPO_IDENTITY_FIELD] = identity
     except Exception as exc:
         note_trouble("capture", exc)
-    from openshard.learning import external
-
-    external.stamp(entry, buf, repo_root, profile.key)
     steering.stamp(entry, buf)  # reads the session log's new lines first, so it may stage Events
     entry["events"] = [dict(e) for e in buf["events"] if isinstance(e, dict)] + file_events
     stamp_gaming_signals(entry, buf, repo_root)  # observations only; never changes the verdict

@@ -572,30 +572,47 @@ _GOOD = "def add(a, b):\n    return a + b\n"
 _BAD = "def add(a, b):\n    return a - b\n"
 
 
-def _scripted_osn_run(workdir: Path, *, model: str, cost: float | None, code: str) -> dict:
-    """The real OSN bounded loop and run entry, with a scripted model provider."""
-    from openshard.osn.loop import run_bounded_loop
-    from openshard.osn.model_provider import ModelActionProvider
-    from openshard.osn.run_entry import build_osn_run_entry
-    from openshard.providers.base import BaseProvider, ChatResponse, UsageStats
-
-    class ScriptedProvider(BaseProvider):
-        def list_models(self) -> list:
-            return []
-
-        def get_model_info(self, model_id: str) -> None:
-            return None
-
-        def execute(self, model: str, prompt: str, system: str | None = None,
-                    max_tokens: int | None = None) -> ChatResponse:
-            reply = json.dumps({"writes": [{"path": "calc.py", "content": code}]})
-            return ChatResponse(reply, model, UsageStats(120, 40, 160, cost))
-
-    repo = _make_repo(workdir / "repo")
-    provider = ModelActionProvider(ScriptedProvider(), [model], repo)
-    receipt = run_bounded_loop(repo, "Implement calc.add", provider, [sys.executable, "check.py"], max_attempts=1)
-    entry = build_osn_run_entry(receipt, task="Implement calc.add", usage=provider.usage,
-                                duration_seconds=1.0, repo_path=repo)
+def _stored_osn_run(*, model: str, cost: float | None, passed: bool) -> dict:
+    """The record an ``openshard osn run`` stored, up to 0.6.3: those Receipts must keep reading the same."""
+    status = "passed" if passed else "failed"
+    exit_code = 0 if passed else 1
+    entry: dict[str, Any] = {
+        "schema_version": "1.2",
+        "receipt_id": "rcpt_f5073aebe697454db0d2fdcdf253d86e",
+        "shard_id": "shard-20260101-0001",
+        "run_id": "2026-01-01T00:00:00Z",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "task": "Implement calc.add",
+        "task_title": "Implement calc.add",
+        "summary": "OSN loop verified: verification_passed" if passed else "OSN loop failed: max_attempts_exhausted",
+        "executor": "osn_loop",
+        "workflow": "osn_loop",
+        "write_path": "sandbox",
+        "sandbox": {"sandbox_enabled": True, "sandbox_type": "isolated_copy"},
+        "execution_model": model,
+        "estimated_cost": cost,
+        "prompt_tokens": 120,
+        "completion_tokens": 40,
+        "total_tokens": 160,
+        "tokens_provenance": "provider_reported",
+        "duration_seconds": 1.0,
+        "attempt_number": 1,
+        "retry_triggered": False,
+        "files_created": 0,
+        "files_updated": 1,
+        "files_deleted": 0,
+        "files_detail": [{"change_type": "update", "path": "calc.py"}],
+        "verification_attempted": True,
+        "verification_passed": passed,
+        "verification": {
+            "version": 1, "status": status, "source": "directly_observed", "observation_mode": "openshard_executed",
+            "derived": False, "complete": True, "incomplete_reasons": [], "reason": None, "exit_code": exit_code,
+            "checks": [{"exit_code": exit_code, "kind": "other", "name": "verify_command", "status": status}],
+            "checks_attempted": 1, "checks_passed": int(passed), "checks_failed": int(not passed),
+            "checks_skipped": None, "artifact_sha": None, "started_at": None, "completed_at": None,
+            "duration_seconds": None,
+        },
+    }
     entry["content_hash"] = compute_shard_hash(entry)
     return entry
 
@@ -639,8 +656,8 @@ def _tampered_upgrade(workdir: Path) -> Built:
     return Built(entry)
 
 
-def _osn(model: str, cost: float | None, code: str) -> Callable[[Path], Built]:
-    return lambda workdir: Built(_scripted_osn_run(workdir, model=model, cost=cost, code=code))
+def _osn(model: str, cost: float | None, passed: bool) -> Callable[[Path], Built]:
+    return lambda _workdir: Built(_stored_osn_run(model=model, cost=cost, passed=passed))
 
 
 def _legacy(entry: dict) -> Callable[[Path], Built]:
@@ -687,24 +704,24 @@ SCENARIOS: tuple[Scenario, ...] = (
     ),
     Scenario(
         "osn_free_model_verified",
-        "OSN loop, free model reporting $0, correct add(); OpenShard runs the check",
-        _osn("meta-llama/llama-3.3-70b-instruct:free", 0.0, _GOOD),
+        "Stored OSN run, free model reporting $0; its own check passed",
+        _osn("meta-llama/llama-3.3-70b-instruct:free", 0.0, True),
         {"state": "verified_passed", "authority": "directly_observed", "effective_status": "passed",
          "origin": "openshard_routed", "cost_usd": 0.0, "tokens_input": 120, "tokens_output": 40,
          "tokens_provenance": "provider_reported", "integrity": "valid"},
     ),
     Scenario(
         "osn_paid_model_verified",
-        "The same run on a paid model reporting its cost",
-        _osn("anthropic/claude-sonnet-4", 0.0123, _GOOD),
+        "The same stored run on a paid model reporting its cost",
+        _osn("anthropic/claude-sonnet-4", 0.0123, True),
         {"state": "verified_passed", "authority": "directly_observed", "effective_status": "passed",
          "origin": "openshard_routed", "cost_usd": 0.0123, "tokens_input": 120, "tokens_output": 40,
          "tokens_provenance": "provider_reported", "integrity": "valid"},
     ),
     Scenario(
         "osn_unknown_cost_verified_failure",
-        "OSN loop, provider reports no cost, broken add(); OpenShard's check fails",
-        _osn("vendor/unpriced-model", None, _BAD),
+        "Stored OSN run, provider reported no cost; its own check failed",
+        _osn("vendor/unpriced-model", None, False),
         {"state": "verified_failed", "authority": "directly_observed", "effective_status": "failed",
          "cost": "Not recorded", "cost_usd": None, "tokens_input": 120},
     ),

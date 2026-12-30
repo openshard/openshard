@@ -13,66 +13,14 @@ from click.testing import CliRunner
 from openshard.cli.main import cli
 from openshard.config.settings import load_config_safe, save_config
 from openshard.connected.transport import ConnectedCaptureClient
-from openshard.osn.agent_loop import sandbox_diff_text
-from openshard.osn.model_provider import plan_context_files, plan_outline_files
 from openshard.remote import admin
 from openshard.remote.transport import RemoteCaptureClient
 from openshard.security.secret_scan import scrub_text_for_secrets
 from openshard.sync.transport import HttpsPlatformTransport
-from tests.test_osn_apply import FakeProvider, _repo, _turn, _write
 
 SECRET = "hunter2-hunter2-hunter2"
 
 
-class TestTheModelNeverSeesProtectedFiles:
-    def _run(self, monkeypatch, repo, replies, *extra):
-        (repo / ".env").write_text(f"DB={SECRET}\n")
-        prompts: list[str] = []
-        fake = FakeProvider(replies)
-        execute = fake.execute
-
-        def record(model, prompt, system=None, max_tokens=None):
-            prompts.append(prompt)
-            return execute(model, prompt, system, max_tokens)
-
-        fake.execute = record
-        monkeypatch.chdir(repo)
-        monkeypatch.setattr("openshard.cli.osn_cmd._resolve_provider", lambda n, m: ("fake", fake))
-        monkeypatch.setattr("openshard.cli.ingest._repo_root", lambda a, b: repo.resolve())
-        result = CliRunner().invoke(cli, ["osn", "run", "make out ok", "--model", "fake/m", "--verify-cmd", "true",
-                                          "--no-learning", *extra])
-        assert prompts, result.output
-        return prompts
-
-    def test_get_diff_on_an_env_file_is_refused(self, tmp_path, monkeypatch):
-        prompts = self._run(monkeypatch, _repo(tmp_path), [
-            _turn({"kind": "get_diff", "path": ".env", "intent": "look"}),
-            _turn(_write("out.txt", "ok"), {"kind": "finish", "intent": "done"}),
-        ], "--roles", "executor")
-        assert len(prompts) == 2 and SECRET not in "".join(prompts) and "protected path" in prompts[1]
-
-    def test_the_diff_text_leaves_a_protected_file_out(self, tmp_path):
-        (tmp_path / "real").mkdir()
-        (tmp_path / "copy").mkdir()
-        (tmp_path / "real" / ".env").write_text(SECRET)
-        assert SECRET not in sandbox_diff_text(tmp_path / "real", tmp_path / "copy", [".env", "./.env", "sub/../.env"])
-
-    @pytest.mark.parametrize("name", [".env", "./.env", ".env.production", "certs/server.key", ".git/config"])
-    def test_a_plan_cannot_pull_a_protected_file_into_the_prompt(self, tmp_path, name):
-        path = tmp_path / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(SECRET)
-        (tmp_path / "app.py").write_text("x = 1\n")
-        assert plan_context_files({"files": [name, "app.py"]}, tmp_path, []) == ["app.py"]
-        assert plan_outline_files({"files": [name]}, tmp_path, []) == []
-
-    def test_a_link_to_a_protected_file_is_not_a_way_round(self, tmp_path):
-        (tmp_path / ".env").write_text(SECRET)
-        try:
-            (tmp_path / "notes.txt").symlink_to(tmp_path / ".env")
-        except OSError:
-            pytest.skip("symlinks are not available")
-        assert plan_context_files({"files": ["notes.txt"]}, tmp_path, []) == []
 
 
 class TestKeysAreNotWrittenToTheConfig:

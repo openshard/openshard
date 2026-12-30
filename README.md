@@ -161,15 +161,6 @@ Signed doesn't mean verified. Only an Openshard re-run or a passing CI check on 
 
 </details>
 
-<details>
-<summary><strong>Experimental: let Openshard run the task itself</strong></summary>
-
-<br>
-
-Openshard Native (`openshard run`) runs a task itself, choosing the model and enforcing approvals and checks as it goes, instead of only watching another agent. It's early and may change; receipts don't depend on it. See [docs/osn-run.md](docs/osn-run.md).
-
-</details>
-
 ## Status
 
 Alpha, shipping most days. Tested on macOS, Linux and Windows on every change.

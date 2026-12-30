@@ -57,32 +57,21 @@ def _prompt_hooks(settings: dict) -> list[str]:
             if h.get("type") == "command" and "learn" in h["command"]]
 
 
-def test_learn_flag_adds_the_hosted_prompt_hook_beside_capture(tmp_path, monkeypatch):
+def test_the_retired_learn_flag_still_installs_capture_and_no_prompt_hook(tmp_path, monkeypatch):
+    """Cloud setup scripts written for older versions pass --learn: they must keep working."""
     repo = _make_repo(tmp_path / "learn repo")
     monkeypatch.setenv("OPENSHARD_HOME", str(tmp_path / "home"))
-    runner = CliRunner()
     command = ["capture", "install", "claude", "--repo-path", str(repo), "--defer-service", "--learn", "--json"]
     with patch("openshard.adapters.claude_mcp_install.shutil.which", return_value=None), patch(
         "openshard.adapters.claude_setup.ensure_capture_service", side_effect=AssertionError("prelaunch service started")
     ):
-        result = runner.invoke(cli, command, catch_exceptions=False)
-        assert result.exit_code == 0, result.output
-        payload = json.loads(result.output)
-        assert payload["learning"]["hook"] == "openshard learn hook claude --hosted"
-        assert list(payload["learning"]["installed"].values()) == ["installed"]
-        settings = json.loads((repo / SETTINGS_RELPATH).read_text(encoding="utf-8"))
-        assert set(HOOK_EVENTS) <= set(installed_events(settings))
-        assert _prompt_hooks(settings) == ["openshard learn hook claude --hosted"]
-        # Idempotent: a second run changes nothing and installs the hook once.
-        result = runner.invoke(cli, command, catch_exceptions=False)
-        assert json.loads(result.output)["learning"]["installed"] == {str(repo): "unchanged"}
-        assert _prompt_hooks(json.loads((repo / SETTINGS_RELPATH).read_text(encoding="utf-8"))) == ["openshard learn hook claude --hosted"]
-        # Without --learn the capture install never adds a prompt hook, and uninstall leaves learning alone.
-        plain = _make_repo(tmp_path / "plain repo")
-        runner.invoke(cli, ["capture", "install", "claude", "--repo-path", str(plain), "--defer-service", "--json"], catch_exceptions=False)
-        assert _prompt_hooks(json.loads((plain / SETTINGS_RELPATH).read_text(encoding="utf-8"))) == []
-    result = CliRunner().invoke(cli, ["capture", "install", "cursor", "--repo-path", str(repo), "--defer-service", "--learn"], catch_exceptions=False)
-    assert result.exit_code != 0 and "claude and codex only" in result.output
+        result = CliRunner().invoke(cli, command, catch_exceptions=False)
+    assert result.exit_code == 0, result.output
+    assert "learning" not in json.loads(result.stdout)
+    assert "--learn is retired" in result.stderr
+    settings = json.loads((repo / SETTINGS_RELPATH).read_text(encoding="utf-8"))
+    assert set(HOOK_EVENTS) <= set(installed_events(settings))
+    assert _prompt_hooks(settings) == []
 
 
 def test_normal_claude_install_uses_existing_service_startup(tmp_path, monkeypatch):

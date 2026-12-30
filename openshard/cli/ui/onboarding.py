@@ -18,13 +18,10 @@ import sys
 from typing import Any
 
 from openshard.onboarding.choices import (
-    DIRECT_PROVIDER_CHOICES,
     EXECUTOR_CHOICES,
     LEGACY_EXECUTOR_LABELS,
     LOCAL_FIRST_NOTICE,
     NEXT_COMMANDS,
-    PROVIDER_ROUTE_CHOICES,
-    SAFETY_PROFILE_CHOICES,
     USER_TYPE_CHOICES,
     telemetry_summary_line,
 )
@@ -216,38 +213,16 @@ def _build_info_app_class():
     return _InfoScreen
 
 
-def _build_key_status_body() -> str:
-    from openshard.config.onboarding import ALL_API_KEY_ENV_VARS, api_key_present
-
-    present = api_key_present()
-    lines = ["API keys detected:\n"]
-    for provider, env_var in ALL_API_KEY_ENV_VARS.items():
-        mark = "✓ set" if present.get(provider) else "✗ not set"
-        lines.append(f"  {env_var:<28} {mark}")
-    lines += [
-        "",
-        "API keys stay in your environment variables.",
-        "OpenShard does not write keys to config.",
-    ]
-    return "\n".join(lines)
-
-
-_INJECTED_KEY_FIELDS = ("openrouter_api_key", "anthropic_api_key", "openai_api_key")
-
-
 def _write_onboarding_config(result: dict[str, Any]) -> None:
     from openshard.config.settings import load_config_safe, save_config
 
     base, _valid, _path = load_config_safe()
-    # Strip API keys injected from env — they must never be written to disk.
-    for _k in _INJECTED_KEY_FIELDS:
-        base.pop(_k, None)
     onboarding_block: dict[str, Any] = {
         "schema_version": 1,
         "completed_at": datetime.datetime.now(datetime.UTC).isoformat(),
         "skipped": result.get("skipped", False),
     }
-    for field in ("user_type", "executor", "provider_route", "provider", "safety_profile"):
+    for field in ("user_type", "executor"):
         if result.get(field) is not None:
             onboarding_block[field] = result[field]
     base["onboarding"] = onboarding_block
@@ -305,41 +280,7 @@ def run_onboarding_flow() -> None:
         _write_onboarding_config(result)
         return
 
-    # Screen 3a
-    val = _run_select("How do you want OpenShard to access models?", PROVIDER_ROUTE_CHOICES)
-    if val is not None:
-        result["provider_route"] = val
-        if val == "openrouter":
-            result["provider"] = "openrouter"
-        elif val == "demo":
-            result["provider"] = "skip"
-    if result["skipped"]:
-        _write_onboarding_config(result)
-        return
-
-    # Screen 3b — only if direct
-    if result.get("provider_route") == "direct":
-        val = _run_select("Choose direct provider:", DIRECT_PROVIDER_CHOICES)
-        if val is not None:
-            result["provider"] = val
-        if result["skipped"]:
-            _write_onboarding_config(result)
-            return
-
-    # Screen 4 — key status
-    if _run_info(_build_key_status_body()):
-        _write_onboarding_config(result)
-        return
-
-    # Screen 5
-    val = _run_select("Which safety profile should OpenShard use?", SAFETY_PROFILE_CHOICES)
-    if val is not None:
-        result["safety_profile"] = val
-    if result["skipped"]:
-        _write_onboarding_config(result)
-        return
-
-    # Screen 6 — local-first notice (also the "Help improve OpenShard" notice:
+    # Screen 3 — local-first notice (also the "Help improve OpenShard" notice:
     # seeing it and continuing turns an undecided consent on; skipping does not)
     if _run_info(LOCAL_FIRST_NOTICE, footer="Enter finish setup   Esc skip"):
         _write_onboarding_config(result)
@@ -356,7 +297,6 @@ def _finish_summary_body(result: dict[str, Any]) -> str:
     _label_map: dict[str, dict[str, str]] = {
         "user_type": {"human": "I'm a Human", "agent": "I'm an AI Agent", "demo": "Just exploring / demo"},
         "executor": {
-            "native": "OpenShard Native",
             "cli_agent": "Connect an installed CLI agent",
             "review": "Review output from another tool",
             "agent_ci": "Agent / CI setup",
@@ -364,12 +304,6 @@ def _finish_summary_body(result: dict[str, Any]) -> str:
             # Legacy values from older configs still render safely.
             **LEGACY_EXECUTOR_LABELS,
         },
-        "provider_route": {"openrouter": "OpenRouter aggregator", "direct": "Direct provider API", "demo": "Demo / skip"},
-        "provider": {"openrouter": "OpenRouter", "anthropic": "Anthropic", "openai": "OpenAI",
-                     "google": "Google Gemini", "xai": "xAI Grok", "deepseek": "DeepSeek",
-                     "moonshot": "Moonshot / Kimi", "glm": "GLM / Zhipu", "minimax": "MiniMax",
-                     "skip": "None (demo mode)", "other": "Other"},
-        "safety_profile": {"recommended": "Recommended", "strict": "Strict", "fast": "Fast"},
     }
 
     def _label(field: str) -> str:
@@ -381,10 +315,7 @@ def _finish_summary_body(result: dict[str, Any]) -> str:
     return (
         "Setup complete.\n\n"
         f"  Mode:     {_label('user_type')}\n"
-        f"  Executor: {_label('executor')}\n"
-        f"  Route:    {_label('provider_route')}\n"
-        f"  Provider: {_label('provider')}\n"
-        f"  Safety:   {_label('safety_profile')}\n"
+        f"  Using:    {_label('executor')}\n"
         f"  Receipts:  Local only\n"
         f"  Telemetry: {telemetry_summary_line()}\n\n"
         f"Next commands:\n{NEXT_COMMANDS}\n\n"

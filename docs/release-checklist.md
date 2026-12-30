@@ -30,7 +30,7 @@ On a branch, in one pull request to `main`:
       `CHANGELOG.md` (the workflow refuses `Unreleased`).
 - [ ] CI green (ruff, mypy, full pytest on Linux, macOS and Windows).
 - [ ] Manual smoke tests done where the change needs them (a fresh install
-      with each affected agent; see `docs/demo-smoke-checklist.md`).
+      with each affected agent).
 - [ ] Capture upgrade smoke: with a pre-upgrade `.claude/settings.local.json`
       (no `X-OpenShard-Capture-Token` header), run `openshard setup` and
       confirm `doctor` no longer reports "no valid capture credential", then

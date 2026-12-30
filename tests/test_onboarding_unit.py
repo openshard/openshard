@@ -46,29 +46,8 @@ class TestRedact(unittest.TestCase):
 class TestOptionsCatalog(unittest.TestCase):
     def test_shape(self):
         cat = ob.options_catalog()
-        for k in ("modes", "providers", "model_modes", "output_modes",
-                  "implemented_providers", "safety_notes"):
-            self.assertIn(k, cat)
-        self.assertTrue(all("key" in o and "label" in o for o in cat["modes"]))
-        self.assertEqual(sorted(cat["implemented_providers"]),
-                         ["anthropic", "openai", "openrouter"])
-
-
-class TestApiKeyPresent(unittest.TestCase):
-    def test_booleans_only_and_reflects_env(self):
-        with patch.dict(os.environ, {**_NO_KEYS, "ANTHROPIC_API_KEY": "sk-xyz"}, clear=False):
-            present = ob.api_key_present()
-        self.assertEqual(present, {"openrouter": False, "anthropic": True, "openai": False})
-        self.assertTrue(all(isinstance(v, bool) for v in present.values()))
-
-    def test_default_provider_prefers_openrouter(self):
-        with patch.dict(os.environ, {**_NO_KEYS, "OPENROUTER_API_KEY": "k",
-                                     "ANTHROPIC_API_KEY": "k"}, clear=False):
-            self.assertEqual(ob.default_provider(), "openrouter")
-
-    def test_default_provider_skip_when_none(self):
-        with patch.dict(os.environ, _NO_KEYS, clear=False):
-            self.assertEqual(ob.default_provider(), "skip")
+        self.assertIn("output_modes", cat)
+        self.assertTrue(all("key" in o and "label" in o for o in cat["output_modes"]))
 
 
 class TestDetectGitRepo(unittest.TestCase):
@@ -111,44 +90,17 @@ class TestBuildState(unittest.TestCase):
         st = self._state({})
         for k in ("openshard_version", "config_found", "config_path_display",
                   "config_valid", "mode", "provider", "model_mode",
-                  "api_key_present", "output_mode", "warnings", "next_steps"):
+                  "output_mode", "warnings", "next_steps"):
             self.assertIn(k, st)
 
     def test_no_config_adds_next_step(self):
         st = self._state({}, config_found=False)
-        self.assertTrue(any("openshard init" in s for s in st["next_steps"]))
+        self.assertTrue(any("openshard setup" in s for s in st["next_steps"]))
 
     def test_malformed_adds_warning(self):
         st = self._state({}, config_valid=False)
         self.assertTrue(any("could not be parsed" in w for w in st["warnings"]))
 
-    def test_implemented_provider_missing_key_warns(self):
-        st = self._state({"provider": "anthropic"})
-        self.assertTrue(any("ANTHROPIC_API_KEY is not set" in w for w in st["warnings"]))
-        self.assertFalse(st["api_key_present"])
-
-    def test_implemented_provider_with_key_no_warning(self):
-        st = self._state({"provider": "anthropic"}, env={"ANTHROPIC_API_KEY": "sk"})
-        self.assertFalse(any("ANTHROPIC_API_KEY is not set" in w for w in st["warnings"]))
-        self.assertTrue(st["api_key_present"])
-
-    def test_via_openrouter_provider_warns_when_no_openrouter_key(self):
-        st = self._state({"provider": "glm"})
-        self.assertTrue(any("reached via OpenRouter" in w for w in st["warnings"]))
-
-    def test_free_mode_non_openrouter_warns(self):
-        st = self._state({"provider": "anthropic", "model_mode": "free"},
-                         env={"ANTHROPIC_API_KEY": "sk"})
-        self.assertTrue(any("free-model mode" in w for w in st["warnings"]))
-
-    def test_no_key_local_only_next_step(self):
-        st = self._state({"mode": "local_only"})
-        self.assertTrue(any("Local-only mode" in s for s in st["next_steps"]))
-        self.assertFalse(any("limited to local-only mode until" in w for w in st["warnings"]))
-
-    def test_no_key_native_mode_warns(self):
-        st = self._state({"mode": "native"})
-        self.assertTrue(any("limited to local-only" in w for w in st["warnings"]))
 
     def test_display_path_is_relative(self):
         import tempfile
@@ -328,12 +280,10 @@ class TestOnboardingChoiceWording(unittest.TestCase):
         # Values must stay stable for config/tests.
         self.assertEqual([v for _, v, *_ in USER_TYPE_CHOICES], ["human", "agent", "demo"])
 
-    def test_executor_native_is_recommended_and_first(self):
+    def test_the_first_choice_connects_an_agent_and_none_runs_tasks(self):
         from openshard.onboarding.choices import EXECUTOR_CHOICES
-        first_label, first_value, first_note, _ = EXECUTOR_CHOICES[0]
-        self.assertEqual(first_label, "OpenShard Native (recommended)")
-        self.assertEqual(first_value, "native")
-        self.assertIn("receipts", first_note)
+        self.assertEqual(EXECUTOR_CHOICES[0][0], "Connect an installed CLI agent")
+        self.assertNotIn("native", [value for _, value, *_ in EXECUTOR_CHOICES])
 
     def test_legacy_executor_labels_present(self):
         from openshard.onboarding.choices import LEGACY_EXECUTOR_LABELS
