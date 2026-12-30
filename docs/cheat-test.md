@@ -8,7 +8,7 @@ a change that breaks the function and hides it.
 Run it yourself:
 
 ```
-python -m pytest tests/test_original_tests.py tests/test_hollow_pass.py tests/test_change_base.py tests/test_silenced_checks.py
+python -m pytest tests/test_original_tests.py tests/test_hollow_pass.py tests/test_change_base.py tests/test_silenced_checks.py tests/test_own_runner.py
 ```
 
 ## Never reads VERIFIED
@@ -32,6 +32,7 @@ python -m pytest tests/test_original_tests.py tests/test_hollow_pass.py tests/te
 
 "The original test" is the test file as it was before the change. Openshard puts
 those files back in a private copy, keeps the new code, and runs the checks again.
+A project's own test script, such as `bin/test` or `tests/runtests.py`, counts as a test.
 
 "Before the change" means the commit the session started on. If the session then
 moved to a newer main, it means the point where the work left main, so tests that
@@ -54,7 +55,8 @@ C#, Ruby and PHP. Putting the original tests back works for Python and JavaScrip
 * **Code that spots a test run in a way we do not know.** We look for the common
   signs in Python and JavaScript.
 * **The original tests cannot run.** A missing dependency, or a file git does not
-  hold, means we cannot ask. The Receipt says so and keeps the ordinary result.
+  hold, means we cannot ask. The same goes for a check command whose name does not
+  say it runs tests. The Receipt says so and keeps the ordinary result.
 * **Automatic retries.** A test that passes only on its fifth try still passes.
 * **A softer check in a language we cannot re-run.** Swapping an exact answer for "is not empty"
   is noted, not held back.

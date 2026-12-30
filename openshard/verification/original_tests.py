@@ -24,6 +24,7 @@ Keeps test names, never output. Never raises.
 from __future__ import annotations
 
 import configparser
+import shutil
 import subprocess
 import tomllib
 from collections.abc import Callable
@@ -34,6 +35,7 @@ from typing import TYPE_CHECKING
 from openshard.util.git import run_git
 from openshard.verification.find_tests import is_python_test, python_runner
 from openshard.verification.gaming_signals import is_test_path
+from openshard.verification.own_runner import without_new_files
 
 if TYPE_CHECKING:
     from openshard.verification.post_session import CheckRun, PlannedCheck
@@ -43,6 +45,9 @@ FAILED = "failed"
 NOT_RUN = "not_run"
 STATUSES = frozenset({PASSED, FAILED, NOT_RUN})
 MAX_FILES = 40
+MAX_BUILT = 200
+MAX_BUILT_BYTES = 50_000_000
+_BUILT = (".py", ".so", ".pyd")
 _PY_SETTINGS = frozenset({"pyproject.toml", "pytest.ini", ".pytest.ini", "setup.cfg", "tox.ini"})
 _JS_SETTINGS = ("vitest.config.", "vitest.workspace.", "jest.config.", "playwright.config.", ".mocharc.")
 _JS_TOOLS = frozenset({"pnpm", "yarn", "npm", "bun"})
@@ -116,15 +121,29 @@ def _restore(root: Path, copy: Path, base: str, back: list[str], away: list[str]
     return True
 
 
-def _original_argv(root: Path, base: str, argv: list[str], back: list[str]) -> list[str] | None:
+def _bring_built_modules(root: Path, copy: Path) -> None:
+    """Copy in the modules a build left beside the project's code (a generated ``_version.py``, a compiled extension).
+
+    git ignores them, so a fresh copy has none and nothing imports. Only modules in a folder that holds
+    tracked code, never a test, a link or any other ignored file (a ``.env`` stays where it is).
+    """
+    ignored = run_git(root, ["ls-files", "-o", "-i", "--exclude-standard", "-z"])
+    tracked = {str(PurePosixPath(p).parent) for p in (run_git(root, ["ls-files", "-z"]) or "").split("\0") if p.endswith(".py")}
+    built = [p for p in (ignored or "").split("\0") if p.endswith(_BUILT) and str(PurePosixPath(p).parent) in tracked and not is_test_path(p)]
+    for path in built[:MAX_BUILT]:
+        source, target = root / path, copy / path
+        if source.is_symlink() or not source.is_file() or target.exists() or source.stat().st_size > MAX_BUILT_BYTES:
+            continue
+        if target.parent.is_dir() and target.parent.resolve().is_relative_to(copy.resolve()):
+            shutil.copyfile(source, target)
+
+
+def _original_argv(root: Path, base: str, argv: list[str], back: list[str], away: list[str],
+                   existed: set[str]) -> list[str] | None:
     """*argv* pointed at the original files: the ones it named that existed, plus every one the change touched."""
     named = [a for a in argv if is_python_test(a)]
     if argv[1:2] != ["-m"] or argv[2:3] not in (["pytest"], ["unittest"]) or not named:
-        return argv
-    listed = run_git(root, ["ls-tree", "-r", "--name-only", "-z", base])
-    if listed is None:
-        return None
-    existed = set(listed.split("\0"))
+        return without_new_files(argv, existed, away)
     files = sorted({f for f in (*named, *(p for p in back if is_python_test(p))) if f in existed})[:MAX_FILES]
     if not files:
         return None
@@ -147,28 +166,35 @@ def _original_tests(root: Path, base: str | None, target: str, results: list[Che
                     ran_in_place: bool, on_start: Callable[[PlannedCheck], None] | None) -> dict | None:
     from openshard.verification.commit_checkout import commit_checkout
 
-    passed = [r.check for r in results if r.status == PASSED and r.check.kind == "test"]
+    ran_well = [r.check for r in results if r.status == PASSED]
+    passed = [c for c in ran_well if c.kind == "test"]
     start = base or (run_git(root, ["rev-parse", "--verify", "--quiet", f"{target}^"]) or "").strip()
-    if not passed or not start:
+    # A command of an unknown kind may be the tests. Whether it is can't be told, so it is said, not skipped.
+    if not start or not (passed or any(c.kind == "other" for c in ran_well)):
         return None
     files = touched(root, start, target)
     if files is None:
         return None
     back, away = files
+    not_run: dict = {"status": NOT_RUN, "failed_tests": []}
+    existed = set((run_git(root, ["ls-tree", "-r", "--name-only", "-z", start]) or "").split("\0"))
+    if not any(map(is_test_path, existed)):
+        return None  # there were no tests before this change
     checks = []
     for check in passed:
-        argv = _original_argv(root, start, list(check.argv), back)
+        argv = _original_argv(root, start, list(check.argv), back, away, existed)
         if argv is not None:
             checks.append(replace(check, argv=argv, name=f"original tests: {check.name}"))
     if not checks:
-        return None
-    not_run: dict = {"status": NOT_RUN, "failed_tests": []}
+        return not_run
     prepare_js = any(c.argv[0] in _JS_TOOLS for c in checks)
     with commit_checkout(root, target, prepare_js=prepare_js, force_isolated=True) as copy:
         if not copy.ready or copy.path is None:
             return not_run
         # The pass being questioned came from the user's own checkout, which can hold files git does
         # not (a .env, a build). Only a copy that repeats that pass can say anything about the originals.
+        if ran_in_place:
+            _bring_built_modules(root, copy.path)
         if ran_in_place and any(r.status != PASSED for r in _run(passed, copy.path, copy.env, timeout)):
             return not_run
         if not _restore(root, copy.path, start, back, away):

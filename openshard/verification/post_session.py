@@ -53,6 +53,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shlex
 import subprocess
 import time
 import uuid
@@ -82,6 +83,8 @@ from openshard.history.verification import (
     build_verification,
     parse_verification_block,
 )
+from openshard.verification.check_command import classify_check_command
+from openshard.verification.own_runner import is_own_runner
 from openshard.verification.plan import (
     CommandSafety,
     VerificationCommand,
@@ -116,6 +119,7 @@ REASON_HOLLOW_PASS = "hollow_pass"
 REASON_TESTS_WEAKENED = "tests_weakened"
 # The tests as they were before the change fail on the changed code (``original_tests``).
 REASON_ORIGINAL_TESTS_FAILED = "original_tests_failed"
+ORIGINALS_NOT_RUN = "The original tests could not be run on this change"
 NO_CHECKS_DOCS_ONLY = "No checks needed: documentation-only change"
 
 ORIGIN_CONTRACT = "contract"  # the repository's configured verification contract
@@ -224,7 +228,7 @@ def _kind_for(argv: list[str]) -> str:
         return "typecheck"
     if _LINT_RE.search(text):
         return "lint"
-    return "other"
+    return "test" if is_own_runner(argv) or classify_check_command(shlex.join(argv)).kind == "test" else "other"
 
 
 def _classify(argv: list[str], source: VerificationSource) -> tuple[str, str]:
@@ -761,7 +765,9 @@ def _earned(status: str, results: list[CheckRun], test_changes: dict | None, ori
     return STATUS_PARTIAL if held else status
 
 
-def _held_reason(reason: str, incomplete: list[str], test_changes: dict | None) -> str:
+def _held_reason(reason: str, incomplete: list[str], test_changes: dict | None, original: dict | None) -> str:
+    if (original or {}).get("status") == "not_run":
+        reason = f"{reason} {ORIGINALS_NOT_RUN}."
     if REASON_ORIGINAL_TESTS_FAILED in incomplete:
         reason = f"The tests as they were before this change fail on the new code. {reason}"
     if REASON_TESTS_WEAKENED in incomplete:
@@ -831,7 +837,7 @@ def build_attestation(
     ran = [r for r in results if r.status != CHECK_SKIPPED]
     reason = _attestation_reason(results, bound, before, snapshot=snapshot is not None,
                                  no_checks_applicable=no_checks_applicable)
-    reason = _held_reason(reason, incomplete, test_changes)
+    reason = _held_reason(reason, incomplete, test_changes, original_tests)
     block = build_verification(
         source=SOURCE_DIRECTLY_OBSERVED,
         observation_mode=MODE_OPENSHARD_EXECUTED,
