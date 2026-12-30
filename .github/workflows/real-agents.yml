@@ -1,0 +1,74 @@
+name: Real agents
+
+# Runs the real Claude Code, Goose, Pi, Deep Agents Code and Grok Build on Linux,
+# Windows and macOS against a stand-in model (no account, no cost), and checks
+# their Receipts. Also upgrades from old releases and goes back. Run it by hand
+# before a release: see evals/real_agents/README.md.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: real-agents-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  real-agents:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu, goose: x86_64-unknown-linux-gnu.tar.bz2}
+          - {os: windows, goose: x86_64-pc-windows-msvc.zip}
+          - {os: macos, goose: aarch64-apple-darwin.tar.bz2}
+    env:
+      PYTHONIOENCODING: utf-8
+      DO_NOT_TRACK: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7  # v10.2.0
+      - name: Install the agents
+        shell: bash
+        env:
+          GOOSE: ${{ matrix.goose }}
+        run: |
+          npm install --global --silent @anthropic-ai/claude-code@latest @earendil-works/pi-coding-agent@1.12.0 @xai-official/grok@1.0.122
+          # On Windows, Deep Agents Code 0.1.88 can't start without colorama and doesn't install it.
+          uv tool install -q deepagents-code==0.1.88 --with colorama
+          uv tool dir --bin >> "$GITHUB_PATH"
+          mkdir -p "$RUNNER_TEMP/goose" && cd "$RUNNER_TEMP/goose"
+          curl -fsSLO "https://github.com/block/goose/releases/download/v1.64.0/goose-$GOOSE"
+          case "$GOOSE" in *.zip) python -m zipfile -e "goose-$GOOSE" . ;; *) tar xjf ./*.bz2 ;; esac
+          find . -type f \( -name goose -o -name goose.exe \) -exec dirname {} \; | head -1 | sed "s|^\.|$PWD|" > dir.txt
+          if [ "$RUNNER_OS" = Windows ]; then cygpath -w "$(cat dir.txt)" >> "$GITHUB_PATH"; else cat dir.txt >> "$GITHUB_PATH"; fi
+      - name: Build and install this commit
+        shell: bash
+        run: |
+          uv build --wheel -o dist
+          uv pip install --system dist/*.whl
+          openshard --version
+      - name: Upgrade from old releases, and go back
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: python evals/real_agents/upgrade_smoke.py dist/*.whl --from 0.6.3 0.6.2 0.5.0 --out "$RUNNER_TEMP/upgrade"
+      - name: Give each agent a job
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: python evals/real_agents/agents_smoke.py claude goose pi deep-agents grok-build --out "$RUNNER_TEMP/agents"
+      - name: Show the logs of what failed
+        if: failure()
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          for f in agents/*/*.log upgrade/*/claude/*.log; do echo "=== $f"; tail -c 1200 "$f"; echo; done
