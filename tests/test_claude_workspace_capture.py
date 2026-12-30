@@ -308,6 +308,35 @@ def test_a_turn_opened_without_a_prompt_counts_only_its_own_usage(workspace):
     assert (second["prompt_tokens"], second["completion_tokens"]) == (200, 20)
 
 
+def test_a_cloud_turn_recorded_late_does_not_count_the_next_turns_usage(workspace):
+    """A busy machine folds turn 1's Stop after turn 2 has replied; turn 1 used to be charged for both."""
+    from openshard.adapters.claude_hooks_install import install_claude_hooks
+
+    repo = (workspace / "core").resolve()
+    service = _Service({**os.environ})
+    try:
+        install_claude_hooks(repo_root=repo, port=service.port)
+        claude = _Claude(repo)
+        claude.send("SessionStart", source="startup", cwd=repo)
+        claude.send("UserPromptSubmit", prompt="add a", cwd=repo)
+        claude.reply(input_tokens=100, output_tokens=10)
+        _edit(claude, repo / "a.py", "A = 1\n")
+        recorder = service.server.recorder
+        assert recorder.wait_idle(60)
+        recorder.pause_processing()
+        claude.send("Stop", cwd=repo)
+        next_second()
+        claude.send("UserPromptSubmit", prompt="add b", cwd=repo)
+        claude.reply(input_tokens=200, output_tokens=20)
+        _edit(claude, repo / "b.py", "B = 1\n")
+        claude.send("Stop", cwd=repo)
+        recorder.resume_processing()
+        assert recorder.wait_idle(60)
+    finally:
+        service.stop()
+    assert [(r["prompt_tokens"], r["completion_tokens"]) for r in _receipts(repo)] == [(100, 10), (200, 20)]
+
+
 def test_work_after_an_early_session_end_is_recorded_not_dropped(workspace):
     """Seen live: Claude Code ended the session mid-turn (SessionEnd reason other) and the turn went
     on; the edit and commit after it were dropped as late hooks and the Receipt showed no gaps."""
