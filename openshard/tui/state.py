@@ -32,10 +32,10 @@ def load_git_info(path: Path) -> dict:
 
 
 def load_last_run_entry(path: Path) -> dict | None:
-    from openshard.history.store import newest_record
+    from openshard.history.store import newest_records
 
-    newest = newest_record(path / ".openshard" / "runs.jsonl")
-    return newest[1] if newest else None
+    newest = newest_records(path / ".openshard" / "runs.jsonl", 1)
+    return newest[0] if newest else None
 
 
 def get_guardrails() -> dict:
