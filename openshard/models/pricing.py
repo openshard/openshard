@@ -17,9 +17,10 @@ Google: https://ai.google.dev/gemini-api/docs/pricing
 MiniMax: https://platform.minimax.io/docs/guides/pricing-paygo
 Moonshot: https://platform.kimi.ai/docs/pricing/chat
 Z.ai: https://docs.z.ai/guides/overview/pricing
+Grok: https://docs.grok.com/developers/models/grok-4.7 (checked 2026-12-30)
 
-Rates that depend on prompt length or time of day (xAI Grok above 200k input,
-MiniMax-M3 above 512k, DeepSeek peak/off-peak, Gemini Pro above 200k) have no
+Rates that depend on prompt length or time of day (MiniMax-M3 above 512k,
+DeepSeek peak/off-peak, Gemini Pro above 200k) have no
 single list rate and are deliberately absent: an estimate there would be wrong
 for part of the traffic. Anthropic ``cache_write_per_mtok`` is the 5-minute
 cache-write rate; the 1-hour rate (``cache_write_1h_per_mtok``) is the explicit
@@ -75,6 +76,7 @@ _GOOGLE = "https://ai.google.dev/gemini-api/docs/pricing"
 _MINIMAX = "https://platform.minimax.io/docs/guides/pricing-paygo"
 _MOONSHOT = "https://platform.kimi.ai/docs/pricing/chat"
 _ZAI = "https://docs.z.ai/guides/overview/pricing"
+_GROK = "https://docs.grok.com/developers/models/grok-4.7"
 
 _RATES: tuple[OfficialRate, ...] = (
     # Standard API rates. A cache write is at the default 30-minute lifetime, the one Codex gets by asking for none.
@@ -86,6 +88,9 @@ _RATES: tuple[OfficialRate, ...] = (
                  aliases=("openai/gpt-6.2-sol", "GPT-6.2 Sol"), long_context_threshold=272_000,
                  long_context_input_per_mtok=4, long_context_output_per_mtok=15, long_context_cached_input_per_mtok=0.2,
                  long_context_cache_write_per_mtok=5),
+    OfficialRate("xai", "grok-4.7", 2, 6, 0.5, None, _GROK, as_of="2026-12-30",
+                 aliases=("grok-4.7-latest", "x-ai/grok-4.7", "xai/grok-4.7", "Grok 4.7"), long_context_threshold=200_000,
+                 long_context_input_per_mtok=4, long_context_output_per_mtok=12, long_context_cached_input_per_mtok=1),
     OfficialRate("anthropic", "claude-opus-5-6", 4, 20, 0.2, 5, _ANTHROPIC, as_of="2026-12-22",
                  aliases=("anthropic/claude-opus-5-6", "anthropic/claude-opus-5.6", "claude-opus-5.6", "Claude Opus 5.6"),
                  cache_write_1h_per_mtok=8),
@@ -159,7 +164,7 @@ def _tokens(value: object) -> int:
 def within_short_context(rate: OfficialRate, uncached: object, cached: object) -> bool:
     """An aggregate within the limit rules out any individual long request."""
     return (
-        rate.provider == "openai" and rate.long_context_threshold is not None
+        rate.provider in ("openai", "xai") and rate.long_context_threshold is not None
         and type(uncached) is int and uncached >= 0 and type(cached) is int and cached >= 0
         and uncached + cached <= rate.long_context_threshold
     )

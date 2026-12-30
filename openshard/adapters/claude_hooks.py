@@ -653,8 +653,8 @@ def extract_hook_payload(data: Mapping[str, Any], *, event_override: str | None 
     its output (``claude_test_summary``). No command output or error text is
     kept.
     """
-    if is_grok_build_document(data):
-        return None  # Grok Build reaching Claude hooks through its compat layer: never a Claude Code record
+    if is_grok_build_document(data) or "cursor_version" in data:
+        return None  # Grok Build (terminal or desktop) runs Claude hooks too: never a Claude Code record
     event = data.get("hook_event_name")
     if not isinstance(event, str) or not event:
         event = event_override
@@ -913,7 +913,10 @@ def _transcript_usage(buf: dict) -> dict | None:
     agent_raw = buf.get("agent")
     agent = agent_raw if isinstance(agent_raw, str) else AGENT_CLAUDE_CODE
     if agent not in (AGENT_CLAUDE_CODE, AGENT_CODEX):
-        return cached  # another agent's log holds no token usage OpenShard reads (steering only)
+        from openshard.adapters.session_usage import read_session_usage
+
+        buf["transcript_usage"] = read_session_usage(agent, buf) or cached  # most agents keep none Openshard reads
+        return buf["transcript_usage"]
     raw = _valid_transcript_path(buf.get("transcript_path"), buf.get("session_id"), agent=agent)
     if agent == AGENT_CODEX:
         if raw is None:
@@ -1006,6 +1009,15 @@ def _models_with_usage(models_seen: list[str], transcript_usage: Mapping[str, An
             out.append(safe)
             identities.add(identity)
     return out
+
+
+def _usage_price(usage: dict, usage_provenance: str | None) -> tuple[float | None, str | None]:
+    """``(price, where it came from)``: the agent's own when it priced every call (Goose), else list rates."""
+    from openshard.models.pricing import COST_PROVENANCE_OFFICIAL_RATE
+
+    if isinstance(own := usage.get("reported_usd"), float):
+        return own, usage_provenance
+    return _transcript_cost(usage), COST_PROVENANCE_OFFICIAL_RATE
 
 
 def _transcript_cost(usage: Mapping[str, Any]) -> float | None:
@@ -3253,11 +3265,9 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
         # Per-message list-rate pricing wins over the status line, whose window
         # misses turns before its first ping and after its last. No rate, unsplit
         # cache writes, surcharges or incomplete usage -> status line, else unknown.
-        from openshard.models.pricing import COST_PROVENANCE_OFFICIAL_RATE
-
-        priced = _transcript_cost(transcript_usage)
+        priced, priced_by = _usage_price(transcript_usage, usage_provenance)
         if priced is not None:
-            estimated_cost, cost_provenance = priced, COST_PROVENANCE_OFFICIAL_RATE
+            estimated_cost, cost_provenance = priced, priced_by
         elif estimated_cost is None:
             cost_not_recorded = fidelity.unpriced_reason(transcript_usage)
     if tokens_current:
@@ -3314,6 +3324,7 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
             "source": profile.capture_source,
             "agent": profile.key,  # explicit agent identity, never inferred from the model
             "agent_vendor": profile.vendor,
+            **profile.renamed(),
             "provider": provider_current,
             "session_id": buf.get("session_id"),
             "checkout": buf.get("checkout"),
@@ -4239,7 +4250,10 @@ def extract_agent_payload(
         from openshard.adapters.hermes_hooks import extract_hermes_payload
 
         return extract_hermes_payload(data, event_override=event_override)
-    return None
+    from openshard.adapters.more_agent_hooks import EXTRACTORS
+
+    extract = EXTRACTORS.get(agent)
+    return extract(data, event_override=event_override) if extract else None
 
 
 def handle_hook(
@@ -4364,7 +4378,7 @@ def _apply_status(payload: StatusPayload, buf: dict, *, now: str | None = None) 
             "cache_creation": payload.tokens_cache_creation,
             "cache_read": payload.tokens_cache_read or 0,
             "model": payload.model_id,
-        }, input_excludes_cache=profile.key == "opencode") or changed
+        }, input_excludes_cache=profile.key in ("opencode", "pi")) or changed
         return changed
 
     if payload.cost_total_usd is not None:

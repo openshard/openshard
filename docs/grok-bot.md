@@ -1,4 +1,7 @@
-# Grok Bot (Cursor)
+# Grok Bot
+
+Made by the company behind Cursor, which is now the Grok Build desktop app. This
+page keeps the name Cursor where its export and settings still use it.
 
 Grok Bot is Cursor's always-on cloud teammate. It works on a persistent
 **cloud** computer, so the local mechanisms OpenShard uses for Claude

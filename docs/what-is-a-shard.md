@@ -2,8 +2,8 @@
 
 **A Receipt is the saved record of an AI coding run.**
 
-When Claude Code, Codex, Cursor, OpenCode, Google Antigravity, Hermes Agent,
-Grok Build or Grok Bot writes or changes code, Openshard records what
+When Claude Code, Codex, Grok Build, OpenCode, Google Antigravity, Hermes Agent,
+Goose, Pi, Deep Agents Code or Grok Bot writes or changes code, Openshard records what
 happened: the task, the agent and model where known, the files touched, the
 checks that ran, the result, the estimated cost, and how completely
 Openshard could see the run.
@@ -51,7 +51,7 @@ Receipt records a partial capture rather than filling the gap.
 
 ## Where Openshard fits
 
-The aim of Openshard is not to compete with Claude Code, Codex, Cursor or
+The aim of Openshard is not to compete with Claude Code, Codex, Grok Build or
 OpenCode at writing code. Those tools do the coding. Openshard sits around
 the run and keeps the record of what happened, first locally, and — once
 you connect a hosted Openshard organisation — synced into a shared history

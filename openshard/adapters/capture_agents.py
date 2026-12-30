@@ -32,10 +32,14 @@ from dataclasses import dataclass
 AGENT_CLAUDE_CODE = "claude_code"
 AGENT_CODEX = "codex"
 AGENT_OPENCODE = "opencode"
-AGENT_CURSOR = "cursor"
+AGENT_CURSOR = "cursor"  # the Grok Build desktop app, called Cursor until 30 Nov 2026; the key never changes
 AGENT_ANTIGRAVITY = "antigravity"
 AGENT_GROK_BUILD = "grok_build"
 AGENT_HERMES = "hermes"
+AGENT_GOOSE = "goose"
+AGENT_DEEP_AGENTS = "deep_agents"
+AGENT_PI = "pi"
+AGENT_DEVIN = "devin"
 
 
 @dataclass(frozen=True)
@@ -68,6 +72,10 @@ class AgentProfile:
     # Why a Receipt from this agent has no tokens or price, when the agent's hooks never carry any.
     # A later, matched usage report (Cursor's admin API) still fills them in.
     no_usage_reason: str | None = None
+
+    def renamed(self) -> dict[str, str]:
+        """The product name to stamp on a new record when the agent was renamed (see ``history/shard.py``)."""
+        return {"agent_name": self.label} if self.key == AGENT_CURSOR else {}
 
 
 NO_USAGE_FROM_AGENT = "agent_does_not_report_usage"
@@ -150,8 +158,8 @@ OPENCODE_PROFILE = AgentProfile(
 CURSOR_PROFILE = AgentProfile(
     no_usage_reason=NO_USAGE_FROM_AGENT,
     key=AGENT_CURSOR,
-    label="Cursor",
-    vendor="Anysphere",
+    label="Grok Build",
+    vendor="SpaceXSI",
     executor="cursor_hooks",
     import_source="cursor",
     import_method="openshard_cursor_hooks_v0",
@@ -161,13 +169,13 @@ CURSOR_PROFILE = AgentProfile(
     files_source_label="cursor_hook_reported",
     model_source="cursor_hook",
     usage_provenance="agent_reported",
-    task_placeholder="Cursor session (task not captured)",
+    task_placeholder="Grok Build session (task not captured)",
     import_note=(
-        "Captured automatically from Cursor agent hooks. "
-        "Tool/file facts are as reported by Cursor; files are inferred from git diff. "
-        "The model name is the one Cursor reports in its hook payloads; cost and token "
-        "counts are not exposed by Cursor hooks and stay Not recorded until later "
-        "Cursor usage is reconciled onto the same Receipt. "
+        "Captured automatically from the Grok Build desktop app (formerly Cursor) through its agent hooks. "
+        "Tool/file facts are as reported by Grok Build; files are inferred from git diff. "
+        "The model name is the one the app reports in its hook payloads; cost and token "
+        "counts are not exposed by its hooks and stay Not recorded until later "
+        "usage is reconciled onto the same Receipt. "
         "OpenShard does not run checks for this capture path: any check outcome here is the "
         "agent's own report (agent_reported) until `openshard verify` re-runs it."
     ),
@@ -199,10 +207,9 @@ ANTIGRAVITY_PROFILE = AgentProfile(
 )
 
 GROK_BUILD_PROFILE = AgentProfile(
-    no_usage_reason=NO_USAGE_FROM_AGENT,
     key=AGENT_GROK_BUILD,
     label="Grok Build",
-    vendor="xAI",
+    vendor="SpaceXSI",
     executor="grok_build_hooks",
     import_source="grok_build",
     import_method="openshard_grok_build_hooks_v0",
@@ -216,8 +223,9 @@ GROK_BUILD_PROFILE = AgentProfile(
     import_note=(
         "Captured automatically from Grok Build's native hooks. "
         "Tool/file facts are as reported by Grok Build; files are inferred from git diff. "
-        "Grok Build's hook payloads name no model, provider, cost or token counts, so those "
-        "stay Not recorded; the task is the prompt Grok Build delivers on its UserPromptSubmit hook. "
+        "Grok Build's hook payloads name no model or token counts; those are read from the usage file "
+        "Grok Build keeps for the session on this machine, and stay Not recorded when it cannot be read. "
+        "The task is the prompt Grok Build delivers on its UserPromptSubmit hook. "
         "OpenShard does not run checks for this capture path: any check outcome here is the "
         "agent's own report (agent_reported) until `openshard verify` re-runs it."
     ),
@@ -249,11 +257,53 @@ HERMES_PROFILE = AgentProfile(
     opt_in_repo=True,
 )
 
+_OWN_REPORT = (
+    "OpenShard does not run checks for this capture path: any check outcome here is the "
+    "agent's own report (agent_reported) until `openshard verify` re-runs it."
+)
+
+
+def _hook_profile(key: str, label: str, vendor: str | None, via: str, note: str, **extra: str) -> AgentProfile:
+    """A profile whose names all follow from *key* and how it is captured (*via*: ``hooks`` or ``extension``)."""
+    source = f"{key}_{via}"
+    return AgentProfile(
+        key=key, label=label, vendor=vendor, executor=source, import_source=key,
+        import_method=f"openshard_{source}_v0", event_source=source, capture_source=source,
+        hook_evidence_source=f"{key}_{via.removesuffix('s')}", files_source_label=f"{key}_{via.removesuffix('s')}_reported",
+        model_source=f"{key}_{via.removesuffix('s')}", usage_provenance="agent_reported",
+        task_placeholder=f"{label} session (task not captured)",
+        import_note=(
+            f"Captured automatically from {label}'s own {via}. Tool/file facts are as reported by {label}; "
+            f"files are inferred from git diff. {note} {_OWN_REPORT}"
+        ),
+        no_usage_reason=extra.get("no_usage_reason"),
+    )
+
+
+GOOSE_PROFILE = _hook_profile(
+    AGENT_GOOSE, "Goose", None, "hooks",
+    "Model, provider, token counts and any price are read from the session database Goose keeps on this machine.",
+)
+DEEP_AGENTS_PROFILE = _hook_profile(
+    AGENT_DEEP_AGENTS, "Deep Agents Code", "LangChain", "hooks",
+    "The model is the one it names when a session starts; its hooks carry no token counts or price.",
+    no_usage_reason=NO_USAGE_FROM_AGENT,
+)
+PI_PROFILE = _hook_profile(
+    AGENT_PI, "Pi", None, "extension",
+    "Model, provider, token counts and price are the ones Pi reports for each reply.",
+)
+DEVIN_PROFILE = _hook_profile(
+    AGENT_DEVIN, "Devin", "Cognition", "hooks",
+    "Its hooks name no model, token counts, price or command exit codes, so those stay Not recorded.",
+    no_usage_reason=NO_USAGE_FROM_AGENT,
+)
+
 AGENT_PROFILES: dict[str, AgentProfile] = {
     p.key: p
     for p in (
         CLAUDE_CODE_PROFILE, CODEX_PROFILE, OPENCODE_PROFILE, CURSOR_PROFILE, ANTIGRAVITY_PROFILE,
-        HERMES_PROFILE, GROK_BUILD_PROFILE,
+        HERMES_PROFILE, GROK_BUILD_PROFILE, GOOSE_PROFILE, DEEP_AGENTS_PROFILE, PI_PROFILE, DEVIN_PROFILE,
     )
 }
 

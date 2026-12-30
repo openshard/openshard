@@ -49,7 +49,7 @@ def _remote_setup_lines(agent: str, capture_url: str) -> list[str]:
         ]
     if agent == "cursor":
         return common + [
-            "  Cursor cloud agents run command hooks from the repository's .cursor/hooks.json.",
+            "  Grok Build (formerly Cursor) cloud agents run command hooks from the repository's .cursor/hooks.json.",
             "  Commit them with `openshard setup --repo`. sessionStart/sessionEnd may not fire in",
             "  cloud agents; verify a first event. Without an end event a capture ends as Partial.",
         ]

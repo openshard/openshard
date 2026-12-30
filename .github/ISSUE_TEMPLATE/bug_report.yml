@@ -32,7 +32,8 @@ body:
       options:
         - Claude Code
         - Codex
-        - Cursor
+        - Grok Build (desktop app, formerly Cursor)
+        - Grok Build (terminal)
         - OpenCode
         - Another agent
         - None

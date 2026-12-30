@@ -88,7 +88,6 @@ FUNCTION_LINE_BUDGETS = {
     ("openshard/adapters/claude_hooks.py", "_buffer_from_entry"): 165,
     ("openshard/insights/query.py", "answer_question"): 159,
     ("openshard/history/routing_truth.py", "build_routing_truth"): 156,
-    ("openshard/adapters/claude_setup.py", "run_setup"): 152,
 }
 
 COMPLEXITY_BUDGETS = {
@@ -140,7 +139,7 @@ COMPLEXITY_BUDGETS = {
 BROAD_EXCEPT_BUDGETS = {
     "openshard/adapters/claude_hooks.py": 25,
     "openshard/run/pipeline.py": 25,
-    "openshard/adapters/claude_capture_client.py": 19,
+    "openshard/adapters/claude_capture_client.py": 18,
     "openshard/run/_pipeline_helpers.py": 17,
     "openshard/cli/main.py": 6,
     "openshard/history/event.py": 15,

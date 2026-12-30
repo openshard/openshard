@@ -124,6 +124,7 @@ def setup_cmd(ctx: click.Context, as_agent: bool, as_json: bool, assume_yes: boo
             "antigravity": agent_statuses["antigravity"].to_dict(),
             "grok_build": agent_statuses["grok_build"].to_dict(),
             "hermes": agent_statuses["hermes"].to_dict(),
+            **{key: agent_statuses[key].to_dict() for key in ("goose", "deep_agents", "pi", "devin")},
             "telemetry": _telemetry_status_for_agents(),
             "next_actions": [
                 "openshard env --json",
@@ -218,7 +219,7 @@ def connect_cmd(endpoint: str | None, organisation_id: str | None, api_key: str 
     that the Platform accepts that key for the organisation, then configures
     capture for every supported coding agent installed on this machine
     exactly as `openshard setup` does (Claude Code MCP + hooks, Codex hooks,
-    OpenCode, Cursor, ...). Reports what is connected and ready, and what to
+    OpenCode, Grok Build, ...). Reports what is connected and ready, and what to
     do next. Safe to re-run: with no --endpoint/--org it re-checks the link
     already stored (or OPENSHARD_PLATFORM_* variables) and leaves agents that
     are already configured untouched. Nothing is sent by this command.

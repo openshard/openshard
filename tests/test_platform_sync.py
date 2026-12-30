@@ -562,7 +562,8 @@ def test_hook_receipt_survives_http_retry(agent, model, tmp_path, monkeypatch, e
             assert wire["runtime_configuration"]["effort"] == "xhigh"
     elif agent in {"cursor", "antigravity", "grok_build"}:
         assert all(wire.get(k) is None for k in ("tokens_input", "tokens_output", "cost_usd"))
-        assert wire["tokens_not_recorded_reason"] == "agent_does_not_report_usage"
+        reason = "transcript_unavailable" if agent == "grok_build" else "agent_does_not_report_usage"
+        assert wire["tokens_not_recorded_reason"] == reason
     assert json.dumps(str(tmp_path))[1:-1] not in json.dumps(wire)
     assert outbox.load_outbox(repo)[rid]["state"] == "synced"
 

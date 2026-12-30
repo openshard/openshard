@@ -104,6 +104,10 @@ AGENT_HOOK_PATHS: dict[str, str] = {
     "antigravity": ANTIGRAVITY_HOOK_PATH,
     "grok_build": GROK_BUILD_HOOK_PATH,
     "hermes": HERMES_HOOK_PATH,
+    "goose": "/hooks/goose",
+    "deep_agents": "/hooks/deep-agents",
+    "pi": "/hooks/pi",
+    "devin": "/hooks/devin",
 }
 # Cursor reads a hook's stdout as a *decision*. This is the one Cursor event
 # OpenShard subscribes to that is blocking, and the only reply it ever
@@ -885,7 +889,7 @@ def _run_hook_raw(
     spawn: bool,
 ) -> str:
     """``run_hook_via_service`` on an already-read payload. Never raises."""
-    if not raw.strip():
+    if not raw.strip() or _another_agents_copy(raw, env, agent):
         return "ignored"
     hook_path = AGENT_HOOK_PATHS.get(agent, HOOK_PATH)
     claude_session_start = agent == "claude_code" and _is_claude_session_start(raw, event_override)
@@ -923,6 +927,26 @@ def _run_hook_raw(
     except Exception as exc:
         note_trouble("capture", exc, env)
     return _inline_hook(raw, env, event_override, agent, task_id, agent_env)
+
+
+def _another_agents_copy(raw: bytes, env: dict | os._Environ, agent: str) -> bool:
+    """Whether this event is one agent running another agent's hooks file. Never raises.
+
+    Grok Build's terminal can also run ``.cursor/hooks.json`` and Devin runs
+    ``.claude`` hooks, each in the other agent's document layout. Recording
+    those would give one session two Receipts, or name the wrong agent.
+    """
+    try:
+        if agent == "cursor" and env.get("GROK_HOOK_EVENT"):
+            # Left alone unless this session's own Grok Build hooks are recording it.
+            root = env.get("GROK_WORKSPACE_ROOT")
+            return bool(root) and (Path(str(root)) / ".grok" / "hooks" / "openshard.json").is_file()
+        if agent == "claude_code" and env.get("DEVIN_PROJECT_DIR"):
+            data = json.loads(raw.decode("utf-8", "replace"))
+            return isinstance(data, dict) and not data.get("cwd")  # Claude Code always sends its folder
+    except (OSError, ValueError, RecursionError) as exc:
+        note_trouble("capture", exc, env)
+    return False
 
 
 def _is_claude_session_start(raw: bytes, event_override: str | None) -> bool:
@@ -1203,14 +1227,7 @@ def run_grok_build_hook(
     in-process fold when it is unreachable); the reply is always the empty
     object -- never a decision. Never raises.
     """
-    env = os.environ if env is None else env
-    raw = _read_all(stream)
-    try:
-        label = _run_hook_raw(raw, env, event_override=event_override, agent="grok_build", spawn=spawn)
-    except Exception as exc:
-        note_trouble("capture", exc, env)
-        label = "error"
-    return label, GROK_BUILD_EMPTY_RESPONSE
+    return run_observing_hook("grok_build", stream, env=env, event_override=event_override, spawn=spawn)
 
 
 def run_hermes_hook(
@@ -1226,14 +1243,45 @@ def run_hermes_hook(
     plus the reply Hermes reads on stdout: always the empty object, whatever
     capture did. Never raises.
     """
+    return run_observing_hook("hermes", stream, env=env, event_override=event_override, spawn=spawn)
+
+
+def run_observing_hook(
+    agent: str,
+    stream: object,
+    *,
+    env: dict | os._Environ | None = None,
+    event_override: str | None = None,
+    spawn: bool = True,
+) -> tuple[str, str]:
+    """Console-script body for ``openshard hooks goose|deep-agents|pi|devin``: ``(outcome label, stdout reply)``.
+
+    The same forward-or-fold path as every other agent. The reply is always
+    the empty object, never a decision. Goose and Devin leave the folder out of
+    some documents, so it is filled in here, the only place that knows it: the
+    capture service runs elsewhere. Never raises.
+    """
     env = os.environ if env is None else env
     raw = _read_all(stream)
     try:
-        label = _run_hook_raw(raw, env, event_override=event_override, agent="hermes", spawn=spawn)
+        if agent in ("goose", "devin"):
+            raw = _with_folder(raw, env.get("DEVIN_PROJECT_DIR") if agent == "devin" else None)
+        label = _run_hook_raw(raw, env, event_override=event_override, agent=agent, spawn=spawn)
     except Exception as exc:
         note_trouble("capture", exc, env)
         label = "error"
-    return label, HERMES_EMPTY_RESPONSE
+    return label, "{}"
+
+
+def _with_folder(raw: bytes, project_dir: str | None) -> bytes:
+    """*raw* with a ``cwd`` when its document names no folder: *project_dir*, else where the hook was run."""
+    try:
+        data = json.loads(raw.decode("utf-8", "replace"))
+    except ValueError:
+        return raw
+    if not isinstance(data, dict) or data.get("cwd") or data.get("working_dir"):
+        return raw
+    return json.dumps({**data, "cwd": project_dir or os.getcwd()}).encode("utf-8")
 
 
 def _fallback_status_text(raw: bytes) -> str:

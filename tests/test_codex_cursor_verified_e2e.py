@@ -52,7 +52,7 @@ EVIDENCE_SCHEMA = json.loads(
 # agent -> (executor, label, the session-time check as the agent reported it)
 AGENTS = {
     "codex": ("codex_hooks", "Codex (external)", ("unknown", "directly_observed")),
-    "cursor": ("cursor_hooks", "Cursor (external)", ("passed", "agent_reported")),
+    "cursor": ("cursor_hooks", "Grok Build (external)", ("passed", "agent_reported")),
 }
 SESSION_END = {"codex": "SessionEnd", "cursor": "sessionEnd"}
 STOP = {"codex": "Stop", "cursor": "stop"}
@@ -253,3 +253,45 @@ def test_a_commit_the_agent_never_reported_is_still_not_its_work(repo, scheduled
     handle_hook(stop, env={}, agent="codex")
     [entry] = _receipts(repo)
     assert commit_value(entry) is None and scheduled == []
+
+
+def _more_agent_session(agent: str, repo: Path) -> list[dict]:
+    """The shapes the real Goose, Pi and Deep Agents Code sent (see test_more_agents_capture.py), with a commit."""
+    name, folder = ("hook_event_name", "cwd") if agent == "deep_agents" else ("event", "cwd")
+    if agent == "goose":
+        folder = "working_dir"
+    shell, write = {"goose": ("shell", "write"), "pi": ("bash", "write"), "deep_agents": ("Bash", "Write")}[agent]
+    result = {
+        "goose": {"tool_output": {"isError": False, "structuredContent": {"exit_code": 0}}},
+        "pi": {"exit_code": 0},
+        "deep_agents": {"tool_response": {"status": "success", "artifact": {"exit_code": 0}}},
+    }[agent]
+
+    def doc(event: str, **more: object) -> dict:
+        return {name: event, "session_id": SID, folder: str(repo), **more}
+
+    def ran(command: str) -> dict:
+        return doc("PostToolUse", tool_name=shell, tool_input={"command": command}, **result)
+
+    ask = "Make f return 2"
+    path = "file_path" if agent == "deep_agents" else "path"
+    return [
+        doc("SessionStart"), doc("UserPromptSubmit", **{"message" if agent == "goose" else "prompt": ask}),
+        {"_step": "edit"}, doc("PostToolUse", tool_name=write, tool_input={path: str(repo / "pkg" / "widget.py")}, **result),
+        ran("python -m pytest -q"), {"_step": "commit"}, ran(f"git commit -am '{ask}'"),
+        doc("Stop"), doc("SessionEnd"),
+    ]
+
+
+@pytest.mark.parametrize("agent", ["deep_agents", "goose", "pi"])
+def test_a_newer_agents_commit_is_verified_only_by_openshards_own_rerun(agent, repo, scheduled, monkeypatch, tmp_path):
+    monkeypatch.setenv("GOOSE_PATH_ROOT", str(tmp_path / "no goose here"))
+    sha = _replay(agent, repo, _more_agent_session(agent, repo))
+    [entry] = _receipts(repo)
+    assert commit_value(entry) == sha and (entry["receipt_id"], sha) in scheduled
+    assert (entry["verification"]["status"], entry["verification"]["source"]) == ("passed", "agent_reported")
+    assert _cli("verdict", "--commit", sha, "--json")[1]["verdict"] == "unknown"
+    assert _cli("verify", "--json", "--receipt", entry["receipt_id"], "--commit", sha, "--auto")[0] == 0
+    code, after = _cli("verdict", "--commit", sha, "--json")
+    assert (code, after["verdict"], after["authority"]) == (0, "verified", "directly_observed")
+    jsonschema.validate(build_envelope(_receipts(repo)[0], 0, core_version="0.0.0-test"), RECEIPT_SCHEMA)

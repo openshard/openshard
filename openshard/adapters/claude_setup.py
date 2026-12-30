@@ -359,7 +359,7 @@ def run_setup(*, repo_path: Path | None = None, include: tuple[str, ...] = ()) -
     supported agent CLI is installed, the repository is not usable, or
     every attempted install failed.
     """
-    from openshard.adapters.agent_setup import agent_label, detect_agent_cli, setup_detected_agents
+    from openshard.adapters import agent_setup
 
     root = find_repo_root(repo_path)
     claude_avail = detect_claude_cli()
@@ -378,9 +378,7 @@ def run_setup(*, repo_path: Path | None = None, include: tuple[str, ...] = ()) -
                         "to enable coding-agent capture for a project."],
         )
 
-    other_agents_present = [
-        a for a in ("codex", "opencode", "cursor", "antigravity", "hermes", "grok_build") if detect_agent_cli(a)[0]
-    ]
+    other_agents_present = [a for a in agent_setup.SUPPORTED_AGENTS if agent_setup.detect_agent_cli(a)[0]]
     if not claude_avail.available and not other_agents_present and not include:
         return SetupResult(
             repo_root=root, is_git=True, claude_cli=claude_avail,
@@ -390,10 +388,10 @@ def run_setup(*, repo_path: Path | None = None, include: tuple[str, ...] = ()) -
                 _claude_install_step(claude_avail),
                 "Or install Codex (`npm install -g @openai/codex`) or OpenCode "
                 "(`npm install -g opencode-ai`); `openshard setup` configures whichever agents it finds. "
-                "If you use Cursor, run `openshard capture install cursor` in this repository; "
+                "If you use the Grok Build desktop app (formerly Cursor), run `openshard capture install cursor` in this repository; "
                 "for Google Antigravity, `openshard capture install antigravity`; "
                 "for Hermes Agent, `openshard capture install hermes`; "
-                "for Grok Build, `openshard capture install grok-build`.",
+                "for Grok Build's terminal, `openshard capture install grok-build`.",
             ],
         )
 
@@ -444,7 +442,7 @@ def run_setup(*, repo_path: Path | None = None, include: tuple[str, ...] = ()) -
             + _claude_install_step(claude_avail).rstrip(".") + ")."
         )
 
-    agents = setup_detected_agents(repo_root=root, port=port, include=include)
+    agents = agent_setup.setup_detected_agents(repo_root=root, port=port, include=include)
     agents_ok: list[str] = []
     agents_limited = False
     for key, result in agents.items():
@@ -457,7 +455,7 @@ def run_setup(*, repo_path: Path | None = None, include: tuple[str, ...] = ()) -
         else:
             agents_limited = True
             if result.status == "error":
-                next_steps.append(f"{agent_label(key)}: {result.message}")
+                next_steps.append(f"{agent_setup.agent_label(key)}: {result.message}")
 
     if not claude_ok and not agents_ok:
         readiness = "not_ready"

@@ -25,11 +25,15 @@ and it is never reported as zero.
 |---|---|---|---|---|---|---|
 | Claude Code | live hook (`UserPromptSubmit`) | live hook (`UserPromptSubmit`) | from log (transcript `queue-operation` enqueue) | from log (transcript `[Request interrupted by user]`) | live hook (`Notification` `permission_prompt`, then that tool ran: allow, inferred) + from log (transcript rejections: deny) | from git |
 | Codex | live hook (`UserPromptSubmit`) | live hook (`UserPromptSubmit`) | from log (rollout `user_message` inside an open task) | live hook (`Interrupt`; also rollout `turn_aborted`) | from log (rollout `exec command / patch rejected by user`: deny only) | from git |
-| Cursor | live hook (`beforeSubmitPrompt`) | live hook (`beforeSubmitPrompt`) | from log (agent transcript: no `turn_ended` and no `stop` since the previous prompt) | live hook (`stop` with `status: aborted`) | from log (`state.vscdb` `toolFormerData.userDecision`: allow / deny) | from git |
+| Grok Build desktop app | live hook (`beforeSubmitPrompt`) | live hook (`beforeSubmitPrompt`) | from log (agent transcript: no `turn_ended` and no `stop` since the previous prompt) | live hook (`stop` with `status: aborted`) | from log (`state.vscdb` `toolFormerData.userDecision`: allow / deny) | from git |
 | OpenCode | live hook (`chat.message`) | live hook (`chat.message`) | live hook (`chat.message` while `session.status` is busy; plugin v6) | live hook (`session.error` `MessageAbortedError`; plugin v6) | live hook (`permission.asked` / `permission.replied`; plugin v6) | from git |
 | Google Antigravity | from log (transcript `USER_INPUT` step) | from log (`USER_INPUT` after a `Stop`) | from log (`USER_INPUT` with no turn end since the previous prompt) | live hook (`Stop` with `terminationReason: USER_CANCELED`) | not available (1) | from git (between a `Stop` and the next model invocation) |
 | Grok Build | live hook (`UserPromptSubmit`) | live hook (`UserPromptSubmit`) | from log (`updates.jsonl`: user message after agent output, before `turn_completed`) | live hook (`StopCancelled` `reason: user_interrupt`, `cancelledBy: user`) | live hook (`StopCancelled` `permission_rejected` / `permission_cancelled` by `user`: deny) + from log (`updates.jsonl` ACP option kind, where recorded) | from git |
 | Hermes Agent | live hook (`pre_llm_call`) | live hook (`pre_llm_call`) | from log (`state.db` `display_kind: steer`, or `_queued_prompt`) | live hook (`on_session_end` with `interrupted`) | live hook (`post_approval_response`) | from git |
+| Goose | live hook (`UserPromptSubmit`) | live hook (`UserPromptSubmit`) | not available (2) | not available (2) | not available (2) | from git |
+| Deep Agents Code | live hook (`UserPromptSubmit`) | live hook (`UserPromptSubmit`) | not available (2) | not available (2) | not available (2) | from git |
+| Pi | live hook (`input`) | live hook (`input`) | live hook (`input` with `streamingBehavior`) | live hook (`agent_settled` with `aborted`) | not available (3) | from git |
+| Devin | live hook (`UserPromptSubmit`) | live hook (`UserPromptSubmit`) | not available (2) | not available (2) | not available (2) | from git |
 
 Why not:
 
@@ -37,13 +41,17 @@ Why not:
    waiting for approval only once it is answered, with no decision field, and
    its only permission hook (`PreToolUse`) is a gate that must answer the
    prompt, which OpenShard never does.
+2. Its hooks carry nothing about this, and Openshard reads no session log of
+   it. Devin's row is from its documentation; it has not been tried.
+3. Pi asks for no permission before a tool runs.
 
 What each count can say (`autonomy.permission_prompts`, `null` = the agent
 does not record it): Claude Code asked / allowed / denied; Codex denied only
 (Codex persists neither an approval nor an approval request: approvals are
 `Op`s, never rollout lines); Cursor allowed / denied (no record of a prompt
 shown); OpenCode and Hermes all three; Grok Build denied (its hooks name no
-approval, and its log's permission lines are read only where present).
+approval, and its log's permission lines are read only where present); Goose,
+Deep Agents Code, Pi and Devin none.
 Hermes "smart" approvals are a model's decision, not a person's, and are left
 out.
 
@@ -98,8 +106,8 @@ request (below). A test keeps this table equal to
 | Codex | `cloud_workspace` | live hook | live hook | from log | live hook | from log | from git |
 | Codex | `cloud_agent` (D) | live hook | live hook | from log (A) | live hook | from log (A) | from git (B) |
 | Codex | `ci` | live hook | not available (C) | not available (C) | not available (C) | not available (C) | not available (C) |
-| Cursor | `local_ide` | live hook | live hook | from log | live hook | from log | from git |
-| Cursor | `cloud_agent` | live hook | live hook | from log (A) | live hook | from log (A) | from git (B) |
+| Grok Build desktop app | `local_ide` | live hook | live hook | from log | live hook | from log | from git |
+| Grok Build desktop app | `cloud_agent` | live hook | live hook | from log (A) | live hook | from log (A) | from git (B) |
 | OpenCode | `local_terminal` | live hook | live hook | live hook | live hook | live hook | from git |
 | OpenCode | `cloud_workspace` | live hook | live hook | live hook | live hook | live hook | from git |
 | Google Antigravity | `local_ide` | from log | from log | from log | live hook | not available (1) | from git |
@@ -107,6 +115,10 @@ request (below). A test keeps this table equal to
 | Grok Build | `cloud_workspace` | live hook | live hook | from log | live hook | live hook + from log | from git |
 | Hermes Agent | `local_terminal` | live hook | live hook | from log | live hook | live hook | from git |
 | Hermes Agent | `cloud_workspace` | live hook | live hook | from log | live hook | live hook | from git |
+| Goose | `local_terminal` | live hook | live hook | not available (2) | not available (2) | not available (2) | from git |
+| Deep Agents Code | `local_terminal` | live hook | live hook | not available (2) | not available (2) | not available (2) | from git |
+| Pi | `local_terminal` | live hook | live hook | live hook | live hook | not available (3) | from git |
+| Devin | `local_terminal` | live hook | live hook | not available (2) | not available (2) | not available (2) | from git |
 | Grok Bot | `cloud_agent` | not available (E) | not available (E) | not available (E) | not available (E) | not available (E) | not available (E) |
 | Any PR-driven agent | `web` | not available (F) | from GitHub | not available (G) | not available (H) | not available (I) | not available (J) |
 

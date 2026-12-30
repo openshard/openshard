@@ -263,7 +263,7 @@ class TestCanonicalRecord:
         assert entry["executor"] == "grok_build_hooks" and entry["import_source"] == "grok_build"
         cap = entry["capture"]
         assert cap["source"] == "grok_build_hooks" and cap["agent"] == "grok_build"
-        assert cap["agent_vendor"] == "xAI" and cap["provider"] is None
+        assert cap["agent_vendor"] == "SpaceXSI" and cap["provider"] is None
         assert cap["session_id"] == SID
         assert cap["session_end_observed"] is True and cap["session_end_reason"] == "shutdown"
         assert cap["prompt_count"] == 1 and cap["tool_call_count"] == 5 and cap["tool_failure_count"] == 1

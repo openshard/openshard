@@ -52,9 +52,13 @@ from openshard.adapters.capture_agents import (
     AGENT_CLAUDE_CODE,
     AGENT_CODEX,
     AGENT_CURSOR,
+    AGENT_DEEP_AGENTS,
+    AGENT_DEVIN,
+    AGENT_GOOSE,
     AGENT_GROK_BUILD,
     AGENT_HERMES,
     AGENT_OPENCODE,
+    AGENT_PI,
 )
 from openshard.adapters.prompt_origin import ORIGIN_AGENT, prompt_origin
 from openshard.adapters.steering_intent import CONFIDENCES, INTENTS, METHOD, classify_intent
@@ -84,6 +88,21 @@ FROM_GIT = "from_git"
 NOT_AVAILABLE = "not_available"
 
 _GIT = (FROM_GIT, "working-tree changes between a turn's end and the next work, while no turn ran")
+
+
+
+def _hooks_only(agent_name: str) -> dict[str, tuple[str, str]]:
+    """An agent whose hooks deliver each prompt and nothing about interruptions or permissions."""
+    why = f"{agent_name}'s hooks carry nothing about this, and Openshard reads no {agent_name} session log for it"
+    return {
+        KIND_INITIAL: (LIVE_HOOK, "UserPromptSubmit"),
+        KIND_FOLLOW_UP: (LIVE_HOOK, "UserPromptSubmit"),
+        KIND_INTERJECTION: (NOT_AVAILABLE, why),
+        KIND_INTERRUPT: (NOT_AVAILABLE, why),
+        KIND_PERMISSION: (NOT_AVAILABLE, why),
+        KIND_MANUAL_EDIT: _GIT,
+    }
+
 
 # agent -> signal -> (how, what / why not). The single source for the
 # capability matrix in docs/steering-capture.md (a test keeps them equal) and
@@ -154,6 +173,17 @@ CAPABILITIES: dict[str, dict[str, tuple[str, str]]] = {
                                      "decisions are not a person's and are left out"),
         KIND_MANUAL_EDIT: _GIT,
     },
+    AGENT_GOOSE: _hooks_only("Goose"),
+    AGENT_DEEP_AGENTS: _hooks_only("Deep Agents Code"),
+    AGENT_PI: {
+        KIND_INITIAL: (LIVE_HOOK, "input"),
+        KIND_FOLLOW_UP: (LIVE_HOOK, "input"),
+        KIND_INTERJECTION: (LIVE_HOOK, "input with streamingBehavior (sent while Pi worked)"),
+        KIND_INTERRUPT: (LIVE_HOOK, "agent_settled with aborted"),
+        KIND_PERMISSION: (NOT_AVAILABLE, "Pi asks for no permission before a tool runs"),
+        KIND_MANUAL_EDIT: _GIT,
+    },
+    AGENT_DEVIN: _hooks_only("Devin"),
 }
 
 FROM_GITHUB = "from_github"
@@ -172,6 +202,8 @@ ENVIRONMENT_ROWS: tuple[tuple[str, str], ...] = (
     (AGENT_ANTIGRAVITY, "local_ide"),
     (AGENT_GROK_BUILD, "local_terminal"), (AGENT_GROK_BUILD, "cloud_workspace"),
     (AGENT_HERMES, "local_terminal"), (AGENT_HERMES, "cloud_workspace"),
+    (AGENT_GOOSE, "local_terminal"), (AGENT_DEEP_AGENTS, "local_terminal"), (AGENT_PI, "local_terminal"),
+    (AGENT_DEVIN, "local_terminal"),
     (AGENT_GROK_BOT, "cloud_agent"),
     (AGENT_PR, "web"),
 )
@@ -221,6 +253,10 @@ _PERMISSION_COUNTS: dict[str, tuple[bool, bool, bool]] = {
     AGENT_OPENCODE: (True, True, True),
     AGENT_GROK_BUILD: (False, False, True),
     AGENT_HERMES: (True, True, True),
+    AGENT_GOOSE: (False, False, False),
+    AGENT_DEEP_AGENTS: (False, False, False),
+    AGENT_PI: (False, False, False),
+    AGENT_DEVIN: (False, False, False),
 }
 # Agents whose approval-gate hook counts (``buf["approvals"]``) are the prompts asked.
 _ASKED_FROM_APPROVALS = frozenset({AGENT_HERMES, AGENT_OPENCODE})

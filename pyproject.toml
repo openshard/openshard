@@ -13,7 +13,7 @@ authors = [
     {name = "Michael Obasa", email = "michaelobasa2@gmail.com"},
 ]
 requires-python = ">=3.11"
-keywords = ["ai coding agents", "audit trail", "ai agent audit trail", "receipts", "provenance", "merge gate", "ai agent permissions", "iam for ai agents", "ai governance", "claude code", "codex", "cursor", "opencode"]
+keywords = ["ai coding agents", "audit trail", "ai agent audit trail", "receipts", "provenance", "merge gate", "ai agent permissions", "iam for ai agents", "ai governance", "claude code", "codex", "cursor", "grok build", "goose", "opencode"]
 dependencies = [
     "click>=8.1",
     "pyyaml>=6.0",
