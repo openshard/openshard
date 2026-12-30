@@ -336,7 +336,9 @@ def _passed_verdict(receipt: ShardReceipt, truth: VerificationTruth) -> Verdict:
     binding = _commit_state(receipt, truth)
     if binding == "bound":
         counts = _count_words(truth)
-        return Verdict(VERIFIED, f"Checks passed · {counts}" if counts else "Checks passed and were confirmed beyond the agent")
+        text = f"Checks passed · {counts}" if counts else "Checks passed and were confirmed beyond the agent"
+        original = _dict(_dict(receipt.post_session_verification).get("original_tests")).get("status")
+        return Verdict(VERIFIED, text + (" · original tests not run" if original == "not_run" else ""))
     if truth.basis not in (BASIS_CI, BASIS_POST_SESSION):
         return Verdict(NEEDS_REVIEW, "Checks passed in the session · not re-run")
     if binding == "other":
