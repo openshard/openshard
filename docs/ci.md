@@ -126,7 +126,8 @@ Plan ─┬─ Lint + types                             ruff, mypy, selector sel
   release. Those run on Blacksmith (paid by the minute), because GitHub is
   often out of macOS machines: jobs wait for a long time or are cancelled.
   `main` stays on GitHub's, so its macOS slices can still be cancelled that
-  way; re-run them.
+  way; re-run them, or start Full Main Validation by hand on `main` with
+  `paid-macs` ticked, which puts only that run's macOS slices on Blacksmith.
 * **Editing a PR's title or description** does not run the tests again. The
   edit waits for a run in progress, then `scripts/ci/reuse_run.py` looks up
   the previous run on the same commit: if every job in it was green, only the
