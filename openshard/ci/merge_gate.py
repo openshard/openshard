@@ -36,7 +36,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from openshard.ci.gate_platform import ERROR_BAD_RESPONSE, PlatformError
+from openshard.ci.gate_platform import ERROR_APPROVAL, ERROR_BAD_RESPONSE, PlatformError
 
 STATUS_PASS = "pass"
 STATUS_FAIL = "fail"
@@ -381,6 +381,13 @@ def _carried_meta(carried: dict[str, Any] | None, outcome: tuple | None, answer:
     return ["merges the base branch in", f"evidence for the agent's last commit `{_short((carried or {}).get('agent_commit'))}`"]
 
 
+def _approval_link(verdict: str, answer: dict[str, Any]) -> list[str]:
+    """Where to approve, when that is what the gate stopped for."""
+    approval = answer.get("approval")
+    url = approval.get("url") if verdict == ERROR_APPROVAL and isinstance(approval, dict) else None
+    return ["", f"[Open in Openshard to approve]({url})"] if isinstance(url, str) and _URL_RE.match(url) else []
+
+
 def decide(
     sha: str,
     platform: dict[str, Any] | PlatformError,
@@ -452,6 +459,7 @@ def decide(
                           f"(queue commit `{_short(group.get('requested_sha'))}`)."]
         if answer.get("status") == "none" and isinstance(answer.get("reason"), str):
             lines += ["", f"Platform reason: {_cell(answer['reason'])}"]
+        lines += _approval_link(verdict, answer)
         if receipts:
             lines += [""] + render_proof(receipts)
         for receipt in receipts[:_MAX_RECEIPTS]:

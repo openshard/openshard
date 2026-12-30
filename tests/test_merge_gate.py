@@ -72,6 +72,13 @@ class TestDecision:
         r = decide(SHA, _verdict("failed"))
         assert (r.status, r.exit_code) == ("fail", 1) and "verification failed" in r.headline
 
+    @pytest.mark.parametrize("url,linked", [("https://app.openshard.dev/approve/o/r/7", True), ("javascript:alert(1)", False)])
+    def test_waiting_for_approval_fails_with_the_reason_and_a_safe_link(self, url, linked):
+        answer = {**_verdict("pending", reason="Needs a yes."), "waiting_on": "approval", "approval": {"url": url}}
+        r = decide(SHA, gp.PlatformError(gp.ERROR_APPROVAL, "Needs a yes.", last=answer), local_verdict="verified")
+        assert (r.status, r.verdict, r.headline) == ("fail", "approval", "Failed: Needs a yes.")
+        assert (f"[Open in Openshard to approve]({url})" in r.summary_markdown) is linked
+
     def test_pending_at_the_end_fails(self):
         assert decide(SHA, _verdict("pending")).status == "fail"
 
@@ -355,6 +362,16 @@ class TestPoll:
         out = gp.poll(lambda: next(calls), wait_seconds=wait, interval=interval, sleep=clock.sleep,
                       monotonic=lambda: clock.now)
         return out, clock
+
+    @pytest.mark.parametrize("reason,message", [("Needs\n a yes.", "Needs a yes."), (None, "This change is waiting for approval in Openshard.")])
+    def test_waiting_for_approval_stops_at_once(self, reason, message):
+        answer = {**_verdict("pending", reason=reason), "waiting_on": "approval"}
+        out, clock = self._poll([answer])
+        assert (out.kind, out.message, out.last) == (gp.ERROR_APPROVAL, message, answer) and clock.now == 0
+
+    def test_a_timeout_gives_the_platforms_reason(self):
+        out, _ = self._poll([_verdict("pending", reason="GitHub did not answer.")], wait=0)
+        assert (out.kind, out.message) == (gp.ERROR_TIMEOUT, "GitHub did not answer. Still waiting after 0 min.")
 
     def test_pending_then_final(self):
         out, clock = self._poll([_verdict("pending"), _verdict("pending"), _verdict("failed")])

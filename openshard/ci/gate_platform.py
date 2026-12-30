@@ -36,6 +36,7 @@ ERROR_FORK = "fork"
 ERROR_NO_CREDENTIALS = "no_credentials"
 ERROR_BAD_RESPONSE = "bad_response"
 ERROR_TIMEOUT = "timeout"
+ERROR_APPROVAL = "approval"  # the Platform waits for someone to approve; asking again soon changes nothing
 ERROR_REJECTED = "rejected"
 
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -191,6 +192,10 @@ def fetch_once(api: str, sha: str, creds: Credentials, http: Any) -> dict[str, A
     return validate(data, sha)
 
 
+def _one_line(text: object) -> str:
+    return " ".join(text.split())[:300] if isinstance(text, str) else ""
+
+
 def poll(
     fetch: Callable[[], dict[str, Any] | PlatformError],
     *,
@@ -204,7 +209,8 @@ def poll(
     """Fetch until the verdict is final, a permanent error, or *wait_seconds* pass.
 
     *wait_on_none* treats ``none`` like ``pending`` until the deadline, then
-    returns the ``none`` answer itself (not a timeout error). *on_wait* sees
+    returns the ``none`` answer itself (not a timeout error). An answer that
+    waits for someone's approval ends the poll at once. *on_wait* sees
     each answer the poll is about to wait on (for progress output only).
     """
     deadline = monotonic() + max(0.0, wait_seconds)
@@ -218,6 +224,10 @@ def poll(
             isinstance(result, dict) and result.get("status") == "pending")
         if not waiting:
             return result
+        reason = result.get("reason") if isinstance(result, dict) else None
+        if isinstance(result, dict) and result.get("status") == "pending" and result.get("waiting_on") == "approval":
+            return PlatformError(ERROR_APPROVAL, _one_line(reason) or "This change is waiting for approval in Openshard.",
+                                 last=result)
         remaining = deadline - monotonic()
         if remaining <= 0:
             if none:
@@ -226,6 +236,8 @@ def poll(
             if isinstance(result, PlatformError):
                 return PlatformError(ERROR_UNREACHABLE, f"{result.message} Still failing after {minutes} min.",
                                      last=last)
+            if result.get("status") == "pending" and _one_line(reason):
+                return PlatformError(ERROR_TIMEOUT, f"{_one_line(reason)} Still waiting after {minutes} min.", last=result)
             if result.get("receipts"):
                 return PlatformError(ERROR_TIMEOUT, (
                     f"Verification incomplete (partial) after {minutes} min: the Receipt's verification is "
