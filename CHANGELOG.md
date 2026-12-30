@@ -2,6 +2,88 @@
 
 All notable changes to OpenShard are documented here.
 
+## 0.6.4 - 2026-12-30
+
+<!-- release-title: Openshard v0.6.4 - The More Agents Release -->
+
+Openshard records three more agents and now does one job: recording and
+checking the work agents do. Its own agent and the commands around it are gone.
+Upgrade from 0.6.3. Receipts you already have do not change.
+
+### Removed
+
+- Openshard's own agent: `run`, `osn`, `plan`, `tui`, `explain`, `packs`,
+  `skills`, `profiles`, `repo plan`, `demo-run`, `candidates-last`,
+  `apply-last`, `apply-receipts`, `diff-last`, `resume-last` and `checkpoints`.
+- Choosing models: `models`, `roster`, `advisory` and `eval`.
+- Learning and local insights: `learn`, `insights`, `guard suggest` and
+  `stats routing`, and the MCP tools `learning_signals` and
+  `authority_snapshot`.
+- The `anthropic` and `openai` extras, and the `duckdb` dependency.
+
+Stay on 0.6.3 if you need any of these: `pip install openshard==0.6.3`.
+Receipts of old native runs still open, without their step-by-step detail. A
+`learn hook` left in an agent's settings does nothing and never stops a message.
+
+### Added
+
+- Receipts for Goose, Pi and Deep Agents Code. `openshard setup` finds them.
+  On Windows, Deep Agents Code 0.1.88 needs `colorama` installed to start.
+- Devin can be added with `openshard capture install devin`. It follows Devin's
+  documentation and has not been tried with a real Devin.
+- `openshard capture install codex --global` records Codex in every repository
+  and worktree with one approval in Codex.
+- The Grok Build terminal reports its model and tokens, and a price for smaller
+  Grok 4.7 tasks.
+- How long each Claude Code tool call took, and which sub-agent made it.
+- `openshard usage account` shows a ChatGPT account's daily token totals.
+  Nothing is sent unless you add `--send`.
+
+### Changed
+
+- Cursor is now called Grok Build, as its maker renamed it. Old Receipts keep
+  Cursor, and commands and files named `cursor` keep working.
+- `openshard verify --strict` exits 0 only when every check passed and nothing
+  holds the result back. It exits 2 when the change weakened its own tests, when
+  the original tests fail on it, or when nothing was run. Check any script that
+  relies on it.
+- With `openshard control` on, an agent is stopped when your organisation's
+  rules can't be read.
+- The merge gate stops at once and says so when a change waits for an approval.
+- Long histories: the newest Receipts, one Receipt by its id, searches and
+  sending a backlog no longer read the whole history.
+
+### Fixed
+
+- `openshard verify` could clear a result that was held back over weakened
+  tests. It no longer does, also for passes 0.6.3 already recorded.
+- A change is no longer blamed for tests other people merged into main.
+- A test run is "could not run", not failed, when pytest's add-on for async
+  tests is missing.
+- Receipts that were missing: Claude Code started in a subfolder, Codex opened
+  above its repositories, cloud threads that get a second message early, and
+  worktrees that were later deleted.
+- When one command commits in two repositories, each Receipt now gets its own
+  commit.
+- Checks that Openshard starts no longer record themselves as agent sessions.
+- Tokens for continued Codex sessions on Windows, and cloud turns that also
+  counted the next message's tokens.
+- A Receipt without usage or cost says why.
+- One Receipt the server can't accept no longer holds up the others, and
+  waiting Receipts are sent as soon as the connection is back.
+- One damaged record no longer stops `metrics` and `report`.
+- Receipts are no longer named after short replies such as "Go ahead".
+- An outdated Openshard hook no longer blocks every message.
+- The licence file is the exact Apache 2.0 text.
+
+### After you upgrade
+
+- Run `openshard setup` again to add Goose, Pi or Deep Agents Code, and in
+  repositories set up with `openshard setup --repo`.
+- If you use `openshard control`, run `openshard control install claude` again.
+- For Codex, run `openshard capture install codex --global` once and approve the
+  hooks under `/hooks`.
+
 ## 0.6.3 - 2026-12-26
 
 <!-- release-title: Openshard v0.6.3 - Truer Receipts, much faster -->

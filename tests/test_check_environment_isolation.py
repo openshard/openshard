@@ -20,6 +20,7 @@ LIVE = {
     "CLAUDE_CODE_REMOTE_SESSION_ID": "session_live",
     "OPENSHARD_TASK_ID": "task_live",
     "OPENSHARD_CAPTURE_PORT": "47811",
+    "OPENSHARD_SESSION_HOME": "/home/user",
     "OPENSHARD_CONNECTED_ENDPOINT": "https://api.openshard.dev",
     "OPENSHARD_CONNECTED_TOKEN": "proxy-injected",
     "OPENSHARD_PLATFORM_API_KEY": "osk_live",
@@ -68,3 +69,10 @@ def test_a_check_that_runs_openshard_hooks_records_nothing_into_the_live_workspa
     (result,) = ps.run_checks([check], repo, approve=True, stream=False)
     assert result.status == ps.CHECK_PASSED, result.note
     assert not (workspace / ".openshard").exists()
+
+
+def test_openshard_passes_nothing_of_the_live_session_to_its_own_suite():
+    """The suite drops exactly what a check drops, so neither list can miss a variable the other knows."""
+    from tests.conftest import _LIVE_SESSION_ENV
+
+    assert set(_LIVE_SESSION_ENV) == ps._SESSION_ENV
