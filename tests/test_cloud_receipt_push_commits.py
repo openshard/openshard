@@ -67,3 +67,26 @@ def test_push_commit_discovery(tmp_path, case):
     else:
         assert result.returncode == 0, result.stderr
         assert json.loads(result.stdout) == expected
+
+
+@pytest.mark.skipif(not SHELL_REQUIRED and (BASH is None or not shutil.which("jq")), reason="requires workflow Bash and jq")
+@pytest.mark.parametrize(("ref", "event", "change", "expected"), [
+    ("topic", "push", {}, "skipped 1"),
+    ("main", "push", {}, "recorded 0"),
+    ("topic", "workflow_dispatch", {}, "recorded 0"),
+    ("topic", "push", {"merge_commit_sha": "b" * 40}, "recorded 0"),
+    ("topic", "push", {"merged_at": None}, "recorded 0"),
+    ("topic", "push", {"base": {"ref": "release"}}, "recorded 0"),
+])
+def test_a_merge_pushed_on_another_branch_is_left_to_mains_own_run(ref, event, change, expected):
+    """A branch restarted from main saved the merge with no agent before main's run could name it."""
+    sha = "a" * 40
+    workflow = yaml.safe_load((Path(__file__).parents[1] / ".github/workflows/openshard-cloud-receipts.yml").read_text())
+    script = next(step["run"] for step in workflow["jobs"]["capture"]["steps"] if step.get("name") == "Verify and create hosted Receipts")
+    block = script[script.index("  # A branch restarted from main"):script.index("  pr_body=$(jq")]
+    command = f'set -euo pipefail\nskipped=0 outcome=skipped\nfor _ in 1; do\n{block}\n  outcome=recorded\ndone\necho "$outcome $skipped"'
+    pr = {"merged_at": "now", "merge_commit_sha": sha, "base": {"ref": "main"}, **change}
+    result = subprocess.run([str(BASH), "-c", command], text=True, capture_output=True, check=True, env={
+        **os.environ, "GITHUB_EVENT_NAME": event, "GITHUB_REF": f"refs/heads/{ref}", "GITHUB_STEP_SUMMARY": "/dev/null",
+        "sha": sha, "prs": json.dumps([pr])})
+    assert result.stdout.splitlines()[-1] == expected

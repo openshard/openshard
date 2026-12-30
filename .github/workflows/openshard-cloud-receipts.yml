@@ -305,6 +305,16 @@ jobs:
             removed=$(jq '.stats.deletions // 0' <<<"$commit")
 
             prs=$(curl -fsSL               -H "Authorization: Bearer $GH_TOKEN"               -H "Accept: application/vnd.github+json"               "https://api.github.com/repos/${GITHUB_REPOSITORY}/commits/${sha}/pulls" || echo '[]')
+            # A branch restarted from main carries the merge commit. Main's own run records it and can
+            # name its agent; a Receipt from here can't, and the first one to arrive is kept.
+            if [[ "$GITHUB_EVENT_NAME" == push && "${GITHUB_REF:-}" != refs/heads/main ]] &&
+               jq -e --arg sha "$sha" 'any(.[]; .merged_at != null and .merge_commit_sha == $sha and .base.ref == "main")' <<<"$prs" >/dev/null; then
+              echo "::notice::$sha is a merge on main, which main's own run records."
+              echo "| $sha | Skipped: recorded by main's run |" >> "$GITHUB_STEP_SUMMARY"
+              skipped=$((skipped + 1))
+              echo "::endgroup::"
+              continue
+            fi
             pr_body=$(jq -r 'map(select(.merged_at != null)) as $merged | ($merged[0].body // .[0].body // empty)' <<<"$prs")
             pr_url=$(jq -r 'map(select(.merged_at != null)) as $merged | ($merged[0].html_url // .[0].html_url // empty)' <<<"$prs")
             pr_number=$(jq -r 'map(select(.merged_at != null)) as $merged | ($merged[0].number // .[0].number // empty)' <<<"$prs")

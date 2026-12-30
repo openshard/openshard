@@ -35,6 +35,7 @@ _LIVE_SESSION_ENV = (
     "OPENSHARD_PARENT_TASK_ID",
     "OPENSHARD_CORRELATION_CONTEXT",
     "OPENSHARD_CAPTURE_PORT",
+    "OPENSHARD_SESSION_HOME",
 )
 
 def _isolate_user_home() -> tuple[str, str]:

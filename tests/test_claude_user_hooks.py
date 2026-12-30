@@ -440,11 +440,12 @@ def chat(tmp_path, monkeypatch, service):
                     "id": f"m{self.sent}", "role": "assistant", "model": "claude-opus-5-6", "content": [], "usage": usage}}) + "\n")
 
         def hook(self, event: str, **extra: object) -> str:
-            raw = _event(event, folder, session=CHAT, transcript_path=str(transcript), **extra)
+            at = Path(str(extra.pop("cwd", folder)))
+            raw = _event(event, at, session=CHAT, transcript_path=str(transcript), **extra)
             return uh.run_user_scope_hook(io.BytesIO(raw), env=env)
 
-        def runs(self, command: str) -> str:
-            return self.hook("PostToolUse", tool_name="Bash", tool_input={"command": command}, tool_response={"stdout": ""})
+        def runs(self, command: str, **extra: object) -> str:
+            return self.hook("PostToolUse", tool_name="Bash", tool_input={"command": command}, tool_response={"stdout": ""}, **extra)
 
         def receipts(self, repo: Path) -> list[dict]:
             path = repo / ".openshard" / "runs.jsonl"
@@ -514,9 +515,42 @@ def test_a_chats_later_turn_in_another_repository_is_priced_there_and_only_there
     ("cd /a; git status; cd /b; git log", []),
     ("echo 'cd /a'; git commit -m x", []),
     ("(cd /a && git cherry-pick abc)", ["/a"]),
+    ("cd /w/a; git commit -m x\ncd ../b && git commit -m y", ["/w/a", "/w/b"]),
 ])
 def test_the_folder_of_each_commit_in_one_command(command, places):
     assert list(uh._commit_parts(command)) == places
+
+
+@pytest.mark.parametrize("second", ["cd ../beta && git add new.py && git commit -q -m new.py", "git -C ../beta commit -q -m new.py"])
+def test_a_commit_in_a_second_folder_named_from_the_first_is_linked_once(chat, second):
+    """Seen live on 30 Dec: ``cd openshard; git commit ...; cd ../platform; git commit ...`` was recorded
+    twice in the first repository and never in the second, whose Receipt then had no commit."""
+    from openshard.sync.envelope import session_commit_shas
+
+    if second.startswith("git -C"):
+        second = second.replace("../beta", str(chat.beta))
+    chat.hook("SessionStart", source="startup")
+    chat.hook("UserPromptSubmit", prompt="fix both")
+    made = {repo: _commit_all(repo, "new.py") for repo in (chat.alpha, chat.beta)}
+    chat.runs(f"cd {chat.alpha}; git add new.py; git commit -q -m new.py\n{second}", cwd=str(chat.beta))
+    chat.says(1000)
+    chat.hook("Stop")
+    _finished(chat, chat.alpha, chat.beta)
+    for repo in (chat.alpha, chat.beta):
+        (row,) = chat.receipts(repo)
+        assert session_commit_shas(row) == [made[repo]]
+        assert len(row["capture"]["git_write_at"]) == 1
+
+
+def test_a_command_is_not_counted_twice_when_the_shell_stands_in_another_repository(chat):
+    chat.hook("SessionStart", source="startup")
+    chat.hook("UserPromptSubmit", prompt="look at both")
+    chat.runs(f"cd {chat.alpha} && make", cwd=str(chat.beta))
+    chat.says(10)
+    chat.hook("Stop")
+    assert chat.recorder.wait_idle(120)
+    ran = [e for repo in (chat.alpha, chat.beta) for row in chat.receipts(repo) for e in row["events"] if e["event_type"] == "tool.invoked"]
+    assert len(ran) == 1
 
 
 def test_the_home_directory_never_binds_a_session(tmp_path, scratch, monkeypatch):
