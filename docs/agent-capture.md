@@ -1350,10 +1350,10 @@ On Windows, Deep Agents Code 0.1.88 stops at start-up with "Unable to configure
 formatter" because it needs `colorama` and doesn't install it. Install it with
 `uv tool install deepagents-code --with colorama`.
 
-**Factory Droid** 1.42.0 was run for real on Linux with a stand-in model, through
-`droid exec`: files, a passing and a failing test, a killed session, and tokens.
-Not tested: its full-screen terminal, its sub-agents, a resumed session, Factory's
-own models, Windows and macOS. Droid runs no hook when a tool fails, so Openshard's
+**Factory Droid** 1.42.0 was run for real on Linux, Windows and macOS with a stand-in
+model, through `droid exec`: files, a passing and a failing test, a killed session, and tokens.
+Not tested: its full-screen terminal, its sub-agents, a resumed session and Factory's
+own models. Droid runs no hook when a tool fails, so Openshard's
 next hook reads the failure from the session's transcript. If Droid is killed
 first, that failure is not recorded. Droid's token counts are running totals for
 the session, so a session that began before the Receipt shows none.
