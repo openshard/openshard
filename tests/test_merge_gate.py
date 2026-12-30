@@ -252,6 +252,8 @@ class TestAgentMarks:
         text = ("Fix it\n\nOpenshard-Agent: Claude Code\nopenshard-tokens-input: 12\n"
                 "Claude-Session: https://claude.ai/code/session_01KeyaUufFTUHJ9CwcMbYXBV\n")
         assert agent_marks(text) == ["Openshard-Agent", "Openshard-Tokens-Input", "Claude-Session"]
+        # GitHub's own text boxes end lines with CRLF.
+        assert agent_marks(text.replace("\n", "\r\n")) == agent_marks(text)
 
     @pytest.mark.parametrize("text", ["", "Fix the agent docs", "Openshard-Agent:", "Claude-Session: nope",
                                       "mentions Openshard-Agent: inline", None])

@@ -1333,9 +1333,15 @@ on PATH. Each file is kept out of git, other hooks in it are left alone, and
 them can stop or approve anything the agent does.
 
 What was tested: the real Goose 1.64.0, Deep Agents Code 0.1.88 and Pi 1.12.0,
-on Linux, each in a session that wrote a file, ran a passing test and ran a
-failing command, against a stand-in model. Not tested: Windows, macOS, their
-desktop apps, sub-agents, and interrupted sessions.
+on Linux, Windows and macOS, against a stand-in model. Each one wrote a file,
+ran a passing and a failing test, was killed part way through a session, and
+then ran another session. Goose and Deep Agents Code also used a sub-agent; Pi
+has none built in. A Goose sub-agent gets a Receipt of its own. Not tested: a
+real paid model and their desktop apps. The tests are in `evals/real_agents/`.
+
+On Windows, Deep Agents Code 0.1.88 stops at start-up with "Unable to configure
+formatter" because it needs `colorama` and doesn't install it. Install it with
+`uv tool install deepagents-code --with colorama`.
 
 **Devin is not tested.** `openshard capture install devin` follows Devin's
 hooks documentation, and `openshard setup` never does it for you. Devin also runs

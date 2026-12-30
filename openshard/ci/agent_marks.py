@@ -39,7 +39,7 @@ _KEY_RE = re.compile(
     re.IGNORECASE | re.MULTILINE,
 )
 _CLAUDE_SESSION_RE = re.compile(
-    r"^Claude-Session:[ \t]*https://claude\.ai/code/session_[A-Za-z0-9]{8,128}[ \t]*$",
+    r"^Claude-Session:[ \t]*https://claude\.ai/code/session_[A-Za-z0-9]{8,128}[ \t]*\r?$",
     re.IGNORECASE | re.MULTILINE,
 )
 _CANONICAL = {k.lower(): k for k in _METADATA_KEYS}

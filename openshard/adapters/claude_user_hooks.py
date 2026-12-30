@@ -391,15 +391,16 @@ def _arg(match: re.Match[str]) -> str:
 
 def _moves(command: str) -> list[tuple[str, str]]:
     """``(folder, what ran there)`` for each ``cd`` in *command*, in order, up to the next ``cd``.
-    A relative folder is read from the ``cd`` before it, as the shell read it."""
+    A relative folder is read from the ``cd`` before it, as the shell read it. ``/c/work`` is not
+    relative: Git Bash on Windows writes full paths so, though Windows gives them no drive."""
     found = [(m, next(g for g in m.groups()[1:] if g)) for m in _ANY_CD_RE.finditer(command)]
     out: list[tuple[str, str]] = []
     here = ""
     for i, (match, place) in enumerate(found):
         end = found[i + 1][0].start("cd") if i + 1 < len(found) else len(command)
         part = command[match.start("cd"):end].strip(" \t\n;&|(")
-        if here and not Path(place).is_absolute() and place[:1] not in ("~", "$", "-"):
-            place = os.path.normpath(os.path.join(here, place))
+        if here and not Path(place).is_absolute() and place[:1] not in ("~", "$", "-", "/"):
+            place = Path(os.path.normpath(os.path.join(here, place))).as_posix()
             part = f'cd "{place}"{command[match.end():end]}'.strip(" \t\n;&|(")
         here = place
         out.append((place, part))
@@ -417,6 +418,8 @@ def _commit_parts(command: str) -> dict[str, str]:
 
 def _work_places(data: Mapping[str, object]) -> list[Path]:
     """Where this event did work, from the event's own evidence. Never raises."""
+    from openshard.adapters.claude_capture_routing import native_path
+
     places: list[str] = []
     raw_cwd = data.get("cwd")
     cwd = raw_cwd.strip() if isinstance(raw_cwd, str) else ""
@@ -444,7 +447,7 @@ def _work_places(data: Mapping[str, object]) -> list[Path]:
     out: list[Path] = []
     for raw in places:
         try:
-            path = Path(raw).expanduser()
+            path = Path(native_path(raw)).expanduser()
             if not path.is_absolute():
                 if not cwd:
                     continue

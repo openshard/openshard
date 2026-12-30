@@ -208,13 +208,14 @@ on the head as before. Merge queues are unaffected.
 
 In a merge queue (`merge_group`) GitHub tests a temporary commit that
 combines the pull request with the queue ahead of it. The Platform reads the
-pull request head from the queue ref in the signed OIDC token and answers
-for that head; the answer names both (`merge_group`: the requested queue
-commit, the pull request number and its head), and the summary says
-"Merge queue: PR #N head <sha>". The gate accepts that answer only when it
-names exactly the queue commit it asked about. When the queue ref names no
-pull request head, the answer is `none` with a `reason`, shown in the
-summary. Add `merge_group:` to `on:` so the required check reports in the
+pull request number from the queue ref in the signed OIDC token, asks GitHub
+for that pull request's latest commit and answers for it; the answer names
+both (`merge_group`: the requested queue commit, the pull request number and
+its head), and the summary says "Merge queue: PR #N head <sha>". The gate
+accepts that answer only when it names exactly the queue commit it asked
+about. The repository has to be connected to the Openshard GitHub App. This
+has not been tried in a real merge queue yet. When the queue ref names no
+pull request, the answer is `none` with a `reason`, shown in the summary. Add `merge_group:` to `on:` so the required check reports in the
 queue at all (without it the queue waits for a check that never runs).
 Agent marks are read from the queue's base to the queue commit, which
 includes the pull request's commits.

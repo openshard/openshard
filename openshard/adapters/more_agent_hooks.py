@@ -27,7 +27,9 @@ and nothing here ever answers an agent with a decision.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping
+from pathlib import PureWindowsPath
 from typing import Any
 
 from openshard.adapters.capture_agents import AGENT_DEEP_AGENTS, AGENT_DEVIN, AGENT_GOOSE, AGENT_PI
@@ -59,6 +61,8 @@ EVENT_MAP: dict[str, str] = {
     "Stop": EVENT_STOP,
     "SessionEnd": EVENT_SESSION_END,
 }
+# Goose runs a sub-agent as a session of its own and puts this line above its task.
+_GOOSE_SUBAGENT_RE = re.compile(r"\ASubagent ID: \S+\s+")
 PI_USAGE_EVENT = "Usage"
 PI_INTERRUPT_EVENT = "Interrupt"
 
@@ -119,9 +123,11 @@ def extract_goose_payload(data: Mapping[str, Any], *, event_override: str | None
     name = _event(data, "event", event_override)
     if name not in EVENT_MAP:
         return None
-    payload = _base(data, AGENT_GOOSE, name, data.get("working_dir"))
+    # SessionEnd names no folder; the command that received it filled in ``cwd``.
+    payload = _base(data, AGENT_GOOSE, name, data.get("working_dir") or data.get("cwd"))
     if name == "UserPromptSubmit":
-        payload.prompt = _str_or_none(data.get("message"))
+        prompt = _str_or_none(data.get("message"))
+        payload.prompt = _GOOSE_SUBAGENT_RE.sub("", prompt, count=1) if prompt else prompt
     elif name in ("PostToolUse", "PostToolUseFailure"):
         output = _mapping(data.get("tool_output"))
         _tool(payload, data, succeeded=name == "PostToolUse" and output.get("isError") is False,
@@ -143,6 +149,13 @@ def extract_deep_agents_payload(data: Mapping[str, Any], *, event_override: str 
         response = _mapping(data.get("tool_response"))
         _tool(payload, data, succeeded=name == "PostToolUse" and response.get("status") == "success",
               exit_code=_mapping(response.get("artifact")).get("exit_code"))
+        # Its file tools refuse "C:/..." on Windows, so a path there comes without its drive.
+        drive = PureWindowsPath(payload.cwd or "").drive
+        if drive:
+            payload.file_path, payload.read_path = (
+                drive + p if p and p.startswith("/") and not p.startswith("//") else p
+                for p in (payload.file_path, payload.read_path)
+            )
     return payload
 
 

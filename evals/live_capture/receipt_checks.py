@@ -38,7 +38,8 @@ def read_turn(events: list[dict[str, Any]], prompt: str, model: str, previous: T
     turn = Turn(prompt, model, number=previous.number + 1 if previous else 1)
     tests: set[str] = set()
     for event in events:
-        content = (event.get("message") or {}).get("content")
+        message = event.get("message")  # plain text on a refused permission
+        content = message.get("content") if isinstance(message, dict) else None
         for block in content if isinstance(content, list) else []:
             if block.get("type") == "tool_use" and "pytest" in str((block.get("input") or {}).get("command", "")):
                 tests.add(block["id"])

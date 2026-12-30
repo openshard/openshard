@@ -40,6 +40,12 @@ _LEADING_CD = re.compile(r"""^\s*cd\s+(?P<q>["']?)(?P<path>[^"'&;|
 _MSYS_DRIVE = re.compile(r"^/([A-Za-z])/(.*)$")
 
 
+def native_path(raw: str) -> str:
+    """*raw* as this system spells it: on Windows, Git Bash's ``/c/work`` is ``C:/work``."""
+    drive = _MSYS_DRIVE.match(raw) if os.name == "nt" else None
+    return f"{drive.group(1).upper()}:/{drive.group(2)}" if drive is not None else raw
+
+
 def command_directory_hint(command: object, cwd: str | None) -> str | None:
     """The directory a ``cd <dir> && ...`` command acts in, as a usable path, else None. Never raises."""
     if not isinstance(command, str):
@@ -52,11 +58,8 @@ def command_directory_hint(command: object, cwd: str | None) -> str | None:
         return None
     if raw == "~" or raw.startswith("~/"):
         raw = str(Path.home()) + raw[1:]
-    drive = _MSYS_DRIVE.match(raw)
-    if drive is not None and os.name == "nt":
-        raw = f"{drive.group(1).upper()}:/{drive.group(2)}"
     try:
-        path = Path(raw)
+        path = Path(native_path(raw))
         if not path.is_absolute():
             if not cwd:
                 return None

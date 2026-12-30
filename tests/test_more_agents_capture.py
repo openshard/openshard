@@ -25,6 +25,7 @@ from openshard.adapters import agent_setup, session_usage
 from openshard.adapters import claude_capture_client as client
 from openshard.adapters import more_agent_hooks_install as install
 from openshard.adapters.claude_hooks import _transcript_cost, handle_hook
+from openshard.adapters.more_agent_hooks import extract_deep_agents_payload
 from openshard.cli.main import cli
 from openshard.history.shard import derive_shard_identity
 from openshard.sync.envelope import build_envelope
@@ -143,6 +144,17 @@ def test_a_check_is_the_agents_word_and_only_with_an_exit_code(agent, outcome, r
     verification = json.dumps(record.get("verification") or record.get("capture"))
     assert ("passed" in json.dumps(checks)) is (outcome == "passed"), checks
     assert "independent" not in verification.lower() or "agent" in verification.lower()
+
+
+def test_goose_session_that_ends_is_recorded_as_ended(repo):
+    capture = _drive("goose", repo, _goose(repo))["capture"]
+    assert (capture["status"], capture["session_end_observed"]) == ("ended", True)
+
+
+def test_goose_sub_agent_is_named_by_its_task(repo):
+    documents = _goose(repo)
+    documents[1]["message"] = "Subagent ID: 20261230_3\n\nadd a sorting function"
+    assert _drive("goose", repo, documents)["task"].startswith("add a sorting function")
 
 
 def test_goose_says_a_check_failed(repo):
@@ -283,6 +295,19 @@ def test_install_is_repeatable_ignored_by_git_and_fully_undone(agent, repo):
     assert agent_setup.uninstall_agent(agent, repo_root=repo).status == "removed"
     assert sorted(p for p in repo.rglob("*") if ".git" not in p.parts and p.is_file()) == [p for p in before if p.is_file()]
     assert agent_setup.uninstall_agent(agent, repo_root=repo).status == "not_installed"
+
+
+@pytest.mark.parametrize(("cwd", "said", "kept"), [
+    ("C:\\work\\repo", "/work/repo/a.py", "C:/work/repo/a.py"),
+    ("C:\\work\\repo", "a.py", "a.py"),
+    ("/work/repo", "/work/repo/a.py", "/work/repo/a.py"),
+])
+@pytest.mark.parametrize("tool", ["Write", "Read"])
+def test_deep_agents_code_paths_on_windows_get_their_drive_back(tool, cwd, said, kept):
+    payload = extract_deep_agents_payload({
+        "hook_event_name": "PostToolUse", "session_id": "s1", "cwd": cwd, "tool_name": tool,
+        "tool_input": {"file_path": said}, "tool_response": {"status": "success"}})
+    assert (payload.file_path or payload.read_path) == kept
 
 
 @pytest.mark.parametrize("agent", ["deep_agents", "devin"])
