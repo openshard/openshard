@@ -18,7 +18,7 @@ With per-turn Receipts two facts must still hold across those checkouts:
   other checkouts' Receipts had already counted. The router stamps the
   current turn's prompt time (``SINCE_ATTR``) on the work it routes; a turn
   Receipt's usage window starts at the first one it received
-  (``usage_since``), never earlier than the buffer's own start. A sealed turn's
+  (``usage_since``), never earlier than the turn's own first reply. A sealed turn's
   window ends with its ``Stop`` (``usage_until``), however late it is folded.
 
 The session's Task is kept beside the capture service's state
@@ -37,6 +37,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from openshard.adapters import claude_turn_window
 from openshard.history.task_identity import is_task_id, new_task_id
 
 ATTR = "session_task_shared"  # set by the router on every payload it routes
@@ -58,8 +59,11 @@ def note(buf: dict, attrs: Any) -> None:
 
 
 def usage_since(buf: dict) -> Any:
-    """Where *buf*'s transcript usage starts: its own start, or later for a turn Receipt the router dated."""
-    started = buf.get("started_at")
+    """Where *buf*'s transcript usage starts: its own start, or later for a turn Receipt the router dated.
+
+    Earlier only when the turn's first reply came before its Receipt opened (``claude_turn_window``).
+    """
+    started = claude_turn_window.opens_at(buf) or buf.get("started_at")
     since = buf.get(SINCE_ATTR)
     turn = buf.get("receipt_scope") == "turn"
     if turn and isinstance(since, str) and isinstance(started, str) and since > started:
