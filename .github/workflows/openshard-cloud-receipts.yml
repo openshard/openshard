@@ -203,7 +203,7 @@ jobs:
           # Accept only this commit's explicit immutable-Receipt conflict;
           # never overwrite it or turn a failed check into a passed Receipt.
           deliver_receipt() {
-            local response_file http_status response expected_id
+            local response_file http_status response expected_id reason
             delivery_outcome=acknowledged
             [[ "${GITHUB_REPOSITORY_ID:-}" =~ ^[0-9]+$ ]] || return 1
             expected_id="rcpt_$(printf 'github-cloud:\0%s\0%s' "$GITHUB_REPOSITORY_ID" "$sha" | sha256sum | cut -c1-32)"
@@ -263,7 +263,23 @@ jobs:
               echo "::warning::Receipt $expected_id for $sha is already recorded; its original evidence is retained. This recheck was not appended."
               return 0
             fi
-            echo "::error::Receipt delivery rejected for $sha (HTTP $http_status)."
+            # One field the Platform does not know yet makes it refuse the whole Receipt.
+            # Resend without that field only when it is empty, so no recorded value is dropped.
+            if [[ "$http_status" == 400 || "$http_status" == 422 ]]; then
+              local slim
+              slim=$(jq -c --argjson answer "$response" '
+                [$answer.error | .. | objects | select(.path? == "") | .message | strings
+                  | select(startswith("Unrecognized key")) | scan("\"([^\"]+)\"")[]] as $unknown
+                | with_entries(select(.value != null or (.key | IN($unknown[]) | not)))' <<<"$payload" 2>/dev/null) || slim=""
+              if [[ -n "$slim" && "$slim" != "$(jq -c . <<<"$payload")" ]]; then
+                echo "::notice::The Platform does not know an empty field yet; resending $sha without it."
+                payload="$slim"
+                deliver_receipt
+                return $?
+              fi
+            fi
+            reason=$(jq -r '.error | tojson | .[0:500]' <<<"$response" 2>/dev/null) || reason="no readable reason"
+            echo "::error::Receipt delivery rejected for $sha (HTTP $http_status): ${reason:-no reason given}"
             return 1
           }
 

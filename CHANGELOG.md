@@ -28,6 +28,12 @@ All notable changes to Openshard are documented here.
   the branch you left as deleted.
 - The merge gate treats Claude's usual co-author line as a sign of an agent, so
   a pull request with only that line needs a Receipt too.
+- A Claude Code turn that a woken cloud session carries on now counts the
+  agent's first reply. Before, its cost read too low or was missing.
+- A turn that commits on two branches now lists both commits on its Receipt.
+- A cloud turn whose first command in a repository is a commit now records that
+  commit.
+- The Receipt of a Goose session now names the sub-agents it started.
 
 ## 0.6.4 - 2026-12-30
 

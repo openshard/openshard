@@ -19,19 +19,23 @@ from openshard.adapters.claude_hooks import (
     EVENT_INTERRUPT,
     EVENT_STOP,
     EVENT_USER_PROMPT_SUBMIT,
+    _now,
 )
 
 Key = tuple[str, str]  # repository root, session queue key
 _IDLE_WAIT = 0.5
 
 
-def opens_turn(agent: str, event: str) -> bool:
+def opens_turn(agent: str, event: str, at: str | None = None) -> bool:
     """Whether the working tree must be read now, while the agent waits, as what the next turn starts from.
 
     Codex waits for its prompt hook. Read later, by the worker, a file the turn already wrote would look as if it
     had been there before.
+
+    So is a prompt given to a repository after the fact (*at* in the past), when the turn's first finished
+    command there arrives: that command may have committed, and the turn starts from the commit before it.
     """
-    return agent == AGENT_CODEX and event == EVENT_USER_PROMPT_SUBMIT
+    return event == EVENT_USER_PROMPT_SUBMIT and (agent == AGENT_CODEX or (at is not None and at < _now()))
 
 
 class HeldStops:

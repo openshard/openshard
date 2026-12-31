@@ -207,6 +207,7 @@ from openshard.adapters.claude_git_outcome import (  # noqa: F401  (re-exported 
     _MAX_SESSION_COMMITS,
     FILES_GIT_UNAVAILABLE,
     _commit_range,
+    _created_commits,
     _files_attr_text,
     _files_count_text,
     _merge_git_outcome,
@@ -2968,7 +2969,8 @@ def _session_git_outcome(buf: dict, repo_root: Path, previous: dict | None = Non
     """``git_observed`` end state of the session, or None when git cannot say. Never raises.
 
     A commit counts as created by this session only when all of these hold:
-    it is reachable from the end HEAD but not from the start HEAD; this
+    it is reachable from the end HEAD but not from the start HEAD, or is on
+    another local branch the agent committed to before it switched; this
     checkout's HEAD reflog records it being *created* (commit / amend /
     merge commit / cherry-pick / revert / ``am`` / non-fast-forward merge
     or pull -- never a fast-forward, never a rebase pick, which may rewrite
@@ -2995,24 +2997,12 @@ def _session_git_outcome(buf: dict, repo_root: Path, previous: dict | None = Non
         if commit_range is not None and started is not None and last is not None and reflog is not None:
             lo, hi = int(started.timestamp()), int(last.timestamp()) + _SESSION_COMMIT_GRACE_SECONDS
             writes = [int(t.timestamp()) for t in (_parse_utc(s) for s in (buf.get("git_write_at") or [])) if t]
-            log = run_git(repo_root, [
-                "log", "--topo-order", f"--max-count={_MAX_SESSION_COMMITS + 1}", "--format=%H %ct", commit_range,
-            ])
-            if log is not None:
-                commits: list[str] = []
-                rows = [r.split() for r in log.splitlines() if r.strip()]
-                for row in rows[:_MAX_SESSION_COMMITS]:
-                    sha = _sha_or_none(row[0]) if row else None
-                    if not sha or len(row) < 2 or not row[1].isdigit() or not lo <= int(row[1]) <= hi:
-                        continue
-                    created_at = reflog.get(sha)
-                    if created_at is None or not lo <= created_at <= hi:
-                        continue
-                    if not any(t - _GIT_WRITE_CORROBORATION_SECONDS <= created_at <= t + 5 for t in writes):
-                        continue
-                    commits.append(sha)
+            window = {sha: at for sha, at in reflog.items() if lo <= at <= hi
+                      and any(t - _GIT_WRITE_CORROBORATION_SECONDS <= at <= t + 5 for t in writes)}
+            created = _created_commits(repo_root, commit_range, window, (lo, hi))
+            if created is not None:
+                commits, outcome["truncated"] = created
                 outcome["commits"] = commits
-                outcome["truncated"] = len(rows) > _MAX_SESSION_COMMITS
                 result = _own_result_commit(repo_root, commits, end)
                 if result is not None:
                     outcome["result"] = result
@@ -3744,9 +3734,9 @@ def _apply(payload: ReducedHookPayload, buf: dict, repo_root: Path, *, now: str)
                 note_answer_read(buf, payload.file_target, repo_root)
             return f"tool {tool} counted (path only, no Event)", False, False
         metadata: dict[str, Any] = {"hook": event, "tool": tool}
-        for attr_key in _TOOL_ATTR_KEYS:  # agent-reported facts about this call, when supplied
-            if attr_key in payload.attrs:
-                metadata[attr_key] = payload.attrs[attr_key]
+        # agent-reported facts about this call, when supplied
+        metadata.update({key: payload.attrs[key] for key in _TOOL_ATTR_KEYS if key in payload.attrs})
+        task_edges.note_delegated_session(buf, payload.attrs)
         target: str | None = None
         action = f"tool {tool}"
         status = "failed" if failed else "unknown"

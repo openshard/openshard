@@ -109,6 +109,48 @@ def _commit_range(buf: dict, repo_root: Path, end: str) -> str | None:
     return end if _empty_start(buf, repo_root) else None
 
 
+def _created_commits(
+    repo_root: Path, commit_range: str, created: dict[str, int], window: tuple[int, int],
+) -> tuple[list[str], bool] | None:
+    """``(commits, truncated)``: which of the session's *created* commits are still part of its work.
+
+    *created* is what the reflog says this session made (``{sha: time}``). First those in
+    *commit_range* (up to the end HEAD), newest first; then those the agent left on another
+    local branch before it switched. One on no branch was amended or thrown away and is not
+    counted. *window* bounds the committer time. None when git cannot be read. Never raises.
+    """
+    log = run_git(repo_root, [
+        "log", "--topo-order", f"--max-count={_MAX_SESSION_COMMITS + 1}", "--format=%H %ct", commit_range,
+    ])
+    if log is None:
+        return None
+    rows = [r.split() for r in log.splitlines() if r.strip()]
+    truncated = len(rows) > _MAX_SESSION_COMMITS
+    commits = [sha for sha in _in_window(rows[:_MAX_SESSION_COMMITS], window) if sha in created]
+    reachable = {row[0].lower() for row in rows}
+    start = commit_range.partition("..")[0] if ".." in commit_range else None
+    left = [sha for sha in created if sha not in reachable and not (start and _is_ancestor(repo_root, sha, start))]
+    if truncated or not left:
+        return commits, truncated  # with a cut list, a commit not in it may simply be older on this branch
+    shown = run_git(repo_root, ["log", "--no-walk=unsorted", "--format=%H %ct", *left[:_MAX_SESSION_COMMITS]])
+    for sha in _in_window([r.split() for r in (shown or "").splitlines()], window):
+        on = run_git(repo_root, ["for-each-ref", "--count=1", "--format=%(refname)", f"--contains={sha}", "refs/heads"])
+        if on and on.strip():
+            commits.append(sha)
+    return commits[:_MAX_SESSION_COMMITS], len(commits) > _MAX_SESSION_COMMITS
+
+
+def _is_ancestor(repo_root: Path, sha: str, of: str) -> bool:
+    """Whether *sha* is *of* or before it: made in the same second the session began, not by it."""
+    return run_git(repo_root, ["merge-base", "--is-ancestor", sha, of]) is not None
+
+
+def _in_window(rows: list[list[str]], window: tuple[int, int]) -> list[str]:
+    """The shas of ``sha committer-time`` *rows* whose time is inside *window*."""
+    return [sha for row in rows if len(row) == 2 and row[1].isdigit() and window[0] <= int(row[1]) <= window[1]
+            and (sha := _sha_or_none(row[0]))]
+
+
 def _files_base_after_switch(
     repo_root: Path, start: str | None, start_branch: str | None, window: tuple[int, int] | None,
     current: str | None,

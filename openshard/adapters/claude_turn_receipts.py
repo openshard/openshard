@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import Any
 
 from openshard.adapters import claude_cross_checkout as cross_checkout
+from openshard.adapters import claude_turn_window
 from openshard.adapters.capture_agents import AGENT_CLAUDE_CODE, AGENT_CODEX
 from openshard.history.capture_completeness import REASON_SESSION_END_NOT_OBSERVED, make_reason
 from openshard.history.task_identity import stored_task_id
@@ -248,6 +249,7 @@ def inherit(buf: dict, persisted: Mapping[str, Any], *, same_receipt: bool, repo
                 buf[key] = capture[key]
         return
     buf["turn_index"] = index + 1
+    claude_turn_window.set_floor(buf, capture, cross_checkout.end_of_second)
     if _opened_by(buf) == _SESSION_END:
         # The SessionEnd that ends the chat after its last sealed turn: this segment
         # holds no work and is dropped at once; never stream its opening event to
