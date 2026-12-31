@@ -655,7 +655,7 @@ class CaptureRecorder:
         if reduced.agent != AGENT_CLAUDE_CODE:
             self._routing.remember(key, root)
         opens_session = self._opens_session(root, key, payload.event)
-        if opens_session or opens_turn(reduced.agent, payload.event):
+        if opens_session or opens_turn(reduced.agent, payload.event, at):
             # v0.4.4: anchor change attribution at the moment the session was
             # observed, not at replay time (the worker may lag behind the
             # agent's first edits). SessionStart is a command hook for every

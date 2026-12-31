@@ -26,6 +26,12 @@ All notable changes to Openshard are documented here.
   also hid the number of lines changed.
 - Switching to another branch during a session no longer reports the tests on
   the branch you left as deleted.
+- A Claude Code turn that a woken cloud session carries on now counts the
+  agent's first reply. Before, its cost read too low or was missing.
+- A turn that commits on two branches now lists both commits on its Receipt.
+- A cloud turn whose first command in a repository is a commit now records that
+  commit.
+- The Receipt of a Goose session now names the sub-agents it started.
 
 ## 0.6.4 - 2026-12-30
 

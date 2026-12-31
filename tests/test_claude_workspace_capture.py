@@ -621,3 +621,32 @@ def test_a_compaction_inside_a_turn_still_closes_every_checkout_it_touched(works
     receipts = _receipts(core) + _receipts(platform)
     assert [r["task"] for r in receipts] == ["Change both repositories"] * 2
     assert sorted(r.get("prompt_tokens") or 0 for r in receipts) == [0, 300]
+
+
+def test_a_turn_whose_first_command_in_a_repository_commits_records_that_commit(workspace):
+    """The repository hears of the turn only when that command has finished: it starts from the commit before it."""
+    repo = (workspace / "core").resolve()
+    service = _Service({**os.environ})
+    try:
+        ws.install_workspace(workspace, port=service.port)
+        claude = _Claude(workspace)
+        claude.send("SessionStart", source="startup")
+        claude.send("UserPromptSubmit", prompt="add a")
+        _edit(claude, repo / "a.py", "A = 1\n")
+        claude.send("Stop")
+        assert _wait_for(lambda: _sealed(repo, 1))
+        before = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, check=True, capture_output=True, text=True)
+        next_second()
+        claude.send("UserPromptSubmit", prompt="commit it")
+        next_second()  # the agent needs a moment to answer
+        next_second()
+        sha = _commit(repo, "b.py")
+        claude.send("PostToolUse", cwd=repo, tool_name="Bash", tool_input={"command": "git commit -m b"},
+                    tool_response={"stdout": "", "stderr": ""})
+        claude.send("Stop")
+        assert _wait_for(lambda: len(_receipts(repo)) == 2 and _sealed(repo, 2))
+    finally:
+        service.stop()
+    second = _receipts(repo)[1]
+    assert second["git_head_commit_hash"] == before.stdout.strip()
+    assert second["session_commits"]["shas"] == [sha]

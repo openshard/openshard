@@ -215,3 +215,49 @@ class TestUnknownFileListWording:
     def test_known_file_list_keeps_the_usual_row(self, repo):
         entry = TestFinalBranch()._switched(repo)
         assert changed_display(build_shard_receipt(entry)).startswith("1 file")
+
+
+def _commit_on_new_branch(repo: Path, branch: str) -> str:
+    _bash(repo, f"git switch -c {branch}", "switch", "-q", "-c", branch)
+    _write(repo, f"{branch}.py", f"b = '{branch}'\n")
+    _commit(repo)
+    return _git(repo, "rev-parse", "HEAD")
+
+
+def test_a_commit_left_on_another_branch_is_the_sessions_too(repo):
+    start = _git(repo, "rev-parse", "HEAD")
+    _run(repo, "SessionStart", source="startup")
+    _run(repo, "UserPromptSubmit", prompt="two branches")
+    first = _commit_on_new_branch(repo, "one")
+    _bash(repo, "git switch -", "switch", "-q", "--detach", start)
+    second = _commit_on_new_branch(repo, "two")
+    entry = _finish(repo)
+    assert entry["session_commits"]["shas"] == [second, first]
+    # What the checks ran on is still the final branch's commit alone.
+    assert receipt_payload(entry, 0)["commit"] == second
+    assert receipt_payload(entry, 0)["session_commits"] == [second, first]
+
+
+def test_ending_back_on_the_start_branch_keeps_the_commit_but_names_no_result(repo):
+    branch = _git(repo, "rev-parse", "--abbrev-ref", "HEAD")
+    _run(repo, "SessionStart", source="startup")
+    _run(repo, "UserPromptSubmit", prompt="one branch")
+    first = _commit_on_new_branch(repo, "one")
+    _bash(repo, f"git switch {branch}", "switch", "-q", branch)
+    entry = _finish(repo)
+    assert entry["session_commits"]["shas"] == [first]
+    assert not receipt_payload(entry, 0).get("commit")
+
+
+def test_an_amended_or_abandoned_commit_is_not_counted(repo):
+    branch = _git(repo, "rev-parse", "--abbrev-ref", "HEAD")
+    _run(repo, "SessionStart", source="startup")
+    _run(repo, "UserPromptSubmit", prompt="throw some away")
+    _commit_on_new_branch(repo, "one")
+    _bash(repo, "git commit --amend -m better", "commit", "-q", "--amend", "-m", "better")
+    amended = _git(repo, "rev-parse", "HEAD")
+    _bash(repo, f"git switch {branch}", "switch", "-q", branch)
+    _commit_on_new_branch(repo, "gone")
+    _bash(repo, f"git switch {branch}", "switch", "-q", branch)
+    _bash(repo, "git branch -D gone", "branch", "-q", "-D", "gone")
+    assert _finish(repo)["session_commits"]["shas"] == [amended]
