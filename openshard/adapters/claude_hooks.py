@@ -3744,9 +3744,9 @@ def _apply(payload: ReducedHookPayload, buf: dict, repo_root: Path, *, now: str)
                 note_answer_read(buf, payload.file_target, repo_root)
             return f"tool {tool} counted (path only, no Event)", False, False
         metadata: dict[str, Any] = {"hook": event, "tool": tool}
-        for attr_key in _TOOL_ATTR_KEYS:  # agent-reported facts about this call, when supplied
-            if attr_key in payload.attrs:
-                metadata[attr_key] = payload.attrs[attr_key]
+        # agent-reported facts about this call, when supplied
+        metadata.update({key: payload.attrs[key] for key in _TOOL_ATTR_KEYS if key in payload.attrs})
+        task_edges.note_delegated_session(buf, payload.attrs)
         target: str | None = None
         action = f"tool {tool}"
         status = "failed" if failed else "unknown"

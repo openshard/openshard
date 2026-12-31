@@ -1348,7 +1348,8 @@ What was tested: the real Goose 1.64.0, Deep Agents Code 0.1.88 and Pi 1.12.0,
 on Linux, Windows and macOS, against a stand-in model. Each one wrote a file,
 ran a passing and a failing test, was killed part way through a session, and
 then ran another session. Goose and Deep Agents Code also used a sub-agent; Pi
-has none built in. A Goose sub-agent gets a Receipt of its own. Not tested: a
+has none built in. A Goose sub-agent gets a Receipt of its own, and the Receipt
+of the session that started it names that session. Not tested: a
 real paid model and their desktop apps. The tests are in `evals/real_agents/`.
 
 On Windows, Deep Agents Code 0.1.88 stops at start-up with "Unable to configure
