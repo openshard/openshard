@@ -345,7 +345,9 @@ def _passed_verdict(receipt: ShardReceipt, truth: VerificationTruth) -> Verdict:
         return Verdict(NEEDS_REVIEW, "Checks passed on a different commit")
     if _dict(receipt.recorded_evidence).get("commit"):
         return Verdict(NEEDS_REVIEW, "Checks passed on a re-run · not tied to the commit")
-    return Verdict(NEEDS_REVIEW, "Checks passed on a re-run · not committed yet")
+    if truth.artifact_sha:  # committed after the session ended, so nothing here ties that commit to it
+        return Verdict(NEEDS_REVIEW, f"Checks passed on commit {truth.artifact_sha[:7]} · not tied to this session")
+    return Verdict(NEEDS_REVIEW, "Checks passed on a re-run · no commit recorded")
 
 
 # ---------------------------------------------------------------------------
@@ -442,7 +444,7 @@ def _work(card: _Card, receipt: ShardReceipt) -> None:
         card.row("PR", f"#{url.rstrip('/').rsplit('/', 1)[-1]}")
         card.add((_fit(url.removeprefix("https://"), card.width).rjust(card.width), ""))
     else:
-        card.row("PR", "Not opened", "muted", sub=f"Commit {commit[:7]}" if isinstance(commit, str) and commit else "no commit yet")
+        card.row("PR", "Not opened", "muted", sub=f"Commit {commit[:7]}" if isinstance(commit, str) and commit else "no commit recorded")
 
 
 def _checked_by(receipt: ShardReceipt) -> tuple[str, str]:

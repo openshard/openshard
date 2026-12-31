@@ -65,7 +65,9 @@ class TestVerdict:
         # A pass is about one commit: another commit, or none yet, is not this work verified.
         (_receipt(post=_rerun("passed", OTHER)), rc.NEEDS_REVIEW, "Checks passed on a different commit"),
         (_receipt(post=_rerun("passed", None)), rc.NEEDS_REVIEW, "Checks passed on a re-run · not tied to the commit"),
-        (_receipt(post=_rerun("passed", None), commit=None), rc.NEEDS_REVIEW, "Checks passed on a re-run · not committed yet"),
+        (_receipt(post=_rerun("passed", None), commit=None), rc.NEEDS_REVIEW, "Checks passed on a re-run · no commit recorded"),
+        # The commit came after the session: say which one was checked, never that there is none.
+        (_receipt(post=_rerun("passed"), commit=None), rc.NEEDS_REVIEW, f"Checks passed on commit {COMMIT[:7]} · not tied to this session"),
         (_receipt(post=_rerun("passed"), capture_completeness={"status": "incomplete", "reasons": []}), rc.NEEDS_REVIEW,
          "Checks verified · some session evidence was not captured"),
         (_receipt(post=_rerun("passed"), integrity_status="mismatch"), rc.FAILED, "A record does not match its checksum"),
@@ -75,6 +77,11 @@ class TestVerdict:
     ])
     def test_label_and_reason(self, receipt, label, reason):
         assert rc.verdict_of(receipt) == rc.Verdict(label, reason)
+
+    def test_a_receipt_without_a_commit_never_says_the_work_is_not_committed(self):
+        text = _text(_receipt(post=_rerun("passed"), commit=None))
+        assert "no commit recorded" in text
+        assert "no commit yet" not in text and "not committed" not in text
 
     def test_the_verdict_is_the_last_thing_said_about_the_work(self):
         text = _text(_receipt(post=_rerun("passed")))
