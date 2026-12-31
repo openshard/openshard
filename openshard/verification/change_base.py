@@ -5,7 +5,9 @@ then moves to a newer main (a pull, or a fresh branch), that comparison also
 holds everything other people merged in between, and their edited tests would
 be blamed on this change. The comparison then starts where the work left main,
 or, when main was merged into work the session was continuing, from that earlier
-work joined with main.
+work joined with main. A session that switched from one branch to another one
+has the same problem with the work on the branch it left, so there too the
+comparison starts where the new branch left main.
 
 It moves only that far. Every commit not yet on the remote's main branch stays
 in the comparison, whoever made it: a rebased commit is not in the session's
@@ -37,6 +39,27 @@ def _joined(root: Path, start: str, left: str) -> str | None:
     return lines[0] if len(lines) == 1 else None
 
 
+def _switched_branch(root: Path, start: str, target: str) -> bool:
+    """Whether *start* is the untouched work of another branch, not an earlier version of *target*'s own.
+
+    A rewritten branch (amend, rebase, reset) once pointed at *start*, or its remote copy still holds it: a test
+    dropped that way is this change's doing, so only a branch git knows never held *start* counts as another one.
+    """
+    def holding(sha: str) -> set[str] | None:
+        refs = run_git(root, ["for-each-ref", f"--contains={sha}", "--format=%(refname:lstrip=2)", "refs/heads"])
+        return None if refs is None else set(refs.split())
+
+    mine, others = holding(target), holding(start)
+    remote = run_git(root, ["for-each-ref", f"--contains={start}", "--format=%(refname:lstrip=3)", "refs/remotes"])
+    if not mine or not others or remote is None or mine & (others | set(remote.split())):
+        return False
+    for branch in mine:
+        past = run_git(root, ["reflog", "show", "--format=%H", f"refs/heads/{branch}"])
+        if not past or start in past.split():
+            return False
+    return True
+
+
 def tests_base(root: Path, start: str | None, target: str, own: set[str]) -> str | None:
     """The commit or tree to compare *target*'s tests with (see module docstring). Never raises.
 
@@ -47,8 +70,10 @@ def tests_base(root: Path, start: str | None, target: str, own: set[str]) -> str
     if not start:
         return start
     left = _left_main_at(root, target)
-    if left is None or left in (start, target) or is_ancestor(root, left, start) is not False:
+    if left is None or left in (start, target):
         return start
+    if is_ancestor(root, left, start) is not False:
+        return left if is_ancestor(root, start, target) is False and _switched_branch(root, start, target) else start
     skipped = run_git(root, ["rev-list", f"{start}..{left}"])
     if skipped is None or own & set(skipped.split()):
         return start

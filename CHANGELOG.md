@@ -24,6 +24,8 @@ All notable changes to Openshard are documented here.
   do, instead of "paused: unavailable".
 - Python's own cache files no longer count as files the agent changed, which
   also hid the number of lines changed.
+- Switching to another branch during a session no longer reports the tests on
+  the branch you left as deleted.
 
 ## 0.6.4 - 2026-12-30
 
