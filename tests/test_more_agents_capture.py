@@ -231,6 +231,30 @@ def test_goose_sub_agent_is_named_by_its_task(repo):
     assert _drive("goose", repo, documents)["task"].startswith("add a sorting function")
 
 
+def test_goose_names_the_sub_agent_it_delegated_to(repo):
+    """The result as Goose 1.64.0 sends it. The sub-agent's own Receipt holds its work, so nothing is repeated here."""
+    from openshard.history.task_edges import task_edge_lines, task_edges_block
+    from openshard.sync.envelope import subagents_block
+
+    documents = _goose(repo)
+    documents.insert(3, {
+        "session_id": "20261230_1", "working_dir": str(repo), "event": "PostToolUse", "tool_name": "delegate",
+        "tool_input": {"instructions": SECRET},
+        "tool_output": {"content": [{"type": "text", "text": SECRET}], "isError": False,
+                        "_meta": {"subagent_session_id": "20261230_2", "foreground_subagent": True}}})
+    record = _drive("goose", repo, documents)
+    capture = record["capture"]
+    assert [e["agent_id"] for e in capture["subagent_edges"]] == ["20261230_2"]
+    assert capture["subagents"]["started"] == 1
+    agent = subagents_block(capture)["agents"][0]
+    assert (agent["parent_agent"], agent["result"], agent["result_reason"]) == ("lead", "unknown", "see_its_own_receipt")
+    assert (agent["tokens"], agent["cost_usd"], agent["cost_not_recorded_reason"]) == (None, None, "see_its_own_receipt")
+    schema = json.loads((Path(__file__).parent / "fixtures/platform/receipt-sync-envelope.v1.json").read_text())
+    jsonschema.validate(subagents_block(capture), schema["properties"]["receipt"]["properties"]["subagents"])
+    assert "see its own receipt" in " ".join(v for _, v in task_edge_lines(task_edges_block(record))).lower()
+    assert SECRET not in json.dumps(record)
+
+
 def test_goose_says_a_check_failed(repo):
     record = _drive("goose", repo, _goose(repo, failing_check=True))
     assert any("pytest" in json.dumps(e) and "failed" in json.dumps(e) for e in record["events"])

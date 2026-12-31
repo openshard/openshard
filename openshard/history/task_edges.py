@@ -9,7 +9,8 @@ Two kinds of edge, each keeping its own evidence level:
   hooks reported (Claude Code ``SubagentStart`` / ``SubagentStop``
   ``agent_id`` and ``agent_type``). ``evidence: agent_reported``: Openshard
   saw the agent say a subagent ran, not the subagent's work, and verified
-  nothing about it.
+  nothing about it. Goose has no such hook: its ``delegate`` tool result names
+  the session the subagent ran in, which is also that Receipt's session id.
 
 Only ids and the agent's type label are kept; never the subagent's prompt,
 transcript or output.
@@ -123,6 +124,20 @@ def note_subagent(counts: dict, attrs: Mapping[str, Any], *, started: bool) -> N
     counts["edges"] = edges
 
 
+def note_delegated_session(buf: dict, attrs: Mapping[str, Any]) -> None:
+    """A tool result that names the session it handed work to (Goose's ``delegate``) is a started child.
+
+    That session has a Receipt of its own; its end is recorded there, never assumed here.
+    """
+    if _agent_id(attrs.get(ATTR_CHILD_ID)) is None:
+        return
+    counts = buf.get("subagents")
+    if not isinstance(counts, dict):
+        counts = buf["subagents"] = {}
+    counts["started"] = int(counts.get("started") or 0) + 1
+    note_subagent(counts, attrs, started=True)
+
+
 def restore_subagents(capture: object) -> dict:
     """The buffer's subagent counts and child edges, rebuilt from a persisted ``capture`` block."""
     capture = capture if isinstance(capture, dict) else {}
@@ -206,6 +221,8 @@ def _seconds(start: object, end: object) -> float | None:
 
 def _run_text(run: dict) -> str:
     """One subagent's recorded facts; anything not recorded says so, never 0."""
+    if run.get("result_reason") == "see_its_own_receipt":
+        return "ran as its own session, see its own Receipt (agent-reported)"
     parts = []
     parent = run.get("parent_agent")
     parts.append("from lead" if parent == "lead" else f"from {parent}" if isinstance(parent, str) else "parent not recorded")

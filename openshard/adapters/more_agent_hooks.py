@@ -62,6 +62,7 @@ from openshard.adapters.claude_hooks import (
     _number_or_none,
     _str_or_none,
 )
+from openshard.history.task_edges import ATTR_CHILD_ID
 
 EVENT_MAP: dict[str, str] = {
     "SessionStart": EVENT_SESSION_START,
@@ -147,6 +148,9 @@ def extract_goose_payload(data: Mapping[str, Any], *, event_override: str | None
         output = _mapping(data.get("tool_output"))
         _tool(payload, data, succeeded=name == "PostToolUse" and output.get("isError") is False,
               exit_code=_mapping(output.get("structuredContent")).get("exit_code"))
+        child = _str_or_none(_mapping(output.get("_meta")).get("subagent_session_id"), 80)
+        if child and payload.tool_name == "delegate":
+            payload.attrs[ATTR_CHILD_ID] = child
     return payload
 
 

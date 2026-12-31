@@ -65,6 +65,7 @@ REASON_OUTCOME_NOT_RECORDED = "outcome_not_recorded"
 REASON_STATUS_UNRECOGNISED = "status_unrecognised"
 REASON_SESSION_COST_UNKNOWN = "session_cost_unknown"
 REASON_SUBAGENT_COSTS_UNKNOWN = "subagent_costs_unknown"
+REASON_OWN_RECEIPT = "see_its_own_receipt"
 
 RECONCILED = "within_session_total"
 NOT_RECONCILED = "exceeds_session_total"
@@ -397,20 +398,35 @@ def cost_reconciliation(runs: Sequence[Mapping[str, Any]], session_cost: object)
     return block
 
 
+def _delegated_session(agent_id: str) -> dict[str, Any]:
+    """A subagent that ran as a session of its own (Goose): its Receipt holds its facts, so none are repeated or summed here."""
+    return {
+        "agent_id": agent_id, "agent_type": None, "agent_type_source": None,
+        "parent_agent": PARENT_LEAD, "parent_source": SOURCE_AGENT,
+        **_usage_facts(None, REASON_OWN_RECEIPT),
+        **_activity_facts(None, {}, None, REASON_OWN_RECEIPT),
+        "result_reason": REASON_OWN_RECEIPT,
+    }
+
+
 def stamp_subagent_runs(entry: dict, buf: dict, *, agent: str, session_cost: object) -> None:
     """Add ``capture.subagent_runs`` and ``capture.subagent_cost`` for a Claude Code buffer's reported subagents.
 
-    Other agents expose no such files: their reported edges stand alone.
+    A Goose subagent is named and points at its own Receipt. Other agents expose
+    no such files: their reported edges stand alone.
     """
-    from openshard.adapters.capture_agents import AGENT_CLAUDE_CODE
+    from openshard.adapters.capture_agents import AGENT_CLAUDE_CODE, AGENT_GOOSE
     from openshard.adapters.claude_cross_checkout import usage_since, usage_until
     from openshard.adapters.claude_transcript_usage import _valid_transcript_path
 
     capture = entry.get("capture")
-    if agent != AGENT_CLAUDE_CODE or not isinstance(capture, dict):
+    if agent not in (AGENT_CLAUDE_CODE, AGENT_GOOSE) or not isinstance(capture, dict):
         return
     edges = capture.get("subagent_edges")
     if not isinstance(edges, list) or not edges:
+        return
+    if agent == AGENT_GOOSE:
+        capture[SUBAGENT_RUNS_FIELD] = [_delegated_session(e["agent_id"]) for e in edges]
         return
     try:
         raw = _valid_transcript_path(buf.get("transcript_path"), buf.get("session_id"))
