@@ -2,7 +2,7 @@
 
 The merge gate asks one question of a pull request that has no Receipt: did
 an agent leave its mark on these commits? The marks are the trailers Core
-and the cloud-receipts workflow already define:
+and the cloud-receipts workflow already define, and Claude's own:
 
 * ``Openshard-Agent`` (and the other ``Openshard-*`` metadata the workflow
   reads: ``Openshard-Model``, ``Openshard-Provider``, ``Openshard-Surface``,
@@ -11,7 +11,10 @@ and the cloud-receipts workflow already define:
   (``adapters/commit_usage_trailers.py``: ``Openshard-Tokens-*``,
   ``Openshard-Usage-Scope``);
 * ``Claude-Session: https://claude.ai/code/session_...``, which Claude Code
-  adds to commits it makes in a cloud session.
+  adds to commits it makes in a cloud session;
+* ``Co-Authored-By: ... <noreply@anthropic.com>``, which Claude Code adds by
+  default and may be a commit's only sign of it. Matched by address, since the
+  name carries the model. ``agent_name`` does not read it.
 
 A mark is a claim that an agent was involved. Here it only ever makes the
 gate stricter (an agent change with no Receipt fails), so a claim is enough:
@@ -42,6 +45,9 @@ _CLAUDE_SESSION_RE = re.compile(
     r"^Claude-Session:[ \t]*https://claude\.ai/code/session_[A-Za-z0-9]{8,128}[ \t]*\r?$",
     re.IGNORECASE | re.MULTILINE,
 )
+_CLAUDE_CO_AUTHOR_RE = re.compile(
+    r"^Co-Authored-By:[^<\r\n]*<noreply@anthropic\.com>[ \t]*\r?$", re.IGNORECASE | re.MULTILINE,
+)
 _CANONICAL = {k.lower(): k for k in _METADATA_KEYS}
 _AGENT_RE = re.compile(r"^Openshard-Agent:[ \t]*(\S[^\r\n]*)$", re.IGNORECASE | re.MULTILINE)
 _MAX_NAME = 40
@@ -58,6 +64,8 @@ def agent_marks(text: object) -> list[str]:
             found.append(name)
     if _CLAUDE_SESSION_RE.search(text):
         found.append("Claude-Session")
+    if _CLAUDE_CO_AUTHOR_RE.search(text):
+        found.append("Co-Authored-By: Claude")
     return found
 
 

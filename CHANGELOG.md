@@ -26,6 +26,8 @@ All notable changes to Openshard are documented here.
   also hid the number of lines changed.
 - Switching to another branch during a session no longer reports the tests on
   the branch you left as deleted.
+- The merge gate treats Claude's usual co-author line as a sign of an agent, so
+  a pull request with only that line needs a Receipt too.
 
 ## 0.6.4 - 2026-12-30
 
