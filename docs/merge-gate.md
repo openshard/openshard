@@ -124,7 +124,8 @@ unless `NO_COLOR` is set or `TERM` is `dumb`. The gate's stdout (the
 from the pull request's base to its head, or in the pull request body:
 `Openshard-Agent` and the other `Openshard-*` metadata, the usage trailers
 `openshard usage trailers` writes (`Openshard-Tokens-*`,
-`Openshard-Usage-Scope`), and `Claude-Session: https://claude.ai/code/session_...`.
+`Openshard-Usage-Scope`), `Claude-Session: https://claude.ai/code/session_...`,
+and Claude's co-author line (`Co-Authored-By: ... <noreply@anthropic.com>`).
 A mark only makes the gate stricter, so a claimed session counts without the
 Platform corroborating it.
 
@@ -213,8 +214,8 @@ for that pull request's latest commit and answers for it; the answer names
 both (`merge_group`: the requested queue commit, the pull request number and
 its head), and the summary says "Merge queue: PR #N head <sha>". The gate
 accepts that answer only when it names exactly the queue commit it asked
-about. The repository has to be connected to the Openshard GitHub App. This
-has not been tried in a real merge queue yet. When the queue ref names no
+about. The repository has to be connected to the Openshard GitHub App. It has
+worked in a real merge queue. When the queue ref names no
 pull request, the answer is `none` with a `reason`, shown in the summary. Add `merge_group:` to `on:` so the required check reports in the
 queue at all (without it the queue waits for a check that never runs).
 Agent marks are read from the queue's base to the queue commit, which

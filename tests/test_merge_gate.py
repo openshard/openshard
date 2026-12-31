@@ -255,8 +255,15 @@ class TestAgentMarks:
         # GitHub's own text boxes end lines with CRLF.
         assert agent_marks(text.replace("\n", "\r\n")) == agent_marks(text)
 
+    @pytest.mark.parametrize("line", ["Co-Authored-By: Claude <noreply@anthropic.com>",
+                                      "Co-authored-by: Claude Sonnet <noreply@anthropic.com>\r"])
+    def test_claudes_co_author_line_alone_is_a_mark(self, line):
+        assert agent_marks(f"Fix it\n\n{line}\n") == ["Co-Authored-By: Claude"]
+
     @pytest.mark.parametrize("text", ["", "Fix the agent docs", "Openshard-Agent:", "Claude-Session: nope",
-                                      "mentions Openshard-Agent: inline", None])
+                                      "mentions Openshard-Agent: inline", None,
+                                      "Co-Authored-By: Claude Martin <claude@example.com>",
+                                      "Drop the Co-Authored-By: Claude <noreply@anthropic.com> line"])
     def test_non_marks_are_ignored(self, text):
         assert agent_marks(text) == []
 
