@@ -147,7 +147,9 @@ def _resolve(root: Path, ref: str) -> str | None:
 
 
 def _platform_verdict(api: str, sha: str, env, *, wait_minutes: float, poll_seconds: float,
-                      wait_on_none: bool = False, progress=None):
+                      wait_on_none: bool = False, progress=None, head: str | None = None):
+    """The Platform's verdict for *sha*. *head*, already asked about once and without a Receipt then, is
+    asked about again on every later round, and its own answer is returned as soon as it has one."""
     import httpx
 
     from openshard.ci import gate_platform as gp
@@ -156,7 +158,18 @@ def _platform_verdict(api: str, sha: str, env, *, wait_minutes: float, poll_seco
     if isinstance(creds, gp.PlatformError):
         return creds
     with httpx.Client(timeout=httpx.Timeout(30.0, connect=10.0), follow_redirects=False) as http:
-        return gp.poll(lambda: gp.fetch_once(api, sha, creds, http),
+        first = True
+
+        def fetch():
+            nonlocal first
+            again, first = not first, False
+            if again and head is not None:
+                own = gp.fetch_once(api, head, creds, http)
+                if not (isinstance(own, dict) and own.get("status") == "none"):
+                    return own
+            return gp.fetch_once(api, sha, creds, http)
+
+        return gp.poll(fetch,
                        wait_seconds=wait_minutes * 60, interval=poll_seconds, wait_on_none=wait_on_none,
                        on_wait=progress.observe if progress else None,
                        sleep=progress.sleep if progress else time.sleep)
@@ -262,8 +275,9 @@ def ci_gate(commit_ref: str, base_ref: str | None, api: str | None, wait_minutes
         pr = event.get("pull_request")
         findings = _change_findings(root, base, sha, pr)
         marks_now, agent = _commit_marks(root, sha, base, pr.get("body") if isinstance(pr, dict) else None)
-        # A head that only merges the base branch into an agent's work ("Update branch") never gets a
-        # Receipt of its own: the agent's change is then judged on the agent's own last commit.
+        # A head that only merges the base branch into an agent's work gets no Receipt of its own from
+        # GitHub's "Update branch": the agent's change is then judged on the agent's own last commit. When
+        # an agent made the merge it can get one, late, so the head is still asked about while waiting.
         chain = base_merges_after_agent(root, sha, base) if marks_now and "merge_group" not in event else None
         decided_here = local_now in ("verified", "failed")
         wait_on_none = bool(marks_now) and not decided_here and chain is None
@@ -275,9 +289,14 @@ def ci_gate(commit_ref: str, base_ref: str | None, api: str | None, wait_minutes
             if chain is not None and not decided_here:
                 wait_on_none = True
                 agent_answer = _platform_verdict(api_base, chain.agent_commit, env, wait_minutes=wait_minutes,
-                                                 poll_seconds=poll_seconds, wait_on_none=True, progress=progress)
-                carried = {"agent_commit": chain.agent_commit, "merges": list(chain.merges),
-                           "platform": agent_answer if isinstance(agent_answer, dict) else None}
+                                                 poll_seconds=poll_seconds, wait_on_none=True, progress=progress,
+                                                 head=sha)
+                answered = agent_answer if isinstance(agent_answer, dict) else agent_answer.last
+                if answered is not None and answered.get("sha") == sha:
+                    platform, wait_on_none = agent_answer, False
+                else:
+                    carried = {"agent_commit": chain.agent_commit, "merges": list(chain.merges),
+                               "platform": agent_answer if isinstance(agent_answer, dict) else None}
 
     result = decide(sha or commit_ref, platform, local_verdict=local, agent_marks=marks,
                     waited_minutes=wait_minutes if wait_on_none else None, change_findings=findings,

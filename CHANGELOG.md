@@ -34,6 +34,8 @@ All notable changes to Openshard are documented here.
 - A cloud turn whose first command in a repository is a commit now records that
   commit.
 - The Receipt of a Goose session now names the sub-agents it started.
+- The merge gate no longer fails with "no Receipt" when an agent merged the base
+  branch in and that merge's Receipt arrived while the gate was waiting.
 
 ## 0.6.4 - 2026-12-30
 

@@ -197,3 +197,31 @@ class TestCli:
                                     pr["agent"]: _answer("none", pr["agent"])}, seen)
         res = self._gate(pr, monkeypatch, tmp_path)
         assert res.exit_code == 1 and "an agent changed code but there is no Receipt" in json.loads(res.stdout)["headline"]
+
+    def _gate_over_time(self, pr, monkeypatch, tmp_path, head: list[str], agent: list[str]):
+        """Each list is the Platform's answers for that commit in order; the last one repeats."""
+        turns, seen = {pr["head"]: head, pr["agent"]: agent}, []
+
+        class Answers(dict):
+            def __missing__(self, sha):
+                return _answer(turns[sha][min(seen.count(sha), len(turns[sha])) - 1], sha)
+
+        _serve_by_sha(monkeypatch, Answers(), seen)
+        res = self._gate(pr, monkeypatch, tmp_path)
+        return res.exit_code, json.loads(res.stdout), seen
+
+    @pytest.mark.parametrize("agent", ["none", "pending"])
+    def test_the_head_own_receipt_arriving_during_the_wait_passes(self, pr, monkeypatch, tmp_path, agent):
+        # An agent merged the base in itself, so its merge commit got a Receipt while the gate waited.
+        code, body, _ = self._gate_over_time(pr, monkeypatch, tmp_path, ["none", "none", "verified"], [agent])
+        assert code == 0 and body["verdict"] == "verified"
+        assert body["platform"]["sha"] == pr["head"] and body["base_merges"] is None
+
+    @pytest.mark.parametrize("head", ["failed", "pending"])
+    def test_the_head_own_answer_holds_even_if_the_agent_commit_passes_later(self, pr, monkeypatch, tmp_path, head):
+        code, body, _ = self._gate_over_time(pr, monkeypatch, tmp_path, ["none", head], ["pending", "verified"])
+        assert code == 1 and body["base_merges"] is None
+
+    def test_the_agent_commit_receipt_arriving_during_the_wait_passes(self, pr, monkeypatch, tmp_path):
+        code, body, _ = self._gate_over_time(pr, monkeypatch, tmp_path, ["none"], ["none", "none", "verified"])
+        assert code == 0 and body["base_merges"]["agent_commit"] == pr["agent"]

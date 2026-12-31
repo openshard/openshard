@@ -201,7 +201,9 @@ commit above it:
 The summary says so: "the agent's last commit `<sha>` is verified, and the
 later commit only merges the base branch in". That commit's Receipt decides:
 verified passes, failed or unfinished fails, none fails as an agent change
-without a Receipt. Anything else above the agent's commit (a plain commit, a
+without a Receipt. While it waits, the gate keeps asking about the head too,
+because a merge an agent made itself can get its own Receipt. Once the head has
+one, that Receipt decides instead. Anything else above the agent's commit (a plain commit, a
 merge that resolves conflicts or edits, a merge of another branch) is judged
 on the head as before. Merge queues are unaffected.
 
