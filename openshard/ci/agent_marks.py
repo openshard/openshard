@@ -5,7 +5,7 @@ an agent leave its mark on these commits? The marks are the trailers Core
 and the cloud-receipts workflow already define, and Claude's own:
 
 * ``Openshard-Agent`` (and the other ``Openshard-*`` metadata the workflow
-  reads: ``Openshard-Model``, ``Openshard-Provider``, ``Openshard-Surface``,
+  reads: ``Openshard-Model``, ``Openshard-Effort``, ``Openshard-Provider``, ``Openshard-Surface``,
   ``Openshard-Cost-USD``);
 * the usage trailers ``openshard usage trailers`` writes
   (``adapters/commit_usage_trailers.py``: ``Openshard-Tokens-*``,
@@ -31,6 +31,7 @@ from openshard.adapters.commit_usage_trailers import SCOPE_KEY, TRAILER_KEYS
 _METADATA_KEYS = (
     "Openshard-Agent",
     "Openshard-Model",
+    "Openshard-Effort",
     "Openshard-Provider",
     "Openshard-Surface",
     "Openshard-Cost-USD",
