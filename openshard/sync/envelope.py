@@ -256,9 +256,13 @@ def without_rejected(receipt: dict, key: str) -> None:
     """Drop from *receipt* what the Platform refused under *key*, and no more.
 
     A Platform that predates a permission mode (Claude Code's ``auto``) still
-    takes the effort level, so only the mode goes first.
+    takes the effort level, so only the mode goes first. One that predates what
+    filled the context window still takes how full it was.
     """
     block = receipt.get(key)
+    if key == "context_window" and isinstance(block, dict) and "made_of" in block:
+        receipt[key] = {k: v for k, v in block.items() if k != "made_of"}
+        return
     if key == "runtime_configuration" and isinstance(block, dict) and "permission_mode" in block and "effort" in block:
         receipt[key] = {k: v for k, v in block.items() if k not in ("permission_mode", "permission_modes_seen")}
         return
