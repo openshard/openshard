@@ -25,6 +25,7 @@ from typing import Any
 
 from openshard.adapters.capture_agents import AGENT_CLAUDE_CODE, AGENT_CODEX
 from openshard.adapters.claude_lead_models import lead_models_block, note_lead_output
+from openshard.adapters.context_window import note_compaction, note_transcript_request
 
 _HOOK_TRANSCRIPT_BASE = Path("/dev/shm")  # where Claude Code keeps a chat session's transcript for hooks
 _TRANSCRIPT_MAX_FILES = 50  # main transcript + subagent transcripts read per receipt
@@ -181,7 +182,8 @@ def _surcharged(usage: Mapping[str, Any]) -> bool:
 
 
 def _new_transcript_state(since: object, until: str | None = None) -> dict:
-    return {"since": since, "until": until, "files": {}, "closed": {}, "closed_ids": [], "capped": False}
+    return {"since": since, "until": until, "files": {}, "closed": {}, "closed_ids": [], "capped": False,
+            "context": {}}
 
 
 def _transcript_state_for(state: object, since: object, until: str | None) -> dict:
@@ -246,6 +248,15 @@ def _close_message(state: dict, seen: set, mid: str, model: str, row: list) -> N
         long[-1] += 1
 
 
+def _note_boundary(state: dict, index: int, rec: object, since: datetime | None, until: datetime | None) -> None:
+    """A line that is no reply: counted when it says the lead agent's conversation was summarised in this window."""
+    if index != 0 or not isinstance(rec, dict) or rec.get("type") != "system":
+        return
+    at = _parse_utc(rec.get("timestamp"))
+    if since is None and until is None or at is not None and (since is None or at >= since) and (until is None or at < until):
+        note_compaction(state, rec)
+
+
 def _read_transcript_increment(state: dict, files: list[Path]) -> bool:
     """Read what was appended to *files* since *state*'s offsets. False when the main file is unreadable.
 
@@ -287,13 +298,14 @@ def _read_transcript_increment(state: dict, files: list[Path]) -> bool:
         slot["offset"] = offset + end + 1
         recent: dict = slot.setdefault("recent", {})
         for raw in chunk[: end + 1].splitlines():
-            if b'"usage"' not in raw or b'"assistant"' not in raw:
+            if (b'"usage"' not in raw or b'"assistant"' not in raw) and b'"compact_boundary"' not in raw:
                 continue
             try:
                 rec = json.loads(raw)
             except (ValueError, RecursionError):
                 continue
             if not isinstance(rec, dict) or rec.get("type") != "assistant":
+                _note_boundary(state, index, rec, since, until)
                 continue
             msg = rec.get("message")
             if not isinstance(msg, dict):
@@ -336,6 +348,7 @@ def _read_transcript_increment(state: dict, files: list[Path]) -> bool:
             previous = recent.pop(mid, None)  # the latest line of a streamed message wins
             recent[mid] = [name, *_usage_row(usage)]
             note_lead_output(state, index, rec, previous, recent[mid])
+            note_transcript_request(state, index, rec, mid, recent[mid])
             while len(recent) > _TRANSCRIPT_RECENT_IDS:
                 old_id = next(iter(recent))
                 old = recent.pop(old_id)
@@ -387,6 +400,7 @@ def _summarise_transcript_state(state: dict) -> dict | None:
     return {"messages": messages, "totals": totals, "by_model": dict(list(by_model.items())[:_MAX_USAGE_MODELS]),
             "complete": complete,
             **lead_models_block(state, by_model),
+            **({"context": dict(state["context"])} if state.get("context") else {}),
             **({"incomplete_reason": "malformed_runtime_counter"} if state.get("invalid_usage") else {}),
             **({"surcharged": True} if state.get("surcharged") else {})}
 

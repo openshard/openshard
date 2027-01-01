@@ -455,6 +455,18 @@ never invented evidence.
   recorded only when at least one per-message cost is strictly positive
   (the sum of the positive ones, a lower bound); otherwise the receipt
   shows *Not recorded*, never `$0.00`. Tokens are kept either way.
+* **Context window**: `capture.context_window` says how full the lead agent's
+  context window was: `tokens` at the last request, `start_tokens` at the
+  first, `peak_tokens` at the fullest, and `window_tokens`, its size. Claude
+  Code's requests come from its transcript and the size from its tool and
+  `Stop` hooks (2.1.345 or later) or its status line; Codex's both come from
+  its session file, where the size is the part Codex lets itself use.
+  OpenCode, Pi and Goose report each request but no size. Claude Code's
+  summaries of the conversation are counted in `compactions`. Sub-agents have
+  windows of their own and are left out. No agent reports how much was
+  instructions, tools, files or messages, so that is not recorded. Whatever is
+  missing carries `not_recorded_reason` or `window_not_recorded_reason`. Do
+  not add these up over Receipts.
 * **Model / provider**: preserved as the agent reports them, sanitized and
   bounded. A provider is never guessed from a model name; OpenCode's record
   is `provider/model` only when OpenCode itself exposed both. Claude Code's

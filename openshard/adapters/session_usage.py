@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from openshard.adapters.capture_agents import AGENT_DROID, AGENT_GOOSE, AGENT_GROK_BUILD
+from openshard.adapters.context_window import add_request
 
 READS_SESSION_USAGE = frozenset({AGENT_GROK_BUILD, AGENT_GOOSE, AGENT_DROID})
 _MAX_BYTES = 16 * 1024 * 1024
@@ -172,17 +173,20 @@ def _goose(buf: Mapping[str, Any], since: float | None) -> dict[str, Any] | None
     finally:
         connection.close()
     rows, prices, provider = [], [], None
+    context: dict[str, Any] = {}
     for model, prompt, output, read, write, at, cost, provider_name in found:
         seconds = at / 1000.0 if isinstance(at, int) and at > 1e11 else at
         # Goose stores whole seconds: compare in them, or a call in the starting second is lost.
         if since is not None and (not isinstance(seconds, (int, float)) or seconds < int(since)):
             continue
         rows.append((str(model or "unknown")[:200], _counts(prompt, output, read, write)))
+        add_request(context, prompt)  # Goose's prompt count includes cached tokens; its sub-agents are sessions of their own
         prices.append(cost)
         provider = provider_name
     usage = _summary(rows)
     if usage is None:
         return None
+    usage["context"] = context
     if isinstance(provider, str) and provider:
         usage["provider"] = provider[:80]
     # Goose's own price counts only when it priced every call: part of a bill is not the bill.
