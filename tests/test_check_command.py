@@ -34,6 +34,10 @@ from openshard.verification import check_command as cc
     "git log --oneline -5 -- tests/test_ruff.py",
     "bash scripts/run_pytest.sh",
     "bash -lc 'echo pytest'",
+    "node script.js --test",
+    "node --import tsx script.js --test",
+    "node -e 'console.log(1)' --test",
+    "node -- --test",
 ])
 def test_commands_that_run_no_check_are_not_checks(command):
     assert cc.classify_check_commands(command) == []
@@ -42,6 +46,11 @@ def test_commands_that_run_no_check_are_not_checks(command):
 
 @pytest.mark.parametrize("command,kind,segment", [
     ("pytest -q", cc.KIND_TEST, "pytest -q"),
+    ("node --test", cc.KIND_TEST, "node --test"),
+    ("node --test tests/", cc.KIND_TEST, "node --test tests/"),
+    ("node --import tsx --test tests/", cc.KIND_TEST, "node --import tsx --test tests/"),
+    ("node --no-warnings --require=tsx --test tests/", cc.KIND_TEST,
+     "node --no-warnings --require=tsx --test tests/"),
     ("python -m pytest tests/test_x.py -q", cc.KIND_TEST, "python -m pytest tests/test_x.py -q"),
     ("/c/tmp/osvenv/Scripts/python.exe -m pytest -q tests/a.py", cc.KIND_TEST, "python -m pytest -q tests/a.py"),
     ('TEMP="C:/tmp/pyt" TMP="C:/tmp/pyt" /c/tmp/osvenv/Scripts/python.exe -m pytest tests/x.py',

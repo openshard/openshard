@@ -65,6 +65,7 @@ _WRAPPERS = frozenset({"env", "time", "command", "exec", "nice", "nohup", "sudo"
 _RUNNERS = {"uv": "run", "poetry": "run", "pipenv": "run", "hatch": "run", "pdm": "run", "rye": "run"}
 _PYTHONS = frozenset({"python", "python3", "py", "pypy", "pypy3"}) | {f"python3.{n}" for n in range(8, 16)}
 _NODE_EXEC = frozenset({"npx", "bunx", "pnpx"})
+_NODE_VALUE_FLAGS = frozenset({"--import", "--require", "-r", "--loader", "--experimental-loader"})
 _PACKAGE_MANAGERS = frozenset({"npm", "pnpm", "yarn", "bun"})
 # Package-manager flags that take a value (``pnpm --filter api test``).
 _PM_VALUE_FLAGS = frozenset({
@@ -1128,6 +1129,16 @@ def _tool_kind(words: list[str]) -> str:
     rest = words[1:]
     if head in _PYTHONS:
         return _python_kind(rest)
+    if head == "node":
+        i = 0
+        while i < len(rest):
+            arg = rest[i]
+            if arg == "--test":
+                return KIND_TEST
+            if not arg.startswith("-") or arg in ("--", "-", "-e", "--eval", "-p", "--print"):
+                break
+            i += 2 if arg in _NODE_VALUE_FLAGS else 1
+        return KIND_OTHER
     if head in _NODE_EXEC:
         target = _first_positional(rest)
         return _binary_kind(_program(target[0]), target[1:]) if target else KIND_OTHER

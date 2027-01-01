@@ -20,6 +20,7 @@ All notable changes to Openshard are documented here.
 
 ### Fixed
 
+- Receipts now record Node's built-in test runner as a test check.
 - An organisation whose plan does not include sync now sees that, and what to
   do, instead of "paused: unavailable".
 - Python's own cache files no longer count as files the agent changed, which
