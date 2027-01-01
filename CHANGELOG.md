@@ -20,6 +20,7 @@ All notable changes to Openshard are documented here.
 
 ### Fixed
 
+- Ambiguous agent commits keep a neutral gate mark instead of crediting the outer agent.
 - Receipts now record Node's built-in test runner as a test check.
 - An organisation whose plan does not include sync now sees that, and what to
   do, instead of "paused: unavailable".
