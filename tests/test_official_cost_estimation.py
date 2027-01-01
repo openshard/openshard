@@ -159,3 +159,57 @@ def test_december_rates_and_context_boundaries():
         price = estimate_usage_cost(model, input_tokens=10**6, output_tokens=10**6, cache_read_tokens=10**6,
                                     cache_write_tokens=10**6, cache_write_1h_tokens=10**6)
         assert price.usd == pytest.approx(expected)
+
+
+def test_january_2027_list_rates():
+    """Rates read from the provider pricing pages on 2027-01-01."""
+    for model in ("gemini-3.8-flash", "google/gemini-3.6-flash"):
+        rate = official_rate(model)
+        assert (rate.input_per_mtok, rate.output_per_mtok, rate.cached_input_per_mtok) == (1.50, 7.50, 0.15)
+        assert rate.as_of == "2027-01-01"
+        assert estimate_usage_cost(model, input_tokens=10**6, output_tokens=10**6).usd == pytest.approx(9.0)
+    # The pricing page no longer lists 3.7 Flash, so the earlier standard rate stays.
+    kept = official_rate("gemini-3.7-flash")
+    assert (kept.input_per_mtok, kept.output_per_mtok, kept.cached_input_per_mtok) == (0.75, 3.75, 0.075)
+
+    terra = official_rate("openai/gpt-6.1-terra")
+    assert (terra.input_per_mtok, terra.output_per_mtok, terra.cached_input_per_mtok, terra.cache_write_per_mtok) == (
+        1, 5, 0.05, 1.25)
+    assert terra.long_context_threshold == 272_000
+    assert (terra.long_context_input_per_mtok, terra.long_context_output_per_mtok,
+            terra.long_context_cached_input_per_mtok, terra.long_context_cache_write_per_mtok) == (2, 7.5, 0.10, 2.5)
+    assert estimate_usage_cost("gpt-6.1-terra", input_tokens=1000) is None
+    short = estimate_usage_cost("gpt-6.1-terra", input_tokens=10**6, output_tokens=10**6,
+                                cache_read_tokens=10**6, cache_write_tokens=10**6, long_context=False)
+    assert short.usd == pytest.approx(7.3)
+    astra = official_rate("GPT-6.2 Astra")
+    assert (astra.input_per_mtok, astra.output_per_mtok, astra.cached_input_per_mtok, astra.cache_write_per_mtok) == (
+        8, 40, 0.4, 10)
+    assert (astra.long_context_input_per_mtok, astra.long_context_output_per_mtok,
+            astra.long_context_cached_input_per_mtok, astra.long_context_cache_write_per_mtok) == (16, 60, 0.8, 20)
+
+    for model in ("gemini-helium", "google/gemini-4-hydrogen"):
+        rate = official_rate(model)
+        assert (rate.input_per_mtok, rate.output_per_mtok, rate.cached_input_per_mtok, rate.cache_write_per_mtok) == (
+            1.50, 7.50, 0.075, None)
+        assert rate.long_context_threshold is None
+    # Antigravity's suffixed names are not published API model ids.
+    assert official_rate("gemini-helium-high") is None
+    assert official_rate("gemini-4-hydrogen-preview") is None
+
+    grok46 = official_rate("grok-4.6-latest")
+    assert (grok46.input_per_mtok, grok46.output_per_mtok, grok46.cached_input_per_mtok) == (2, 6, 0.5)
+    assert (grok46.long_context_input_per_mtok, grok46.long_context_output_per_mtok,
+            grok46.long_context_cached_input_per_mtok) == (4, 12, 1)
+    assert official_rate("grok-build-latest").model_id == "grok-4.5"
+    assert official_rate("grok-4.5").cached_input_per_mtok == 0.30
+    assert official_rate("grok-4.5").long_context_cached_input_per_mtok == 0.60
+    assert official_rate("x-ai/grok-4.3").input_per_mtok == 1.25
+    assert official_rate("grok-4.20").model_id == "grok-4.20-0309-reasoning"
+    assert official_rate("grok-4.20-non-reasoning").output_per_mtok == 2.50
+    assert official_rate("grok-4.20-multi-agent").long_context_output_per_mtok == 5
+    beta = official_rate("grok-5-beta")
+    assert beta.long_context_threshold == 256_000
+    assert (beta.input_per_mtok, beta.cached_input_per_mtok, beta.output_per_mtok) == (2, 0.20, 6)
+    assert (beta.long_context_input_per_mtok, beta.long_context_cached_input_per_mtok,
+            beta.long_context_output_per_mtok) == (4, 0.40, 12)

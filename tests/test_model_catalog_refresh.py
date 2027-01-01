@@ -60,7 +60,7 @@ def test_current_claude_ids_have_display_names(model_id: str, expected: str) -> 
         ("anthropic/claude-sonnet-4.6", (3.0, 15.0, 0.30, 3.75)),
         ("gpt-6-sol", (2.0, 10.0, 0.20, 2.50)),
         ("gpt-6.1-sol", (2.0, 10.0, 0.10, 2.50)),
-        ("gemini-3.8-flash", (0.75, 3.75, 0.075, None)),
+        ("gemini-3.8-flash", (1.50, 7.50, 0.15, None)),
         ("minimax/minimax-m2.7", (0.30, 1.20, 0.06, 0.375)),
     ],
 )
