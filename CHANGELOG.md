@@ -2,32 +2,60 @@
 
 All notable changes to Openshard are documented here.
 
-## Unreleased
+## 0.6.5 - 2027-01-01
+
+<!-- release-title: Openshard v0.6.5 - The Fuller Receipts Release -->
+
+Receipts say more: how full the agent's context window was, part of a cost when
+one model has no price, and work that used to be missing. Two more agents are
+recorded. Upgrade from 0.6.4. Receipts you already have do not change.
+
+### Added
+
+- Receipts for Factory Droid and Muse Code. `openshard setup` finds them.
+- A Receipt records how full the main agent's context window was: at the first
+  request, at the last and at the fullest. What an agent doesn't report has a
+  reason beside it.
+- `openshard usage limits` shows how much of a ChatGPT account's five-hour limit
+  is used. Nothing is sent unless you add `--send` or turn on `--auto on`.
+- When several agents worked on one pull request, each is named with its model,
+  effort and number of commits. Commits can carry `Openshard-Effort: medium`.
 
 ### Changed
 
+- When only some of the models used have a list price, the Receipt keeps what
+  those came to, shown as "at least", and names the models left out. Before, the
+  whole cost was dropped, for example when Codex also used Codex Auto Review.
+- A change that lets the build ignore a failing check is held for review, such
+  as `|| true`, `continue-on-error` or a lower coverage limit. Skipped tests and
+  lost assertions are also read in Rust, Java, Kotlin, C#, Ruby and PHP.
+- Snapshot and golden files are put back with the original tests, so rewriting
+  the recorded answer no longer hides a bug.
+- A project's own test script counts as a test, such as `bin/test` or
+  `make test`. When the original tests can't be run, the verdict says why.
+- `openshard last` names the commit it checked when that commit was made after
+  the session.
 - `openshard login` sends this repository's newest Receipts at once, so they
   show on the dashboard straight away instead of up to five minutes later.
 - `openshard setup` adds the optional MCP server to Claude Code only when it can
   start. Before, a normal install left a failed server in every session.
 - Shorter `openshard setup` output, which also says to trust the folder and
   where to go when you run it outside a project.
-
-### Added
-
-- `openshard usage limits` shows how much of a ChatGPT account's five-hour limit
-  is used. Nothing is sent unless you add `--send` or turn on `--auto on`.
+- The merge gate treats Claude's usual co-author line as a sign of an agent, so
+  a pull request with only that line needs a Receipt too.
 
 ### Fixed
 
+- A session in a repository with no commits yet now counts its changed files.
+  Before, the Receipt said 0.
+- Sessions are recorded when Claude Code is set to trust no folder, as in
+  Claude's cloud containers, if the global hook is installed.
 - An organisation whose plan does not include sync now sees that, and what to
   do, instead of "paused: unavailable".
 - Python's own cache files no longer count as files the agent changed, which
   also hid the number of lines changed.
 - Switching to another branch during a session no longer reports the tests on
   the branch you left as deleted.
-- The merge gate treats Claude's usual co-author line as a sign of an agent, so
-  a pull request with only that line needs a Receipt too.
 - A Claude Code turn that a woken cloud session carries on now counts the
   agent's first reply. Before, its cost read too low or was missing.
 - A turn that commits on two branches now lists both commits on its Receipt.
@@ -36,6 +64,12 @@ All notable changes to Openshard are documented here.
 - The Receipt of a Goose session now names the sub-agents it started.
 - The merge gate no longer fails with "no Receipt" when an agent merged the base
   branch in and that merge's Receipt arrived while the gate was waiting.
+
+### After you upgrade
+
+- Run `openshard setup` again to add Factory Droid or Muse Code.
+- To give ChatGPT Work a rough cost on the Spend tab, run
+  `openshard usage limits --auto on`.
 
 ## 0.6.4 - 2026-12-30
 
