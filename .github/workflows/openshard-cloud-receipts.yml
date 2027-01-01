@@ -368,7 +368,7 @@ jobs:
             unattributed=false
             claude_session=""
             attach_only=false
-            if [[ "${agent,,}" == "unidentified agent" ]]; then
+            if [[ "$agent" == [Uu]nidentified\ [Aa]gent ]]; then
               agent="" unattributed=true
               model="" provider="" surface="" cost="" tokens_in="" tokens_out="" tokens_cache_read="" tokens_cache_creation="" tokens_cache_creation_1h=""
             elif [[ -z "$agent" && "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "${OPENSHARD_CAPTURE_UNATTRIBUTED:-false}" == "true" ]]; then
