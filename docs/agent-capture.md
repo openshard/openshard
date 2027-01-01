@@ -1409,7 +1409,8 @@ and `Stop` in a [Devin plugin's hooks](https://docs.devin.ai/product-guides/plug
 Use `openshard hooks devin` for each event. Enable the plugin before starting a
 fresh session and make `openshard` available on the hook process's PATH before
 the first hook. `openshard setup` and `openshard doctor` show cloud guidance
-even when the Devin CLI is absent.
+when they detect Devin, including through an existing Devin Receipt or a
+Devin environment variable.
 
 A live plugin session delivered both tool and lifecycle events. The hook
 ran from the common parent of the checkouts and the payloads omitted `cwd`.
@@ -1419,8 +1420,9 @@ Calls without repository evidence are omitted. A command's reported exit
 status comes from the Devin exec wrapper, so test summaries written to stdout
 and the tool's success flag cannot determine check outcomes. A check stays
 unknown when it has no attributable exit code. Run `openshard last --more` in
-the target checkout after finishing the turn. The routing and exit-status fixes
-have fixture coverage and still need validation with a fresh plugin session.
+the target checkout after finishing the turn. A fresh plugin session confirmed checkout
+routing and shell exits 1 and 0. A later prompt starts its own Receipt by
+default. Capture strips the chat envelope before staging a prompt.
 
 **Manual replay, not live evidence.** In separate repos we piped synthetic
 documents to the installed commands: start, prompt, two writes, two `exec`

@@ -414,7 +414,12 @@ def _tests(receipt: ShardReceipt) -> tuple[str, str]:
     passed, attempted = truth.checks_passed, truth.checks_attempted
     if not attempted:
         return "None recorded", "muted"
+    from openshard.history.verification_view import attempt_counts, counts_phrase
+
     failed = truth.checks_failed or 0
+    counts = attempt_counts(receipt.verification)
+    if truth.basis not in (BASIS_CI, BASIS_POST_SESSION) and counts and counts != (passed, failed):
+        return counts_phrase(*counts, attempted), ""
     known = (passed or 0) + failed
     devin = _agent_name(receipt) == "Devin"
     if not known:
@@ -444,6 +449,8 @@ def _work(card: _Card, receipt: ShardReceipt) -> None:
     card.row("Lines changed", lines_changed_display(receipt), "" if known else "muted")
     if receipt.duration_seconds:
         card.row("Duration", duration(receipt.duration_seconds))
+    elif _agent_name(receipt) == "Devin":
+        card.row("Duration", "Not recorded", "muted")
     card.row("Tests", *_tests(receipt))
     url, commit = evidence.get("pr_url"), evidence.get("commit")
     if isinstance(url, str) and url:

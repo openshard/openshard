@@ -7,11 +7,11 @@ from datetime import UTC, datetime
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
+from openshard.history import receipt_evidence
 from openshard.history.capture_completeness import (
     derive_capture_completeness,
 )
 from openshard.history.merge_check import merge_check_block
-from openshard.history.receipt_evidence import project_entry_evidence, recorded_line_counts
 from openshard.history.receipt_identity import stored_receipt_id
 from openshard.history.run_cost import estimated_cost_label, run_total_cost
 from openshard.history.shard import (
@@ -1244,7 +1244,7 @@ def build_shard_receipt(
         diff_removed = fr.get("removed_lines")
     lines_not_recorded_reason: str | None = None
     if diff_added is None and diff_removed is None:  # hook capture's git numstat counts, or why unknown
-        diff_added, diff_removed, lines_not_recorded_reason = recorded_line_counts(entry)
+        diff_added, diff_removed, lines_not_recorded_reason = receipt_evidence.recorded_line_counts(entry)
 
     stage_runs = entry.get("stage_runs") or []
     _is_ro = entry.get("routing_rationale") == "read-only analysis" or bool(form_factor.get("read_only"))
@@ -1483,7 +1483,7 @@ def build_shard_receipt(
         result=result,
         human_summary=entry.get("human_summary") if isinstance(entry.get("human_summary"), str) else None,
         status=status,
-        duration_seconds=entry.get("duration_seconds"),
+        duration_seconds=receipt_evidence.recorded_duration(entry),
         owner=entry.get("owner") if isinstance(entry.get("owner"), str) else None,
         repo=repo,
         repo_identity=_stored_repo_identity(entry),
@@ -1560,7 +1560,7 @@ def build_shard_receipt(
         changes=_changes_summary(_changes_block),
         agent_reported_in_git=_g if isinstance(_g := (_changes_block or {}).get("agent_reported_in_git"), int) and _g > 0 else 0,
         files_excluded=_files_excluded,
-        recorded_evidence={**project_entry_evidence(entry), "gaming_signals": gaming_signals_block(entry), "task_edges": task_edges_block(entry), "merge_check": merge_check_block(entry), "billing_basis": billing_basis_value(entry)},
+        recorded_evidence={**receipt_evidence.project_entry_evidence(entry), "gaming_signals": gaming_signals_block(entry), "task_edges": task_edges_block(entry), "merge_check": merge_check_block(entry), "billing_basis": billing_basis_value(entry)},
         usage=effective_usage(entry, _own_usage_attestations(entry, usage_attestations)),
         shard=build_shard(
             entry,

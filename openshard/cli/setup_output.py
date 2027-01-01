@@ -38,6 +38,18 @@ DEVIN_CLOUD_GUIDANCE = (
 )
 
 
+def devin_cloud_info(root, status) -> dict:
+    """Show plugin guidance for detected installations and cloud-only sessions."""
+    from openshard.adapters.agent_setup import agent_capture_observed
+
+    observed = agent_capture_observed("devin", root)
+    detected = (getattr(status, "cli_available", False) or getattr(status, "state", "absent") != "absent"
+                or getattr(status, "status", "skipped") != "skipped")
+    if observed or detected or os.environ.get("DEVIN_PROJECT_DIR") or os.environ.get("DEVIN_SESSION_ID"):
+        return {"devin_cloud": {"devin_receipt_observed": observed, "guidance": DEVIN_CLOUD_GUIDANCE}}
+    return {}
+
+
 def render_setup_result(result) -> None:
     """Human-readable rendering of a claude_setup.SetupResult for `openshard setup`."""
     link = platform_link(getattr(result, "repo_root", None))
@@ -96,7 +108,8 @@ def render_components(result, link: PlatformLinkStatus | None = None) -> None:
         click.echo(f"  {label} {state}")
     if missing:
         click.echo(f"  Not found:     {', '.join(missing)}")
-    click.echo(f"  Devin cloud:   {DEVIN_CLOUD_GUIDANCE}")
+    if devin_cloud_info(getattr(result, "repo_root", None), (result.agents or {}).get("devin")):
+        click.echo(f"  Devin cloud:   {DEVIN_CLOUD_GUIDANCE}")
 
 
 def configured_agent_names(result) -> list[str]:

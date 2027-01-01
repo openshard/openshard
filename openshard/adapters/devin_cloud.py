@@ -11,12 +11,27 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
-from openshard.adapters.claude_hooks import _is_forbidden_capture_root, sanitize_task_excerpt
+from openshard.adapters.claude_hooks import _is_forbidden_capture_root, _now, sanitize_task_excerpt
 from openshard.adapters.claude_mcp_install import find_repo_root
+from openshard.adapters.codex_hooks import OBSERVED_AT_KEY
 from openshard.history.jsonl_store import history_file_lock
 
 _PATCH_HEADER = re.compile(r"^\*\*\* (Add File|Update File|Delete File|Move to): (.+)$", re.MULTILINE)
 _PATCH_CHANGE = {"Add File": "create", "Update File": "update", "Delete File": "delete", "Move to": "create"}
+_CHAT_OPEN = re.compile(r"""^<received_chat_message\b(?:[^>"']|"[^"]*"|'[^']*')*>""")
+
+
+def prompt_text(value: object) -> str | None:
+    """Remove Devin's transport envelope before any excerpt is taken or stored."""
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text.startswith("<received_chat_message"):
+        return text
+    opening = _CHAT_OPEN.match(text)
+    if not opening:
+        return None  # a truncated envelope could still contain sender metadata
+    return text[opening.end():].strip().removesuffix("</received_chat_message>").strip()
 
 
 def patch_paths(args: Mapping[str, Any]) -> list[tuple[str, str]]:
@@ -79,6 +94,8 @@ def route_documents(raw: bytes, home: Path, project_dir: str | None, event_overr
         return []
     location = _location(data, project_dir)
     event = data.get("hook_event_name") or event_override
+    if event == "UserPromptSubmit":
+        data["prompt"] = prompt_text(data.get("prompt"))
     session, prompt = data.get("session_id"), data.get("prompt_id")
     if not all(isinstance(value, str) and value for value in (session, prompt)):
         return [_document(data, location[1])] if location else []
@@ -94,7 +111,7 @@ def route_documents(raw: bytes, home: Path, project_dir: str | None, event_overr
         roots = set(state["roots"])
         if event in ("SessionStart", "UserPromptSubmit") and location is None:
             # Only stage the fields consumed by the adapter, never a raw prompt.
-            pending = {"session_id": session, "prompt_id": prompt, "hook_event_name": event}
+            pending = {"session_id": session, "prompt_id": prompt, "hook_event_name": event, OBSERVED_AT_KEY: _now()}
             if event == "UserPromptSubmit":
                 pending["prompt"] = sanitize_task_excerpt(data.get("prompt"))
             elif isinstance(data.get("source"), str):

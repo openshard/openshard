@@ -1108,6 +1108,15 @@ def commit_value(entry: dict) -> str | None:
     return value if _SHA_RE.match(value) else None
 
 
+def recorded_duration(entry: dict) -> float | None:
+    """Older Devin entries could clamp reversed or same-second boundaries to zero."""
+    seconds = entry.get("duration_seconds")
+    capture = entry.get("capture")
+    if isinstance(capture, dict) and capture.get("agent") == "devin" and seconds == 0:
+        return None
+    return seconds
+
+
 def recorded_line_counts(entry: dict) -> tuple[int | None, int | None, str | None]:
     """``(lines_added, lines_removed, lines_not_recorded_reason)`` the record holds.
 

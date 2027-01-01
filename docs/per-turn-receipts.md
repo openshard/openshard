@@ -1,4 +1,4 @@
-# Per-turn Receipts (Claude Code and Codex)
+# Per-turn Receipts (Claude Code, Codex and Devin)
 
 On by default. Opt out with
 `OPENSHARD_TURN_RECEIPTS=off` in the capture service's environment, or
@@ -217,9 +217,16 @@ command output. The new fields are an enum, an integer, a timestamp and an id.
 
 ## Other agents
 
-Per-turn Receipts apply to Claude Code and Codex (`TURN_AGENTS`). Other agents
+Per-turn Receipts apply to Claude Code, Codex and Devin (`TURN_AGENTS`). Other agents
 keep one Receipt per session, which syncs when the session ends or has been
 quiet for an hour.
+
+### Devin
+
+A Stop with activity seals the turn. A read-only follow-up gets a new
+Receipt. When the first turn has no prompt hook, its duration starts at
+the observed startup hook. Missing or indistinguishable boundaries leave
+duration unrecorded.
 
 ### Codex
 

@@ -8,7 +8,7 @@ import click
 from openshard.adapters import agent_commit_trailer as _commit_trailers
 from openshard.cli.capture_cmd import _foreign_capture_service_detail, _stale_capture_service_detail
 from openshard.cli.setup_cmd import _current_state, _echo_warnings_next_steps
-from openshard.cli.setup_output import DEVIN_CLOUD_GUIDANCE
+from openshard.cli.setup_output import devin_cloud_info
 from openshard.cli.shared import _telemetry_command
 from openshard.cli.telemetry_cmd import _telemetry_status
 
@@ -34,7 +34,6 @@ def doctor(as_json: bool, repo_path: Path | None) -> None:
     state["git_repo"] = ob.detect_git_repo()
 
     from openshard.adapters.agent_setup import (
-        agent_capture_observed,
         agent_label,
         detect_agent_integrations,
     )
@@ -59,8 +58,7 @@ def doctor(as_json: bool, repo_path: Path | None) -> None:
     agent_statuses = detect_agent_integrations(root, service_port=service_port)
     for key, status in agent_statuses.items():
         state[key] = status.to_dict()
-    devin_observed = agent_capture_observed("devin", root)
-    state["devin_cloud"] = {"devin_receipt_observed": devin_observed, "guidance": DEVIN_CLOUD_GUIDANCE}
+    state.update(devin_cloud_info(root, agent_statuses.get("devin")))
     state["telemetry"] = telemetry = _telemetry_status()
     state["receipt_signing"] = signing = _signing.doctor_state(base_dir)
     from openshard.util.trouble import recent_trouble
@@ -204,9 +202,7 @@ def doctor(as_json: bool, repo_path: Path | None) -> None:
             else:
                 ready_agents.append(label)
 
-    click.echo("\nDevin cloud\n")
-    click.echo("  Devin Receipt in this checkout: " + ("observed (CLI or cloud)" if devin_observed else "not observed"))
-    click.echo(f"  {DEVIN_CLOUD_GUIDANCE}")
+    _echo_devin_cloud(state.get("devin_cloud"))
     _signing.echo_doctor_block(signing)
     _echo_trouble(trouble)
     _echo_readiness(ready_agents, limited_agents, unverified_agents)
@@ -232,6 +228,14 @@ def _echo_readiness(ready_agents: list[str], limited_agents: list[str], unverifi
 def _mcp_rows(claude_status) -> list[tuple[str, bool, str]]:
     """MCP is optional, and no Receipt needs it: shown when set up, never as a failure when not."""
     return [("MCP", True, "")] if claude_status.mcp_configured else []
+
+
+def _echo_devin_cloud(info: dict | None) -> None:
+    if info:
+        click.echo("\nDevin cloud\n")
+        observed = "observed (CLI or cloud)" if info["devin_receipt_observed"] else "not observed"
+        click.echo(f"  Devin Receipt in this checkout: {observed}")
+        click.echo(f"  {info['guidance']}")
 
 
 def _worth_showing(statuses: dict) -> dict:

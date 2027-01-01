@@ -2838,6 +2838,9 @@ def _turn_duration_seconds(buf: dict) -> float | None:
     fabricated for it.
     """
     start = buf.get("first_prompt_at")
+    # Devin can open the first turn with SessionStart alone.
+    if not start and buf.get("agent") == "devin" and buf.get("start_source") == "startup":
+        start = buf.get("started_at")
     end = buf.get("last_stop_at")
     if not isinstance(start, str) or not isinstance(end, str):
         return None
@@ -2846,7 +2849,10 @@ def _turn_duration_seconds(buf: dict) -> float | None:
         t1 = datetime.fromisoformat(end.replace("Z", "+00:00"))
     except ValueError:
         return None
-    return max(0.0, round((t1 - t0).total_seconds(), 2))
+    elapsed = round((t1 - t0).total_seconds(), 2)
+    if buf.get("agent") == "devin" and elapsed <= 0:
+        return None
+    return max(0.0, elapsed)
 
 
 def _task_status(buf: dict, ended: dict | None) -> str:
@@ -4288,7 +4294,7 @@ def handle_hook(
         reduced = reduce_hook_payload(payload, repo_root)
         if reduced is None:
             return HookOutcome(event=payload.event, action="ignored", detail="missing or invalid session_id")
-        return apply_reduced_hook(reduced, repo_root)
+        return apply_reduced_hook(reduced, repo_root, at=payload.attrs.get("observed_at"))
     except Exception as exc:  # observational hook: never propagate
         return HookOutcome(event=str(data.get("hook_event_name") or ""), action="error",
                            detail=f"{type(exc).__name__}")

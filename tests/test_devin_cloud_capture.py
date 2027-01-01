@@ -2,6 +2,7 @@
 
 import io
 import json
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -115,13 +116,91 @@ def test_cloud_receipt_explains_a_missing_exit_code(cloud):
     assert "no attributable exit code" in plain_text(build_card(receipt))
 
 
-def test_cloud_guidance_without_devin_cli(cloud, monkeypatch):
+@pytest.mark.parametrize("relevant", [False, True])
+def test_cloud_guidance_without_devin_cli(cloud, monkeypatch, relevant):
+    monkeypatch.delenv("DEVIN_SESSION_ID", raising=False)
+    monkeypatch.delenv("DEVIN_PROJECT_DIR", raising=False)
+    if relevant:
+        monkeypatch.setenv("DEVIN_PROJECT_DIR", str(cloud[0]))
     repo, _ = cloud
     monkeypatch.setenv("PATH", "")
     runner = CliRunner()
     doctor = runner.invoke(cli, ["doctor", "--repo-path", str(repo)])
     assert doctor.exit_code == 0, doctor.output
-    assert "Devin cloud" in doctor.output and "Devin Receipt in this checkout: not observed" in doctor.output
+    assert ("Devin cloud" in doctor.output) is relevant
     setup = runner.invoke(cli, ["setup", "--agent", "--repo-path", str(repo)])
     assert setup.exit_code == 0, setup.output
-    assert "fresh cloud session" in json.loads(setup.output)["devin_cloud"]["guidance"]
+    assert ("devin_cloud" in json.loads(setup.output)) is relevant
+
+
+def _route(repo, *events):
+    for event in events:
+        for raw in route_documents(json.dumps(event).encode(), repo.parent / "capture", None, None):
+            handle_hook(json.loads(raw), agent="devin", env={})
+    path = repo / ".openshard" / "runs.jsonl"
+    return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+
+@pytest.mark.parametrize("closing", ["", "</received_chat_message>"])
+def test_chat_envelope_is_removed_before_storage(cloud, closing):
+    repo, (_, _, tool, _, _, stop, prompt) = cloud
+    prompt["prompt_id"] = tool["prompt_id"]
+    prompt["prompt"] = (
+        '<received_chat_message from="Ziblo" git_username="ziblo42" git_author_email="ziblo@example.invalid" '
+        'source="web" message_id="note-z" sent_at="noon">Check slugs.' + closing
+    )
+    _route(repo, prompt)
+    state = next((repo.parent / "capture" / "devin-turns").glob("*.json"))
+    assert json.loads(state.read_text())["pending"][0]["prompt"] == "Check slugs."
+    assert "ziblo" not in state.read_text().lower()
+    entry, = _route(repo, tool, stop)
+    assert entry["task"] == "Check slugs."
+    assert "ziblo" not in json.dumps(entry).lower()
+
+
+def test_deferred_session_start_times_first_turn(cloud, monkeypatch):
+    repo, (start, _, tool, _, _, stop, _) = cloud
+    # Keep both clocks inside the real stale-buffer sweep window.
+    end = datetime.now(UTC)
+    fmt = "%Y-%m-%dT%H:%M:%SZ"
+    monkeypatch.setattr("openshard.adapters.devin_cloud._now", lambda: (end - timedelta(seconds=63)).strftime(fmt))
+    monkeypatch.setattr("openshard.adapters.claude_hooks._now", lambda: end.strftime(fmt))
+    entry, = _route(repo, start, tool, stop)
+    assert entry["duration_seconds"] == 63
+    assert "1m 03s" in plain_text(build_card(build_shard_receipt(entry, index=0)))
+
+
+def test_missing_start_has_no_false_zero(cloud, monkeypatch):
+    repo, (_, _, tool, _, _, stop, _) = cloud
+    _route(repo, tool, stop)
+    monkeypatch.chdir(repo)
+    result = CliRunner().invoke(cli, ["last", "--more"])
+    assert result.exit_code == 0, result.output
+    assert "0.0s" not in result.output and "Time: Not recorded" in result.output
+
+
+def test_read_only_followup_has_own_receipt(cloud):
+    repo, (start, _, tool, _, _, stop, prompt) = cloud
+    first, = _route(repo, start, tool, stop)
+    prompt["prompt"] = "Inspect the result."
+    tool["prompt_id"] = stop["prompt_id"] = prompt["prompt_id"]
+    tool["tool_input"]["command"] = "git status"
+    tool["tool_use_id"] = "tool-read"
+    original, followup = _route(repo, prompt, tool, stop)
+    assert original == first
+    assert first["receipt_id"] != followup["receipt_id"]
+    assert followup["task"] == "Inspect the result."
+    assert followup["capture"]["tool_call_count"] == 1
+
+
+def test_failed_then_passing_attempts_have_known_results(cloud):
+    from openshard.history.verification_view import build_verification_view
+
+    repo, (_, _, _, failed, passed, stop, _) = cloud
+    entry, = _route(repo, failed, passed, stop)
+    receipt = build_shard_receipt(entry, index=0)
+    assert receipt.verification["status"] == "passed"
+    assert "1 passed, 1 failed" in plain_text(build_card(receipt))
+    view = build_verification_view(receipt)
+    assert view["verification"]["checks_unknown"] == 0
+    assert view["verification"]["counts_label"] == "1 passed, 1 failed"

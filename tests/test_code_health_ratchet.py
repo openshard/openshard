@@ -74,7 +74,7 @@ COMPLEXITY_BUDGETS = {
     ("openshard/history/receipt_render.py", "_render_osn_compact_receipt"): 49,
     ("openshard/history/receipt_render.py", "_render_osn_parallel"): 44,
     ("openshard/adapters/claude_hooks.py", "_buffer_from_entry"): 38,
-    ("openshard/cli/doctor_cmd.py", "doctor"): 36,
+    ("openshard/cli/doctor_cmd.py", "doctor"): 32,
     ("openshard/cli/main.py", "report"): 34,
     ("openshard/adapters/cursor_usage.py", "events_usage_block"): 32,
     ("openshard/history/receipt_render.py", "render_compact_shard_receipt"): 31,
