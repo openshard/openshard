@@ -177,7 +177,7 @@ SESSION_TRAILER = "Fix it\n\nClaude-Session: https://claude.ai/code/session_01HS
     ("push", "false", "", "b" * 40, "Mentions Claude-Session: https://claude.ai/code/session_01HSAXkLPtdu65CqEWgJgAUF\n",
      "skipped false claude-opus-5-5 0 1 false -"),
 ])
-def test_capture_mode_and_usage_for_push_and_dispatch(event, requested, agent, head, message, expected):
+def test_capture_mode_and_usage_for_push_and_dispatch(event, requested, agent, head, message, expected, tmp_path):
     import shlex
 
     workflow = yaml.safe_load((Path(__file__).parents[1] / ".github/workflows/openshard-cloud-receipts.yml").read_text())
@@ -205,7 +205,7 @@ done
 printf '%s %s %s %s %s %s %s' "$outcome" "$unattributed" "${{model:-none}}" "$overall_failed" "$skipped" "$attach_only" "${{claude_session:--}}"
 '''
     assert BASH is not None, "CI requires Git Bash; workflow shell checks must execute"
-    result = subprocess.run([str(BASH), "-c", command], text=True, capture_output=True, check=True)
+    result = _run_script(command, tmp_path)
     assert result.stdout.splitlines()[-1] == expected
 
 
