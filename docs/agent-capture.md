@@ -1589,6 +1589,12 @@ Openshard-Surface: Claude cloud
 Openshard-Owner: Michael Obasa
 ```
 
+`Openshard-Effort` (`low`, `medium`, `high`, `xhigh` or `max`) says how hard the
+agent was told to think. When the commits of a merged pull request name different
+agents, or some name nobody, the merge's Receipt keeps `agent` unknown and lists
+each name in `named_agents` with its model, effort and number of commits. Those
+are claims from the commits, never attribution.
+
 When the runtime exposes usage, it can also attach:
 
 ```text
