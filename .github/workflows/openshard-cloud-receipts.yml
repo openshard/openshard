@@ -356,6 +356,9 @@ jobs:
             model=$(metadata_value "Openshard-Model")
             provider=$(metadata_value "Openshard-Provider")
             surface=$(metadata_value "Openshard-Surface")
+            # How hard the agent was told to think. An unknown word is dropped, never guessed.
+            effort=$(metadata_value "Openshard-Effort" | tr '[:upper:]' '[:lower:]')
+            [[ -n "$agent" && "$effort" =~ ^(low|medium|high|xhigh|max)$ ]] || effort=""
             cost=$(metadata_value "Openshard-Cost-USD")
             tokens_in=$(metadata_value "Openshard-Tokens-Input")
             tokens_out=$(metadata_value "Openshard-Tokens-Output")
@@ -390,12 +393,26 @@ jobs:
             # pull request's own commits names the same agent (or the same Claude cloud session),
             # the merge is that agent's work too. Mixed, unmarked or cut-off lists stay unknown.
             # Usage stays on the branch commits' own Receipts, so it is never counted twice.
-            merge_fallback=false merge_claim=false
+            merge_fallback=false merge_claim=false named_agents="null" pr_marks=""
             if [[ -z "$agent" && -z "$claude_session" && "$GITHUB_EVENT_NAME" == push &&
                   "${GITHUB_REF:-}" == refs/heads/main && "$sha" == "$GITHUB_SHA" && "${pr_number:-}" =~ ^[0-9]+$ ]] &&
                jq -e --arg sha "$sha" 'any(.[]; .merged_at != null and .merge_commit_sha == $sha and .base.ref == "main")' <<<"$prs" >/dev/null; then
               pr_commits=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
                 "https://api.github.com/repos/${GITHUB_REPOSITORY}/pulls/${pr_number}/commits?per_page=100" || echo '[]')
+              # A pull request squashed into this one left a commit with no trailers ("Title (#7)").
+              # Read the commits it squashed, once GitHub confirms that commit is that merge.
+              while IFS=$'\t' read -r squash_sha squash_pr; do
+                [[ "$squash_pr" =~ ^[0-9]+$ ]] || continue
+                curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+                  "https://api.github.com/repos/${GITHUB_REPOSITORY}/pulls/${squash_pr}" \
+                  | jq -e --arg sha "$squash_sha" '.merged_at != null and .merge_commit_sha == $sha' >/dev/null || continue
+                squashed=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+                  "https://api.github.com/repos/${GITHUB_REPOSITORY}/pulls/${squash_pr}/commits?per_page=100" || echo '[]')
+                pr_commits=$(jq -c --arg sha "$squash_sha" --argjson squashed "$squashed" \
+                  'if ($squashed | length) == 0 then . else map(if .sha == $sha then $squashed[] else . end) end' <<<"$pr_commits")
+              done < <(jq -r '[.[] | select((.parents | length) < 2)
+                | select(.commit.message | test("^(Openshard-Agent|Claude-Session):"; "im") | not)
+                | [.sha // "", (.commit.message | split("\n")[0] | capture("\\(#(?<n>[0-9]+)\\)[[:space:]]*$").n)]] | .[:10][] | @tsv' <<<"$pr_commits" 2>/dev/null)
               pr_marks=$(jq -c '
                 def mark($re): [split("\n")[] | capture($re; "i").v | sub("[[:space:]]+$"; "")] | last // "";
                 def same: if (unique | length) == 1 then .[0] else "" end;
@@ -405,7 +422,17 @@ jobs:
                       model: ([$m[] | mark("^Openshard-Model:[[:space:]]*(?<v>.+)$")] | same),
                       provider: ([$m[] | mark("^Openshard-Provider:[[:space:]]*(?<v>.+)$")] | same),
                       surface: ([$m[] | mark("^Openshard-Surface:[[:space:]]*(?<v>.+)$")] | same),
-                      session: ([$m[] | mark("^Claude-Session:[[:space:]]*https://claude\\.ai/code/(?<v>session_[A-Za-z0-9]{8,128})[[:space:]]*$")] | same) }
+                      session: ([$m[] | mark("^Claude-Session:[[:space:]]*https://claude\\.ai/code/(?<v>session_[A-Za-z0-9]{8,128})[[:space:]]*$")] | same),
+                      # One row per agent, model and effort, so a merge two agents made can name both.
+                      named: ([$m[] | (mark("^Claude-Session:[[:space:]]*(?<v>https://claude\\.ai/code/session_[A-Za-z0-9]{8,128})[[:space:]]*$")) as $claude
+                          | { agent: (mark("^Openshard-Agent:[[:space:]]*(?<v>.+)$") | if . == "" and $claude != "" then "Claude Code" else . end | .[:256]),
+                              model: (mark("^Openshard-Model:[[:space:]]*(?<v>.+)$") | .[:256]),
+                              effort: (mark("^Openshard-Effort:[[:space:]]*(?<v>.+)$") | ascii_downcase
+                                | if IN("low", "medium", "high", "xhigh", "max") then . else "" end) }
+                          | if .agent == "" then {agent: "", model: "", effort: ""} else . end
+                          | map_values(if . == "" then null else . end)]
+                        | group_by([.agent, .model, .effort]) | map(.[0] + {commits: length})
+                        | if any(.[]; .agent != null) and length <= 20 then . else null end) }
                 end' <<<"$pr_commits" 2>/dev/null || echo '{}')
               agent=$(jq -r '.agent // ""' <<<"$pr_marks")
               if [[ -n "$agent" ]]; then
@@ -430,6 +457,7 @@ jobs:
               record_merge=true
               unattributed=true
               model="" provider="" surface="" cost="" tokens_in="" tokens_out="" tokens_cache_read="" tokens_cache_creation="" tokens_cache_creation_1h=""
+              named_agents=$(jq -c '.named // null' <<<"${pr_marks:-null}")
               echo "::notice::Recording merge evidence for $sha without guessing the agent or usage."
             fi
             record_branch=false
@@ -545,7 +573,7 @@ jobs:
             files_truncated=false
             [[ "$file_count" -gt 50 ]] && files_truncated=true
 
-            payload=$(jq -cn               --arg head_sha "$sha"               --arg before_sha "$parent"               --arg created_at "$created_at"               --arg task_title "$task_title"               --arg branch "$GITHUB_REF_NAME"               --arg owner "$owner"               --arg agent "$agent"               --arg model "$model"               --arg provider "$provider"               --arg surface "$surface"               --arg pr_url "$pr_url"               --arg cost "$cost"               --arg cost_provenance "$cost_provenance"               --argjson cost_is_estimate "$cost_is_estimate"               --arg tokens_in "$tokens_in"               --arg tokens_out "$tokens_out"               --arg tokens_cache_read "$tokens_cache_read"               --arg tokens_cache_creation "$tokens_cache_creation"               --arg tokens_cache_creation_1h "$tokens_cache_creation_1h" --arg verify_started "$verify_started"               --arg verify_completed "$verify_completed"               --arg verification_status "$verification_status"               --argjson duration "$duration"               --argjson checks "$checks"               --argjson files "$files"               --argjson files_truncated "$files_truncated"               --argjson diff_added "$added"               --argjson diff_removed "$removed"               --argjson attach_only "$attach_only"               --arg claude_session "$claude_session"               --argjson change_findings "${change_findings:-null}"               --argjson steering "${steering:-null}"               '{
+            payload=$(jq -cn               --arg head_sha "$sha"               --arg before_sha "$parent"               --arg created_at "$created_at"               --arg task_title "$task_title"               --arg branch "$GITHUB_REF_NAME"               --arg owner "$owner"               --arg agent "$agent"               --arg model "$model"               --arg provider "$provider"               --arg surface "$surface"               --arg effort "$effort"               --arg pr_url "$pr_url"               --arg cost "$cost"               --arg cost_provenance "$cost_provenance"               --argjson cost_is_estimate "$cost_is_estimate"               --arg tokens_in "$tokens_in"               --arg tokens_out "$tokens_out"               --arg tokens_cache_read "$tokens_cache_read"               --arg tokens_cache_creation "$tokens_cache_creation"               --arg tokens_cache_creation_1h "$tokens_cache_creation_1h" --arg verify_started "$verify_started"               --arg verify_completed "$verify_completed"               --arg verification_status "$verification_status"               --argjson duration "$duration"               --argjson checks "$checks"               --argjson files "$files"               --argjson files_truncated "$files_truncated"               --argjson diff_added "$added"               --argjson diff_removed "$removed"               --argjson attach_only "$attach_only"               --arg claude_session "$claude_session"               --argjson change_findings "${change_findings:-null}"               --argjson steering "${steering:-null}"               '{
                 head_sha: $head_sha,
                 before_sha: (if $before_sha == "" then null else $before_sha end),
                 created_at: $created_at,
@@ -577,10 +605,10 @@ jobs:
                 diff_added: $diff_added,
                 diff_removed: $diff_removed
               } + (if $attach_only then {attach_only: true} else {} end)
-                + (if $tokens_cache_creation_1h == "" then {} else {tokens_cache_creation_1h: ($tokens_cache_creation_1h | tonumber)} end) + (if $claude_session == "" then {} else {claude_session_id: $claude_session} end) + (if $change_findings == null then {} else {change_findings: $change_findings} end) + (if $steering == null then {} else {steering: $steering} end)')
+                + (if $tokens_cache_creation_1h == "" then {} else {tokens_cache_creation_1h: ($tokens_cache_creation_1h | tonumber)} end) + (if $effort == "" then {} else {effort: $effort} end) + (if $claude_session == "" then {} else {claude_session_id: $claude_session} end) + (if $change_findings == null then {} else {change_findings: $change_findings} end) + (if $steering == null then {} else {steering: $steering} end)')
 
             if [[ "$record_merge" == true ]]; then
-              payload=$(jq -c '.record_merge = true' <<<"$payload")
+              payload=$(jq -c --argjson named "${named_agents:-null}" '.record_merge = true | if $named == null then . else .named_agents = $named end' <<<"$payload")
             elif [[ "$record_branch" == true ]]; then
               payload=$(jq -c '.record_branch = true' <<<"$payload")
             fi
@@ -601,6 +629,11 @@ jobs:
                 echo "::notice::Claude cloud session $claude_session was not observed by OpenShard capture; recording merge evidence for $sha, with that session as an unconfirmed claim."
                 merge_fallback=false merge_claim=true claude_session="" unattributed=true
                 payload=$(jq -c '.claimed_claude_session_id = .claude_session_id | del(.claude_session_id) | .record_merge = true' <<<"$payload")
+                continue
+              fi
+              if [[ "$delivery_rc" -eq 1 ]] && jq -e 'has("named_agents") or has("effort")' <<<"$payload" >/dev/null; then
+                # An API that does not know these names yet: the CI evidence matters more.
+                payload=$(jq -c 'del(.named_agents, .effort)' <<<"$payload")
                 continue
               fi
               if [[ "$delivery_rc" -eq 1 && "${merge_claim:-false}" == true ]]; then

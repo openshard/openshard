@@ -313,6 +313,47 @@ echo "$agent|$model|$provider|$surface|$claude_session|$merge_fallback|$record_m
     assert result.stdout.splitlines()[-1] == expected
 
 
+ASTRA = ("Openshard-Agent: ChatGPT", "Openshard-Model: gpt-6.3-astra", "Openshard-Effort: Medium")
+SQUASH = {"sha": "c", "parents": [{}], "commit": {"message": "Tidy the card (#9)"}}
+
+
+@pytest.mark.skipif(not SHELL_REQUIRED and (BASH is None or not shutil.which("jq")), reason="requires Bash and jq")
+@pytest.mark.parametrize("commits,squash_sha,expected", [
+    ([_commit(SESSION), _commit(SESSION), _commit(*ASTRA), _commit()], "c",
+     [("ChatGPT", "gpt-6.3-astra", "medium", 1), ("Claude Code", None, None, 2), (None, None, None, 1)]),
+    ([_commit("Openshard-Agent: Codex", "Openshard-Effort: enormous"), _commit()], "c",
+     [("Codex", None, None, 1), (None, None, None, 1)]),
+    ([_commit(), _commit()], "c", None),
+    # A pull request squashed into this one: its own commits, only when GitHub confirms that merge.
+    ([_commit(SESSION), SQUASH], "c", [("ChatGPT", "gpt-6.3-astra", "medium", 2), ("Claude Code", None, None, 1)]),
+    ([_commit(SESSION), SQUASH], "other", [("Claude Code", None, None, 1), (None, None, None, 1)]),
+])
+def test_a_merge_lists_every_agent_its_commits_name(commits, squash_sha, expected, tmp_path):
+    path = Path(__file__).parents[1] / ".github/workflows/openshard-cloud-receipts.yml"
+    script = yaml.safe_load(path.read_text())["jobs"]["capture"]["steps"][-1]["run"]
+    block = script[script.index("  merge_fallback=false"):script.index("  record_branch=false")]
+    flags = re.search(r'^  if \[\[ "\$record_merge".*?^  fi$', script, re.S | re.M)
+    number = re.search(r"^  pr_number=.*$", script, re.M)
+    assert flags is not None and number is not None and BASH is not None
+    prs = [{"number": 7, "merged_at": "now", "merge_commit_sha": "a", "base": {"ref": "main"}}]
+    (tmp_path / "commits.json").write_text(json.dumps(commits))
+    (tmp_path / "inner.json").write_text(json.dumps([_commit(*ASTRA)] * 2))
+    (tmp_path / "pull.json").write_text(json.dumps({"merged_at": "now", "merge_commit_sha": squash_sha}))
+    command = f'''set -euo pipefail
+GITHUB_EVENT_NAME=push GITHUB_SHA=a GITHUB_REF=refs/heads/main GITHUB_REPOSITORY=o/r GH_TOKEN=t
+sha=a agent= claude_session= model= provider= surface= record_branch=false payload='{{}}' prs='{json.dumps(prs)}'
+curl() {{ case "${{!#}}" in */pulls/7/commits*) cat commits.json;; */pulls/9/commits*) cat inner.json;; */pulls/9) cat pull.json;; *) return 22;; esac; }}
+{number.group(0)}
+{block}
+{flags.group(0)}
+echo "$payload"
+'''
+    result = _run_script(command, tmp_path)
+    rows = json.loads(result.stdout.splitlines()[-1]).get("named_agents")
+    assert (rows and sorted(((r["agent"], r["model"], r["effort"], r["commits"]) for r in rows), key=str)) == (
+        expected and sorted(expected, key=str))
+
+
 @pytest.mark.skipif(not SHELL_REQUIRED and (BASH is None or not shutil.which("jq")), reason="requires Bash and jq")
 @pytest.mark.parametrize("claim_rc,claim", [(0, {"claimed_claude_session_id": "session_x"}), (1, {})])
 def test_a_merge_whose_session_was_never_captured_keeps_its_ci_evidence(claim_rc, claim):
@@ -352,7 +393,7 @@ def test_untagged_push_payload_before_pr_creation(ref, expected, tmp_path):
     build = script[script.index("  payload=$(jq -cn"):script.index("  # A cloud session's Receipt")]
     command = f'''set -euo pipefail
 GITHUB_EVENT_NAME=push GITHUB_SHA={"a"*40} GITHUB_REF={ref} GITHUB_REF_NAME={ref.split("/", 2)[2]}
-sha=$GITHUB_SHA prs='[]' message= agent= model=x provider=x surface=x tokens_in=4 tokens_out=2
+sha=$GITHUB_SHA prs='[]' message= agent= model=x provider=x surface=x effort= tokens_in=4 tokens_out=2
 tokens_cache_read=3 tokens_cache_creation=4 cost=1 cost_is_estimate=false cost_provenance=unknown
 parent= created_at= task_title=test owner= pr_url= verify_started= verify_completed= verification_status=failed
 duration=1 checks='[]' files='[]' files_truncated=false added=0 removed=0
