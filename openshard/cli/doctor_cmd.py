@@ -209,6 +209,10 @@ def doctor(as_json: bool, repo_path: Path | None) -> None:
     click.echo(f"  {DEVIN_CLOUD_GUIDANCE}")
     _signing.echo_doctor_block(signing)
     _echo_trouble(trouble)
+    _echo_readiness(ready_agents, limited_agents, unverified_agents)
+
+
+def _echo_readiness(ready_agents: list[str], limited_agents: list[str], unverified_agents: list[str]) -> None:
     if ready_agents and not limited_agents:
         click.echo(f"Ready -- use {', '.join(ready_agents)} normally.")
     elif ready_agents or limited_agents:
