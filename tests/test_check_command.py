@@ -44,6 +44,71 @@ def test_commands_that_run_no_check_are_not_checks(command):
     assert cc.classify_check_command(command).kind == cc.KIND_OTHER
 
 
+@pytest.mark.parametrize("command,kind", [
+    ("bundle exec rspec", cc.KIND_TEST),
+    ("bundle exec rake test", cc.KIND_TEST),
+    ("rake test", cc.KIND_TEST),
+    ("rails test", cc.KIND_TEST),
+    ("bin/rails test", cc.KIND_TEST),
+    ("rails test:system", cc.KIND_TEST),
+    ("rake spec", cc.KIND_TEST),
+    ("mix test", cc.KIND_TEST),
+    ("swift test", cc.KIND_TEST),
+    ("dart test", cc.KIND_TEST),
+    ("flutter test", cc.KIND_TEST),
+    ("sbt test", cc.KIND_TEST),
+    ("mvnw test", cc.KIND_TEST),
+    ("./mvnw verify", cc.KIND_TEST),
+    ("composer test", cc.KIND_TEST),
+    ("coverage run -m pytest", cc.KIND_TEST),
+    ("python -m coverage run -m pytest", cc.KIND_TEST),
+    ("bats test/", cc.KIND_TEST),
+    ("terraform test", cc.KIND_TEST),
+    ("rubocop", cc.KIND_LINT),
+    ("bundle exec rubocop", cc.KIND_LINT),
+    ("uvx ruff check", cc.KIND_LINT),
+    ("uvx ruff@0.9 check", cc.KIND_LINT),
+    ("uv tool run ruff check", cc.KIND_LINT),
+    ("uv tool run --from ruff ruff check", cc.KIND_LINT),
+    ("uvx --with pytest-cov pytest", cc.KIND_TEST),
+    ("cargo fmt --check", cc.KIND_LINT),
+    ("terraform fmt -check", cc.KIND_LINT),
+    ("terraform -chdir=infra fmt -check", cc.KIND_LINT),
+    ("dart analyze", cc.KIND_LINT),
+    ("flutter analyze", cc.KIND_LINT),
+    ("yamllint .", cc.KIND_LINT),
+    ("hadolint Dockerfile", cc.KIND_LINT),
+    ("ty check", cc.KIND_TYPECHECK),
+    ("uvx ty check", cc.KIND_TYPECHECK),
+    ("phpstan analyse", cc.KIND_TYPECHECK),
+    ("phpstan analyze", cc.KIND_TYPECHECK),
+])
+def test_other_ecosystem_check_commands_get_their_kind(command, kind):
+    check = cc.classify_check_command(command)
+    assert check.kind == kind
+    assert check.is_check
+
+
+@pytest.mark.parametrize("command", [
+    "cargo fmt",
+    "terraform fmt",
+    "rubocop -a",
+    "rubocop -x",
+    "rubocop --fix-layout",
+    "rubocop --autocorrect-all",
+    "bundle install",
+    "mix deps.get",
+    "coverage report",
+    "coverage run script.py",
+    "composer install",
+    "dart format .",
+    "uvx cowsay hi",
+])
+def test_other_ecosystem_commands_that_are_not_checks_stay_other(command):
+    assert cc.classify_check_commands(command) == []
+    assert cc.classify_check_command(command).kind == cc.KIND_OTHER
+
+
 @pytest.mark.parametrize("command,kind,segment", [
     ("pytest -q", cc.KIND_TEST, "pytest -q"),
     ("node --test", cc.KIND_TEST, "node --test"),
