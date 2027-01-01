@@ -412,7 +412,7 @@ jobs:
                   'if ($squashed | length) == 0 then . else map(if .sha == $sha then $squashed[] else . end) end' <<<"$pr_commits")
               done < <(jq -r '[.[] | select((.parents | length) < 2)
                 | select(.commit.message | test("^(Openshard-Agent|Claude-Session):"; "im") | not)
-                | [.sha // "", (.commit.message | split("\n")[0] | capture("\\(#(?<n>[0-9]+)\\)[[:space:]]*$").n)]] | .[:10][] | @tsv' <<<"$pr_commits" 2>/dev/null)
+                | [.sha // "", (.commit.message | split("\n")[0] | capture("\\(#(?<n>[0-9]+)\\)[[:space:]]*$").n)]] | .[:10][] | @tsv' <<<"$pr_commits" 2>/dev/null | tr -d '\r')
               pr_marks=$(jq -c '
                 def mark($re): [split("\n")[] | capture($re; "i").v | sub("[[:space:]]+$"; "")] | last // "";
                 def same: if (unique | length) == 1 then .[0] else "" end;
