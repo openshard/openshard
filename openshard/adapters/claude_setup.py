@@ -341,6 +341,21 @@ def _claude_install_step(claude_avail: ClaudeCliAvailability) -> str:
     return step
 
 
+def _no_agent_steps(claude_avail: ClaudeCliAvailability) -> list[str]:
+    return [
+        "No supported coding agent found. Run `openshard demo` to preview a sample Receipt "
+        "without saving it to history.",
+        _claude_install_step(claude_avail),
+        "Or install Codex (`npm install -g @openai/codex`) or OpenCode "
+        "(`npm install -g opencode-ai`), then re-run `openshard setup`.",
+        "If you use the Grok Build desktop app (formerly Cursor), run `openshard capture install cursor` in this repository; "
+        "for Google Antigravity, `openshard capture install antigravity`; "
+        "for Hermes Agent, `openshard capture install hermes`; "
+        "for Grok Build's terminal, `openshard capture install grok-build`.",
+        "After setup, complete a task with your agent here, then run `openshard last` to see its Receipt.",
+    ]
+
+
 def run_setup(*, repo_path: Path | None = None, include: tuple[str, ...] = ()) -> SetupResult:
     """Configure capture for every supported agent installed on this machine.
 
@@ -384,18 +399,7 @@ def run_setup(*, repo_path: Path | None = None, include: tuple[str, ...] = ()) -
             repo_root=root, is_git=True, claude_cli=claude_avail,
             history_path=history_path, history_writable=writable,
             mcp=None, hooks=None, statusline=None, readiness="not_ready",
-            next_steps=[
-                "No supported coding agent found. Run `openshard demo` to preview a sample Receipt "
-                "without saving it to history.",
-                _claude_install_step(claude_avail),
-                "Or install Codex (`npm install -g @openai/codex`) or OpenCode "
-                "(`npm install -g opencode-ai`), then re-run `openshard setup`.",
-                "If you use the Grok Build desktop app (formerly Cursor), run `openshard capture install cursor` in this repository; "
-                "for Google Antigravity, `openshard capture install antigravity`; "
-                "for Hermes Agent, `openshard capture install hermes`; "
-                "for Grok Build's terminal, `openshard capture install grok-build`.",
-                "After setup, complete a task with your agent here, then run `openshard last` to see its Receipt.",
-            ],
+            next_steps=_no_agent_steps(claude_avail),
         )
 
     # Runtime state under .openshard/ is per-clone and never meant to be
