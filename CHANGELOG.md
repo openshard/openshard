@@ -22,6 +22,14 @@ All notable changes to Openshard are documented here.
 
 - Ambiguous agent commits keep a neutral gate mark instead of crediting the outer agent.
 - Receipts now record Node's built-in test runner as a test check.
+- Receipts now record test and lint commands from more tools, such as Swift,
+  Dart, Flutter, Elixir, Rails, Composer, `uvx` and `coverage run`.
+- A Hermes Receipt now says whether its tests passed, from the exit code Hermes
+  reports. Before, the result always read as unknown.
+- Files that only differ between two branches no longer count as the agent's
+  work when git did not record the switch. Renaming a branch changes nothing.
+- Cost estimates use January 2027 list prices and cover more OpenAI, Google and
+  xAI models.
 - An organisation whose plan does not include sync now sees that, and what to
   do, instead of "paused: unavailable".
 - Python's own cache files no longer count as files the agent changed, which
