@@ -404,6 +404,10 @@ class TestSetupCli(_RepoCase):
         with patch(f"{_MCP_MODULE}.shutil.which", return_value=None):
             result = runner.invoke(cli, ["setup", "--yes", "--repo-path", str(self.root)])
         self.assertNotEqual(result.exit_code, 0)
+        self.assertIn("No supported coding agent found", result.output)
+        self.assertIn("openshard demo", result.output)
+        self.assertIn("openshard setup", result.output)
+        self.assertIn("openshard last", result.output)
         self.assertIn("Claude Code CLI", result.output)
         self.assertNotIn("Traceback", result.output)
 

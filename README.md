@@ -40,8 +40,19 @@
 
 ## Start in one minute
 
+To record a Receipt, you need a Git repository and a [supported coding agent](#works-with) installed and ready to use. Openshard requires Python 3.11+.
+
+Install [pipx](https://pipx.pypa.io/stable/installation/) or [uv](https://docs.astral.sh/uv/getting-started/installation/). On Linux with Python and pip, you can get uv with `python3 -m pip install --user uv` and add `$HOME/.local/bin` to your `PATH` if needed.
+
 ```bash
-pipx install openshard     # or: uv tool install openshard
+uv tool install --python 3.11 openshard     # or: pipx install openshard
+```
+
+No agent yet? Run `openshard demo` to see a sample Receipt without an account. The demo does not save the sample to your history.
+
+To capture your first task:
+
+```bash
 cd your-project
 openshard setup            # finds your agents and sets them up
 ```
@@ -52,9 +63,9 @@ Now use Claude Code, Codex, Grok Build or any [supported agent](#works-with) exa
 openshard last             # the receipt for that run
 ```
 
-When the agent commits, Openshard re-runs your checks on that exact commit by itself, in the background, so "tests pass" is proven rather than just claimed. For work you commit yourself, run `openshard verify`.
+When the agent commits, Openshard re-runs your checks on that exact commit by itself, in the background, so "tests pass" is proven rather than just claimed. If you commit the agent's work yourself, run `openshard verify` to re-run checks on your current checkout for the latest Receipt. This requires an existing Receipt.
 
-No account, no API key, nothing to configure. Receipts stay in your repo.
+Local capture needs no Openshard account or API key. Receipts stay in your repo.
 Stuck? `openshard doctor` shows what's working, agent by agent.
 
 **Using Claude everywhere?** `openshard setup --everywhere` sets up every Claude Code session on this computer (any repository, terminal or desktop app), links it to the Platform, and writes a plugin for your Claude account so chats that write code on desktop, web or phone get Receipts too. See [docs/claude-plugin.md](docs/claude-plugin.md).
