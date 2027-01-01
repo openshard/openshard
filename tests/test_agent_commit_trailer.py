@@ -119,6 +119,37 @@ def test_human_commit_gets_no_trailer(repo: Path, shim: Path) -> None:
     assert "Openshard-Agent" not in _msg(repo)
 
 
+def test_other_open_agent_makes_attribution_ambiguous(repo: Path) -> None:
+    _observe(repo)
+    directory = repo / ".openshard" / "claude_sessions"
+    other = directory / "opencode.abcdefgh.json"
+    other.write_text(json.dumps({"agent": "opencode", "session_id": "abcdefgh", "ended": None}))
+    env = {"CLAUDE_CODE_SESSION_ID": SID}
+    assert act.observed_session(repo, env) is None
+    msg = repo / "message"
+    msg.write_text("change\n")
+    assert act.mark_commit_message(msg, repo, env) == "Openshard-Agent: unidentified agent"
+    other.write_text(json.dumps({"agent": "opencode", "session_id": "abcdefgh", "ended": True}))
+    assert act.observed_session(repo, env).agent == "claude_code"
+    other.write_text(json.dumps({"agent": "opencode", "session_id": "abcdefgh", "ended": None,
+                                 "last_activity_at": "2000-01-01T00:00:00Z"}))
+    assert act.observed_session(repo, env).agent == "claude_code"
+
+
+def test_two_named_open_sessions_are_ambiguous(repo: Path) -> None:
+    _observe(repo)
+    directory = repo / ".openshard" / "claude_sessions"
+    codex = directory / "codex.abcdefgh.json"
+    codex.write_text(json.dumps({"agent": "codex", "session_id": "abcdefgh", "ended": None}))
+    env = {"CLAUDE_CODE_SESSION_ID": SID, "CODEX_THREAD_ID": "abcdefgh"}
+    assert act.observed_session(repo, env) is None
+    msg = repo / "message"
+    msg.write_text("change\n")
+    assert act.mark_commit_message(msg, repo, env) == "Openshard-Agent: unidentified agent"
+    _observe(repo, ended=True)
+    assert act.observed_session(repo, env).agent == "codex"
+
+
 def test_session_id_without_observed_session_adds_nothing(repo: Path, shim: Path) -> None:
     _installed(repo)
     _commit(repo, _env(shim, session=SID))  # no capture state at all

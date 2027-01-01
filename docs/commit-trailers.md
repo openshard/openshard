@@ -1,6 +1,6 @@
 # Agent commit trailers
 
-`openshard setup` marks every commit an agent makes in an Openshard-observed
+`openshard setup` can mark commits an agent makes in an Openshard-observed
 session, so "agent or human?" can be answered from git itself. The
 [merge gate](merge-gate.md) relies on that: a pull request whose commits carry
 an agent mark but have no Receipt fails ("an agent changed code but there is
@@ -25,11 +25,16 @@ Only when both are true at commit time:
 
 1. The process running `git commit` names an agent session in its
    environment. Claude Code exports `CLAUDE_CODE_SESSION_ID` to the commands
-   it runs; no other supported agent exposes its session to commands yet,
+   it runs; Codex exports `CODEX_THREAD_ID`. Other supported agents do not,
    so their commits get no trailer (unknown, not "human").
 2. Openshard's capture service holds that same session, still open, for this
    repository or one of its worktrees (`.openshard/claude_sessions/`).
    Symlinked capture state is not evidence.
+
+When another captured agent has an open session in the same checkout, or
+multiple named sessions match, attribution is ambiguous. The trailer says
+`Openshard-Agent: unidentified agent` so the merge gate still requires a
+Receipt; it does not name an agent or build a Receipt from a transcript.
 
 Nothing is added for a human commit, an unknown or ended session, a rebase or
 cherry-pick replaying commits (they may be someone else's), a message that
