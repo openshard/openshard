@@ -35,6 +35,7 @@ from typing import Any, NamedTuple
 
 from openshard.adapters.capture_agents import AGENT_CODEX
 from openshard.adapters.codex_transcript import _MODEL_RE, _PROVIDER_RE, _count, _safe_identifier
+from openshard.adapters.context_window import add_request, note_size
 from openshard.adapters.file_checksum import checksum_start
 
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
@@ -48,7 +49,8 @@ _MAX_BYTES = 256 * 1024 * 1024  # most of it is output, which is skipped line by
 _MAX_LINE = 2_000_000
 _MAX_SUBAGENT_FILES = 64
 _MAX_SCANNED = 400
-_MARKERS = (b'"token_usage_record"', b'"turn_context"', b'"session_meta"', b'"CommandExecution"')
+_MARKERS = (b'"token_usage_record"', b'"turn_context"', b'"session_meta"', b'"CommandExecution"',
+            b'"task_started"', b'"turn_started"')
 _FIELDS = ("input", "output", "cache_read", "cache_creation", "cache_creation_5m", "cache_creation_1h", "cache_creation_unsplit")
 
 
@@ -131,7 +133,7 @@ _READ_KEYS = {
     "session_meta": ("id", "model_provider"),
     "token_usage_record": ("root_turn_id", "turn_id", "response_id", "model", "usage"),
     "turn_context": ("turn_id", "effort", "reasoning_effort", "approval_policy", "sandbox_policy"),
-    "event_msg": ("item",),
+    "event_msg": ("item", "turn_id", "model_context_window"),
 }
 _ITEM_KEYS = ("id", "exit_code")
 
@@ -263,13 +265,14 @@ class _Reading:
         self.settings: list[dict[str, Any]] = []
         self.provider: str | None = None
         self.complete, self.labelled = True, False
+        self.context: dict[str, Any] = {}
 
     def counts(self, root: object, at: str) -> bool:
         if root in self.reopened or root in self.closed:
             return at > self.closed_until
         return root in self.turns
 
-    def usage(self, at: str, payload: dict) -> None:
+    def usage(self, at: str, payload: dict, *, main: bool) -> None:
         from openshard.models.pricing import official_rate
 
         self.labelled = True
@@ -286,6 +289,8 @@ class _Reading:
             return
         model = _safe_identifier(payload.get("model"), _MODEL_RE) or "unknown"
         _add(self.totals, row)
+        if main:  # a sub-agent's file is about its own context window
+            add_request(self.context, row["input"] + row["cache_read"] + row["cache_creation"])
         mine = self.by_model.setdefault(model, {})
         _add(mine, row)
         rate = official_rate(model)
@@ -305,9 +310,12 @@ class _Reading:
                     self.provider = _safe_identifier(payload.get("model_provider"), _PROVIDER_RE)
                 first = False
             elif kind == "token_usage_record":
-                self.usage(at, payload)
+                self.usage(at, payload, main=main)
             elif kind == "turn_context" and main and payload.get("turn_id") in self.turns:
                 self.settings.append(payload)
+            elif kind == "event_msg" and "model_context_window" in payload:
+                if main and payload.get("turn_id") in self.turns:
+                    note_size(self.context, payload["model_context_window"], "codex_session_file")
             elif kind == "event_msg":
                 item = payload.get("item")
                 if isinstance(item, dict) and item.get("id") in self.commands:
@@ -369,6 +377,7 @@ def read_turns(path: Path, session_id: str, buf: Mapping[str, Any], commands: It
             "messages": messages, "totals": reading.totals, "by_model": reading.by_model, "complete": reading.complete,
             **({} if reading.complete else {"incomplete_reason": "malformed_runtime_counter"}),
             "provider": reading.provider, "models": list(reading.by_model)[:5], "turn_count": len(turns),
+            "context": reading.context,
             **({"effort": result["setup"]["effort"]} if "effort" in result["setup"] else {}),
         }
     return result

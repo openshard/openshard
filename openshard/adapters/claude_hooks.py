@@ -177,6 +177,7 @@ from openshard.adapters import (
     claude_subagents,
     codex_turn,
     command_reading,
+    context_window,
     hook_approvals,
     merge_check,
     opening_ask,
@@ -717,7 +718,7 @@ def extract_hook_payload(data: Mapping[str, Any], *, event_override: str | None 
         effort_level=_effort_level(data.get("effort", {}).get("level"))
         if isinstance(data.get("effort"), dict) else None,
         permission_mode=_permission_mode(data.get("permission_mode")),
-        attrs=task_edges.claude_subagent_attrs(event, data) or task_edges.claude_tool_attrs(event, data),
+        attrs=context_window.hook_size(data, task_edges.claude_subagent_attrs(event, data) or task_edges.claude_tool_attrs(event, data)),
     )
 
 
@@ -797,6 +798,7 @@ class StatusPayload:
     agent: str = AGENT_CLAUDE_CODE
     provider_id: str | None = None
     usage_key: str | None = None
+    window_size: int | None = None  # the context window's size (Claude Code)
 
     def to_dict(self) -> dict:
         """Queue representation: every field except ``cwd`` (used for repo resolution only)."""
@@ -810,7 +812,7 @@ class StatusPayload:
             "tokens_cache_read": self.tokens_cache_read,
             "agent": self.agent,
             "provider_id": self.provider_id,
-            "usage_key": self.usage_key,
+            "usage_key": self.usage_key, "window_size": self.window_size,
         }
 
     @classmethod
@@ -830,7 +832,7 @@ class StatusPayload:
             tokens_cache_read=_int_or_none(data.get("tokens_cache_read")),
             agent=str(agent) if is_known_agent(agent) else AGENT_CLAUDE_CODE,
             provider_id=_str_or_none(data.get("provider_id"), 80),
-            usage_key=_str_or_none(data.get("usage_key"), 80),
+            usage_key=_str_or_none(data.get("usage_key"), 80), window_size=_int_or_none(data.get("window_size")),
         )
 
 
@@ -872,6 +874,7 @@ def extract_status_payload(data: Mapping[str, Any]) -> StatusPayload | None:
         tokens_output=_int_or_none(usage.get("output_tokens")),
         tokens_cache_creation=_int_or_none(usage.get("cache_creation_input_tokens")),
         tokens_cache_read=_int_or_none(usage.get("cache_read_input_tokens")),
+        window_size=_int_or_none(ctx.get("context_window_size")) if isinstance(ctx, dict) else None,
     )
 
 
@@ -1991,7 +1994,7 @@ def _buffer_from_entry(entry: dict, session_id: str) -> dict | None:
         if isinstance(capture.get("permission_modes_seen"), list) else [],
         "usage_by_key": {},
         **stored_usage(capture),
-        **codex_turn.stored(capture),
+        **codex_turn.stored(capture), **context_window.restored(capture),
         "usage_provenance": next(
             (v for v in (entry.get("tokens_provenance"), entry.get("cost_provenance")) if isinstance(v, str)),
             None,
@@ -3441,7 +3444,7 @@ def build_hook_entry(buf: dict, repo_root: Path) -> dict:
         entry["capture"]["permission_modes_seen"] = list(buf.get("permission_modes_seen", []))
     # Per-message usage memory (OpenCode, Hermes), bounded; lets a buffer rebuilt
     # from this record keep deduplicating re-reported messages.
-    entry["capture"].update({**stored_usage(buf), **codex_turn.stored(buf)})
+    entry["capture"].update({**stored_usage(buf), **codex_turn.stored(buf), **context_window.stamp(buf, profile.key, transcript_usage, tokens_not_recorded)})
     if estimated_cost is not None:
         entry["estimated_cost"] = estimated_cost
         entry["cost_provenance"] = cost_provenance
@@ -4357,6 +4360,7 @@ def _apply_status(payload: StatusPayload, buf: dict, *, now: str | None = None) 
         from openshard.adapters.message_usage import record_message
 
         buf["usage_provenance"] = profile.usage_provenance
+        context_window.note_message(buf, profile.key, payload)
         changed = record_message(buf, payload.usage_key, {
             "cost": payload.cost_total_usd,
             "input": payload.tokens_input or 0,
@@ -4368,6 +4372,7 @@ def _apply_status(payload: StatusPayload, buf: dict, *, now: str | None = None) 
         }, input_excludes_cache=profile.key in ("opencode", "pi", "muse_code")) or changed
         return changed
 
+    changed = context_window.note_size(buf, payload.window_size, "claude_status_line") or changed
     if payload.cost_total_usd is not None:
         if buf.get("cost_baseline_usd") is None:
             buf["cost_baseline_usd"] = payload.cost_total_usd

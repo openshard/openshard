@@ -1335,6 +1335,7 @@ def project_entry_evidence(entry: Any) -> dict[str, Any]:
     if not isinstance(entry, dict):
         return {}
     from openshard.history.agent_control import agent_control_evidence
+    from openshard.history.context_window import context_window_block
     from openshard.history.correlation import correlation_block
     from openshard.history.steering import steering_evidence
 
@@ -1359,6 +1360,7 @@ def project_entry_evidence(entry: Any) -> dict[str, Any]:
         "tokens_not_recorded_reason": tokens_not_recorded_reason_value,
         "cost_not_recorded_reason": cost_not_recorded_reason_value,
         "unpriced_models": unpriced_models_value,
+        "context_window": context_window_block,
         "git_files_unknown_reason": git_files_unknown_reason_value,  # local only; never synced
         "commit": commit_value,
         "pr_url": pr_url_value,

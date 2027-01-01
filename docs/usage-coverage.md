@@ -17,8 +17,8 @@ A model name can be supplied by a commit author. Check the original source befor
 
 | Integration | Evidence to test | What can still be missing |
 | --- | --- | --- |
-| Claude Code | Hook model and effort, matching transcript counters and cache pricing | A hook without a transcript can lack usage |
-| Codex CLI | Per turn: model, effort, approval policy, sandbox, network, tokens and price of every request (sub-agents included), command exit codes | A setting that changed inside one Receipt; per-turn detail on a Codex too old to label its requests |
+| Claude Code | Hook model and effort, matching transcript counters and cache pricing, how full the context window was | A hook without a transcript can lack usage |
+| Codex CLI | Per turn: model, effort, approval policy, sandbox, network, tokens and price of every request (sub-agents included), command exit codes, how full the context window was | A setting that changed inside one Receipt; per-turn detail on a Codex too old to label its requests |
 | OpenCode | Per-message model, tokens and cost | Provider fields omitted by the plugin |
 | Hermes | Model, provider and usage on an identified API request | Missing request ID or usage |
 | Grok Build desktop app (formerly Cursor) | Hook model and later matched usage | Hook alone lacks tokens and a price |

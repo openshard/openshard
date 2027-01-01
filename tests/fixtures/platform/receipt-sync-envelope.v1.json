@@ -2009,6 +2009,92 @@
             }
           ]
         },
+        "context_window": {
+          "description": "How full the lead agent's context window was, by the agent's own counts. Absent from older Core.",
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "version": {
+                  "type": "number",
+                  "const": 1
+                },
+                "evidence": {
+                  "type": "string",
+                  "const": "agent_reported"
+                },
+                "tokens": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "start_tokens": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "peak_tokens": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "requests": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "claude_transcript",
+                    "codex_session_file",
+                    "opencode_plugin",
+                    "pi_extension",
+                    "goose_database"
+                  ]
+                },
+                "compactions": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "not_recorded_reason": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                },
+                "window_tokens": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "window_source": {
+                  "type": "string",
+                  "enum": [
+                    "claude_hook",
+                    "claude_status_line",
+                    "codex_session_file"
+                  ]
+                },
+                "window_changed": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "window_not_recorded_reason": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                }
+              },
+              "required": [
+                "version",
+                "evidence"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "billing_basis": {
           "description": "How usage is paid for, as Core recorded it. Absent means unknown.",
           "anyOf": [

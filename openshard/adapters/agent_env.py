@@ -217,6 +217,10 @@ def note_agent_env(buf: dict, payload) -> None:
         buf["cloud_session_id"] = payload.agent_cloud_session
     if payload.agent_billing_basis:  # a fresh environment observation replaces a carried one
         buf["billing_basis"] = payload.agent_billing_basis
+    if size := (payload.attrs or {}).get("context_window_size"):  # Claude Code reports it on its tool and Stop hooks
+        from openshard.adapters.context_window import note_size
+
+        note_size(buf, size, "claude_hook")
 
 
 def format_agent_env(agent_env: Mapping[str, str] | None) -> str | None:

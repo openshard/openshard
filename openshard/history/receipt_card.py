@@ -506,6 +506,19 @@ def _token_line(receipt: ShardReceipt) -> str | None:
     return " · ".join(parts) or None
 
 
+def _context_line(block: dict[str, Any]) -> str | None:
+    """How full the agent's context window was at its last request, or None when no request was read."""
+    from openshard.history.context_window import percent_full
+
+    tokens, window = block.get("tokens"), block.get("window_tokens")
+    if not isinstance(tokens, int):
+        return None
+    percent = percent_full(block)
+    if percent is None or not isinstance(window, int):
+        return f"context window: {tokens:,} tokens at the last request"
+    return f"context window: {percent}% full at the last request ({tokens:,} of {window:,} tokens)"
+
+
 def _cost(card: _Card, receipt: ShardReceipt, kind: str) -> None:
     cost = _dict(_dict(receipt.usage).get("cost"))
     usd = cost.get("usd") if isinstance(cost.get("usd"), (int, float)) else receipt.cost_raw
@@ -528,6 +541,8 @@ def _cost(card: _Card, receipt: ShardReceipt, kind: str) -> None:
     if _dict(receipt.recorded_evidence).get("tokens_not_recorded_reason") == "agent_does_not_report_usage":
         missing = "this agent does not report tokens or price"
     card.add((tokens or missing, "muted"))
+    if context := _context_line(_dict(_dict(receipt.recorded_evidence).get("context_window"))):
+        card.add((context, "muted"))
     if usd is not None and isinstance(left_out, list) and left_out:
         from openshard.history.shard_contract import display_model_name
 

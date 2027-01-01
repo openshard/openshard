@@ -324,6 +324,9 @@ def _recorded_evidence_to_dict(receipt: ShardReceipt) -> dict[str, Any]:
     # Additive, same rule: the models this cost leaves out, so it is "at least" (Platform ``unpriced_models``).
     if unpriced := evidence.get("unpriced_models"):
         out["unpriced_models"] = unpriced
+    # Additive, same rule: how full the agent's context window was, or why that is unknown (Platform ``context_window``).
+    if context := evidence.get("context_window"):
+        out["context_window"] = context
     return out
 
 
