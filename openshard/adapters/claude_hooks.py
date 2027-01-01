@@ -1136,7 +1136,7 @@ def resolve_repo_root(payload: HookPayload | StatusPayload, env: Mapping[str, st
     env = env if env is not None else os.environ
     candidates: list[str] = []
     project_dir = env.get("CLAUDE_PROJECT_DIR")
-    if isinstance(project_dir, str) and project_dir.strip():
+    if payload.agent != "devin" and isinstance(project_dir, str) and project_dir.strip():
         candidates.append(project_dir.strip())
     if payload.cwd:
         candidates.append(payload.cwd)
@@ -1147,6 +1147,8 @@ def resolve_repo_root(payload: HookPayload | StatusPayload, env: Mapping[str, st
             if not p.is_dir():
                 continue
             root = find_repo_root(p)
+            if payload.agent == "devin" and root is None:
+                continue
             if opt_in and (root is None or not (root / ".openshard").is_dir()):
                 # A user-global agent hook (Hermes) fires in every directory:
                 # only a git repository that already has ``.openshard/`` has
@@ -3779,7 +3781,7 @@ def _apply(payload: ReducedHookPayload, buf: dict, repo_root: Path, *, now: str)
             command_reading.note_unread(buf, payload.command_unread is True)
             # A tool result alone (e.g. Devin's success flag) is not a
             # command outcome. Only pass the dedicated failure event here.
-            outcome = _command_status(payload, failed_event)
+            outcome = _command_status(payload, failed_event and payload.agent != "devin")
             # The tool can fail while the check outcome stays unknown.
             status = "failed" if failed else outcome
             if payload.command_exit_code is not None:

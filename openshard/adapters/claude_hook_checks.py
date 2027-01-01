@@ -264,6 +264,8 @@ def hook_verification(buf: dict, *, lost: bool) -> dict:
     unattributed = sorted({c["outcome_unattributed"] for c in checks if isinstance(c.get("outcome_unattributed"), str)})
     incomplete.extend(unattributed)
     reason = _reason(latest_failed, latest_passed, unknown, superseded, any(r != HOLLOW_PASS for r in unattributed))
+    if unknown and buf.get("agent") == "devin":
+        reason += " Devin capture had no attributable exit code for the unknown checks."
     if HOLLOW_PASS in unattributed:
         reason += " A test command finished, but no test passed."
     return build_verification(

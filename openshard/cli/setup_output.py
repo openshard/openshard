@@ -31,6 +31,11 @@ _OTHER_AGENTS = (
     ("droid", "Droid:        "), ("muse_code", "Muse Code:    "),
 )
 _SHOWN_WHEN_FOUND = frozenset({"goose", "deep_agents", "pi", "devin", "droid", "muse_code"})
+DEVIN_CLOUD_GUIDANCE = (
+    "Enable Openshard hooks in a Devin plugin before starting a fresh cloud session. "
+    "Put openshard on the VM's PATH, then finish a turn and check `openshard last` in the checkout. "
+    "Project hook installation configures Devin CLI only. See docs/agent-capture.md."
+)
 
 
 def render_setup_result(result) -> None:
@@ -91,6 +96,7 @@ def render_components(result, link: PlatformLinkStatus | None = None) -> None:
         click.echo(f"  {label} {state}")
     if missing:
         click.echo(f"  Not found:     {', '.join(missing)}")
+    click.echo(f"  Devin cloud:   {DEVIN_CLOUD_GUIDANCE}")
 
 
 def configured_agent_names(result) -> list[str]:

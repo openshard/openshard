@@ -10,6 +10,7 @@ from openshard import __version__
 from openshard.adapters import agent_commit_trailer as _commit_trailers
 from openshard.cli.setup_everywhere import run_from_setup as run_everywhere
 from openshard.cli.setup_everywhere import setup_options
+from openshard.cli.setup_output import DEVIN_CLOUD_GUIDANCE
 from openshard.cli.setup_output import configured_agent_names as _configured_agent_names
 from openshard.cli.setup_output import render_components as _render_setup_components
 from openshard.cli.setup_output import trust_note as _trust_note
@@ -106,6 +107,7 @@ def setup_cmd(ctx: click.Context, as_agent: bool, as_json: bool, assume_yes: boo
             "grok_build": agent_statuses["grok_build"].to_dict(),
             "hermes": agent_statuses["hermes"].to_dict(),
             **{key: agent_statuses[key].to_dict() for key in ("goose", "deep_agents", "pi", "devin", "droid", "muse_code")},
+            "devin_cloud": {"guidance": DEVIN_CLOUD_GUIDANCE},
             "telemetry": _telemetry_status_for_agents(),
             "next_actions": [
                 "openshard env --json",
@@ -130,7 +132,8 @@ def setup_cmd(ctx: click.Context, as_agent: bool, as_json: bool, assume_yes: boo
     _after_setup(result)
 
     if as_json:
-        click.echo(json.dumps({**result.to_dict(), "telemetry": _telemetry_status_for_agents()}, indent=2))
+        click.echo(json.dumps({**result.to_dict(), "telemetry": _telemetry_status_for_agents(),
+                               "devin_cloud": {"guidance": DEVIN_CLOUD_GUIDANCE}}, indent=2))
         if result.readiness == "not_ready":
             raise SystemExit(1)
         return

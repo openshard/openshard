@@ -416,9 +416,15 @@ def _tests(receipt: ShardReceipt) -> tuple[str, str]:
         return "None recorded", "muted"
     failed = truth.checks_failed or 0
     known = (passed or 0) + failed
+    devin = _agent_name(receipt) == "Devin"
     if not known:
+        if devin:
+            return f"{attempted} check(s) · no attributable exit code", "warn"
         return f"{attempted} ran · results not captured", "warn"
-    extra = f" · {attempted - known} without a result" if attempted > known else ""
+    extra = ""
+    if attempted > known:
+        reason = "without an attributable exit code" if devin else "without a result"
+        extra = f" · {attempted - known} {reason}"
     tone = "bad" if failed else "good" if truth.basis in (BASIS_CI, BASIS_POST_SESSION) else ""
     return f"{passed or 0} / {known} passing{extra}", tone
 

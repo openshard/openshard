@@ -1046,7 +1046,7 @@ def _unwrap(words: list[str]) -> list[str]:
         head = _program(out[0])
         if _ASSIGNMENT_RE.match(out[0]):
             out = out[1:]
-        elif head in _WRAPPERS:
+        elif head in _WRAPPERS or (head == "uvx" and len(out) > 1 and not out[1].startswith("-")):
             out = out[1:]
         elif head == "timeout" and len(out) > 1:
             out = out[2:]

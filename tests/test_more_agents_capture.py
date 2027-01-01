@@ -371,8 +371,8 @@ def test_every_hook_reply_is_empty_and_the_folder_is_filled_in(repo, monkeypatch
     stream = io.BytesIO(json.dumps({"event": "SessionEnd", "session_id": "s"}).encode())
     assert client.run_observing_hook("goose", stream, env={}) == ("forwarded", "{}")
     stream = io.BytesIO(json.dumps({"hook_event_name": "Stop", "session_id": "s"}).encode())
-    client.run_observing_hook("devin", stream, env={"DEVIN_PROJECT_DIR": "/work/x"})
-    assert Path(seen[0]["cwd"]).resolve() == repo.resolve() and seen[1]["cwd"] == "/work/x"
+    client.run_observing_hook("devin", stream, env={"DEVIN_PROJECT_DIR": str(repo)})
+    assert [Path(document["cwd"]).resolve() for document in seen] == [repo.resolve()] * 2
 
 
 def test_grok_builds_copy_of_a_cursor_hook_is_ignored_only_when_its_own_hooks_record(repo):

@@ -3,7 +3,7 @@
 Openshard records work from Claude Code, Codex, OpenCode, Google Antigravity,
 Grok Build (its desktop app and its terminal), Hermes Agent, Goose, Pi,
 Deep Agents Code, Factory Droid and Muse Code. Devin CLI capture is experimental.
-Installing project hooks during a Devin cloud session produced no events.
+Devin cloud capture uses a plugin enabled before the session starts.
 
 **Cursor is now Grok Build.** On 30 November 2026 Cursor became the
 [Grok Build](https://grok.com/news/cursor-is-now-grok-build) desktop app, beside
@@ -1404,15 +1404,23 @@ test_slug.py::test_spaces` (exit 0) and `pytest -q test_slug.py::test_punctuatio
 `openshard last` found no history: no session, files, commands or results.
 This does not establish whether CLI hooks reload mid-session.
 
-Cloud uses [plugin hooks](https://docs.devin.ai/product-guides/plugins#hooks),
-not a CLI installation guarantee. To try cloud separately, make `openshard`
-available on the new VM's PATH, configure the generated `SessionStart`,
-`UserPromptSubmit`, `PostToolUse` and `Stop` commands in a trusted plugin for
-the test repository **before starting a new session**, and repeat the checks.
-Ensure the hooks resolve to the test checkout. Cloud does not fire
-[`SessionEnd`](https://docs.devin.ai/cli/extensibility/hooks/lifecycle-hooks),
-so check after `Stop`, not for an ended session. Neither a fresh cloud session
-with plugins nor a real CLI or Desktop session was tested.
+**Devin cloud.** Configure `SessionStart`, `UserPromptSubmit`, `PostToolUse`
+and `Stop` in a [Devin plugin's hooks](https://docs.devin.ai/product-guides/plugins#hooks).
+Use `openshard hooks devin` for each event. Enable the plugin before starting a
+fresh session and make `openshard` available on the hook process's PATH before
+the first hook. `openshard setup` and `openshard doctor` show cloud guidance
+even when the Devin CLI is absent.
+
+A live plugin session delivered both tool and lifecycle events. The hook
+ran from the common parent of the checkouts and the payloads omitted `cwd`.
+Capture uses the tool's working directory or file paths to find a Git root.
+When `Stop` has no path, it seals the repositories identified in that prompt.
+Calls without repository evidence are omitted. A command's reported exit
+status comes from the Devin exec wrapper, so test summaries written to stdout
+and the tool's success flag cannot determine check outcomes. A check stays
+unknown when it has no attributable exit code. Run `openshard last --more` in
+the target checkout after finishing the turn. The routing and exit-status fixes
+have fixture coverage and still need validation with a fresh plugin session.
 
 **Manual replay, not live evidence.** In separate repos we piped synthetic
 documents to the installed commands: start, prompt, two writes, two `exec`
