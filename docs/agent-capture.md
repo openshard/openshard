@@ -41,13 +41,13 @@ another local account, a sandboxed process or a web page's cross-origin
 
 | Credential | Where it lives | Who presents it | Authorises |
 |---|---|---|---|
-| **Capture token** -- 64 hex chars, random, generated locally on first use | `<OPENSHARD_HOME>/capture-token` (`~/.openshard/capture-token`), mode 0600, never inside a repository | our own processes only: `openshard hooks claude` (SessionStart), `openshard hooks claude-status`, `openshard hooks codex`, `openshard hooks cursor`, `openshard hooks antigravity`, `openshard hooks hermes`, `openshard hooks grok-build`, `openshard hooks goose`, `openshard hooks deep-agents`, `openshard hooks pi`, `openshard hooks devin`, `openshard capture stop` | every endpoint, including `/shutdown` |
+| **Capture token** -- 64 hex chars, random, generated locally on first use | `<OPENSHARD_HOME>/capture-token` (`~/.openshard/capture-token`), mode 0600, never inside a repository | our own processes only: `openshard hooks claude` (SessionStart), `openshard hooks claude-watchdog`, `openshard hooks claude-status`, `openshard hooks codex`, `openshard hooks cursor`, `openshard hooks antigravity`, `openshard hooks hermes`, `openshard hooks grok-build`, `openshard hooks goose`, `openshard hooks deep-agents`, `openshard hooks pi`, `openshard hooks devin`, `openshard hooks droid`, `openshard hooks muse-code`, `openshard capture stop` | every endpoint, including `/shutdown` |
 | **Scoped capability** -- `r2.` + HMAC-SHA256(token, normalised repo root + `\n` + agent key) | third-party configuration that runs no process of ours at delivery time: the `X-OpenShard-Capture-Token` header of the Claude Code HTTP hook entries in `.claude/settings.local.json` (agent `claude_code`); the `CAPABILITY` constant in `.opencode/plugins/openshard.js` (agent `opencode`) | Claude Code's HTTP hooks; the OpenCode plugin | events **for that repository and that agent only**; never shutdown |
 
 The service checks a capability against the agent the receiver path records
 under (`/hooks/claude` -> `claude_code`, `/status/claude` -> `claude_code`,
 `/hooks/codex` -> `codex`, `/hooks/cursor` -> `cursor`, `/hooks/antigravity`
--> `antigravity`, `/hooks/hermes` -> `hermes`, `/hooks/grok-build` -> `grok_build`, `/hooks/opencode` -> `opencode`), so a leaked Claude capability for repo A cannot submit
+-> `antigravity`, `/hooks/hermes` -> `hermes`, `/hooks/grok-build` -> `grok_build`, `/hooks/goose` -> `goose`, `/hooks/deep-agents` -> `deep_agents`, `/hooks/pi` -> `pi`, `/hooks/devin` -> `devin`, `/hooks/droid` -> `droid`, `/hooks/muse-code` -> `muse_code`, `/hooks/opencode` -> `opencode`), so a leaked Claude capability for repo A cannot submit
 Cursor, Codex or OpenCode events for repo A, a Cursor capability cannot
 submit Claude events, and no capability for repo A works for repo B.
 Every agent except Claude Code and OpenCode needs no capability: its hooks run
@@ -98,8 +98,8 @@ doctor` reports Claude hooks and OpenCode plugins with a missing or stale
 credential and shows the service's `refused` counters.
 
 **Upgrades.** A service keeps the code it was started with. When one of
-this installation's services reports another Openshard version than the
-client (`/health` carries `version`), `openshard setup`, `capture start`
+this installation's services reports another Openshard version or build than the
+client (`/health` carries `version` and `build`), `openshard setup`, `capture start`
 and every session-start hook ask it to drain and exit and start this
 version's service in its place; `doctor` and `capture status` report a
 stale service until then. Hooks that arrive during the swap take the
@@ -212,7 +212,7 @@ Reasons: `corrupt_queued_event` (a durable queue line could not be
 decoded; the bytes are kept, bounded, under
 `.openshard/claude_sessions/quarantine/` and the service counts
 `corrupt_lines`), `dropped_hook_events` (buffer cap of 200 staged events
-reached), `session_end_not_observed` (the buffer was swept after an hour
+reached and older events could not be archived to `.openshard/event_log/`), `session_end_not_observed` (the buffer was swept after an hour
 idle without a SessionEnd), `integration_limitation`. Valid lines next to
 a corrupt one are still applied; transient I/O errors keep the retry path
 and are never counted as corruption. The compact receipt keeps the usual
@@ -334,7 +334,7 @@ the sync projection is unchanged apart from the `task_id` it already carries.
 | Agent | `executor` | Receipt "Executor" | `capture.agent` / `agent_vendor` | Provider / model |
 |---|---|---|---|---|
 | Claude Code | `claude_code_hooks` | Claude Code (external) | `claude_code` / Anthropic | model from the status line (unchanged) |
-| Codex | `codex_hooks` | Codex (external) | `codex` / OpenAI | model slug from every hook payload; provider **not** exposed, so not recorded |
+| Codex | `codex_hooks` | Codex (external) | `codex` / OpenAI | model slug from every hook payload; provider not in hook payloads, read from `session_meta.model_provider` in the session file when readable (`vendor_telemetry`) |
 | OpenCode | `opencode_plugin` | OpenCode (external) | `opencode` / — | `providerID/modelID` OpenCode reports on the user/assistant message, only when present |
 | Google Antigravity | `antigravity_hooks` | Google Antigravity (external) | `antigravity` / Google | `modelName` from every hook payload; every distinct model kept; provider **not** exposed (Antigravity also runs non-Google models), so not recorded |
 | Grok Build | `grok_build_hooks` | Grok Build (external) | `grok_build` / SpaceXSI | the terminal's hooks name neither. Model and token counts come from the session's own `usage.json`, matched to the turns the Receipt covers; provider not recorded; a list-rate estimate for Grok 4.7 when the turns together used 200,000 input tokens or fewer, because Grok charges longer requests double and the file does not say how long each was. SpaceXSI (formerly xAI) is the vendor of the *agent*, never inferred as the model provider |
@@ -544,7 +544,7 @@ never invented evidence.
   calls include a commit-making `git` command that returned shortly after
   it. Without a reflog the list is unknown. The synced `commit` is the end
   HEAD only when it is one of those; `pr_url` only when `gh pr list --head
-  <branch>` (5 s timeout, capture service only -- never in a hook process
+  <branch>` (with a `gh api` REST fallback when GraphQL fails; 5 s timeout each, capture service only -- never in a hook process
   Claude Code waits on) reports a PR whose head is a session commit.
   `OPENSHARD_PR_LOOKUP=off` disables that lookup.
 * **Cost without a status line** (headless `claude -p`): the transcript
@@ -571,8 +571,8 @@ never invented evidence.
   and `capture.check_runs`.
 * **Never stored**: transcripts / `transcript_path` (the path lives only on
   the transient staging buffer and capture queue), `tool_response` /
-  tool output and error text (a shell command's integer exit code is the
-  only thing read from them, see Verification v2), `last_assistant_message`, patch bodies, tool arguments other
+  tool output and error text (only a shell command's outcome markers and exit code are
+  read from them, never output or error text; see Verification v2), `last_assistant_message`, patch bodies, tool arguments other
   than the file path / command, absolute paths outside the repository,
   environment variables. Prompts are reduced to a secret-scrubbed, 300-char
   excerpt of the *first* prompt (the Shard task); commands to a scrubbed,
@@ -603,7 +603,8 @@ never invented evidence.
   Code sessions.
 * **Repository isolation**: Codex's `cwd` and OpenCode's `worktree` resolve
   to the nearest git root exactly as Claude's `cwd` does; the home
-  directory is refused as a capture root; `.codex/` and `.opencode/` join
+  directory is refused as a capture root; `.codex/`, `.opencode/`, `.cursor/`,
+  `.agents/hooks.json` and `.grok/hooks/openshard.json` join
   `.openshard/`/`.claude/` as local state that is never counted as the
   task's changed files.
 * **Deleted worktrees**: a linked worktree has its own `.openshard/`, which
@@ -700,19 +701,19 @@ events, also what telemetry reports) is unchanged.
 
 | Agent | Check invocation | Check result | Exit / error | Transcript | Model / provider | Now recorded |
 |---|---|---|---|---|---|---|
-| Claude Code | `PostToolUse` / `PostToolUseFailure`, Bash + PowerShell `tool_input.command` | `PostToolUse` is documented success-only; a non-zero exit fires `PostToolUseFailure` | `error` first line `Exit code N` (the only stable part); `is_interrupt`; timeout line | `transcript_path` (read at fold for token `usage` only) | status line `model.id`; `SessionStart.model` sometimes; no provider | foreground Bash `PostToolUse` -> `passed`; `Exit code N` -> `failed` + N; interrupt/timeout, `run_in_background`, `backgroundTaskId`, `interrupted` -> `unknown` |
-| Codex | `PostToolUse` Bash | none: `PostToolUse` fires for non-zero exits too, and `tool_response` is only the output text | none documented | `transcript_path` (documented as unstable) | `model` every event; no provider | unchanged: `unknown` |
+| Claude Code | `PostToolUse` / `PostToolUseFailure`, Bash + PowerShell `tool_input.command` | `PostToolUse` is documented success-only; a non-zero exit fires `PostToolUseFailure` | `error` first line `Exit code N` (the only stable part); `is_interrupt`; timeout line | `transcript_path` (read at fold for token `usage`, context window/`compact_boundary`, subagents and steering) | status line `model.id`; `SessionStart`/`Stop`/tool `model`, `PostModelSwitch.to_model`; provider from hook env (`agent_env`) | foreground Bash `PostToolUse` -> `passed`; `Exit code N` -> `failed` + N; interrupt/timeout, `run_in_background`, `backgroundTaskId`, `interrupted` -> `unknown` |
+| Codex | `PostToolUse` Bash | none in hook payload (`PostToolUse` fires for non-zero exits too); `CommandExecution` `exit_code` in session file | none documented in hooks | `transcript_path` (documented as unstable; read for usage, setup, provider and command exit codes) | `model` every event; `session_meta.model_provider` from session file when readable | `exit_code` from session file -> `passed` / `failed`; else `unknown` |
 | Cursor | `postToolUse` / `postToolUseFailure` `Shell` | `tool_output` JSON; the reference `Shell` example carries `exitCode` | `exitCode`; `failure_type` (`error`/`timeout`/`permission_denied`); `is_interrupt` | `transcript_path` (read for steering only) | `model` / `model_id`; no provider | `exitCode` -> `passed` / `failed`; timeout / denied / interrupt -> `unknown`; no `exitCode` -> `unknown` |
 | OpenCode | `tool.execute.after` `bash` | not documented (source: `output.metadata.exit`, null on timeout/abort) | not documented | not exposed to plugins | `providerID` / `modelID` on messages | unchanged: `unknown` (source-only field not relied on) |
 | Google Antigravity 2.0 | `PostToolUse` `run_command` (`CommandLine`) | `error`: "detailed runtime error message if the tool call failed. Empty if successful" | non-empty `error` only; no exit code; `exit status N` is display text | `transcriptPath` (full conversation, no schema; read for steering only) | `modelName` every event; no provider | non-empty `error` -> `failed`; empty `error` stays `unknown` (see below) |
-| Hermes Agent | `post_tool_call` `terminal` | `status` `ok` / `error` / `blocked` / `cancelled` | `error_type` / `error_message` (text; not read); exit code only in `result` text | `~/.hermes/state.db` (read for steering only) | `model`, `provider` on request hooks | `error` -> `failed`; `blocked` / `cancelled` -> `unknown`; `ok` stays `unknown` (not documented as exit 0) |
-| Grok Build | `PostToolUse` `run_terminal_command` | `toolResult.exit_code` (bundled hooks reference); `PostToolUse` fires even for non-zero exits | `exit_code`; `toolResultTruncated` | `updates.jsonl` (read for steering only) | not in hooks | `exit_code` -> `passed` / `failed`; truncated -> `unknown` |
+| Hermes Agent | `post_tool_call` `terminal` | `status` `ok` / `error` / `blocked` / `cancelled` | `result` JSON (runtime-verified: a completed command carries `exit_code` with `error` null, whatever it exited; a set `error` means no command result; `error_type` / `error_message` text not read) | `~/.hermes/state.db` (read for steering only) | `model`, `provider` on request hooks | foreground `exit_code` -> `passed` / `failed`; `background` (spawn acknowledgement), `error` / `blocked` / `cancelled`, unparseable result -> `unknown` |
+| Grok Build | `PostToolUse` `run_terminal_command` | `toolResult.exit_code` (bundled hooks reference); `PostToolUse` fires even for non-zero exits | `exit_code`; `toolResultTruncated` | `updates.jsonl` (steering) and `usage.json` (model/tokens) | not in hooks | `exit_code` -> `passed` / `failed`; truncated -> `unknown` |
 | Goose 1.64.0 | `PostToolUse` / `PostToolUseFailure` `shell` | `tool_output.structuredContent.exit_code` | the same exit code on a failure | sessions.db (read for usage only) | session database | exit code -> `passed` / `failed`; none -> `unknown` |
 | Deep Agents Code 0.1.88 | `PostToolUse` / `PostToolUseFailure` `Bash` | `tool_response.artifact.exit_code` | the same exit code on a failure | not read | `SessionStart` | exit code -> `passed` / `failed`; none -> `unknown` |
 | Pi 1.12.0 | `tool_result` `bash` | `structuredContent.exit_code` | the same exit code on a failure | not read | every event | exit code -> `passed` / `failed`; none -> `unknown` |
 | Devin (untested) | `PostToolUse` `exec` | `tool_response.success` only | no exit code documented | not read | none | `unknown` |
 | Factory Droid 1.42.0 | `PostToolUse` `Execute` | last line of `tool_response`, `[Process exited with code N]` | no hook runs for a failure: the next hook reads it from the transcript | transcript (failed calls only) and `<session>.settings.json` (usage) | session file | exit code -> `passed` / `failed`; refused or stopped -> `unknown` |
-| Muse Code | `PostToolUse` / `PostToolUseFailure` | `exit_code` in `tool_response`, or in `error` when it failed | not read | not read | every event | exit code -> `passed` / `failed`; none -> `unknown` |
+| Muse Code | `PostToolUse` / `PostToolUseFailure` | `exit_code` in `tool_response`, or in `error` when it failed | `exit_code` in `error` JSON (other error text not read) | not read | every event | exit code -> `passed` / `failed`; none -> `unknown` |
 | Grok Bot (Cursor) | OTel shell action | none attributable: shell actions carry no exit code or output; the only shell status is a metric without correlation ids | none | none | none | unchanged: `unknown` (`outcome_not_observed`) |
 
 **Antigravity 2.0 specifically.** The current contract includes
@@ -993,6 +994,8 @@ can be closed and independently verified in one step.
   user's own `openshard.ts` is left alone.
 * **Plugin** (`opencode_plugin_install.PLUGIN_SOURCE`, no imports, no
   Openshard logic): observes `session.created` / `session.idle` /
+  `session.status` / `session.error` (aborts only) / `permission.asked` /
+  `permission.updated` / `permission.replied` /
   `session.deleted` / `file.edited` / `message.updated` and the
   `chat.message` / `tool.execute.after` hooks; sends one bounded JSON
   document per observation with `fetch` (1.5s timeout) to
@@ -1054,8 +1057,9 @@ terse per event; see the field audit in `adapters/antigravity_hooks.py`.
   | `PostToolUse`, empty `error` | `PostToolUse` | `run_command` -> command (`CommandLine`, scrubbed, `command_kind` test/lint/other, status unknown: an empty `error` is not a command pass, because the command may still be running in the background); `write_to_file` / `replace_file_content` / `multi_replace_file_content` / `client_*_file` -> file write, `passed` and hook-reported (Antigravity's success signal); `view_file` / `view_file_outline` / `view_code_item` / `list_dir` / `client_view_file` -> **read** (repo-relative path, `metadata.access = read`, never a change); anything else (search, browser, MCP) by name only |
   | `PostToolUse`, non-empty `error` | `PostToolUseFailure` | the same tool record, `failed`; a check command -> `verification.status = failed`, `agent_reported` (the `error` text is never parsed or stored) |
   | `PostToolUse` with no `toolCall.name` | *(ignored)* | not a tool step (pre-1.1.9 CLI builds fired it for user input / model responses) |
-  | `Stop`, no error and not `fullyIdle: false` | `Stop` | completed turn; fold |
-  | `Stop`, error or `fullyIdle: false` | `SessionIdle` | snapshot, never a completed turn |
+  | `Stop`, `terminationReason` `USER_CANCELED` / `USER_CANCELLED` | `Interrupt` | user stop (activity, never a completed turn); fold |
+  | `Stop`, otherwise no error and not `fullyIdle: false` | `Stop` | completed turn; fold |
+  | `Stop`, otherwise error or `fullyIdle: false` | `SessionIdle` | snapshot, never a completed turn |
 
   Not subscribed: `PreToolUse` (a permission gate; any reply but a decision
   denies the tool, and recording never needs to gate) and `PostInvocation`
@@ -1141,13 +1145,13 @@ never subscribes it and never returns a directive (every reply is `{}`).
   |---|---|---|
   | `on_session_start` | `SessionStart` | session identity, `model` (new sessions only) |
   | `pre_llm_call` | `UserPromptSubmit` | the turn's `user_message` (scrubbed excerpt becomes the task; text parts only for a multimodal message), `model`. Replies `{}`: no context is injected. The full `conversation_history` is never read (steering reads only `steer` / `_queued_prompt` user rows of `state.db`, read-only) |
-  | `post_tool_call`, `status: ok` | `PostToolUse` | tool name and arguments as below, `duration_ms`, `tool_call_id`, `turn_id`, `tool_status`; a file tool becomes `passed` and hook-reported (Hermes' success signal) |
-  | `post_tool_call`, `status: error`, `blocked` or `cancelled` | `PostToolUseFailure` | the same record, `failed` (`blocked` = a policy hook stopped it; it never ran). A check command with `error` is `agent_reported` failed verification; with `blocked` / `cancelled` it has no result and stays `unknown` |
+  | `post_tool_call`, `status: ok` | `PostToolUse` | tool name and arguments as below, `duration_ms`, `tool_call_id`, `turn_id`, `tool_status`; a file tool becomes `passed` and hook-reported (Hermes' success signal); a `terminal` command carries its own `exit_code` from `result` (the only part of the result that is read): a foreground check that exited 0 is `agent_reported` passed, a non-zero one `agent_reported` failed |
+  | `post_tool_call`, `status: error`, `blocked` or `cancelled` | `PostToolUseFailure` | the same record, `failed` (`blocked` = a policy hook stopped it; it never ran). A check command with any of these never completed, so it has no result and stays `unknown` (`error` is Hermes' own derivation from a result whose `error` is set -- a timeout, a spawn failure -- never a command that ran and exited, which reports `ok` with its exit code) |
   | `post_api_request` | usage observation | per-request `usage` (`input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`) keyed by request id, plus the `model` and `provider` Hermes called |
   | `on_session_end` (fires **every turn**) | `Stop` (`completed`), `Interrupt` (`interrupted`), else `SessionIdle` | a completed / interrupted turn, or a neutral boundary that is never a completed turn |
   | `on_session_finalize` | `SessionEnd` | the real teardown, with Hermes' `reason` |
   | `subagent_start` / `subagent_stop` | `SubagentStart` / `SubagentStop` | child role, child session id, subagent ids, `child_status`, `duration_ms`, the *number* of child tool calls; counted in `capture.subagents` |
-  | `pre_approval_request` / `post_approval_response` | `ApprovalRequest` / `ApprovalDecision` | `surface`, `pattern_key`, the scrubbed command, and the `choice`; counted in `capture.approvals` |
+  | `pre_approval_request` / `post_approval_response` | `ApprovalRequest` / `ApprovalDecision` | `surface`, `pattern_key`, `tool_call_id`, `turn_id`, the scrubbed command, `choice` and `decided_by`; counted in `capture.approvals` |
 
   Tool arguments read: `terminal` -> `command` (scrubbed, `command_kind`
   test/lint/other); `write_file` / `patch` -> `path`, or for a V4A patch only the
@@ -1252,7 +1256,7 @@ Shard.
   `toolResult.exit_code` (Verification v2; `agent_reported`). **Never read**:
   the rest of `toolResult` (the command output), `old_string` /
   `new_string`, `lastAssistantMessage`, Grok's session files under `~/.grok`
-  other than `updates.jsonl` (read for steering only, via `transcriptPath`).
+  other than `updates.jsonl` (steering) and `usage.json` (model/tokens), both located via `transcriptPath`.
   `StopCancelled`'s `reason` / `cancelledBy` tell a person's interrupt or
   declined prompt from a runtime cancel (steering). **Not in any payload**:
   the model, provider, token counts and cost; `PermissionDenied` alone does
@@ -1308,7 +1312,8 @@ Shard.
   | `PermissionDenied` | `PermissionDenied` | an `approval.denied` Event, `agent_reported`, `failed`, naming the **tool only** (`capture.permission_denied_count`); never work, never opens a Shard, never an approval receipt |
   | `Stop`, `reason: end_turn` | `Stop` | completed turn; fold |
   | `Stop`, any other `reason` | *(ignored)* | Grok fires a **second** `Stop` (`reason: shutdown`) *after* `SessionEnd`; counting it doubled the turn count in the first real run |
-  | `StopFailure`, `StopCancelled` | `SessionIdle` | snapshot, never a completed turn (`StopCancelled` fires *instead of* `Stop` for `max_turns`, a user interrupt or a declined permission) |
+  | `StopCancelled`, `reason: user_interrupt` and `cancelledBy: user` | `Interrupt` | user stop (activity, never a completed turn); fold |
+  | `StopFailure`, other `StopCancelled` | `SessionIdle` | snapshot, never a completed turn (`StopCancelled` fires *instead of* `Stop` for `max_turns`, a user interrupt or a declined permission) |
   | `SessionEnd` | `SessionEnd` | finalises the Shard (`session_end_observed`, reason `shutdown`) |
   | any event carrying `subagentType` | *(ignored)* | a subagent is a session of its own (own `sessionId`, own `UserPromptSubmit` / `SessionEnd`); it must not become a phantom Shard. The parent's `spawn_subagent` call is an ordinary tool record and files a subagent changed are still found by git |
 
@@ -1351,8 +1356,8 @@ Shard.
 | Factory Droid | `openshard capture install droid` | `.factory/settings.local.json` | trust the folder if Droid asks |
 | Muse Code | `openshard capture install muse-code` | `.muse/hooks.json` | trust the folder, or pass `--trust-workspace` with `muse exec`; see below |
 
-`openshard setup` sets up Goose, Deep Agents Code, Pi and Factory Droid when it
-finds `goose`, `dcode`, `pi` or `droid` on PATH. Each file is kept out of git, other hooks in it are left alone, and
+`openshard setup` sets up Goose, Deep Agents Code, Pi, Factory Droid and Muse Code when it
+finds `goose`, `dcode` / `deepagents-code`, `pi`, `droid` or `muse` on PATH. Each file is kept out of git, other hooks in it are left alone, and
 `openshard capture uninstall <agent>` removes only Openshard's part. None of
 them can stop or approve anything the agent does.
 
@@ -1396,14 +1401,14 @@ not recorded as Claude Code's.
 |---|---|---|---|---|
 | Session identity | `session_id` | `conversationId` | `session_id` | `sessionId` (UUIDv7) |
 | Task | first prompt excerpt (documented `prompt`) | never (no prompt to hooks) | `user_message` on `pre_llm_call` | first prompt excerpt (`prompt`, observed) |
-| Model | status line (`model.id`) | `modelName` on every hook | `model` on request hooks | session `usage.json` |
-| Provider | not exposed | not exposed | `provider` on request hooks | not exposed |
-| Tokens / cost | status line, `provider_reported` | not exposed | tokens per request; no cost | tokens per turn from `usage.json`; no cost |
+| Model | status line (`model.id`), `SessionStart`/`Stop`/tool `model`, `PostModelSwitch.to_model` | `modelName` on every hook | `model` on request hooks | session `usage.json` |
+| Provider | hook env (`agent_env`) | not exposed | `provider` on request hooks | not exposed |
+| Tokens / cost | tokens from `transcript_path` (`provider_reported`); cost from status line (`agent_reported`) or list-rate estimate | not exposed | tokens per request; no cost | tokens per turn from `usage.json`; no cost |
 | Tool success signal | `PostToolUse` documented success-only -> `passed` edits | empty `error` string | `status: ok` -> `passed` edits | none (`PostToolUse` fires for every tool that ran, even a non-zero exit) -> file tools `unknown` |
 | Tool failure | `PostToolUseFailure` | non-empty `error` | `status: error` / `blocked` | `PostToolUseFailure` (dispatch / MCP failures only) |
 | Changed files | git plus hook-reported | git plus hook-reported | git plus hook-reported | git only (`git_observed`) |
-| Permission / approval | none | none | `ApprovalRequest` / `ApprovalDecision` with the choice | `PermissionDenied` -> `approval.denied` (tool name only; no grant or request) |
-| Subagents | none | none | counted, linked by child session | own sessions ignored; parent's `spawn_subagent` call recorded |
+| Permission / approval | `Notification` `permission_prompt` and `permission_mode` | none | `ApprovalRequest` / `ApprovalDecision` with the choice | `PermissionDenied` -> `approval.denied` (tool name only; no grant or request) |
+| Subagents | `SubagentStart` / `SubagentStop` plus `subagents/*.meta.json` and transcripts | none | counted, linked by child session | own sessions ignored; parent's `spawn_subagent` call recorded |
 | Verification (v2, all `agent_reported`) | foreground `PostToolUse` = passed; `Exit code N` = failed | failure from non-empty `error`; success unknown | failure from `status: error` | `toolResult.exit_code` |
 | Turn completion | `Stop` | `Stop` (not when errored / not idle) | `on_session_end` `completed` | `Stop` with `reason: end_turn` (not `StopFailure` / `StopCancelled`) |
 | Session end | `SessionEnd` | none (idle sweep) | `on_session_finalize` | `SessionEnd` (best-effort at teardown) |
@@ -1412,17 +1417,18 @@ not recorded as Claude Code's.
 ## Setup / doctor / uninstall
 
 * `openshard setup` starts the capture service, configures Claude Code
-  (unchanged), then Codex and OpenCode for whichever CLIs are on PATH.
+  (unchanged), then each other supported agent whose CLI is on PATH except
+  Hermes and Devin (explicit install only).
   Readiness is judged across agents: `ready` when at least one detected
   agent is fully configured, `ready_partial` when a limitation was
   recorded (custom status line, user-owned plugin file, an agent CLI
   missing while another is configured), `not_ready` only when no supported
   agent is installed, the repository is unusable, or every install failed.
-  `--json` adds `agents.{codex,opencode}` and `configured_agents`;
-  `--agent` adds read-only `codex` / `opencode` snapshots.
+  `--json` adds `agents.<key>` and `configured_agents`;
+  `--agent` adds read-only snapshots for each supported agent.
 * `openshard doctor` prints one ✓/✗ section per agent (CLI, integration,
   shared capture service) and a final line naming the agents that are
-  ready; `--json` adds `codex` and `opencode` keys.
+  ready; `--json` adds one key per supported agent.
 * `openshard mcp uninstall claude` is unchanged; `openshard capture
   uninstall codex|opencode` remove only Openshard's own hook entries /
   plugin file. History under `.openshard/` is never deleted.
@@ -1678,7 +1684,7 @@ processes in it. Openshard turns that into **declared** `correlation` links
 
 - **Launch context** (`herdr.terminal`, `herdr.pane`, `source: herdr`) is read
   where `OPENSHARD_CORRELATION_CONTEXT` is read: the command-hook processes
-  (Claude `SessionStart`, Codex, Cursor, Antigravity, OpenCode, ...), `wrap` and
+  (Claude `SessionStart`, Codex, Cursor, Antigravity, ...), `wrap` and
   `run`. One `herdr agent get <pane>` call with a 2 s timeout resolves the
   terminal id (cached per pane within the process). If Herdr is absent, slow or
   returns garbage, the terminal id is skipped and capture is unaffected.
@@ -1691,8 +1697,8 @@ processes in it. Openshard turns that into **declared** `correlation` links
   `herdr agent prompt|send-keys|start <target>`, the target is resolved with
   `agent get` and the **child's `session_key`** is recorded on the **parent**
   Receipt as `herdr.delegated_session`. `get/list/read/wait` are ignored. If
-  resolution fails, or the Herdr agent has no Core capture adapter, nothing is
-  recorded. Order is first-seen; ids beyond the 16 cap are dropped (they are
+  resolution fails, nothing is recorded; a target with a terminal id but no
+  session or Core capture adapter still records `herdr.delegated_terminal`. Order is first-seen; ids beyond the 16 cap are dropped (they are
   appended last, so launch and explicit ids are never displaced).
 - **Privacy.** The agent's raw session id never leaves the machine: the id is
   `ses_` + sha256(`<capture agent>:<session id>`)[:32], the same function that

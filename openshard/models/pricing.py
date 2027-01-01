@@ -10,14 +10,16 @@ writes are priced separately when the provider exposes them. These are list-rate
 estimates, not billing statements: plan credits, batch, regional processing,
 fast mode, long-context uplifts and negotiated pricing can differ.
 
-Sources checked 2026-10-03:
+Sources checked 2026-10-03, with the pages below re-read on 2027-01-01
+where a row was added or its rate changed:
 OpenAI: https://developers.openai.com/api/docs/pricing
 Anthropic: https://platform.claude.com/docs/en/about-claude/pricing
 Google: https://ai.google.dev/gemini-api/docs/pricing
+        redirects to https://aistudio.google.com/docs/pricing
 MiniMax: https://platform.minimax.io/docs/guides/pricing-paygo
 Moonshot: https://platform.kimi.ai/docs/pricing/chat
 Z.ai: https://docs.z.ai/guides/overview/pricing
-Grok: https://docs.grok.com/developers/models/grok-4.7 (checked 2026-12-30)
+Grok: https://docs.grok.com/developers/models and each model's page
 
 Rates that depend on prompt length or time of day (MiniMax-M3 above 512k,
 DeepSeek peak/off-peak, Gemini Pro above 200k) have no
@@ -73,6 +75,7 @@ class CostEstimate:
 _OPENAI = "https://developers.openai.com/api/docs/pricing"
 _ANTHROPIC = "https://platform.claude.com/docs/en/about-claude/pricing"
 _GOOGLE = "https://ai.google.dev/gemini-api/docs/pricing"
+_GOOGLE_LIVE = "https://aistudio.google.com/docs/pricing"
 _MINIMAX = "https://platform.minimax.io/docs/guides/pricing-paygo"
 _MOONSHOT = "https://platform.kimi.ai/docs/pricing/chat"
 _ZAI = "https://docs.z.ai/guides/overview/pricing"
@@ -88,9 +91,60 @@ _RATES: tuple[OfficialRate, ...] = (
                  aliases=("openai/gpt-6.2-sol", "GPT-6.2 Sol"), long_context_threshold=272_000,
                  long_context_input_per_mtok=4, long_context_output_per_mtok=15, long_context_cached_input_per_mtok=0.2,
                  long_context_cache_write_per_mtok=5),
+    OfficialRate("openai", "gpt-6.2-astra", 8, 40, 0.4, 10, source=_OPENAI, as_of="2027-01-01",
+                 aliases=("openai/gpt-6.2-astra", "GPT-6.2 Astra"), long_context_threshold=272_000,
+                 long_context_input_per_mtok=16, long_context_output_per_mtok=60, long_context_cached_input_per_mtok=0.8,
+                 long_context_cache_write_per_mtok=20),
+    OfficialRate("openai", "gpt-6.1-terra", 1, 5, 0.05, 1.25, source=_OPENAI, as_of="2027-01-01",
+                 aliases=("openai/gpt-6.1-terra", "GPT-6.1 Terra"), long_context_threshold=272_000,
+                 long_context_input_per_mtok=2, long_context_output_per_mtok=7.5, long_context_cached_input_per_mtok=0.10,
+                 long_context_cache_write_per_mtok=2.5),
     OfficialRate("xai", "grok-4.7", 2, 6, 0.5, None, _GROK, as_of="2026-12-30",
                  aliases=("grok-4.7-latest", "x-ai/grok-4.7", "xai/grok-4.7", "Grok 4.7"), long_context_threshold=200_000,
                  long_context_input_per_mtok=4, long_context_output_per_mtok=12, long_context_cached_input_per_mtok=1),
+    OfficialRate("xai", "grok-4.6", 2, 6, 0.5, None, "https://docs.grok.com/developers/models/grok-4.6", as_of="2027-01-01",
+                 aliases=("grok-4.6-latest", "x-ai/grok-4.6", "xai/grok-4.6", "Grok 4.6"), long_context_threshold=200_000,
+                 long_context_input_per_mtok=4, long_context_output_per_mtok=12, long_context_cached_input_per_mtok=1),
+    OfficialRate("xai", "grok-4.5", 2, 6, 0.30, None, "https://docs.grok.com/developers/models/grok-4.5", as_of="2027-01-01",
+                 aliases=("grok-4.5-latest", "grok-build-latest", "x-ai/grok-4.5", "xai/grok-4.5", "Grok 4.5"),
+                 long_context_threshold=200_000, long_context_input_per_mtok=4, long_context_output_per_mtok=12,
+                 long_context_cached_input_per_mtok=0.60),
+    OfficialRate("xai", "grok-4.3", 1.25, 2.50, 0.20, None, "https://docs.grok.com/developers/models/grok-4.3",
+                 as_of="2027-01-01", aliases=("grok-4.3-latest", "x-ai/grok-4.3", "xai/grok-4.3", "Grok 4.3"),
+                 long_context_threshold=200_000, long_context_input_per_mtok=2.50, long_context_output_per_mtok=5,
+                 long_context_cached_input_per_mtok=0.40),
+    # List price. The model page also prints a 50% beta discount beside it.
+    OfficialRate("xai", "grok-5-beta", 2, 6, 0.20, None, "https://docs.grok.com/developers/models/grok-5-beta",
+                 as_of="2027-01-01", aliases=("x-ai/grok-5-beta", "xai/grok-5-beta", "Grok 5 Beta"),
+                 long_context_threshold=256_000, long_context_input_per_mtok=4, long_context_output_per_mtok=12,
+                 long_context_cached_input_per_mtok=0.40),
+    OfficialRate("xai", "grok-4.20-0309-reasoning", 1.25, 2.50, 0.20, None,
+                 "https://docs.grok.com/developers/models/grok-4.20-0309-reasoning", as_of="2027-01-01",
+                 aliases=("grok-4.20", "grok-4.20-reasoning", "grok-4.20-reasoning-latest", "grok-4.20-0309",
+                          "grok-4.20-beta", "grok-4.20-beta-0309", "grok-4.20-beta-0309-reasoning",
+                          "grok-4.20-beta-latest", "grok-4.20-beta-latest-reasoning", "grok-4.20-beta-reasoning",
+                          "grok-4.20-experimental-beta-0304", "grok-4.20-experimental-beta-0304-reasoning",
+                          "grok-4.20-experimental-beta-latest", "grok-4.20-experimental-beta-reasoning-latest",
+                          "grok-4.20-reasoning-gv2", "x-ai/grok-4.20-0309-reasoning", "xai/grok-4.20-0309-reasoning"),
+                 long_context_threshold=200_000, long_context_input_per_mtok=2.50, long_context_output_per_mtok=5,
+                 long_context_cached_input_per_mtok=0.40),
+    OfficialRate("xai", "grok-4.20-0309-non-reasoning", 1.25, 2.50, 0.20, None,
+                 "https://docs.grok.com/developers/models/grok-4.20-0309-non-reasoning", as_of="2027-01-01",
+                 aliases=("grok-4.20-non-reasoning", "grok-4.20-non-reasoning-latest", "grok-4.20-beta-non-reasoning",
+                          "grok-4.20-beta-latest-non-reasoning", "grok-4.20-beta-0309-non-reasoning",
+                          "grok-4.20-experimental-beta-0304-non-reasoning",
+                          "grok-4.20-experimental-beta-non-reasoning-latest", "grok-4.20-non-reasoning-gv2",
+                          "x-ai/grok-4.20-0309-non-reasoning", "xai/grok-4.20-0309-non-reasoning"),
+                 long_context_threshold=200_000, long_context_input_per_mtok=2.50, long_context_output_per_mtok=5,
+                 long_context_cached_input_per_mtok=0.40),
+    OfficialRate("xai", "grok-4.20-multi-agent-0309", 1.25, 2.50, 0.20, None,
+                 "https://docs.grok.com/developers/models/grok-4.20-multi-agent-0309", as_of="2027-01-01",
+                 aliases=("grok-4.20-multi-agent", "grok-4.20-multi-agent-latest", "grok-4.20-multi-agent-beta-latest",
+                          "grok-4.20-multi-agent-beta-0309", "grok-4.20-multi-agent-experimental-beta-0304",
+                          "grok-4.20-multi-agent-experimental-beta-latest",
+                          "x-ai/grok-4.20-multi-agent-0309", "xai/grok-4.20-multi-agent-0309"),
+                 long_context_threshold=200_000, long_context_input_per_mtok=2.50, long_context_output_per_mtok=5,
+                 long_context_cached_input_per_mtok=0.40),
     OfficialRate("anthropic", "claude-opus-5-6", 4, 20, 0.2, 5, _ANTHROPIC, as_of="2026-12-22",
                  aliases=("anthropic/claude-opus-5-6", "anthropic/claude-opus-5.6", "claude-opus-5.6", "Claude Opus 5.6"),
                  cache_write_1h_per_mtok=8),
@@ -128,11 +182,19 @@ _RATES: tuple[OfficialRate, ...] = (
     OfficialRate("anthropic", "claude-sonnet-4-6", 3.0, 15.0, 0.30, 3.75, _ANTHROPIC, aliases=("anthropic/claude-sonnet-4-6", "anthropic/claude-sonnet-4.6", "claude-sonnet-4.6"), cache_write_1h_per_mtok=6.0),
     OfficialRate("anthropic", "claude-haiku-5-5", 0.10, 0.50, 0.01, 0.125, _ANTHROPIC, as_of="2026-10-14", aliases=("anthropic/claude-haiku-5-5", "anthropic/claude-haiku-5.5", "claude-haiku-5.5"), cache_write_1h_per_mtok=0.20, long_context_threshold=100_000, long_context_input_per_mtok=0.50, long_context_output_per_mtok=2.50, long_context_cached_input_per_mtok=0.05, long_context_cache_write_per_mtok=0.625, long_context_cache_write_1h_per_mtok=1.0),
     OfficialRate("anthropic", "claude-haiku-4-5", 1.0, 5.0, 0.10, 1.25, _ANTHROPIC, aliases=("anthropic/claude-haiku-4-5", "anthropic/claude-haiku-4.5", "claude-haiku-4.5", "claude-haiku-4-5-20251001"), cache_write_1h_per_mtok=2.0),
-    # Gemini 3.6-3.8 Flash list rates rise on 2027-01-01 per the pricing page;
-    # these are the rates in force on PRICING_SNAPSHOT_DATE.
-    OfficialRate("google", "gemini-3.8-flash", 0.75, 3.75, 0.075, None, _GOOGLE, aliases=("google/gemini-3.8-flash",)),
+    # Standard paid tier. The pricing page states $0.75/$3.75/$0.075 through
+    # 2026-12-31 and $1.50/$7.50/$0.15 from 2027-01-01. Gemini 3.7 Flash is
+    # absent from that page, so its earlier row is unchanged.
+    OfficialRate("google", "gemini-3.8-flash", 1.50, 7.50, 0.15, None, _GOOGLE_LIVE, as_of="2027-01-01",
+                 aliases=("google/gemini-3.8-flash",)),
     OfficialRate("google", "gemini-3.7-flash", 0.75, 3.75, 0.075, None, _GOOGLE, aliases=("google/gemini-3.7-flash",)),
-    OfficialRate("google", "gemini-3.6-flash", 0.75, 3.75, 0.075, None, _GOOGLE, aliases=("google/gemini-3.6-flash",)),
+    OfficialRate("google", "gemini-3.6-flash", 1.50, 7.50, 0.15, None, _GOOGLE_LIVE, as_of="2027-01-01",
+                 aliases=("google/gemini-3.6-flash",)),
+    # Stable API ids. The model pages publish no gemini-helium-* or gemini-4-hydrogen-* id.
+    OfficialRate("google", "gemini-helium", 1.50, 7.50, 0.075, None, _GOOGLE_LIVE, as_of="2027-01-01",
+                 aliases=("google/gemini-helium",)),
+    OfficialRate("google", "gemini-4-hydrogen", 1.50, 7.50, 0.075, None, _GOOGLE_LIVE, as_of="2027-01-01",
+                 aliases=("google/gemini-4-hydrogen",)),
     OfficialRate("google", "gemini-3.5-flash", 1.50, 9.0, 0.15, None, _GOOGLE, aliases=("google/gemini-3.5-flash",)),
     OfficialRate("google", "gemini-3.5-flash-lite", 0.30, 2.50, 0.03, None, _GOOGLE, aliases=("google/gemini-3.5-flash-lite",)),
     OfficialRate("google", "gemini-3.1-flash-lite", 0.25, 1.50, 0.025, None, _GOOGLE, aliases=("google/gemini-3.1-flash-lite",)),

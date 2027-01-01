@@ -84,6 +84,53 @@ def _paths(entry: dict) -> list[str]:
 
 
 class TestBranchSwitch:
+    def test_rename_keeps_work_committed_before_and_edited_after(self, repo):
+        _run(repo, "SessionStart", source="startup")
+        _run(repo, "UserPromptSubmit", prompt="Do the work")
+        (repo / "before.py").write_text("x = 1\n", encoding="utf-8")
+        _commit(repo)
+        _bash(repo, "git branch -m renamed", "branch", "-m", "renamed")
+        (repo / "after.py").write_text("y = 2\n", encoding="utf-8")
+        entry = _finish(repo)
+        assert _paths(entry) == ["after.py", "before.py"]
+        assert entry["git_branch"] == "renamed"
+        assert "git_files_unknown_reason" not in entry["capture"]
+
+    def test_rename_after_checkout_keeps_the_checkout_base(self, repo):
+        tip = _two_branches(repo)
+        _run(repo, "SessionStart", source="startup")
+        _run(repo, "UserPromptSubmit", prompt="Do the work")
+        _bash(repo, "git checkout main", "checkout", "-q", "main")
+        (repo / "shared.py").write_text("v = 2\n", encoding="utf-8")
+        _commit(repo)
+        _bash(repo, "git branch -m renamed", "branch", "-m", "renamed")
+        entry = _finish(repo)
+        assert _paths(entry) == ["shared.py"]
+        assert entry["capture"]["files_base_commit"] == tip
+        assert entry["git_branch"] == "renamed"
+
+    def test_gitbutler_workspace_move_without_checkout_keeps_only_reported_files(self, repo):
+        for i in range(50):
+            (repo / f"workspace_{i}.py").write_text("x = 1\n", encoding="utf-8")
+        _git(repo, "add", "workspace_*.py")
+        tree = _git(repo, "write-tree")
+        workspace = _git(repo, "commit-tree", tree, "-p", "HEAD", "-m", "workspace")
+        _git(repo, "read-tree", "--reset", "-u", "HEAD")
+        _run(repo, "SessionStart", source="startup")
+        _run(repo, "UserPromptSubmit", prompt="Update README")
+        ref = "refs/heads/gitbutler/workspace"
+        _git(repo, "update-ref", ref, workspace)
+        _git(repo, "symbolic-ref", "-m", "GitButler setup", "HEAD", ref)
+        _git(repo, "read-tree", "--reset", "-u", "HEAD")
+        log = _git(repo, "reflog", "show", "--format=%gs", "HEAD")
+        assert log and "checkout: moving from" not in log
+        _write(repo, "README.md", "Updated\n")
+        entry = _finish(repo)
+        assert _paths(entry) == ["README.md"]
+        assert entry["files_detail"][0]["attribution"] == "agent_reported"
+        assert entry["capture"]["git_files_unknown_reason"] == FILES_BRANCH_SWITCH_UNKNOWN
+        assert entry["git_branch"] == "gitbutler/workspace"
+
     def test_only_files_changed_on_the_final_branch_count(self, repo):
         main_tip = _two_branches(repo)
         _run(repo, "SessionStart", source="startup")

@@ -23,12 +23,28 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-KIND_TEST = "test"
-KIND_LINT = "lint"
-KIND_TYPECHECK = "typecheck"
-KIND_BUILD = "build"
-KIND_OTHER = "other"
-CHECK_KINDS: frozenset[str] = frozenset({KIND_TEST, KIND_LINT, KIND_TYPECHECK, KIND_BUILD})
+from openshard.verification.check_command_tables import (
+    _BINARIES,
+    _FORMATTER_CHECK_FLAGS,
+    _NODE_EXEC,
+    _NODE_VALUE_FLAGS,
+    _PACKAGE_MANAGERS,
+    _PM_SUBCOMMANDS_EXEC,
+    _PM_VALUE_FLAGS,
+    _PYTHON_MODULES,
+    _PYTHONS,
+    _RUNNERS,
+    _SETUP_PROGRAMS,
+    _SUBCOMMANDS,
+    _UV_RUN_VALUE_FLAGS,
+    _WRAPPERS,
+    CHECK_KINDS,
+    KIND_BUILD,
+    KIND_LINT,
+    KIND_OTHER,
+    KIND_TEST,
+    KIND_TYPECHECK,
+)
 
 # Why a check's outcome cannot be read off the command's exit status.
 UNATTRIBUTED_PIPED = "output_piped_to_another_program"
@@ -54,63 +70,6 @@ _PS_HERESTRING_START_RE = re.compile(r"@(['\"])\r?\n")
 # and cmd read it.
 _ESCAPABLE = frozenset(" \t\\'\"$`&|;<>()*?[]{}#~!")
 _ASSIGNMENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
-
-# Setup steps that may precede a check without making its failure ambiguous.
-_SETUP_PROGRAMS = frozenset({
-    "cd", "pushd", "popd", "set-location", "sl", "export", "set", "unset", "source", ".",
-    "activate", "true", ":", "set-strictmode",
-})
-# Wrappers whose next word is the program that actually runs.
-_WRAPPERS = frozenset({"env", "time", "command", "exec", "nice", "nohup", "sudo", "xvfb-run"})
-_RUNNERS = {"uv": "run", "poetry": "run", "pipenv": "run", "hatch": "run", "pdm": "run", "rye": "run"}
-_PYTHONS = frozenset({"python", "python3", "py", "pypy", "pypy3"}) | {f"python3.{n}" for n in range(8, 16)}
-_NODE_EXEC = frozenset({"npx", "bunx", "pnpx"})
-_PACKAGE_MANAGERS = frozenset({"npm", "pnpm", "yarn", "bun"})
-# Package-manager flags that take a value (``pnpm --filter api test``).
-_PM_VALUE_FLAGS = frozenset({
-    "--filter", "-f", "-c", "--dir", "--prefix", "--workspace", "-w", "--cwd", "--config",
-})
-_PM_SUBCOMMANDS_EXEC = frozenset({"exec", "dlx", "x"})
-
-_BINARIES: dict[str, str] = {
-    "pytest": KIND_TEST, "py.test": KIND_TEST, "jest": KIND_TEST, "vitest": KIND_TEST,
-    "mocha": KIND_TEST, "rspec": KIND_TEST, "tox": KIND_TEST, "nox": KIND_TEST, "ctest": KIND_TEST,
-    "ava": KIND_TEST, "phpunit": KIND_TEST,
-    "ruff": KIND_LINT, "flake8": KIND_LINT, "pylint": KIND_LINT, "eslint": KIND_LINT,
-    "golangci-lint": KIND_LINT, "shellcheck": KIND_LINT, "tflint": KIND_LINT, "stylelint": KIND_LINT,
-    "biome": KIND_LINT, "markdownlint": KIND_LINT, "actionlint": KIND_LINT,
-    "mypy": KIND_TYPECHECK, "pyright": KIND_TYPECHECK, "tsc": KIND_TYPECHECK, "vue-tsc": KIND_TYPECHECK,
-    "basedpyright": KIND_TYPECHECK,
-}
-# Formatters are checks only in their check-only mode; otherwise they rewrite files.
-_FORMATTER_CHECK_FLAGS: dict[str, frozenset[str]] = {
-    "black": frozenset({"--check", "--diff"}),
-    "isort": frozenset({"--check", "--check-only", "-c", "--diff"}),
-    "prettier": frozenset({"--check", "-c", "--list-different", "-l"}),
-    "gofmt": frozenset({"-l", "-d"}),
-}
-_PYTHON_MODULES: dict[str, str] = {
-    "pytest": KIND_TEST, "unittest": KIND_TEST, "tox": KIND_TEST, "nox": KIND_TEST,
-    "ruff": KIND_LINT, "flake8": KIND_LINT, "pylint": KIND_LINT,
-    "mypy": KIND_TYPECHECK, "pyright": KIND_TYPECHECK,
-    "build": KIND_BUILD, "compileall": KIND_BUILD,
-}
-# Subcommand tools: ``go test``, ``cargo clippy``...
-_SUBCOMMANDS: dict[str, dict[str, str]] = {
-    "go": {"test": KIND_TEST, "vet": KIND_LINT, "build": KIND_BUILD},
-    "cargo": {"test": KIND_TEST, "nextest": KIND_TEST, "clippy": KIND_LINT, "check": KIND_TYPECHECK,
-              "build": KIND_BUILD},
-    "dotnet": {"test": KIND_TEST, "build": KIND_BUILD},
-    "mvn": {"test": KIND_TEST, "verify": KIND_TEST, "package": KIND_BUILD},
-    "gradle": {"test": KIND_TEST, "check": KIND_TEST, "build": KIND_BUILD},
-    "gradlew": {"test": KIND_TEST, "check": KIND_TEST, "build": KIND_BUILD},
-    "make": {"test": KIND_TEST, "check": KIND_TEST, "lint": KIND_LINT, "build": KIND_BUILD},
-    "deno": {"test": KIND_TEST, "lint": KIND_LINT, "check": KIND_TYPECHECK},
-    "terraform": {"validate": KIND_LINT},
-    "playwright": {"test": KIND_TEST},
-    "turbo": {"test": KIND_TEST, "lint": KIND_LINT, "typecheck": KIND_TYPECHECK, "build": KIND_BUILD},
-    "nx": {"test": KIND_TEST, "lint": KIND_LINT, "build": KIND_BUILD},
-}
 
 
 @dataclass(frozen=True)
@@ -1054,6 +1013,12 @@ def _unwrap(words: list[str]) -> list[str]:
             out = out[2:]
         elif head == "corepack" and len(out) > 1:
             out = out[1:]
+        elif head == "bundle" and len(out) > 1 and out[1] == "exec":
+            out = out[2:]
+        elif head == "uv" and len(out) > 1 and out[1] == "run":
+            out = _first_positional(out[2:], value_flags=_UV_RUN_VALUE_FLAGS)
+        elif head == "uv" and out[1:3] == ["tool", "run"]:
+            out = _first_positional(out[3:], value_flags=_UV_RUN_VALUE_FLAGS)
         else:
             break
     return out
@@ -1128,16 +1093,35 @@ def _tool_kind(words: list[str]) -> str:
     rest = words[1:]
     if head in _PYTHONS:
         return _python_kind(rest)
+    if head == "node":
+        i = 0
+        while i < len(rest):
+            arg = rest[i]
+            if arg == "--test":
+                return KIND_TEST
+            if not arg.startswith("-") or arg in ("--", "-", "-e", "--eval", "-p", "--print"):
+                break
+            i += 2 if arg in _NODE_VALUE_FLAGS else 1
+        return KIND_OTHER
     if head in _NODE_EXEC:
+        if head == "uvx":
+            target = _first_positional(rest, value_flags=_UV_RUN_VALUE_FLAGS)
+            return _binary_kind(_program(target[0].split("@", 1)[0]), target[1:]) if target else KIND_OTHER
         target = _first_positional(rest)
         return _binary_kind(_program(target[0]), target[1:]) if target else KIND_OTHER
     if head in _PACKAGE_MANAGERS:
         return _package_manager_kind(head, rest)
+    if head == "coverage":
+        return _coverage_kind(rest)
+    if head == "cargo" and rest and rest[0] == "fmt":
+        return KIND_LINT if "--check" in rest else KIND_OTHER
+    if head == "terraform":
+        sub = _first_positional(rest)
+        if sub and sub[0] == "fmt":
+            return KIND_LINT if "-check" in rest else KIND_OTHER
     if head in _SUBCOMMANDS:
         sub = _first_positional(rest)
         return _SUBCOMMANDS[head].get(sub[0], KIND_OTHER) if sub else KIND_OTHER
-    if head == "terraform" and rest and rest[0] == "fmt":
-        return KIND_LINT if "-check" in rest else KIND_OTHER
     return _binary_kind(head, rest)
 
 
@@ -1149,6 +1133,11 @@ def _binary_kind(head: str, rest: list[str]) -> str:
         return KIND_LINT
     if head == "biome" and rest and rest[0] == "format":
         return KIND_OTHER if "--write" in rest else KIND_LINT
+    if head == "rubocop" and any(
+        w in ("-a", "-A", "-x", "--fix-layout") or w.startswith("--autocorrect") or w.startswith("--auto-correct")
+        for w in rest
+    ):
+        return KIND_OTHER
     if head in _FORMATTER_CHECK_FLAGS:
         return KIND_LINT if any(w in _FORMATTER_CHECK_FLAGS[head] for w in rest) else KIND_OTHER
     if head == "tsc" and any(w in ("--watch", "-w") for w in rest):
@@ -1189,9 +1178,21 @@ def _module_kind(module: str, rest: list[str]) -> str:
         return _binary_kind(module, rest)
     if module == "ruff":
         return _binary_kind("ruff", rest)
+    if module == "coverage":
+        return _coverage_kind(rest)
     if module == "pip":
         return KIND_OTHER
     return _PYTHON_MODULES.get(module, KIND_OTHER)
+
+
+def _coverage_kind(rest: list[str]) -> str:
+    if not rest or rest[0] != "run":
+        return KIND_OTHER
+    args = rest[1:]
+    for i, w in enumerate(args):
+        if w == "-m" and i + 1 < len(args):
+            return _module_kind(args[i + 1].lower(), args[i + 2:])
+    return KIND_OTHER
 
 
 def _package_manager_kind(head: str, rest: list[str]) -> str:

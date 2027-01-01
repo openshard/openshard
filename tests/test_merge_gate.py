@@ -11,7 +11,7 @@ import pytest
 from click.testing import CliRunner
 
 from openshard.ci import gate_platform as gp
-from openshard.ci.agent_marks import agent_marks
+from openshard.ci.agent_marks import agent_marks, agent_name
 from openshard.ci.merge_gate import HUMAN_CHANGE, decide, render_receipt
 from openshard.cli.main import cli
 from openshard.verification import ci_evidence as ci
@@ -86,6 +86,11 @@ class TestDecision:
         r = decide(SHA, _verdict("none"), agent_marks=["Openshard-Agent"])
         assert r.status == "fail" and "an agent changed code but there is no Receipt" in r.headline
         assert "Openshard-Agent" in r.headline and "waited" not in r.headline
+
+    def test_unidentified_agent_still_requires_receipt(self):
+        text = "Openshard-Agent: unidentified agent\n"
+        assert agent_name(text) is None
+        assert decide(SHA, _verdict("none"), agent_marks=agent_marks(text)).status == "fail"
 
     def test_none_with_agent_marks_says_how_long_it_waited(self):
         r = decide(SHA, _verdict("none"), agent_marks=["Openshard-Agent"], waited_minutes=10)

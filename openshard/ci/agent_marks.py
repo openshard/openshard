@@ -78,6 +78,8 @@ def agent_name(text: object) -> str | None:
     match = _AGENT_RE.search(text)
     if match:
         name = "".join(ch for ch in match.group(1) if ch.isprintable()).strip()
+        if name.casefold() == "unidentified agent":
+            return None
         return name[:_MAX_NAME] or None
     return "Claude Code" if _CLAUDE_SESSION_RE.search(text) else None
 

@@ -17,9 +17,11 @@ Sources and field audit -- what is read, and on what authority
 --------------------------------------------------------------
 Official documentation: ``hermes-agent.nousresearch.com/docs/user-guide/features/hooks``
 (the plugin-hook catalog and the *Shell Hooks* section), cross-checked against
-the runtime that builds the payload (``agent/shell_hooks.py`` ``_payload_fields``,
-``model_tools.py`` ``_tool_result_observer_fields``, ``tools/file_tools.py``,
-``tools/approval_context.py``).
+the runtime that builds the payload (``agent/shell_hooks.py``
+``_serialize_payload``, which puts every hook kwarg except the top-level keys
+into ``extra``; ``model_tools.py`` ``_emit_post_tool_call_hook`` /
+``_tool_result_observer_fields``; ``tools/terminal_tool.py``, the terminal
+result JSON; ``tools/file_tools.py``; ``tools/approval_context.py``).
 
 The stdin document is::
 
@@ -45,20 +47,35 @@ Events subscribed (the neutral event each becomes):
   context is ever injected. A multimodal message contributes only its text
   parts. ``conversation_history`` (the full transcript) is **never read**.
 * ``post_tool_call`` (``tool_name``, ``tool_input``, ``extra.status``,
-  ``extra.duration_ms``, ``extra.tool_call_id``, ``extra.turn_id``) ->
-  ``PostToolUse`` / ``PostToolUseFailure``. Hermes derives ``status`` itself:
-  ``ok`` ("Tool completed normally"), ``error`` (the tool returned an error,
-  including a command that exited non-zero), ``blocked`` (a policy hook
-  stopped it, so it never ran) or ``cancelled`` ("cancelled before normal
-  completion"). ``ok`` is the one positive success signal and the only thing
-  that lets a file tool's paths into the hook-reported list; ``error``,
+  ``extra.duration_ms``, ``extra.tool_call_id``, ``extra.turn_id``; for a
+  ``terminal`` call also ``extra.result`` -- its ``exit_code`` integer alone,
+  see :func:`_terminal_exit_code`) -> ``PostToolUse`` /
+  ``PostToolUseFailure``. Hermes derives ``status`` itself, from the tool
+  result (``model_tools.py`` ``_tool_result_observer_fields``): ``ok`` ("Tool
+  completed normally" -- for a ``terminal`` command, one that ran and exited,
+  whatever its exit status was: the terminal result keeps ``error`` null on a
+  non-zero exit too), ``error`` (the result carries an ``error``, so the call
+  produced no command result: a timeout, a spawn failure), ``blocked`` (a
+  policy hook stopped it, so it never ran) or ``cancelled`` ("cancelled before
+  normal completion"). ``ok`` is the one positive success signal and the only
+  thing that lets a file tool's paths into the hook-reported list; ``error``,
   ``blocked`` and ``cancelled`` are failed tool calls; an absent or
   unrecognised ``status`` proves nothing. For a ``terminal`` check command
-  (verification v2) ``error`` is the agent's report that it failed;
-  ``blocked`` / ``cancelled`` mean it has no result (outcome ``unknown``, never
-  a failed check); ``ok`` is not read as "exited 0" -- the docs do not say
-  that, and the exit code lives only in the ``result`` text, which is never
-  read. Tool classification uses Hermes' own tool names::
+  (verification v2) the outcome comes from the command's own exit status --
+  the one integer in the tool result (``tools/terminal_tool.py`` returns
+  ``{"output", "exit_code", "error"}``; only ``exit_code`` is read, never the
+  output text, and the result is never stored): a foreground command that
+  exited 0 is an agent-reported pass and a non-zero one an agent-reported
+  failure, through the same check-outcome path the other adapters use (a
+  piped or chained command whose exit status is not the check's stays
+  ``unknown``). No number is the command's own -- and the check stays
+  ``unknown``, never a failed one -- when the call started a background
+  process (``tool_input.background``: the result then acknowledges the spawn,
+  its ``exit_code`` 0 being not an outcome), when the result carries an
+  ``error`` (Hermes' own sentinels: the timeout's ``124``, the "no status"
+  ``-1``) or no parseable non-negative ``exit_code``, and for ``error`` /
+  ``blocked`` / ``cancelled``, which never completed the command. Tool
+  classification uses Hermes' own tool names::
 
       command  terminal                      tool_input.command
       write    write_file                    tool_input.path
@@ -68,8 +85,9 @@ Events subscribed (the neutral event each becomes):
 
   Everything else (``search_files``, ``execute_code``, ``delegate_task``,
   web, browser, skill and MCP tools) is recorded by name only. **File
-  contents, replacement strings, the V4A hunks and the tool ``result`` /
-  ``error_message`` are never read.**
+  contents, replacement strings, the V4A hunks and ``error_message`` are
+  never read; of a ``terminal`` ``result`` only the ``exit_code`` integer is
+  (never its ``output``), and the result is never stored.**
 * ``post_api_request`` (``model``, ``provider``, ``api_request_id``,
   ``api_call_count``, ``usage``) -> a usage observation, not a lifecycle fact:
   Hermes' own per-request token counts (``input_tokens``, ``output_tokens``,
@@ -112,6 +130,7 @@ documented allowlist file; see ``adapters/hermes_hooks_install.py``.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from collections.abc import Mapping
 from typing import Any
@@ -247,6 +266,37 @@ def _tool_attrs(extra: Mapping[str, Any]) -> dict[str, Any]:
     return attrs
 
 
+def _terminal_exit_code(extra: Mapping[str, Any], args: Mapping[str, Any]) -> int | None:
+    """A ``terminal`` command's own exit status from its result (verification v2), or None.
+
+    ``tools/terminal_tool.py`` returns one JSON object -- ``{"output": ...,
+    "exit_code": N, "error": ...}`` -- which reaches the hook document as
+    ``extra.result``. Only the ``exit_code`` number is read: the output text
+    and every other field are never read, and the result is never stored.
+    The number is the command's own status only when the call waited for the
+    command (a truthy ``tool_input.background`` is Hermes' own branch for a
+    spawn, whose ``exit_code`` 0 is an acknowledgement, not an outcome), the
+    result carries no ``error`` (a set ``error`` means the command produced no
+    status: a timeout reports its kill as ``124``), and ``exit_code`` is a
+    non-negative integer (a negative one is Hermes' "no status" sentinel,
+    e.g. a command still pending approval). Anything else under-reports.
+    """
+    if args.get("background"):
+        return None
+    result = extra.get("result")
+    if isinstance(result, str):
+        try:
+            result = json.loads(result)
+        except (ValueError, RecursionError):
+            return None
+    if not isinstance(result, Mapping) or result.get("error"):
+        return None
+    code = result.get("exit_code")
+    if isinstance(code, bool) or not isinstance(code, int) or code < 0:
+        return None
+    return code
+
+
 def _usage_key(extra: Mapping[str, Any]) -> str | None:
     """A stable, bounded key for one provider request (``<turn>:api:<n>``)."""
     request_id = _str_attr(extra, "api_request_id", 200)
@@ -295,11 +345,18 @@ def _tool_payload(payload: HookPayload, data: Mapping[str, Any], extra: Mapping[
         payload.event = EVENT_POST_TOOL_USE_FAILURE
     if kind == TOOL_KIND_COMMAND:
         payload.command = _str_or_none(args.get("command"), None)
-        # A blocked or cancelled command never produced a result: a failed
-        # tool call, but never a failed *check*. ``ok`` stays no outcome --
-        # Hermes documents it as "Tool completed normally", not "exited 0".
-        if status in ("blocked", "cancelled"):
+        # A blocked, cancelled or errored terminal call never produced a
+        # command result: a failed tool call, but never a failed *check*.
+        # (Hermes derives ``error`` from a result whose ``error`` is set -- a
+        # timeout, a spawn failure -- while a command that ran and exited
+        # reports ``ok`` whatever its exit status was.)
+        if status in ("error", "blocked", "cancelled"):
             payload.command_outcome = OUTCOME_NOT_COMPLETED
+        else:
+            # The command's own exit status: the one number in the result.
+            # The shared check-outcome path turns it into the agent-reported
+            # pass / failure (and keeps a piped or chained check unknown).
+            payload.command_exit_code = _terminal_exit_code(extra, args)
     elif kind == TOOL_KIND_FILE:
         if (tool_name or "").lower() == "patch" and args.get("mode") == "patch":
             payload.file_paths = _v4a_paths(args.get("patch"))

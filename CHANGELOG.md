@@ -50,6 +50,17 @@ recorded. Upgrade from 0.6.4. Receipts you already have do not change.
   Before, the Receipt said 0.
 - Sessions are recorded when Claude Code is set to trust no folder, as in
   Claude's cloud containers, if the global hook is installed.
+- When one agent runs inside another's session, its commit is no longer credited
+  to the outer agent. If the inner agent can't be identified, the commit says so
+  and the merge gate still asks for a Receipt.
+- Receipts record test and lint commands from more tools, such as `node --test`,
+  Swift, Dart, Flutter, Elixir, Rails, Composer, `uvx` and `coverage run`.
+- A Hermes Receipt now says whether its tests passed, from the exit code Hermes
+  reports. Before, the result always read as unknown.
+- Files that only differ between two branches no longer count as the agent's
+  work when git did not record the switch. Renaming a branch changes nothing.
+- Cost estimates use January 2027 list prices and cover more OpenAI, Google and
+  xAI models.
 - An organisation whose plan does not include sync now sees that, and what to
   do, instead of "paused: unavailable".
 - Python's own cache files no longer count as files the agent changed, which

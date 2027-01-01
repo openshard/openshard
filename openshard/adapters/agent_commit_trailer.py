@@ -58,6 +58,7 @@ from pathlib import Path
 from openshard.util.git import run_git
 
 TRAILER_KEY = "Openshard-Agent"
+UNIDENTIFIED_AGENT = "unidentified agent"
 HOOK_NAME = "prepare-commit-msg"
 CHAINED_SUFFIX = ".pre-openshard"
 HOOK_MARKER = "# openshard-agent-commit-trailer v1"
@@ -164,22 +165,60 @@ def _session_open(root: Path, session_id: str, agent: str) -> bool:
         return False
 
 
+def _observed_matches(repo: Path, env: Mapping[str, str]) -> list[ObservedSession]:
+    from openshard.adapters.capture_agents import profile_for
+
+    matches: list[ObservedSession] = []
+    for agent, var in AGENT_SESSION_ENV:
+        session_id = str(env.get(var) or "").strip()
+        if not _SESSION_RE.match(session_id):
+            continue
+        for root in _candidate_roots(repo):
+            if _session_open(root, session_id, agent):
+                matches.append(ObservedSession(agent, profile_for(agent).label, session_id, str(root)))
+                break
+    return matches
+
+
 def observed_session(repo: Path, env: Mapping[str, str] | None = None) -> ObservedSession | None:
-    """The open, Openshard-observed agent session this commit is being made in, or None. Never raises."""
+    """The uniquely attributable observed session, or None. Never raises."""
     env = os.environ if env is None else env
     try:
-        from openshard.adapters.capture_agents import profile_for
-
-        for agent, var in AGENT_SESSION_ENV:
-            session_id = str(env.get(var) or "").strip()
-            if not _SESSION_RE.match(session_id):
-                continue
-            for root in _candidate_roots(repo):
-                if _session_open(root, session_id, agent):
-                    return ObservedSession(agent, profile_for(agent).label, session_id, str(root))
+        matches = _observed_matches(repo, env)
+        if len(matches) == 1 and not _other_agent_open(repo, matches[0].agent):
+            return matches[0]
     except Exception:
         return None
     return None
+
+
+def _other_agent_open(repo: Path, agent: str) -> bool:
+    """Another agent's open capture in this checkout makes attribution ambiguous."""
+    from openshard.adapters.capture_agents import AGENT_PROFILES
+    from openshard.adapters.claude_hooks import _seconds_since, sessions_dir
+    from openshard.adapters.claude_session_fidelity import STALE_BUFFER_SECONDS
+
+    top = run_git(repo, ["rev-parse", "--show-toplevel"])
+    if not top:
+        return True
+    root = Path(top.strip())
+    directory = sessions_dir(root)
+    if (root / ".openshard").is_symlink() or directory.is_symlink():
+        return True
+    for path in directory.glob("*"):
+        stem = path.name.split(".queue", 1)[0].removesuffix(".json")
+        other, sep, sid = stem.partition(".")
+        if not sep:
+            other, sid = "claude_code", stem
+        if other in AGENT_PROFILES and other != agent and _SESSION_RE.fullmatch(sid):
+            if _session_open(root, sid, other):
+                if path.name.endswith(".json") and ".queue" not in path.name:
+                    data = json.loads(path.read_text(encoding="utf-8"))
+                    age = _seconds_since(data.get("last_activity_at"), None)
+                    if age is not None and age >= STALE_BUFFER_SECONDS:
+                        continue
+                return True
+    return False
 
 
 def _env_flag(value: object) -> bool:
@@ -210,14 +249,28 @@ def mark_commit_message(msg_file: Path, repo: Path | None = None, env: Mapping[s
     env = os.environ if env is None else env
     repo = repo if repo is not None else Path.cwd()
     try:
-        if _env_flag(env.get("CLAUDE_CODE_REMOTE")) or opted_out(repo, env) or _replaying(repo, env):
+        if opted_out(repo, env) or _replaying(repo, env):
             return None
-        session = observed_session(repo, env)
-        if session is None:
+        matches = _observed_matches(repo, env)
+        ambiguous = bool(matches) and (len(matches) > 1 or _other_agent_open(repo, matches[0].agent))
+        if not matches:
+            session_id = str(env.get("CLAUDE_CODE_SESSION_ID") or "").strip()
+            if _SESSION_RE.fullmatch(session_id) and (env.get("CODEX_THREAD_ID") or _other_agent_open(repo, "claude_code")):
+                from openshard.adapters.commit_usage_trailers import (
+                    UsageUnavailable,
+                    session_transcript,
+                )
+
+                try:
+                    session_transcript(session_id, None)
+                    ambiguous = True
+                except UsageUnavailable:
+                    pass
+        if (not matches and not ambiguous) or (_env_flag(env.get("CLAUDE_CODE_REMOTE")) and not ambiguous):
             return None
         if _TRAILER_RE.search(msg_file.read_text(encoding="utf-8", errors="replace")):
             return None
-        line = f"{TRAILER_KEY}: {session.label}"
+        line = f"{TRAILER_KEY}: {UNIDENTIFIED_AGENT if ambiguous else matches[0].label}"
         out = subprocess.run(
             ["git", "interpret-trailers", "--in-place", "--if-exists", "doNothing", "--trailer", line, str(msg_file)],
             cwd=str(repo), capture_output=True, text=True, timeout=10,
@@ -484,10 +537,14 @@ def schedule_commit_capture(msg_file: Path, repo: Path | None = None, env: Mappi
     env = os.environ if env is None else env
     repo = repo if repo is not None else Path.cwd()
     try:
+        if re.search(r"^Openshard-Agent:[ \t]*unidentified agent[ \t]*$",
+                     msg_file.read_text(encoding="utf-8", errors="replace"), re.IGNORECASE | re.MULTILINE):
+            return False
         session_id = str(env.get("CLAUDE_CODE_SESSION_ID") or "").strip()
         if not _SESSION_RE.match(session_id) or str(env.get("OPENSHARD_COMMIT_CAPTURE") or "").strip().lower() in _FALSE:
             return False
-        if opted_out(repo, env) or _replaying(repo, env) or observed_session(repo, env) is not None:
+        if (opted_out(repo, env) or _replaying(repo, env) or env.get("CODEX_THREAD_ID")
+                or _other_agent_open(repo, "claude_code") or observed_session(repo, env) is not None):
             return False
         from openshard.adapters.commit_usage_trailers import UsageUnavailable, session_transcript
 
@@ -528,6 +585,12 @@ def run_git_hook(argv: list[str], env: Mapping[str, str] | None = None) -> None:
     Openshard's hooks missed, record the commit's Receipt from its transcript once it lands. Never raises."""
     if argv and argv[0]:
         mark_commit_message(Path(argv[0]), None, env)
+        try:
+            message = Path(argv[0]).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return
+        if re.search(r"^Openshard-Agent:[ \t]*unidentified agent[ \t]*$", message, re.IGNORECASE | re.MULTILINE):
+            return
         if schedule_commit_capture(Path(argv[0]), None, env):
             return  # the commit's own Receipt carries its usage; no session-window trailers on top
         add_cloud_usage_trailers(Path(argv[0]), None, env)

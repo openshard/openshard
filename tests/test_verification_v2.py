@@ -186,18 +186,36 @@ class TestInvocationWithoutOutcome:
         assert p is not None and getattr(p, "command_outcome", None) is None
         assert getattr(p, "command_exit_code", None) is None
 
-    def test_hermes_ok_is_not_exit_zero_and_cancelled_has_no_result(self, repo):
-        def doc(status):
+    def test_hermes_exit_code_decides_and_no_result_states_stay_unknown(self, repo):
+        def doc(status, result, background=False):
             return {"hook_event_name": "post_tool_call", "session_id": SID, "cwd": str(repo),
-                    "tool_name": "terminal", "tool_input": {"command": "pytest"},
-                    "extra": {"status": status, "result": json.dumps({"exit_code": 0})}}
-        ok = he.extract_hermes_payload(doc("ok"))
-        assert ok is not None and ok.command_outcome is None and ok.command_exit_code is None
-        for status in ("cancelled", "blocked"):
-            p = he.extract_hermes_payload(doc(status))
-            assert p is not None and p.event == "PostToolUseFailure" and p.command_outcome == "not_completed"
-        err = he.extract_hermes_payload(doc("error"))
-        assert err is not None and err.event == "PostToolUseFailure" and err.command_outcome is None
+                    "tool_name": "terminal",
+                    "tool_input": {"command": "pytest", "background": background},
+                    "extra": {"status": status, "result": json.dumps(result)}}
+
+        ran = {"output": "SECRET OUTPUT", "error": None}
+        for code in (0, 3):  # a command that ran reports its own code, 0 or not
+            p = he.extract_hermes_payload(doc("ok", {**ran, "exit_code": code}))
+            assert p is not None and p.command_outcome is None and p.command_exit_code == code
+        for status, result in (
+            ("cancelled", {"output": "", "exit_code": 0, "error": None}),  # never ran
+            ("blocked", {"output": "", "exit_code": 0, "error": None}),  # a policy hook stopped it
+            # a timeout: Hermes reports the kill as its own error result (124)
+            ("error", {"output": "", "exit_code": 124, "error": "Command timed out after 30s"}),
+        ):
+            p = he.extract_hermes_payload(doc(status, result))
+            assert p is not None and p.event == "PostToolUseFailure", status
+            assert p.command_outcome == "not_completed" and p.command_exit_code is None
+        # a background start: the 0 acknowledges the spawn, not the command
+        spawned = doc("ok", {"output": "Background process started", "session_id": "bg", "pid": 9,
+                             "exit_code": 0, "error": None}, background=True)
+        p = he.extract_hermes_payload(spawned)
+        assert p is not None and p.command_outcome is None and p.command_exit_code is None
+        # nothing parseable, or a number that is not the command's own status
+        for result in ("not json", None, {"output": "x"}, {"exit_code": -1, "error": ""},
+                       {"exit_code": True}, {"exit_code": "0"}):
+            p = he.extract_hermes_payload(doc("ok", result))
+            assert p is not None and p.command_outcome is None and p.command_exit_code is None, result
 
     def test_grok_truncated_result_has_no_exit_code(self):
         p = gb.extract_grok_build_payload({

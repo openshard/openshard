@@ -165,6 +165,7 @@ SESSION_TRAILER = "Fix it\n\nClaude-Session: https://claude.ai/code/session_01HS
     ("workflow_dispatch", "false", "", "a" * 40, "", "skipped false claude-opus-5-5 1 1 false -"),
     ("workflow_dispatch", "true", "", "a" * 40, "", "delivered true none 0 0 false -"),
     ("workflow_dispatch", "true", "Claude Code", "a" * 40, "", "delivered false claude-opus-5-5 0 0 false -"),
+    ("push", "false", "unidentified agent", "a" * 40, "", "delivered true none 0 0 false -"),
     # A Claude-Session trailer is sent as a claim for the API to corroborate, with usage
     # cleared, on any pushed commit; it replaces attach-only for that commit.
     ("push", "false", "", "b" * 40, SESSION_TRAILER, "delivered false none 0 0 false session_01HSAXkLPtdu65CqEWgJgAUF"),
@@ -285,6 +286,7 @@ SESSION = "Claude-Session: https://claude.ai/code/session_01CnYApCKK1mrzqH"
      "Codex||OpenAI|ChatGPT Work||false|false"),
     ("main", [_commit(*CODEX), _commit(parents=2)], "Codex||OpenAI|ChatGPT Work||false|false"),
     ("main", [_commit(*CODEX), _commit("Openshard-Agent: Claude Code")], "|||||false|true"),  # two agents
+    ("main", [_commit("Openshard-Agent: unidentified agent")], "|||||false|true"),
     ("main", [_commit(*CODEX), _commit()], "|||||false|true"),  # one commit names nobody
     ("main", [_commit(*CODEX)] * 100, "|||||false|true"),  # the list may be cut off
     ("main", [], "|||||false|true"),  # GitHub did not answer
@@ -324,6 +326,9 @@ SQUASH = {"sha": "c", "parents": [{}], "commit": {"message": "Tidy the card (#9)
     ([_commit("Openshard-Agent: Codex", "Openshard-Effort: enormous"), _commit()], "c",
      [("Codex", None, None, 1), (None, None, None, 1)]),
     ([_commit(), _commit()], "c", None),
+    # The neutral mark never becomes an agent, even beside a Claude session.
+    ([_commit("Openshard-Agent: unidentified agent", SESSION), _commit(*ASTRA)], "c",
+     [("ChatGPT", "gpt-6.3-astra", "medium", 1), (None, None, None, 1)]),
     # A pull request squashed into this one: its own commits, only when GitHub confirms that merge.
     ([_commit(SESSION), SQUASH], "c", [("ChatGPT", "gpt-6.3-astra", "medium", 2), ("Claude Code", None, None, 1)]),
     ([_commit(SESSION), SQUASH], "other", [("Claude Code", None, None, 1), (None, None, None, 1)]),

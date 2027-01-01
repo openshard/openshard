@@ -371,7 +371,10 @@ jobs:
             unattributed=false
             claude_session=""
             attach_only=false
-            if [[ -z "$agent" && "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "${OPENSHARD_CAPTURE_UNATTRIBUTED:-false}" == "true" ]]; then
+            if [[ "$agent" == [Uu]nidentified\ [Aa]gent ]]; then
+              agent="" effort="" unattributed=true
+              model="" provider="" surface="" cost="" tokens_in="" tokens_out="" tokens_cache_read="" tokens_cache_creation="" tokens_cache_creation_1h=""
+            elif [[ -z "$agent" && "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "${OPENSHARD_CAPTURE_UNATTRIBUTED:-false}" == "true" ]]; then
               # An explicit retrospective request: record the commit and CI
               # verdict only. No agent or usage is inferred or declared.
               unattributed=true
@@ -394,7 +397,7 @@ jobs:
             # the merge is that agent's work too. Mixed, unmarked or cut-off lists stay unknown.
             # Usage stays on the branch commits' own Receipts, so it is never counted twice.
             merge_fallback=false merge_claim=false named_agents="null" pr_marks=""
-            if [[ -z "$agent" && -z "$claude_session" && "$GITHUB_EVENT_NAME" == push &&
+            if [[ -z "$agent" && "${unattributed:-false}" != true && -z "$claude_session" && "$GITHUB_EVENT_NAME" == push &&
                   "${GITHUB_REF:-}" == refs/heads/main && "$sha" == "$GITHUB_SHA" && "${pr_number:-}" =~ ^[0-9]+$ ]] &&
                jq -e --arg sha "$sha" 'any(.[]; .merged_at != null and .merge_commit_sha == $sha and .base.ref == "main")' <<<"$prs" >/dev/null; then
               pr_commits=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
@@ -418,14 +421,14 @@ jobs:
                 def same: if (unique | length) == 1 then .[0] else "" end;
                 if length == 0 or length >= 100 then {} else
                   [.[] | select((.parents | length) < 2) | .commit.message] as $m
-                  | { agent: ([$m[] | mark("^Openshard-Agent:[[:space:]]*(?<v>.+)$")] | same),
+                  | { agent: ([$m[] | mark("^Openshard-Agent:[[:space:]]*(?<v>.+)$") | if ascii_downcase == "unidentified agent" then "" else . end] | same),
                       model: ([$m[] | mark("^Openshard-Model:[[:space:]]*(?<v>.+)$")] | same),
                       provider: ([$m[] | mark("^Openshard-Provider:[[:space:]]*(?<v>.+)$")] | same),
                       surface: ([$m[] | mark("^Openshard-Surface:[[:space:]]*(?<v>.+)$")] | same),
-                      session: ([$m[] | mark("^Claude-Session:[[:space:]]*https://claude\\.ai/code/(?<v>session_[A-Za-z0-9]{8,128})[[:space:]]*$")] | same),
+                      session: (if any($m[]; (mark("^Openshard-Agent:[[:space:]]*(?<v>.+)$") | ascii_downcase) == "unidentified agent") then "" else ([$m[] | mark("^Claude-Session:[[:space:]]*https://claude\\.ai/code/(?<v>session_[A-Za-z0-9]{8,128})[[:space:]]*$")] | same) end),
                       # One row per agent, model and effort, so a merge two agents made can name both.
                       named: ([$m[] | (mark("^Claude-Session:[[:space:]]*(?<v>https://claude\\.ai/code/session_[A-Za-z0-9]{8,128})[[:space:]]*$")) as $claude
-                          | { agent: (mark("^Openshard-Agent:[[:space:]]*(?<v>.+)$") | if . == "" and $claude != "" then "Claude Code" else . end | .[:256]),
+                          | { agent: (mark("^Openshard-Agent:[[:space:]]*(?<v>.+)$") | if ascii_downcase == "unidentified agent" then "" elif . == "" and $claude != "" then "Claude Code" else . end | .[:256]),
                               model: (mark("^Openshard-Model:[[:space:]]*(?<v>.+)$") | .[:256]),
                               effort: (mark("^Openshard-Effort:[[:space:]]*(?<v>.+)$") | ascii_downcase
                                 | if IN("low", "medium", "high", "xhigh", "max") then . else "" end) }
