@@ -152,8 +152,9 @@ HOOK_FILES: dict[str, HookFile] = {
     ),
     AGENT_DEVIN: HookFile(
         Path(".devin/hooks.v1.json"), wrapped=False,
-        next_step="Not yet tried with a real Devin: this follows Devin's documentation. "
-                  "Run one session, then `openshard last`, to see whether it works for you.",
+        next_step="Start a new Devin CLI session here with openshard on PATH. Check /hooks for "
+                  "Openshard, run a task, then check `openshard last`. This project file does not "
+                  "configure cloud plugins. Live capture is unverified.",
     ),
     AGENT_DROID: HookFile(
         Path(".factory/settings.local.json"),

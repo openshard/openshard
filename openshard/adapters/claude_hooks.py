@@ -468,9 +468,8 @@ class HookPayload:
     file_paths: list[tuple[str, str]] = field(default_factory=list)  # (raw path, change_type)
     model_id: str | None = None  # model slug the agent itself reports on the hook
     provider_id: str | None = None  # model provider id, only when the agent exposes it
-    # Positive success signal for this tool call, set only by a translator
-    # whose provider *documents* that the event fires exclusively after a
-    # successful tool run (Claude Code's PostToolUse). None = not known;
+    # Documented tool result (Claude Code's success-only PostToolUse or
+    # Devin's explicit failure flag), not a shell exit code. None = not known;
     # the fold then never marks the call ``passed`` nor trusts its paths.
     tool_success: bool | None = None
     # 0.4.7: small scalar facts a translator read off the payload (durations,
@@ -3726,7 +3725,8 @@ def _apply(payload: ReducedHookPayload, buf: dict, repo_root: Path, *, now: str)
         return hook_approvals.apply_permission_prompt(buf, payload, now)
 
     if event in (EVENT_POST_TOOL_USE, EVENT_POST_TOOL_USE_FAILURE):
-        failed = event == EVENT_POST_TOOL_USE_FAILURE
+        failed_event = event == EVENT_POST_TOOL_USE_FAILURE
+        failed = failed_event or payload.tool_success is False
         tool = payload.tool_name or "unknown"
         buf["tool_call_count"] = int(buf.get("tool_call_count") or 0) + 1
         if failed:
@@ -3777,13 +3777,10 @@ def _apply(payload: ReducedHookPayload, buf: dict, repo_root: Path, *, now: str)
             target = payload.command_target
             metadata["command_kind"] = payload.command_kind or "other"
             command_reading.note_unread(buf, payload.command_unread is True)
-            # The event alone never proves a command's outcome (a tool call
-            # can complete although its command exited non-zero). Only a
-            # failure event or a per-command outcome the translator read off
-            # a documented field (see _command_status) sets one.
-            outcome = _command_status(payload, failed)
-            # The tool call's own status keeps the failure event; the check
-            # outcome may still be unknown (e.g. the command was interrupted).
+            # A tool result alone (e.g. Devin's success flag) is not a
+            # command outcome. Only pass the dedicated failure event here.
+            outcome = _command_status(payload, failed_event)
+            # The tool can fail while the check outcome stays unknown.
             status = "failed" if failed else outcome
             if payload.command_exit_code is not None:
                 metadata["exit_code"] = payload.command_exit_code

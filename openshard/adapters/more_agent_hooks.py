@@ -11,9 +11,8 @@ What was checked, and how
   **Factory Droid** 1.42.0 and **Muse Code** 1.5.5:
   the shapes read here are the ones the real programs sent in a session that
   wrote a file, ran a passing command and ran a failing one.
-* **Devin**: written from Devin's hooks reference (``docs.devin.ai``) and *not*
-  yet run against a real Devin session. Anything its documents turn out not to
-  carry stays unknown.
+* **Devin**: replayed from Devin's hooks reference (``docs.devin.ai``);
+  the live cloud probe delivered no project hooks.
 
 Read here: the event, the session id, the working directory, the prompt (only
 to derive the scrubbed, bounded task excerpt), the tool's name, one file path
@@ -189,6 +188,8 @@ def extract_devin_payload(data: Mapping[str, Any], *, event_override: str | None
     elif name in ("PostToolUse", "PostToolUseFailure"):
         response = _mapping(data.get("tool_response"))
         _tool(payload, data, succeeded=name == "PostToolUse" and response.get("success") is True, exit_code=None)
+        if response.get("success") is False:
+            payload.tool_success = False
     return payload
 
 

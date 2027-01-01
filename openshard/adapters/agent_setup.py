@@ -138,7 +138,7 @@ SUPPORTED_AGENTS: tuple[str, ...] = (
 # user-global file (Hermes: ``~/.hermes/config.yaml``), which is a bigger change
 # than a repo-local file, so it happens only on an explicit
 # ``openshard capture install <agent>``. Devin is here because its
-# integration follows Devin's documentation and has not been tried for real yet.
+# live hook delivery is unverified.
 EXPLICIT_INSTALL_ONLY: frozenset[str] = frozenset({AGENT_HERMES, AGENT_DEVIN})
 
 # Executables that mean "this agent is installed", first found wins. Cursor
@@ -211,7 +211,7 @@ _OPT_IN_MESSAGES: dict[str, str] = {
         "(~/.hermes/config.yaml); run `openshard capture install hermes` in this repository to enable capture."
     ),
     AGENT_DEVIN: (
-        "Devin detected. Recording Devin follows its documentation and has not been tried with a real Devin yet, "
+        "Devin detected. Live Devin CLI capture is unverified, "
         "so `openshard setup` leaves it to you: run `openshard capture install devin` in this repository to try it."
     ),
 }

@@ -254,7 +254,7 @@ _CAPTURE_UNVERIFIED_WHY: dict[str, str] = {
         "or pass `--trust-project-hooks`"
     ),
     "pi": "Pi skips a project's extensions until the folder is trusted: accept its prompt, or pass `--approve`",
-    "devin": "recording Devin follows its documentation and has not been tried with a real Devin yet",
+    "devin": "live Devin CLI capture is unverified; project hooks do not configure cloud plugins",
     "droid": "if a completed session records nothing, check that Droid trusts the folder and `openshard` is on its PATH",
     "muse_code": (
         "Muse Code skips a project's hooks until the folder is trusted: accept its prompt, "

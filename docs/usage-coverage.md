@@ -27,7 +27,7 @@ A model name can be supplied by a commit author. Check the original source befor
 | Goose | Model, provider and tokens from Goose's session database | A price, when Goose has no rate for the model |
 | Pi | Model, provider, tokens and price for each reply | A price, when Pi has no rate for the model |
 | Deep Agents Code | Model | Tokens and price: neither its hooks nor its session file carries them |
-| Devin | Untested. Its documentation shows no model, tokens or price | Everything, until it is tried |
+| Devin | No live hook delivery in the [cloud probe](agent-capture.md); replay only | Model, tokens and price are not documented |
 | Factory Droid | Model and tokens from its session file | A price (Droid gives none in dollars); tokens for a session that began before the Receipt, or that Droid itself leaves at zero |
 | Muse Code | Model, provider and tokens for each reply | A price; tokens when another provider than Meta reports cached tokens without a total |
 | GitHub-only cloud work | Commit and independent check results | Agent, model, effort and usage need separate evidence |
