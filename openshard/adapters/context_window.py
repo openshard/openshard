@@ -16,9 +16,10 @@ What each agent reports, and where it is read:
   the part Codex lets itself use, a little under the model's own limit;
 * OpenCode, Pi and Goose: each request, but no size.
 
-No agent says through these what the tokens were made of (instructions, tools,
-files, messages), so that is never recorded, and never estimated. Whatever else
-is missing carries a reason. Counts only: no content is read. Pure, never raises.
+No agent says what the tokens were made of. Claude Code's transcript lets it be
+worked out from how much each request grew (``adapters/context_parts.py``);
+for the others it is not recorded. Whatever is missing carries a reason. Counts
+only: no content is kept. Pure, never raises.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from openshard.adapters import context_parts
 from openshard.adapters.capture_agents import (
     AGENT_CLAUDE_CODE,
     AGENT_CODEX,
@@ -70,13 +72,23 @@ def note_transcript_request(state: dict, index: int, rec: Mapping[str, Any], mid
     A state without ``context`` was begun by an older Openshard, which may have passed the first requests already.
     """
     if index == 0 and rec.get("isSidechain") is not True and isinstance(state.get("context"), dict):
-        add_request(state["context"], row[1] + row[3] + row[4], mid)
+        tokens = row[1] + row[3] + row[4]
+        add_request(state["context"], tokens, mid)
+        if _tokens(tokens) is not None:
+            context_parts.note_reply(state["context"], rec, mid, tokens, row[2])
+
+
+def note_transcript_addition(state: dict, rec: Mapping[str, Any]) -> None:
+    """One lead-agent line that is no reply: what it holds goes into the next request."""
+    if rec.get("isSidechain") is not True and isinstance(state.get("context"), dict):
+        context_parts.note_added(state["context"], rec)
 
 
 def note_compaction(state: dict, rec: Mapping[str, Any]) -> None:
     """One ``compact_boundary`` line: Claude Code summarised the conversation to make room."""
     if rec.get("subtype") == "compact_boundary" and isinstance(state.get("context"), dict):
         state["context"]["compactions"] = int(state["context"].get("compactions") or 0) + 1
+        context_parts.note_summary(state["context"])
 
 
 def note_message(buf: dict, agent: str, report: Any) -> None:
@@ -113,6 +125,7 @@ def restored(capture: Mapping[str, Any]) -> dict[str, Any]:
     if "tokens" in block:
         out[_READING] = {"start": block["start_tokens"], "last": block["tokens"], "peak": block["peak_tokens"],
                          "requests": block["requests"],
+                         **context_parts.restored(block.get("made_of")),
                          **({"compactions": block["compactions"]} if "compactions" in block else {})}
     if "window_tokens" in block:
         out[_SIZE] = {"tokens": block["window_tokens"], "source": block["window_source"],
@@ -134,6 +147,8 @@ def stamp(buf: Mapping[str, Any], agent: str, usage: Mapping[str, Any] | None, n
                      requests=reading["requests"], source=_SOURCES[agent])
         if agent == AGENT_CLAUDE_CODE and (found is reading or "compactions" in reading):
             block["compactions"] = int(reading.get("compactions") or 0)
+        if made_of := context_parts.made_of(reading):
+            block["made_of"] = made_of
     else:
         block["not_recorded_reason"] = _NOT_SEPARABLE.get(agent) or no_tokens or (
             "requests_not_read_separately" if usage else "no_request_seen")
@@ -149,4 +164,4 @@ def stamp(buf: Mapping[str, Any], agent: str, usage: Mapping[str, Any] | None, n
 
 
 __all__ = ["SIZE_ATTR", "add_request", "hook_size", "note_compaction", "note_message", "note_size",
-           "note_transcript_request", "restored", "stamp"]
+           "note_transcript_addition", "note_transcript_request", "restored", "stamp"]

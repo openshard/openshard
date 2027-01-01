@@ -463,8 +463,13 @@ never invented evidence.
   its session file, where the size is the part Codex lets itself use.
   OpenCode, Pi and Goose report each request but no size. Claude Code's
   summaries of the conversation are counted in `compactions`. Sub-agents have
-  windows of their own and are left out. No agent reports how much was
-  instructions, tools, files or messages, so that is not recorded. Whatever is
+  windows of their own and are left out. For Claude Code, `made_of` says what
+  the tokens were: `already_there` at the first request (or after a summary),
+  then `replies`, `messages`, `files`, `commands`, `web`, `connectors`,
+  `helpers` and `other`. It is worked out from how much each request grew, so
+  the parts add up to `tokens`. Where several things were added at once, their
+  share goes by length, and `split_by_size` counts those tokens. Only lengths
+  are measured; no content is kept. Other agents don't give enough to tell. Whatever is
   missing carries `not_recorded_reason` or `window_not_recorded_reason`. Do
   not add these up over Receipts.
 * **Model / provider**: preserved as the agent reports them, sanitized and

@@ -25,7 +25,11 @@ from typing import Any
 
 from openshard.adapters.capture_agents import AGENT_CLAUDE_CODE, AGENT_CODEX
 from openshard.adapters.claude_lead_models import lead_models_block, note_lead_output
-from openshard.adapters.context_window import note_compaction, note_transcript_request
+from openshard.adapters.context_window import (
+    note_compaction,
+    note_transcript_addition,
+    note_transcript_request,
+)
 
 _HOOK_TRANSCRIPT_BASE = Path("/dev/shm")  # where Claude Code keeps a chat session's transcript for hooks
 _TRANSCRIPT_MAX_FILES = 50  # main transcript + subagent transcripts read per receipt
@@ -249,12 +253,15 @@ def _close_message(state: dict, seen: set, mid: str, model: str, row: list) -> N
 
 
 def _note_boundary(state: dict, index: int, rec: object, since: datetime | None, until: datetime | None) -> None:
-    """A line that is no reply: counted when it says the lead agent's conversation was summarised in this window."""
-    if index != 0 or not isinstance(rec, dict) or rec.get("type") != "system":
+    """A lead-agent line in this window that is no reply: a summary, or something the next request will carry."""
+    if index != 0 or not isinstance(rec, dict) or rec.get("type") not in ("system", "user", "attachment"):
         return
     at = _parse_utc(rec.get("timestamp"))
     if since is None and until is None or at is not None and (since is None or at >= since) and (until is None or at < until):
-        note_compaction(state, rec)
+        if rec["type"] == "system":
+            note_compaction(state, rec)
+        else:
+            note_transcript_addition(state, rec)
 
 
 def _read_transcript_increment(state: dict, files: list[Path]) -> bool:
@@ -298,7 +305,9 @@ def _read_transcript_increment(state: dict, files: list[Path]) -> bool:
         slot["offset"] = offset + end + 1
         recent: dict = slot.setdefault("recent", {})
         for raw in chunk[: end + 1].splitlines():
-            if (b'"usage"' not in raw or b'"assistant"' not in raw) and b'"compact_boundary"' not in raw:
+            if (b'"usage"' not in raw or b'"assistant"' not in raw) and b'"compact_boundary"' not in raw and (
+                index != 0 or (b'"user"' not in raw and b'"attachment"' not in raw)
+            ):
                 continue
             try:
                 rec = json.loads(raw)
