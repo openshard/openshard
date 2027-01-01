@@ -2,8 +2,8 @@
 
 Openshard records work from Claude Code, Codex, OpenCode, Google Antigravity,
 Grok Build (its desktop app and its terminal), Hermes Agent, Goose, Pi,
-Deep Agents Code, Factory Droid and Muse Code. Devin can be tried, but has not
-been tested with a real Devin yet.
+Deep Agents Code, Factory Droid and Muse Code. Devin CLI capture is experimental.
+Installing project hooks during a Devin cloud session produced no events.
 
 **Cursor is now Grok Build.** On 30 November 2026 Cursor became the
 [Grok Build](https://grok.com/news/cursor-is-now-grok-build) desktop app, beside
@@ -342,7 +342,7 @@ the sync projection is unchanged apart from the `task_id` it already carries.
 | Goose | `goose_hooks` | Goose (external) | `goose` / — | model, provider and token counts from Goose's own session database (`usage_ledger`), plus its price when it has one |
 | Deep Agents Code | `deep_agents_hooks` | Deep Agents Code (external) | `deep_agents` / LangChain | model from `SessionStart`; no token counts or price reach a hook or the session file |
 | Pi | `pi_extension` | Pi (external) | `pi` / — | model, provider, tokens and price Pi reports for each reply |
-| Devin (untested) | `devin_hooks` | Devin (external) | `devin` / Cognition | none documented |
+| Devin (replay only) | `devin_hooks` | Devin (external) | `devin` / Cognition | none documented |
 | Factory Droid | `droid_hooks` | Factory Droid (external) | `droid` / Factory | model and token counts from Droid's own session file, when the session began in this Receipt; no price from Droid; a list-rate estimate only for a model Openshard has a rate for |
 | Muse Code | `muse_code_hooks` | Muse Code (external) | `muse_code` / Meta | model and provider on every hook, token counts on `PostLLMCall`; no price |
 | Hermes Agent | `hermes_hooks` | Hermes Agent (external) | `hermes` / Nous Research | `model` and `provider` Hermes reports on its request hooks (`provider/model` slug), only when present; token counts as Hermes reports them; no cost |
@@ -710,7 +710,7 @@ events, also what telemetry reports) is unchanged.
 | Goose 1.64.0 | `PostToolUse` / `PostToolUseFailure` `shell` | `tool_output.structuredContent.exit_code` | the same exit code on a failure | sessions.db (read for usage only) | session database | exit code -> `passed` / `failed`; none -> `unknown` |
 | Deep Agents Code 0.1.88 | `PostToolUse` / `PostToolUseFailure` `Bash` | `tool_response.artifact.exit_code` | the same exit code on a failure | not read | `SessionStart` | exit code -> `passed` / `failed`; none -> `unknown` |
 | Pi 1.12.0 | `tool_result` `bash` | `structuredContent.exit_code` | the same exit code on a failure | not read | every event | exit code -> `passed` / `failed`; none -> `unknown` |
-| Devin (untested) | `PostToolUse` `exec` | `tool_response.success` only | no exit code documented | not read | none | `unknown` |
+| Devin (replay only) | `PostToolUse` `exec` | `tool_response.success` (tool only) | no exit code documented | not read | none | `unknown` |
 | Factory Droid 1.42.0 | `PostToolUse` `Execute` | last line of `tool_response`, `[Process exited with code N]` | no hook runs for a failure: the next hook reads it from the transcript | transcript (failed calls only) and `<session>.settings.json` (usage) | session file | exit code -> `passed` / `failed`; refused or stopped -> `unknown` |
 | Muse Code | `PostToolUse` / `PostToolUseFailure` | `exit_code` in `tool_response`, or in `error` when it failed | not read | not read | every event | exit code -> `passed` / `failed`; none -> `unknown` |
 | Grok Bot (Cursor) | OTel shell action | none attributable: shell actions carry no exit code or output; the only shell status is a metric without correlation ids | none | none | none | unchanged: `unknown` (`outcome_not_observed`) |
@@ -1385,10 +1385,42 @@ puts empty read-only files such as `.envrc` in the repository; Openshard leaves 
 out. This is Meta's coding agent. The Muse assistant app is a different product and
 has no hooks to record it with.
 
-**Devin is not tested.** `openshard capture install devin` follows Devin's
-hooks documentation, and `openshard setup` never does it for you. Devin also runs
-the `.claude` hooks of a repository; those copies are ignored, so its work is
-not recorded as Claude Code's.
+**Devin CLI (opt-in).** `openshard setup` skips Devin. In the target git
+checkout, run `openshard capture install devin`. Keep `openshard` on PATH
+(activate the same virtual environment), then start a **new** `devin` session
+from that directory. Use [`/hooks`](https://docs.devin.ai/cli/extensibility/hooks/overview)
+to confirm the Openshard commands are loaded. Ask Devin to edit a file and run
+one passing and one failing pytest case as separate commands. After the turn,
+run `openshard capture status` and `openshard last --more` in the same checkout.
+Check `.openshard/runs.jsonl` for `capture.source` = `devin_hooks`, the session
+ID, file paths, `exec` events and `verification.checks`. Installation alone
+does not prove recording. Claude hook copies with `DEVIN_PROJECT_DIR` are ignored.
+
+**Live cloud probe (Linux, Python 3.12, Openshard 0.6.4 from source).** In a new
+git repo inside an already running Devin cloud session, installation wrote five
+hooks. Devin added `slug.py` and `test_slug.py`, then ran `pytest -q
+test_slug.py::test_spaces` (exit 0) and `pytest -q test_slug.py::test_punctuation`
+(exit 1). Before any replay the service showed 0 queued, 0 folded and 0 errors.
+`openshard last` found no history: no session, files, commands or results.
+This does not establish whether CLI hooks reload mid-session.
+
+Cloud uses [plugin hooks](https://docs.devin.ai/product-guides/plugins#hooks),
+not a CLI installation guarantee. To try cloud separately, make `openshard`
+available on the new VM's PATH, configure the generated `SessionStart`,
+`UserPromptSubmit`, `PostToolUse` and `Stop` commands in a trusted plugin for
+the test repository **before starting a new session**, and repeat the checks.
+Ensure the hooks resolve to the test checkout. Cloud does not fire
+[`SessionEnd`](https://docs.devin.ai/cli/extensibility/hooks/lifecycle-hooks),
+so check after `Stop`, not for an ended session. Neither a fresh cloud session
+with plugins nor a real CLI or Desktop session was tested.
+
+**Manual replay, not live evidence.** In separate repos we piped synthetic
+documents to the installed commands: start, prompt, two writes, two `exec`
+calls and `Stop`. The service folded all seven and recorded both files and
+commands under one Devin session. Before the fix, `success: false` counted
+as zero tool failures; afterwards it counted as one. Both checks stayed
+`unknown`: the documented boolean describes the tool, not a process exit
+code. Openshard does not parse Devin's output or error text for results.
 
 ### Fidelity compared with the other agents
 
