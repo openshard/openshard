@@ -37,6 +37,7 @@ from openshard.history.shard_contract import (
     excluded_changes_rows,
     group_review_findings,
     permission_mode_label,
+    printable,
     verified_label,
 )
 from openshard.history.timeline import normalize_timeline
@@ -672,7 +673,7 @@ def _render_osn_compact_receipt(receipt: ShardReceipt) -> str:
         f"{_INDENT}OPENSHARD · {kind}",
         f"{_INDENT}SHARD {_display_shard_number(receipt.shard_id)}    RECEIPT {_display_receipt_number(receipt.receipt_id)}",
         _SEP,
-        f"{_INDENT}{receipt.task_short}",
+        f"{_INDENT}{printable(receipt.task_short)}",
         "",
         _row("Agent", "Openshard Native (OSN)"),
     ]
@@ -841,7 +842,7 @@ def render_compact_shard_receipt(receipt: ShardReceipt) -> str:
         _SEP,
         f"{_INDENT}RECEIPT {_EM} {receipt.shard_id}",
         _SEP,
-        _row("Task", receipt.task_short),
+        _row("Task", printable(receipt.task_short)),
         _row("Executor", receipt.agent),
     ]
     if receipt.receipt_id:

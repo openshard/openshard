@@ -280,9 +280,15 @@ def verify_local(
     attestations = local.attestations if local is not None else rs._attestations(history_dir, stored_entry)
     projection = rs.receipt_projection(stored_entry, index, attestations)
     lines = local.lines.get(receipt_id, []) if local is not None else _lines_for(history_dir, receipt_id)
-    return evaluate(lines, receipt_id=receipt_id, source="local",
-                    ring=local.ring if local is not None else rk.keyring(),
-                    record=stored_entry, projection=projection)
+    ring = local.ring if local is not None else rk.keyring()
+    result = evaluate(lines, receipt_id=receipt_id, source="local", ring=ring,
+                      record=stored_entry, projection=projection)
+    if result.reason == "projection_changed" and (narrow := rs.narrow_terminal_projection(projection)) is not None:
+        older = evaluate(lines, receipt_id=receipt_id, source="local", ring=ring,
+                         record=stored_entry, projection=narrow)
+        if older.verdict != rs.VERDICT_INVALID:
+            return older
+    return result
 
 
 def status_label(result: SignatureVerdict) -> str:
