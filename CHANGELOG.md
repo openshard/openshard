@@ -2,6 +2,13 @@
 
 All notable changes to Openshard are documented here.
 
+## Unreleased
+
+### Fixed
+
+- A Receipt with a long title no longer reads "Signature: Invalid" where output
+  is not Unicode, as when it is piped on Windows. The record was never changed.
+
 ## 0.6.5 - 2027-01-01
 
 <!-- release-title: Openshard v0.6.5 - The Fuller Receipts Release -->

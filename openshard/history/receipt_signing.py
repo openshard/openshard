@@ -221,6 +221,17 @@ def projection_digest(projection: dict) -> str:
     return hashlib.sha256(_canonical_json(projection).encode("utf-8")).hexdigest()
 
 
+def narrow_terminal_projection(projection: dict) -> dict | None:
+    """*projection* as Openshard up to 0.6.5 sealed it when its output was not Unicode, or None.
+
+    A shortened title then ended in "." instead of "…". Nothing else differed.
+    """
+    short = projection.get("task_short")
+    if not isinstance(short, str) or not short.endswith("…"):
+        return None
+    return {**projection, "task_short": short[:-1] + "."}
+
+
 def build_statement(
     *,
     receipt_id: str,

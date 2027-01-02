@@ -23,7 +23,7 @@ from datetime import datetime
 from openshard.history.locate import HistoryLocation
 from openshard.history.proof_signals import verification_status_from_receipt
 from openshard.history.query import HistoryPage, RecentShard, RelevantContext, RelevantMatch
-from openshard.history.receipt_render import tokens_line, turn_label
+from openshard.history.receipt_render import printable, tokens_line, turn_label
 from openshard.history.shard import (
     CAPTURE_FULL,
     CAPTURE_PARTIAL,
@@ -217,7 +217,7 @@ def _history_row_lines(item: RecentShard) -> list[str]:
         parts.append("partial capture")
     return [
         f"{_INDENT}{fmt_time(r.created_at)}  {r.shard_id}",
-        f"{_INDENT}  {r.task_short or 'Task not recorded'}",
+        f"{_INDENT}  {printable(r.task_short) or 'Task not recorded'}",
         f"{_INDENT}  {_join(parts)}",
     ]
 
@@ -278,7 +278,7 @@ def _match_lines(index: int, match: RelevantMatch) -> list[str]:
     def row(label: str, value: str) -> str:
         return f"{ind}{label:<{col}}{value}"
 
-    lines = [f"{_INDENT}{index}. {match.shard.shard_id} {_EM} {match.shard.task_short}"]
+    lines = [f"{_INDENT}{index}. {match.shard.shard_id} {_EM} {printable(match.shard.task_short)}"]
     lines.append(row("Why matched", f"{'; '.join(match.signals) or 'no signal recorded'}  (score {match.score})"))
     status = match.status or "Not recorded"
     if match.verification_status:

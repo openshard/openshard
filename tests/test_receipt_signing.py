@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import stat
+import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -418,6 +419,34 @@ def test_edit_with_recomputed_hash_is_caught(history):
     check = check_tamper(history, entry["receipt_id"])
     assert (check.verdict, check.reason) == (rs.VERDICT_INVALID, "record_changed")
     assert rs.signature_label(check) == "Invalid (record changed after it was sealed)"
+
+
+def _status(history: Path, entry: dict, encoding: str) -> str:
+    """The Signature row as a fresh process prints it with *encoding* output."""
+    code = ("import json, sys; from pathlib import Path; from openshard.history import receipt_signing as rs; "
+            "print(rs.signature_status(Path(sys.argv[1]), json.loads(sys.argv[2]), 0).verdict)")
+    return subprocess.run([sys.executable, "-c", code, str(history / "runs.jsonl"), json.dumps(entry)],
+                          env={**os.environ, "PYTHONIOENCODING": encoding}, capture_output=True, text=True, check=True).stdout.strip()
+
+
+def test_a_shortened_title_verifies_whatever_the_output_encoding(history):
+    entry = _record(task="fix the parser " * 20)
+    append_jsonl(history / "runs.jsonl", entry)
+    assert _status(history, entry, "utf-8") == _status(history, entry, "ascii") == rs.VERDICT_VERIFIED
+
+
+def test_a_seal_made_on_a_narrow_terminal_still_verifies_and_still_catches_edits(history, monkeypatch):
+    # Up to 0.6.5 a shortened title was sealed ending in "." when the output was not Unicode.
+    runs, real = history / "runs.jsonl", rs.receipt_projection
+    entry = _record(task="fix the parser " * 20)
+    with monkeypatch.context() as m:
+        m.setattr(rs, "receipt_projection", lambda *a: rs.narrow_terminal_projection(real(*a)))
+        append_jsonl(runs, entry)
+    assert rs.signature_status(runs, entry, 0).verdict == rs.VERDICT_VERIFIED
+
+    monkeypatch.setattr(rs, "receipt_projection", lambda *a: {**real(*a), "model": "another"})
+    check = rs.signature_status(runs, entry, 0)
+    assert (check.verdict, check.reason) == (rs.VERDICT_INVALID, "projection_changed")
 
 
 def test_edited_envelope_is_caught(history):

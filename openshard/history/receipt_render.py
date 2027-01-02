@@ -67,6 +67,11 @@ def _models_label_and_value(receipt: ShardReceipt) -> tuple[str, str]:
         return "Models", ", ".join(unique)
     return "Model", receipt.model_display
 
+def printable(short: str) -> str:
+    """*short* (a ``_trunc`` result) for this terminal, which may not have the ellipsis."""
+    return short if _UNICODE_OK or not short.endswith("…") else short[:-1] + "."
+
+
 def _truncate_compact(text: str, max_chars: int) -> str:
     """Return first line of text, word-safely truncated to max_chars with … if cut."""
     line = text.split("\n")[0]
@@ -672,7 +677,7 @@ def _render_osn_compact_receipt(receipt: ShardReceipt) -> str:
         f"{_INDENT}OPENSHARD · {kind}",
         f"{_INDENT}SHARD {_display_shard_number(receipt.shard_id)}    RECEIPT {_display_receipt_number(receipt.receipt_id)}",
         _SEP,
-        f"{_INDENT}{receipt.task_short}",
+        f"{_INDENT}{printable(receipt.task_short)}",
         "",
         _row("Agent", "Openshard Native (OSN)"),
     ]
@@ -841,7 +846,7 @@ def render_compact_shard_receipt(receipt: ShardReceipt) -> str:
         _SEP,
         f"{_INDENT}RECEIPT {_EM} {receipt.shard_id}",
         _SEP,
-        _row("Task", receipt.task_short),
+        _row("Task", printable(receipt.task_short)),
         _row("Executor", receipt.agent),
     ]
     if receipt.receipt_id:

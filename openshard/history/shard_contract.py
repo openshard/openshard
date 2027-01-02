@@ -759,7 +759,7 @@ def _make_shard_id(timestamp: str, index: int | None) -> str:
 def _trunc(s: str, n: int) -> str:
     if not s or len(s) <= n:
         return s or ""
-    return s[: n - 1] + ("…" if _UNICODE_OK else ".")
+    return s[: n - 1] + "…"  # signed with the Receipt, so never chosen by the terminal (printable() is)
 
 
 def short_task(task: str) -> str:
