@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -74,15 +75,22 @@ def _codex_transcript(home: Path) -> str:
         {"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": usage, "last_token_usage": usage}}}])
 
 
-def _events(route: str, repo: Path) -> list[tuple[str, dict]]:
+def _claude_events(hook: dict, home: Path | None, prompt: str) -> Iterator[tuple[str, dict]]:
+    # A cloud session can send an empty transcript path; every hook still names the effort in force.
+    base = {**hook, "transcript_path": str(home / ".claude/projects/app" / f"{SID}.jsonl") if home else "", "effort": {"level": "high"}}
+    yield "SessionStart", {**base, "source": "startup", "model": CLAUDE}
+    yield "UserPromptSubmit", {**base, "prompt": prompt}
+    if home:  # the reply comes after its prompt: one written before it belongs to an earlier turn
+        _claude_transcript(home)
+    yield "PostToolUse", {**base, "tool_name": "Bash", "tool_input": {"command": "ls"}, "tool_response": {}}
+    yield "Stop", base
+
+
+def _events(route: str, repo: Path) -> Iterable[tuple[str, dict]]:
     home, prompt = repo.parent, "Fix the login button"
     hook = {"session_id": SID, "cwd": str(repo)}
     if route.startswith("claude_code"):
-        # A cloud session can send an empty transcript path; every hook still names the effort in force.
-        base = {**hook, "transcript_path": _claude_transcript(home) if route == "claude_code" else "",
-                "effort": {"level": "high"}}
-        return [("SessionStart", {**base, "source": "startup", "model": CLAUDE}), ("UserPromptSubmit", {**base, "prompt": prompt}),
-                ("PostToolUse", {**base, "tool_name": "Bash", "tool_input": {"command": "ls"}, "tool_response": {}}), ("Stop", base)]
+        return _claude_events(hook, home if route == "claude_code" else None, prompt)
     if route == "codex":
         base = {**hook, "model": GPT, "transcript_path": _codex_transcript(home)}
         return [("SessionStart", {**base, "source": "startup"}), ("UserPromptSubmit", {**base, "prompt": prompt}), ("Stop", base)]
