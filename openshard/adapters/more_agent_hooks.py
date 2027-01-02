@@ -183,7 +183,7 @@ def extract_deep_agents_payload(data: Mapping[str, Any], *, event_override: str 
 def extract_devin_payload(data: Mapping[str, Any], *, event_override: str | None = None) -> HookPayload | None:
     """Devin's tool success flag and shell exit status describe separate outcomes."""
     from openshard.adapters.codex_hooks import OBSERVED_AT_KEY, _observed_at
-    from openshard.adapters.devin_cloud import patch_paths, prompt_text
+    from openshard.adapters.devin_cloud import UNPLACED_KEY, patch_paths, prompt_text
 
     name = _event(data, "hook_event_name", event_override)
     if name not in EVENT_MAP:
@@ -191,6 +191,8 @@ def extract_devin_payload(data: Mapping[str, Any], *, event_override: str | None
     payload = _base(data, AGENT_DEVIN, name, data.get("cwd"))
     if name in ("SessionStart", "UserPromptSubmit") and (seen := _observed_at(data.get(OBSERVED_AT_KEY))):
         payload.attrs["observed_at"] = seen
+    if name == "Stop" and (unplaced := _exit_code(data.get(UNPLACED_KEY))):
+        payload.attrs["unplaced_steps"] = unplaced
     if name == "UserPromptSubmit":
         payload.prompt = _str_or_none(prompt_text(data.get("prompt")))
     elif name in ("PostToolUse", "PostToolUseFailure"):

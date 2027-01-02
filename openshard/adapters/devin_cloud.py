@@ -18,6 +18,9 @@ from openshard.history.jsonl_store import history_file_lock
 
 _PATCH_HEADER = re.compile(r"^\*\*\* (Add File|Update File|Delete File|Move to): (.+)$", re.MULTILINE)
 _PATCH_CHANGE = {"Add File": "create", "Update File": "update", "Delete File": "delete", "Move to": "create"}
+# Steps that can change files or run a check. Others (a web search) say nothing about a repository.
+_WORK_TOOLS = frozenset({"exec", "apply_patch", "write", "edit"})
+UNPLACED_KEY = "openshard_unplaced_steps"
 _CHAT_OPEN = re.compile(r"""^<received_chat_message\b(?:[^>"']|"[^"]*"|'[^']*')*>""")
 
 
@@ -54,8 +57,11 @@ def _root(path: Path) -> Path | None:
     return root if root is not None and not _is_forbidden_capture_root(root) else None
 
 
-def _location(data: dict, project_dir: str | None) -> tuple[Path, Path] | None:
-    """Return (root, working directory) only when all tool paths agree."""
+def _location(data: dict, project_dir: str | None) -> tuple[tuple[Path, Path] | None, bool]:
+    """``((root, working directory), False)`` when all tool paths agree, else ``(None, may belong to a repository)``.
+
+    The second value is False for a step that is known to have been elsewhere.
+    """
     args = data.get("tool_input")
     args = args if isinstance(args, dict) else {}
     directory = _absolute(args.get("workdir") or data.get("cwd") or project_dir)
@@ -75,15 +81,19 @@ def _location(data: dict, project_dir: str | None) -> tuple[Path, Path] | None:
         roots.add(_root(absolute) if absolute is not None else None)
     if not roots and directory is not None:
         roots.add(_root(directory))
-    if len(roots) != 1 or (root := roots.pop()) is None:
-        return None
-    return root, directory if directory is not None and _root(directory) == root else root
+    if len(roots) != 1 or None in roots:
+        nowhere = directory is None and (not paths or any(_absolute(path) is None for path in paths))
+        return None, nowhere or any(root is not None for root in roots)
+    root = next(iter(roots))
+    assert root is not None
+    return (root, directory if directory is not None and _root(directory) == root else root), False
 
 
 def route_documents(raw: bytes, home: Path, project_dir: str | None, event_override: str | None) -> list[bytes]:
     """Remember explicit Git roots per prompt, so pathless Stop can seal each.
 
-    Unscoped calls never inherit a guessed repository from earlier calls. The
+    Unscoped calls never inherit a guessed repository from earlier calls; the
+    turn's Stop carries how many there were (``UNPLACED_KEY``). The
     hook process's own directory is not a source of project context.
     """
     try:
@@ -92,14 +102,16 @@ def route_documents(raw: bytes, home: Path, project_dir: str | None, event_overr
         return []
     if not isinstance(data, dict):
         return []
-    location = _location(data, project_dir)
+    location, unplaced = _location(data, project_dir)
     event = data.get("hook_event_name") or event_override
     if event == "UserPromptSubmit":
         data["prompt"] = prompt_text(data.get("prompt"))
     session, prompt = data.get("session_id"), data.get("prompt_id")
     if not all(isinstance(value, str) and value for value in (session, prompt)):
         return [_document(data, location[1])] if location else []
-    if location is None and event not in ("SessionStart", "UserPromptSubmit", "Stop"):
+    tool_step = event not in ("SessionStart", "UserPromptSubmit", "Stop")
+    unplaced = unplaced and tool_step and data.get("tool_name") in _WORK_TOOLS
+    if location is None and tool_step and not unplaced:
         return []
     key = sha256(json.dumps([session, prompt]).encode()).hexdigest()
     index = home / "devin-turns" / f"{key}.json"
@@ -109,6 +121,11 @@ def route_documents(raw: bytes, home: Path, project_dir: str | None, event_overr
         except FileNotFoundError:
             state = {"roots": [], "pending": []}
         roots = set(state["roots"])
+        if unplaced:
+            # Never guessed into a repository, and never left out without saying so.
+            state["unplaced"] = int(state.get("unplaced") or 0) + 1
+            _write_state(index, state)
+            return []
         if event in ("SessionStart", "UserPromptSubmit") and location is None:
             # Only stage the fields consumed by the adapter, never a raw prompt.
             pending = {"session_id": session, "prompt_id": prompt, "hook_event_name": event, OBSERVED_AT_KEY: _now()}
@@ -123,6 +140,8 @@ def route_documents(raw: bytes, home: Path, project_dir: str | None, event_overr
             if location:
                 roots.add(str(location[0]))
             index.unlink(missing_ok=True)
+            if state.get("unplaced"):
+                data[UNPLACED_KEY] = state["unplaced"]
             return [_document(data, root) for name in sorted(roots)
                     if (path := _absolute(name)) is not None and (root := _root(path)) == path]
         if location:

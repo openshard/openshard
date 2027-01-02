@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from openshard.history.capture_completeness import REASON_INTEGRATION_LIMITATION, make_reason
 from openshard.verification.check_command import (
     HOLLOW_PASS,
     echoed_exits,
@@ -177,6 +178,16 @@ def _record_check(
             # Kept locally; the synced block carries it as an incomplete reason.
             item["outcome_unattributed"] = unattributed
         checks.append(item)
+
+
+def note_unplaced_steps(buf: dict, attrs: Mapping[str, Any]) -> None:
+    """Steps of the turn whose repository the agent did not say: any of them could have been a check here."""
+    count = _stored_count(attrs.get("unplaced_steps"))
+    if count:
+        buf.setdefault("capture_losses", []).append(make_reason(
+            REASON_INTEGRATION_LIMITATION,
+            detail=f"the agent did not say where {count} {'step' if count == 1 else 'steps'} ran, so this Receipt leaves {'it' if count == 1 else 'them'} out",
+        ))
 
 
 def hook_verification(buf: dict, *, lost: bool) -> dict:

@@ -230,6 +230,7 @@ from openshard.adapters.claude_hook_checks import (
     claude_none_ran,
     claude_test_summary,
     hook_verification,
+    note_unplaced_steps,
     record_checks,
 )
 from openshard.adapters.claude_lead_models import model_roles as _model_roles
@@ -468,8 +469,7 @@ class HookPayload:
     file_paths: list[tuple[str, str]] = field(default_factory=list)  # (raw path, change_type)
     model_id: str | None = None  # model slug the agent itself reports on the hook
     provider_id: str | None = None  # model provider id, only when the agent exposes it
-    # Documented tool result (Claude Code's success-only PostToolUse or
-    # Devin's explicit failure flag), not a shell exit code. None = not known;
+    # Documented tool result (Claude Code's PostToolUse, Devin's flag), not an exit code. None = not known;
     # the fold then never marks the call ``passed`` nor trusts its paths.
     tool_success: bool | None = None
     # 0.4.7: small scalar facts a translator read off the payload (durations,
@@ -3785,10 +3785,9 @@ def _apply(payload: ReducedHookPayload, buf: dict, repo_root: Path, *, now: str)
             target = payload.command_target
             metadata["command_kind"] = payload.command_kind or "other"
             command_reading.note_unread(buf, payload.command_unread is True)
-            # A tool result alone (e.g. Devin's success flag) is not a
-            # command outcome. Only pass the dedicated failure event here.
+            # A tool result alone (Devin's success flag) is not a command outcome, so
+            # the tool can fail while the check outcome stays unknown.
             outcome = _command_status(payload, failed_event and payload.agent != "devin")
-            # The tool can fail while the check outcome stays unknown.
             status = "failed" if failed else outcome
             if payload.command_exit_code is not None:
                 metadata["exit_code"] = payload.command_exit_code
@@ -3836,6 +3835,7 @@ def _apply(payload: ReducedHookPayload, buf: dict, repo_root: Path, *, now: str)
         return hook_approvals.apply_approval_event(buf, event, payload, now)  # observed, never answered
 
     if event == EVENT_STOP:
+        note_unplaced_steps(buf, payload.attrs)
         buf["turn_count"] = int(buf.get("turn_count") or 0) + 1
         buf["last_stop_at"] = now
         _append_event(

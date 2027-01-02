@@ -342,7 +342,7 @@ the sync projection is unchanged apart from the `task_id` it already carries.
 | Goose | `goose_hooks` | Goose (external) | `goose` / — | model, provider and token counts from Goose's own session database (`usage_ledger`), plus its price when it has one |
 | Deep Agents Code | `deep_agents_hooks` | Deep Agents Code (external) | `deep_agents` / LangChain | model from `SessionStart`; no token counts or price reach a hook or the session file |
 | Pi | `pi_extension` | Pi (external) | `pi` / — | model, provider, tokens and price Pi reports for each reply |
-| Devin (replay only) | `devin_hooks` | Devin (external) | `devin` / Cognition | none documented |
+| Devin (cloud; CLI untested) | `devin_hooks` | Devin (external) | `devin` / Cognition | none documented |
 | Factory Droid | `droid_hooks` | Factory Droid (external) | `droid` / Factory | model and token counts from Droid's own session file, when the session began in this Receipt; no price from Droid; a list-rate estimate only for a model Openshard has a rate for |
 | Muse Code | `muse_code_hooks` | Muse Code (external) | `muse_code` / Meta | model and provider on every hook, token counts on `PostLLMCall`; no price |
 | Hermes Agent | `hermes_hooks` | Hermes Agent (external) | `hermes` / Nous Research | `model` and `provider` Hermes reports on its request hooks (`provider/model` slug), only when present; token counts as Hermes reports them; no cost |
@@ -716,7 +716,7 @@ events, also what telemetry reports) is unchanged.
 | Goose 1.64.0 | `PostToolUse` / `PostToolUseFailure` `shell` | `tool_output.structuredContent.exit_code` | the same exit code on a failure | sessions.db (read for usage only) | session database | exit code -> `passed` / `failed`; none -> `unknown` |
 | Deep Agents Code 0.1.88 | `PostToolUse` / `PostToolUseFailure` `Bash` | `tool_response.artifact.exit_code` | the same exit code on a failure | not read | `SessionStart` | exit code -> `passed` / `failed`; none -> `unknown` |
 | Pi 1.12.0 | `tool_result` `bash` | `structuredContent.exit_code` | the same exit code on a failure | not read | every event | exit code -> `passed` / `failed`; none -> `unknown` |
-| Devin (replay only) | `PostToolUse` `exec` | `tool_response.success` (tool only) | no exit code documented | not read | none | `unknown` |
+| Devin (cloud; CLI untested) | `PostToolUse` `exec` | the exit line Devin adds after the output | the same exit line | not read | none | exit code -> `passed` / `failed`; none -> `unknown` |
 | Factory Droid 1.42.0 | `PostToolUse` `Execute` | last line of `tool_response`, `[Process exited with code N]` | no hook runs for a failure: the next hook reads it from the transcript | transcript (failed calls only) and `<session>.settings.json` (usage) | session file | exit code -> `passed` / `failed`; refused or stopped -> `unknown` |
 | Muse Code | `PostToolUse` / `PostToolUseFailure` | `exit_code` in `tool_response`, or in `error` when it failed | `exit_code` in `error` JSON (other error text not read) | not read | every event | exit code -> `passed` / `failed`; none -> `unknown` |
 | Grok Bot (Cursor) | OTel shell action | none attributable: shell actions carry no exit code or output; the only shell status is a metric without correlation ids | none | none | none | unchanged: `unknown` (`outcome_not_observed`) |
@@ -1426,7 +1426,8 @@ A live plugin session delivered both tool and lifecycle events. The hook
 ran from the common parent of the checkouts and the payloads omitted `cwd`.
 Capture uses the tool's working directory or file paths to find a Git root.
 When `Stop` has no path, it seals the repositories identified in that prompt.
-Calls without repository evidence are omitted. A command's reported exit
+A command or edit without repository evidence is
+left out, counted, and makes the Receipt say it is incomplete. A command's reported exit
 status comes from the Devin exec wrapper, so test summaries written to stdout
 and the tool's success flag cannot determine check outcomes. A check stays
 unknown when it has no attributable exit code. Run `openshard last --more` in
