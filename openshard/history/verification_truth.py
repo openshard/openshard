@@ -48,7 +48,10 @@ failure is never hidden by a pass. Nor is a re-run held back over the tests
 themselves (``TESTS_NOT_TRUSTED``: the change weakened them, or they fail as
 they were before it): CI ran the same edited tests, so its pass on that commit
 does not answer it, whichever came first; nor does a later re-run of the same
-work that never compared the tests. Evidence that concluded nothing (nothing
+work that never compared the tests. Nor is a re-run that failed hidden by a
+later one of the same commit that never ran the check that failed: that
+failure stands until the check, or the full run it is part of, passes there.
+Evidence that concluded nothing (nothing
 ran, CI cancelled) overrides nothing. The Receipt bytes are never touched.
 
 ``integrity`` is the record's checksum state (``valid`` / ``mismatch`` /
@@ -302,6 +305,32 @@ def _standing(rerun: dict[str, Any], held: dict[str, Any] | None, *, compared: b
     return rerun, None
 
 
+def _failed_checks(block: dict[str, Any]) -> set[str]:
+    return {str(c["name"]) for c in block.get("checks") or [] if isinstance(c, dict) and c.get("name") and c.get("status") == STATUS_FAILED}
+
+
+def _unanswered(rerun: dict[str, Any], failures: list[tuple[dict[str, Any], set[str]]]) -> dict[str, Any] | None:
+    """The newest earlier failure on *rerun*'s commit that no pass has answered yet, or None.
+
+    Adds *rerun* to *failures* when it failed; when it passed, drops the failed checks it answers.
+    """
+    from openshard.verification.check_command import run_answers
+
+    if rerun.get("status") == STATUS_FAILED:
+        failures.append((rerun, _failed_checks(rerun)))
+        return None
+    sha = rerun.get("artifact_sha")
+    if rerun.get("status") != STATUS_PASSED or not sha:
+        return None
+    passed = [str(c["name"]) for c in rerun.get("checks") or [] if isinstance(c, dict) and c.get("name") and c.get("status") == STATUS_PASSED]
+    for failure in [f for f in failures if f[0].get("artifact_sha") == sha]:
+        names = failure[1]
+        names -= {n for n in names if not passed or any(run_answers(p, n) for p in passed)}
+        if not names:
+            failures.remove(failure)
+    return next((block for block, _ in reversed(failures) if block.get("artifact_sha") == sha), None)
+
+
 def _current(conclusive: list[tuple[str, dict[str, Any]]], rerun: dict[str, Any] | None) -> tuple[str, dict[str, Any]] | None:
     """The (kind, block) that describes the state now, per the precedence in the module docstring."""
     if not conclusive:
@@ -325,6 +354,7 @@ def _later_evidence(raw: object) -> tuple[list[dict[str, Any]], list[tuple[str, 
     rows: list[dict[str, Any]] = []
     conclusive: list[tuple[str, dict[str, Any]]] = []
     held: dict[str, Any] | None = None
+    failures: list[tuple[dict[str, Any], set[str]]] = []
     for item in _evidence_items(raw):
         raw_block = item.get("verification")
         kind = "ci" if item.get("kind") == "ci_verification" else "rerun"
@@ -333,6 +363,7 @@ def _later_evidence(raw: object) -> tuple[list[dict[str, Any]], list[tuple[str, 
         found = _ci_block(item) if kind == "ci" else _post_session_block(item)
         if found is not None and kind == "rerun":
             found, held = _standing(found, held, compared=item.get("tests_compared") is not False)
+            found = _unanswered(found, failures) or found
         if found is not None:
             conclusive.append((kind, found))
     return rows, conclusive

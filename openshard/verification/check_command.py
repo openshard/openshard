@@ -1385,6 +1385,13 @@ def suite_supersedes(later: object, earlier: object) -> bool:
     return l_family == SUITE_PM_TEST and e_family in _JS_TEST_RUNNERS
 
 
+def run_answers(later: str, earlier: str) -> bool:
+    """True when check *later* passing answers *earlier* having failed in the same place: the same check, or a full run of it."""
+    if later == earlier:
+        return True
+    return suite_supersedes(*(suite_key(_suite(name.split()), ".") for name in (later, earlier)))
+
+
 # -- capture queue ---------------------------------------------------------------
 
 _REASON_CODE_RE = re.compile(r"^[a-z_]{1,64}$")
