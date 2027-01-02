@@ -68,6 +68,7 @@ def _reflog_created(repo_root: Path) -> dict[str, int] | None:
 
 
 _REFLOG_SWITCH_RE = re.compile(r"^checkout: moving from (\S+) to (\S+)$")
+_REFLOG_RENAME_RE = re.compile(r"^Branch: renamed refs/heads/(\S+) to refs/heads/(\S+)$")
 
 # Why a Receipt's changed files are not taken from git (``capture.git_files_unknown_reason``).
 FILES_BRANCH_SWITCH_UNKNOWN = "branch_switch_base_unknown"
@@ -161,7 +162,8 @@ def _files_base_after_switch(
     switched to. Then the base is HEAD when the reflog first records the
     move onto that branch inside the session *window* (unix seconds), so
     files that differ only between the two branches are never counted as
-    this session's work. A switch git cannot place (no reflog, a detached
+    this session's work. A recorded rename changes the branch name but
+    preserves its base. A switch git cannot place (no reflog, a detached
     HEAD, no move onto the final branch in the window) gives ``(None, True)``:
     the git-observed file set is unknown, never a guess. *current* is
     ``git rev-parse --abbrev-ref HEAD`` now (``HEAD`` when detached).
@@ -169,30 +171,40 @@ def _files_base_after_switch(
     out = None
     if window is not None:
         out = run_git(repo_root, ["reflog", "show", "--date=unix", "--format=%H%x09%gd%x09%gs", "-n", "500", "HEAD"])
-    if not out or not out.strip():
-        # Reflog unknown: only a branch name that visibly changed is a switch.
-        if current and start_branch and current != start_branch:
-            return None, True
-        return start, False
     lo, hi = window if window is not None else (0, 0)
-    moves: list[tuple[str, str, str]] = []  # (from, to, sha after the move), oldest first
-    for line in reversed(out.splitlines()):
+    # A rename carries the branch's original diff base forward, even after a checkout.
+    original = start_branch
+    landings: dict[str, str] = {}
+    for line in reversed((out or "").splitlines()):
         parts = line.split("\t", 2)
         if len(parts) != 3:
             continue
         sha = _sha_or_none(parts[0])
         stamp = re.search(r"@\{(\d+)\}$", parts[1].strip())
-        match = _REFLOG_SWITCH_RE.match(parts[2].strip())
-        if sha and stamp and match and lo <= int(stamp.group(1)) <= hi and match.group(1) != match.group(2):
-            moves.append((match.group(1), match.group(2), sha))
-    if not moves:
-        return start, False
-    if current is not None and current != "HEAD" and current == moves[0][0]:
-        return start, False  # back on the branch the session started on
-    for _from, to, sha in moves:
-        if current is not None and current != "HEAD" and to == current:
-            return sha, True
-    return None, True
+        if not sha or not stamp or not lo <= int(stamp.group(1)) <= hi:
+            continue
+        subject = parts[2].strip()
+        if rename := _REFLOG_RENAME_RE.match(subject):
+            old, new = rename.groups()
+            if original == old:
+                original = new
+            elif original == new and old in landings:
+                original = None  # forced rename over the original branch
+            if old in landings:
+                landings[new] = landings.pop(old)
+        elif move := _REFLOG_SWITCH_RE.match(subject):
+            source, target = move.groups()
+            if source != target:
+                landings.setdefault(target, sha)
+    if current and current != "HEAD":
+        if current == original:
+            return start, current != start_branch
+        if current in landings:
+            return landings[current], True
+    # GitButler can change the branch without recording a checkout in HEAD's reflog.
+    if landings or (current and original and current != original):
+        return None, True
+    return start, False
 
 
 def _session_files_base(buf: dict, repo_root: Path, grace: int) -> tuple[str | None, bool]:

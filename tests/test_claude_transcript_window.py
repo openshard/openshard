@@ -108,7 +108,10 @@ def _receipts(repo: Path) -> list[dict]:
 
 
 def test_a_later_turn_does_not_parse_the_earlier_ones_again(repo, transcript, monkeypatch):
-    transcript.write_bytes(_old(600, datetime.now(UTC) - timedelta(minutes=5)))
+    ended = datetime.now(UTC) - timedelta(minutes=5)
+    # Claude Code closes a turn with this line. The search back for a turn's first reply stops at it.
+    over = _line({"type": "system", "subtype": "turn_duration", "sessionId": SID, "timestamp": _stamp(ended)})
+    transcript.write_bytes(_old(600, ended) + over)
     size = transcript.stat().st_size
     parsed, scanned = [0], [0]
     real_loads, real_latest = json.loads, window._latest
@@ -131,7 +134,7 @@ def test_a_later_turn_does_not_parse_the_earlier_ones_again(repo, transcript, mo
         _hook(repo, transcript, "Stop", stop_hook_active=False)
     monkeypatch.undo()
     assert len(_receipts(repo)) == 4
-    assert parsed[0] == 0  # a full read parses all 1,200 lines, for each turn
+    assert parsed[0] <= 6  # the closing line, at each hook at most; a full read parses all 1,200, for each turn
     assert scanned[0] <= size  # searched for timestamps once in the life of the process
 
 

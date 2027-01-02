@@ -215,6 +215,14 @@ def test_the_commit_hook_marks_and_schedules_only_unobserved_sessions_with_a_tra
     # opted out, or no transcript for the session: nothing
     assert act.schedule_commit_capture(msg, repo, {**env, "OPENSHARD_COMMIT_CAPTURE": "off"}) is False
     assert act.schedule_commit_capture(msg, repo, {**env, "CLAUDE_CODE_SESSION_ID": "deadbeef-0000"}) is False
+    assert act.schedule_commit_capture(msg, repo, {**env, "CODEX_THREAD_ID": "abcdefgh"}) is False
+    directory = repo / ".openshard" / "claude_sessions"
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "opencode.abcdefgh.queue.jsonl").write_text("{}\n")
+    assert act.schedule_commit_capture(msg, repo, env) is False
+    msg.write_text("Add the parser\n", encoding="utf-8")
+    assert act.mark_commit_message(msg, repo, env) == "Openshard-Agent: unidentified agent"
+    assert act.schedule_commit_capture(msg, repo, env) is False
 
 
 def test_a_scheduled_capture_adds_no_usage_trailers_to_the_message(setup, monkeypatch) -> None:

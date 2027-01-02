@@ -105,7 +105,7 @@ class TestClaudeCode:
         assert _sent(record) == {
             "version": 1, "evidence": "agent_reported", "tokens": 55_010, "start_tokens": 120_010, "peak_tokens": 640_010,
             "requests": 3, "source": "claude_transcript", "compactions": 1, "window_tokens": 1_000_000,
-            "window_source": "claude_hook"}
+            "window_source": "claude_hook", "made_of": {"already_there": 55_010}}  # a summary started it again
         assert "context window: 6% full at the last request (55,010 of 1,000,000 tokens)" in _card(record)
 
     def test_each_turn_has_its_own_readings(self, session):

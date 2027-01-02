@@ -56,6 +56,7 @@ from openshard.history.query import get_receipt, list_shards
 from openshard.history.shard import CAPTURE_PARTIAL, ORIGIN_EXTERNAL_OBSERVED
 from openshard.history.shard_contract import (
     build_shard_receipt,
+    checks_label,
     render_compact_shard_receipt,
     render_full_shard_receipt,
 )
@@ -445,12 +446,18 @@ class TestCanonicalRecord:
         _run(_doc(repo, "on_session_start", model=MODEL))
         _run(_doc(repo, "pre_llm_call", user_message="Test", model=MODEL))
         _run(_tool(repo, "terminal", {"command": "ruff check ."}))
-        _run(_tool(repo, "terminal", {"command": "pytest -q"}, status="error"))
+        _run(_tool(repo, "terminal", {"command": "pytest -q"},
+                   result=json.dumps({"output": "RAW OUTPUT " + SECRET, "exit_code": 1, "error": None})))
         _run(_doc(repo, "on_session_end", completed=True, interrupted=False))
-        verification = _lines(repo)[0]["verification"]
+        entry = _lines(repo)[0]
+        verification = entry["verification"]
         assert verification["source"] == "agent_reported" and verification["status"] == "failed"
         assert verification["checks_attempted"] == 2 and verification["checks_failed"] == 1
-        assert verification["checks_passed"] == 0  # hooks never promote "ok" to an Openshard-verified pass
+        assert verification["checks_passed"] == 0
+        assert verification["checks"][0]["status"] == "unknown"  # no exit code reported: never a guess
+        assert verification["checks"][1]["status"] == "failed" and verification["checks"][1]["exit_code"] == 1
+        assert entry["verification_passed"] is None  # agent-reported, never an Openshard-verified pass
+        assert "RAW OUTPUT" not in json.dumps(entry)  # only the number, never the output text
 
     def test_subagent_and_approval_facts(self, repo):
         _drive_inline(repo)
@@ -570,6 +577,100 @@ class TestCanonicalRecord:
         assert hostile is not None and len(hostile.attrs) <= 12
         assert "Bad Key" not in hostile.attrs and "ok_key" not in hostile.attrs
         assert hostile.attrs["long"] == "y" * 80
+
+
+# ---------------------------------------------------------------------------
+# A terminal command's own exit status (verification v2)
+# ---------------------------------------------------------------------------
+
+
+def _terminal_result(code=0, *, error=None, output="RAW OUTPUT " + SECRET, **extra) -> str:
+    """The JSON string Hermes' terminal tool returns for one command."""
+    return json.dumps({"output": output, "exit_code": code, "error": error, **extra})
+
+
+class TestTerminalExitCode:
+    """What the exit code in a ``terminal`` result proves, in the shapes the
+    Hermes runtime produces: a command that ran reports ``status: ok`` with
+    its code in ``result`` whether it exited 0 or not; a timeout reports
+    ``status: error`` with the kill's 124; a background start reports
+    ``status: ok`` with the spawn's acknowledgement 0.
+    """
+
+    def _session(self, repo, steps) -> dict:
+        _run(_doc(repo, "on_session_start", model=MODEL))
+        _run(_doc(repo, "pre_llm_call", user_message="Test", model=MODEL))
+        for args, kwargs in steps:
+            _run(_tool(repo, "terminal", args, **kwargs))
+        _run(_doc(repo, "on_session_end", completed=True, interrupted=False))
+        return _lines(repo)[0]
+
+    def test_foreground_exit_zero_is_an_agent_reported_pass(self, repo):
+        entry = self._session(repo, [({"command": "python -m pytest -q"}, {"result": _terminal_result(0)})])
+        verification = entry["verification"]
+        assert verification["status"] == "passed" and verification["source"] == "agent_reported"
+        assert verification["checks_attempted"] == 1 and verification["checks_passed"] == 1
+        assert verification["checks"][0]["status"] == "passed" and verification["checks"][0]["exit_code"] == 0
+        assert entry["verification_passed"] is None  # agent-reported, never an Openshard-verified pass
+        receipt = build_shard_receipt(entry)
+        assert receipt.checks_display == "1/1 passed"
+        assert checks_label(receipt) == "1/1 passed (agent-reported)"
+        assert "RAW OUTPUT" not in json.dumps(entry)  # only the number, never the output text
+
+    def test_foreground_exit_non_zero_is_an_agent_reported_failure(self, repo):
+        entry = self._session(repo, [({"command": "python -m pytest -q"}, {"result": _terminal_result(1)})])
+        verification = entry["verification"]
+        assert verification["status"] == "failed" and verification["source"] == "agent_reported"
+        assert verification["checks"][0]["status"] == "failed" and verification["checks"][0]["exit_code"] == 1
+        assert entry["capture"]["command_failure_count"] == 1
+        tool = next(e for e in entry["events"] if e["event_type"] == "tool.invoked")
+        assert tool["status"] == "failed" and tool["metadata"]["exit_code"] == 1
+        assert tool["metadata"]["outcome_source"] == "agent_reported"
+        assert tool["metadata"]["tool_status"] == "ok"  # the tool call itself completed normally
+
+    @pytest.mark.parametrize("tool_args, extra", [
+        # timed out: Hermes derives ``error`` from the result's own ``error``
+        ({"command": "python -m pytest -q"},
+         {"status": "error", "error_type": "tool_error",
+          "error_message": "Command timed out after 60 seconds " + SECRET,
+          "result": _terminal_result(124, error="Command timed out after 60 seconds")}),
+        # background start: the 0 acknowledges the spawn, not the command
+        ({"command": "python -m pytest -q", "background": True, "notify_on_complete": True},
+         {"result": _terminal_result(0, output="Background process started", session_id="bg-1", pid=9)}),
+    ])
+    def test_a_command_with_no_result_of_its_own_stays_unknown(self, repo, tool_args, extra):
+        entry = self._session(repo, [(tool_args, extra)])
+        verification = entry["verification"]
+        assert verification["status"] == "unknown" and verification["source"] == "directly_observed"
+        assert verification["checks_attempted"] == 1 and verification["checks_passed"] == 0
+        assert verification["checks"][0]["status"] == "unknown" and verification["checks"][0].get("exit_code") is None
+        assert "outcome_not_observed" in verification["incomplete_reasons"]
+        tool = next(e for e in entry["events"] if e["event_type"] == "tool.invoked")
+        assert "exit_code" not in tool["metadata"]
+        if extra.get("status") == "error":
+            # the tool call failed and never completed the command; the check is not a failure
+            assert tool["status"] == "failed" and tool["metadata"]["not_completed"] is True
+        else:
+            assert tool["status"] == "unknown"
+
+    @pytest.mark.parametrize("status", ["blocked", "cancelled"])
+    def test_blocked_or_cancelled_check_stays_unknown(self, repo, status):
+        entry = self._session(repo, [({"command": "python -m pytest -q"}, {"status": status})])
+        verification = entry["verification"]
+        assert verification["status"] == "unknown"
+        assert verification["checks"][0]["status"] == "unknown" and verification["checks"][0].get("exit_code") is None
+
+    @pytest.mark.parametrize("command, reason", [
+        ("python -m pytest -q | tail -5", "output_piped_to_another_program"),
+        ("python -m pytest -q; echo done", "later_command_decides_exit_status"),
+    ])
+    def test_a_piped_or_chained_check_keeps_the_exit_code_unattributed(self, repo, command, reason):
+        entry = self._session(repo, [({"command": command}, {"result": _terminal_result(0)})])
+        verification = entry["verification"]
+        assert verification["checks_attempted"] == 1
+        check = verification["checks"][0]
+        assert check["status"] == "unknown" and check.get("exit_code") is None  # the 0 is tail's / echo's
+        assert reason in verification["incomplete_reasons"]
 
 
 class TestOptInRepositories:

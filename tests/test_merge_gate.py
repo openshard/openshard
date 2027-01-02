@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import tempfile
 from pathlib import Path
 
 import httpx
@@ -11,11 +12,24 @@ import pytest
 from click.testing import CliRunner
 
 from openshard.ci import gate_platform as gp
-from openshard.ci.agent_marks import agent_marks
+from openshard.ci.agent_marks import agent_marks, agent_name
 from openshard.ci.merge_gate import HUMAN_CHANGE, decide, render_receipt
 from openshard.cli.main import cli
 from openshard.verification import ci_evidence as ci
 from openshard.verification import post_session as ps
+
+
+def _can_symlink() -> bool:
+    """Windows only lets an account with the privilege (or Developer Mode) make symlinks."""
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            (Path(tmp) / "link").symlink_to("target")
+        except OSError:
+            return False
+    return True
+
+
+needs_symlinks = pytest.mark.skipif(not _can_symlink(), reason="this account can't make symlinks")
 
 SHA = "a" * 40
 ORG = "0190d3a2-1c3e-7000-8b1a-0242ac120002"
@@ -86,6 +100,11 @@ class TestDecision:
         r = decide(SHA, _verdict("none"), agent_marks=["Openshard-Agent"])
         assert r.status == "fail" and "an agent changed code but there is no Receipt" in r.headline
         assert "Openshard-Agent" in r.headline and "waited" not in r.headline
+
+    def test_unidentified_agent_still_requires_receipt(self):
+        text = "Openshard-Agent: unidentified agent\n"
+        assert agent_name(text) is None
+        assert decide(SHA, _verdict("none"), agent_marks=agent_marks(text)).status == "fail"
 
     def test_none_with_agent_marks_says_how_long_it_waited(self):
         r = decide(SHA, _verdict("none"), agent_marks=["Openshard-Agent"], waited_minutes=10)
@@ -688,6 +707,7 @@ class TestLocalEvidence:
         body = self._run(repo, monkeypatch)
         assert (body["status"], body["local_verdict"]) == ("pass", "verified")
 
+    @needs_symlinks
     def test_committed_symlinked_history_is_not_evidence(self, repo, monkeypatch):
         # The #626 reviewer's bypass: .openshard -> evil/, both committed.
         _local_ci_pass(repo)
@@ -699,12 +719,14 @@ class TestLocalEvidence:
         body = self._run(repo, monkeypatch)
         assert (body["status"], body["local_verdict"]) == ("fail", None)
 
+    @needs_symlinks
     def test_an_untracked_symlinked_history_dir_is_not_evidence(self, repo, monkeypatch):
         _local_ci_pass(repo)
         (repo / ".openshard").rename(repo / "elsewhere")
         (repo / ".openshard").symlink_to("elsewhere", target_is_directory=True)
         assert self._run(repo, monkeypatch)["local_verdict"] is None
 
+    @needs_symlinks
     def test_a_symlinked_evidence_file_is_not_evidence(self, repo, monkeypatch):
         _local_ci_pass(repo)
         real = repo / ".openshard" / "verifications.jsonl"
