@@ -23,7 +23,7 @@ from datetime import datetime
 from openshard.history.locate import HistoryLocation
 from openshard.history.proof_signals import verification_status_from_receipt
 from openshard.history.query import HistoryPage, RecentShard, RelevantContext, RelevantMatch
-from openshard.history.receipt_render import tokens_line, turn_label
+from openshard.history.receipt_render import printable, tokens_line, turn_label
 from openshard.history.shard import (
     CAPTURE_FULL,
     CAPTURE_PARTIAL,
@@ -36,7 +36,6 @@ from openshard.history.shard_contract import (
     _UNICODE_OK,
     ShardReceipt,
     agent_reported_suffix,
-    printable,
 )
 from openshard.history.stats import HistoryStats
 from openshard.history.verification_truth import (

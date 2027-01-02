@@ -37,7 +37,6 @@ from openshard.history.shard_contract import (
     excluded_changes_rows,
     group_review_findings,
     permission_mode_label,
-    printable,
     verified_label,
 )
 from openshard.history.timeline import normalize_timeline
@@ -67,6 +66,11 @@ def _models_label_and_value(receipt: ShardReceipt) -> tuple[str, str]:
             return "Models", f"{unique[0]} → {unique[1]}"
         return "Models", ", ".join(unique)
     return "Model", receipt.model_display
+
+def printable(short: str) -> str:
+    """*short* (a ``_trunc`` result) for this terminal, which may not have the ellipsis."""
+    return short if _UNICODE_OK or not short.endswith("…") else short[:-1] + "."
+
 
 def _truncate_compact(text: str, max_chars: int) -> str:
     """Return first line of text, word-safely truncated to max_chars with … if cut."""
