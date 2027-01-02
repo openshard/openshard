@@ -669,7 +669,9 @@ Rules, in order:
    when CI reported on the very commit the newest re-run tested, CI's
    verdict stands in for that re-run (same artifact, stronger source) unless
    the re-run *failed*. A failure is never hidden by a pass, and a weaker
-   pass never overrides a CI failure on the same commit. The session's own
+   pass never overrides a CI failure on the same commit. Nor does a later
+   re-run of another check: a check that failed on a commit stays failed
+   there until it, or the full run it is part of, passes. The session's own
    claim stays visible as `claim_status` / `claim_source` ("the agent had
    reported passed"), and `history` lists every piece of evidence oldest
    first. An attestation that concluded nothing (nothing ran, CI cancelled)
