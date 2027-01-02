@@ -635,13 +635,12 @@ def _render_log_entry(
     if detail == "full" and _is_native_run(entry):
         click.echo("\nThis was an Openshard Native run. Its step-by-step detail is kept in .openshard/runs.jsonl.")
 
-    duration = entry.get("duration_seconds", 0)
+    from openshard.history import receipt_render as _rr
     cost = run_cost_usd(entry)
     cost_str = f"${cost:.4f}" if cost is not None else "-"
 
     # Compact RECEIPT — default view only, appears before Time/Cost footer
     if detail == "default":
-        from openshard.history import receipt_render as _rr
         from openshard.history.shard_contract import build_shard_receipt
         _shard = build_shard_receipt(
             entry, index, post_session_verification=post_session_verification,
@@ -653,7 +652,8 @@ def _render_log_entry(
 
     echo_proof_line(entry, _shard, post_session_verification)
 
-    click.echo(f"\nTime: {duration:.1f}s   Cost: {cost_str}")
+    elapsed = _rr.duration_label(_shard)
+    click.echo(f"\nTime: {elapsed}   Cost: {cost_str}")
 
     # Baseline comparison and cost section (after Time/Cost footer)
     if detail == "default":

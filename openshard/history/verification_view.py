@@ -38,6 +38,7 @@ from openshard.history.capture_completeness import (
     gaps_display,
 )
 from openshard.history.verification import (
+    MODE_HOOK_TOOL_EVENT,
     SOURCE_AGENT_REPORTED,
     SOURCE_GIT_VERIFIED,
     SOURCE_INDEPENDENTLY_VERIFIED,
@@ -176,6 +177,23 @@ def _capture(completeness: dict[str, Any]) -> dict[str, Any]:
     return {"status": status, "depth": depth, "label": label, "gaps": gaps}
 
 
+def attempt_counts(block: object) -> tuple[int, int] | None:
+    """Use individual hook runs for display when the complete list is available.
+
+    Stored pass/fail counts describe latest outcomes, while attempted counts
+    every run. A superseded failure still has a known exit.
+    """
+    if not isinstance(block, dict) or block.get("source") != SOURCE_AGENT_REPORTED:
+        return None
+    if block.get("observation_mode") != MODE_HOOK_TOOL_EVENT:
+        return None
+    checks = block.get("checks")
+    if not isinstance(checks, list) or not checks or len(checks) != block.get("checks_attempted"):
+        return None
+    statuses = [item.get("status") for item in checks if isinstance(item, dict)]
+    return statuses.count("passed"), statuses.count("failed")
+
+
 def build_verification_view(receipt: ShardReceipt) -> dict[str, Any]:
     """Work / verification / evidence / capture for *receipt*, with the evidence history."""
     truth = interpret_receipt(receipt)
@@ -187,11 +205,17 @@ def build_verification_view(receipt: ShardReceipt) -> dict[str, Any]:
     if truth.state == STATE_VERIFIED_PASSED and truth.authority == SOURCE_INDEPENDENTLY_VERIFIED:
         headline = "VERIFIED"
     attempted, passed, failed = truth.checks_attempted, truth.checks_passed, truth.checks_failed
+    history = [dict(item) for item in truth.history]
+    counts = attempt_counts(receipt.verification)
+    if counts and history and history[0].get("kind") == "session":
+        history[0]["checks_passed"], history[0]["checks_failed"] = counts
+        if truth.basis == BASIS_SESSION:
+            passed, failed = counts
     unknown = max(attempted - (passed or 0) - (failed or 0), 0) if attempted else None
 
     original: dict[str, Any] | None = None
-    if truth.basis != BASIS_SESSION and truth.history and truth.history[0].get("kind") == "session":
-        first = truth.history[0]
+    if truth.basis != BASIS_SESSION and history and history[0].get("kind") == "session":
+        first = history[0]
         original = {
             "status": first.get("status"),
             "source": first.get("source"),
@@ -226,7 +250,7 @@ def build_verification_view(receipt: ShardReceipt) -> dict[str, Any]:
         "capture": _capture(completeness),
         "activity": activity,
         "original": original,
-        "history": [dict(item) for item in truth.history],
+        "history": history,
     }
 
 

@@ -1259,17 +1259,20 @@ def run_observing_hook(
     """Console-script body for ``openshard hooks goose|deep-agents|pi|devin|droid|muse-code``: ``(outcome label, stdout reply)``.
 
     The same forward-or-fold path as every other agent. The reply is always
-    the empty object, never a decision. Goose and Devin leave the folder out of
-    some documents, so it is filled in here, the only place that knows it: the
-    capture service runs elsewhere. Droid runs no hook for a tool that failed, so
+    the empty object, never a decision. Goose can omit the current directory.
+    Devin cloud instead needs repository context from tool inputs.
+    Droid runs no hook for a tool that failed, so
     its next hook sends that first. Never raises.
     """
     env = os.environ if env is None else env
     raw = _read_all(stream)
     try:
-        if agent in ("goose", "devin"):
-            raw = _with_folder(raw, env.get("DEVIN_PROJECT_DIR") if agent == "devin" else None)
-        documents = [raw]
+        if agent == "devin":
+            from openshard.adapters.devin_cloud import route_documents
+
+            documents = route_documents(raw, Path(capture_home(env)), env.get("DEVIN_PROJECT_DIR"), event_override)
+        else:
+            documents = [_with_folder(raw, None) if agent == "goose" else raw]
         if agent == "droid":
             from openshard.adapters.droid import with_missed_failures
 
@@ -1277,9 +1280,10 @@ def run_observing_hook(
                 documents = with_missed_failures(raw, capture_home(env))
             except OSError as exc:
                 note_trouble("capture", exc, env)
-        for document in documents[:-1]:
-            _run_hook_raw(document, env, event_override=None, agent=agent, spawn=spawn)
-        label = _run_hook_raw(documents[-1], env, event_override=event_override, agent=agent, spawn=spawn)
+        label = "ignored"
+        for index, document in enumerate(documents):
+            override = None if agent == "droid" and index < len(documents) - 1 else event_override
+            label = _run_hook_raw(document, env, event_override=override, agent=agent, spawn=spawn)
     except Exception as exc:
         note_trouble("capture", exc, env)
         label = "error"

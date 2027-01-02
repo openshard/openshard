@@ -230,6 +230,7 @@ from openshard.adapters.claude_hook_checks import (
     claude_none_ran,
     claude_test_summary,
     hook_verification,
+    note_unplaced_steps,
     record_checks,
 )
 from openshard.adapters.claude_lead_models import model_roles as _model_roles
@@ -468,9 +469,7 @@ class HookPayload:
     file_paths: list[tuple[str, str]] = field(default_factory=list)  # (raw path, change_type)
     model_id: str | None = None  # model slug the agent itself reports on the hook
     provider_id: str | None = None  # model provider id, only when the agent exposes it
-    # Positive success signal for this tool call, set only by a translator
-    # whose provider *documents* that the event fires exclusively after a
-    # successful tool run (Claude Code's PostToolUse). None = not known;
+    # Documented tool result (Claude Code's PostToolUse, Devin's flag), not an exit code. None = not known;
     # the fold then never marks the call ``passed`` nor trusts its paths.
     tool_success: bool | None = None
     # 0.4.7: small scalar facts a translator read off the payload (durations,
@@ -1137,7 +1136,7 @@ def resolve_repo_root(payload: HookPayload | StatusPayload, env: Mapping[str, st
     env = env if env is not None else os.environ
     candidates: list[str] = []
     project_dir = env.get("CLAUDE_PROJECT_DIR")
-    if isinstance(project_dir, str) and project_dir.strip():
+    if payload.agent != "devin" and isinstance(project_dir, str) and project_dir.strip():
         candidates.append(project_dir.strip())
     if payload.cwd:
         candidates.append(payload.cwd)
@@ -1148,6 +1147,8 @@ def resolve_repo_root(payload: HookPayload | StatusPayload, env: Mapping[str, st
             if not p.is_dir():
                 continue
             root = find_repo_root(p)
+            if payload.agent == "devin" and root is None:
+                continue
             if opt_in and (root is None or not (root / ".openshard").is_dir()):
                 # A user-global agent hook (Hermes) fires in every directory:
                 # only a git repository that already has ``.openshard/`` has
@@ -2837,6 +2838,9 @@ def _turn_duration_seconds(buf: dict) -> float | None:
     fabricated for it.
     """
     start = buf.get("first_prompt_at")
+    # Devin can open the first turn with SessionStart alone.
+    if not start and buf.get("agent") == "devin" and buf.get("start_source") == "startup":
+        start = buf.get("started_at")
     end = buf.get("last_stop_at")
     if not isinstance(start, str) or not isinstance(end, str):
         return None
@@ -2845,7 +2849,10 @@ def _turn_duration_seconds(buf: dict) -> float | None:
         t1 = datetime.fromisoformat(end.replace("Z", "+00:00"))
     except ValueError:
         return None
-    return max(0.0, round((t1 - t0).total_seconds(), 2))
+    elapsed = round((t1 - t0).total_seconds(), 2)
+    if buf.get("agent") == "devin" and elapsed <= 0:
+        return None
+    return max(0.0, elapsed)
 
 
 def _task_status(buf: dict, ended: dict | None) -> str:
@@ -3726,7 +3733,8 @@ def _apply(payload: ReducedHookPayload, buf: dict, repo_root: Path, *, now: str)
         return hook_approvals.apply_permission_prompt(buf, payload, now)
 
     if event in (EVENT_POST_TOOL_USE, EVENT_POST_TOOL_USE_FAILURE):
-        failed = event == EVENT_POST_TOOL_USE_FAILURE
+        failed_event = event == EVENT_POST_TOOL_USE_FAILURE
+        failed = failed_event or payload.tool_success is False
         tool = payload.tool_name or "unknown"
         buf["tool_call_count"] = int(buf.get("tool_call_count") or 0) + 1
         if failed:
@@ -3777,13 +3785,9 @@ def _apply(payload: ReducedHookPayload, buf: dict, repo_root: Path, *, now: str)
             target = payload.command_target
             metadata["command_kind"] = payload.command_kind or "other"
             command_reading.note_unread(buf, payload.command_unread is True)
-            # The event alone never proves a command's outcome (a tool call
-            # can complete although its command exited non-zero). Only a
-            # failure event or a per-command outcome the translator read off
-            # a documented field (see _command_status) sets one.
-            outcome = _command_status(payload, failed)
-            # The tool call's own status keeps the failure event; the check
-            # outcome may still be unknown (e.g. the command was interrupted).
+            # A tool result alone (Devin's success flag) is not a command outcome, so
+            # the tool can fail while the check outcome stays unknown.
+            outcome = _command_status(payload, failed_event and payload.agent != "devin")
             status = "failed" if failed else outcome
             if payload.command_exit_code is not None:
                 metadata["exit_code"] = payload.command_exit_code
@@ -3831,6 +3835,7 @@ def _apply(payload: ReducedHookPayload, buf: dict, repo_root: Path, *, now: str)
         return hook_approvals.apply_approval_event(buf, event, payload, now)  # observed, never answered
 
     if event == EVENT_STOP:
+        note_unplaced_steps(buf, payload.attrs)
         buf["turn_count"] = int(buf.get("turn_count") or 0) + 1
         buf["last_stop_at"] = now
         _append_event(
@@ -4289,7 +4294,7 @@ def handle_hook(
         reduced = reduce_hook_payload(payload, repo_root)
         if reduced is None:
             return HookOutcome(event=payload.event, action="ignored", detail="missing or invalid session_id")
-        return apply_reduced_hook(reduced, repo_root)
+        return apply_reduced_hook(reduced, repo_root, at=payload.attrs.get("observed_at"))
     except Exception as exc:  # observational hook: never propagate
         return HookOutcome(event=str(data.get("hook_event_name") or ""), action="error",
                            detail=f"{type(exc).__name__}")

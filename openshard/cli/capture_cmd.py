@@ -38,7 +38,7 @@ def _render_agent_result(result, *, verb: str) -> None:
             "Shards automatically (the hooks are user-global; run this in each repository you want captured)."
         )
         click.echo(f"Start a new {label} session; sessions already running keep their old hooks.")
-    elif verb == "install" and result.configured:
+    elif verb == "install" and result.configured and result.agent != "devin":
         when = "will be recorded as Shards once you have done that" if result.agent == "codex" and result.next_steps \
             else "are now recorded as Shards automatically"
         click.echo(f"\n{label} sessions in this repository {when}.")
@@ -90,7 +90,7 @@ def capture_install(
     grok-build: writes Openshard's own .grok/hooks/openshard.json (Grok Build runs project
     hooks only for a trusted folder: `/hooks-trust` or `--trust`). goose, deep-agents, pi: write
     .agents/plugins/openshard/, .deepagents/hooks.json and .pi/extensions/openshard.js in this repository.
-    devin: writes .devin/hooks.v1.json, following Devin's documentation; not yet tried with a real Devin.
+    devin: writes .devin/hooks.v1.json for Devin CLI, not a cloud plugin. Live capture is unverified.
     droid: writes .factory/settings.local.json. muse-code: writes .muse/hooks.json, following Meta's
     documentation; not yet tried with the real program. All are
     idempotent and target the shared local capture service. Safe to re-run.

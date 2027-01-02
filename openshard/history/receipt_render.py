@@ -49,6 +49,13 @@ from openshard.history.verification_truth import (
 )
 
 
+def duration_label(receipt: ShardReceipt) -> str:
+    seconds = receipt.duration_seconds
+    if seconds is None:
+        return "Not recorded"
+    return "under 0.1s" if 0 < seconds < 0.05 else f"{seconds:.1f}s"
+
+
 def _shows_usage_row(receipt: ShardReceipt) -> bool:
     """The Usage row: on Cursor-family Receipts, and on any Receipt later usage evidence strengthened."""
     usage = receipt.usage
@@ -856,7 +863,7 @@ def render_compact_shard_receipt(receipt: ShardReceipt) -> str:
                           or receipt.task_completion))
     lines.append(_row(model_label, model_value))
     if receipt.duration_seconds is not None:
-        lines.append(_row("Duration", f"{receipt.duration_seconds:.1f}s"))
+        lines.append(_row("Duration", duration_label(receipt)))
     lines.append(_row("Changed", changed_display(receipt)))
     lines.append(_row("Lines changed", lines_changed_display(receipt), width=15))
     lines += excluded_changes_rows(receipt)
@@ -992,7 +999,7 @@ def render_full_shard_receipt(receipt: ShardReceipt, detail: str = "full") -> st
     else:
         lines.append(_row("Model", receipt.model_display))
 
-    dur = f"{receipt.duration_seconds:.1f}s" if receipt.duration_seconds is not None else "-"
+    dur = duration_label(receipt) if receipt.duration_seconds is not None else "-"
     lines.append(_row("Duration", dur))
     lines.append(_row("Status", receipt.status + agent_reported_suffix(receipt)))
     if receipt.attempt_number is not None:

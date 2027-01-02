@@ -1007,6 +1007,8 @@ def _unwrap(words: list[str]) -> list[str]:
             out = out[1:]
         elif head in _WRAPPERS:
             out = out[1:]
+        elif head == "uvx" and len(out) > 1 and not out[1].startswith("-") and "@" not in out[1]:
+            out = out[1:]  # options and pinned versions are read in _tool_kind
         elif head == "timeout" and len(out) > 1:
             out = out[2:]
         elif head in _RUNNERS and len(out) > 1 and out[1] == _RUNNERS[head]:

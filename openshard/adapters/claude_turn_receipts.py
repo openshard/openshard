@@ -1,4 +1,4 @@
-"""Per-turn Receipts for Claude Code and Codex (docs/per-turn-receipts.md). On by default since v0.5.0 (Codex: v0.6.0).
+"""Per-turn Receipts for Claude Code, Codex and Devin (docs/per-turn-receipts.md).
 
 With the flag on (the default), one prompt -> completed turn (``UserPromptSubmit``
 ... ``Stop``) is one Receipt instead of one Receipt per agent session. The
@@ -38,7 +38,7 @@ from typing import Any
 
 from openshard.adapters import claude_cross_checkout as cross_checkout
 from openshard.adapters import claude_turn_window
-from openshard.adapters.capture_agents import AGENT_CLAUDE_CODE, AGENT_CODEX
+from openshard.adapters.capture_agents import AGENT_CLAUDE_CODE, AGENT_CODEX, AGENT_DEVIN
 from openshard.history.capture_completeness import REASON_SESSION_END_NOT_OBSERVED, make_reason
 from openshard.history.task_identity import stored_task_id
 from openshard.util.trouble import note_trouble
@@ -55,7 +55,7 @@ GROUPING_SESSION = "session"
 _ON = frozenset({"1", "on", "true", "yes"})
 _OFF = frozenset({"0", "off", "false", "no"})
 # Agents whose ``Stop`` says the turn the person asked for is complete.
-TURN_AGENTS = frozenset({AGENT_CLAUDE_CODE, AGENT_CODEX})
+TURN_AGENTS = frozenset({AGENT_CLAUDE_CODE, AGENT_CODEX, AGENT_DEVIN})
 _STOP = "Stop"
 _INTERRUPT = "Interrupt"
 _SESSION_END = "SessionEnd"
@@ -64,7 +64,7 @@ _CLOUD_TURN_SURFACES = frozenset({("cursor", "cursor-cloud"), ("claude_code", "c
 
 
 def enabled(repo_root: Path, env: Mapping[str, str] | None = None) -> bool:
-    """Whether new Claude Code and Codex sessions in *repo_root* get per-turn Receipts (default: yes). Never raises."""
+    """Whether supported agents get per-turn Receipts in *repo_root* (default: yes). Never raises."""
     source = os.environ if env is None else env
     value = str(source.get(TURN_RECEIPTS_ENV) or "").strip().lower()
     if value in _ON:

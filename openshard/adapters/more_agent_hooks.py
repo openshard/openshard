@@ -11,15 +11,14 @@ What was checked, and how
   **Factory Droid** 1.42.0 and **Muse Code** 1.5.5:
   the shapes read here are the ones the real programs sent in a session that
   wrote a file, ran a passing command and ran a failing one.
-* **Devin**: written from Devin's hooks reference (``docs.devin.ai``) and *not*
-  yet run against a real Devin session. Anything its documents turn out not to
-  carry stays unknown.
+* **Devin**: observed in a cloud session with a plugin installed at startup.
 
 Read here: the event, the session id, the working directory, the prompt (only
 to derive the scrubbed, bounded task excerpt), the tool's name, one file path
 or the command line, whether the tool failed, and a command's exit code. Pi
 and Muse Code also report model, tokens and price for each reply. Command output, file
-content and assistant text are never read.
+content and assistant text are not used as evidence. For Devin, only the exec
+wrapper's exit metadata is read from the response string.
 
 A command's exit code is the agent's own report, so a check outcome from it is
 ``agent_reported``, never verified. ``DENIED``-style events are not subscribed
@@ -63,6 +62,9 @@ from openshard.adapters.claude_hooks import (
     _str_or_none,
 )
 from openshard.history.task_edges import ATTR_CHILD_ID
+
+_DEVIN_EXEC_HEADER = re.compile(r"\AOutput from command in shell [a-f0-9]+:\r?\n")
+_DEVIN_EXEC_EXIT = re.compile(r"\r?\n\r?\n\r?\nExit code: (-?[0-9]{1,10})\r?\n?\Z")
 
 EVENT_MAP: dict[str, str] = {
     "SessionStart": EVENT_SESSION_START,
@@ -179,16 +181,36 @@ def extract_deep_agents_payload(data: Mapping[str, Any], *, event_override: str 
 
 
 def extract_devin_payload(data: Mapping[str, Any], *, event_override: str | None = None) -> HookPayload | None:
-    """Devin: Claude's event names, Devin's tool names, ``tool_response.success``; no exit code is documented."""
+    """Devin's tool success flag and shell exit status describe separate outcomes."""
+    from openshard.adapters.codex_hooks import OBSERVED_AT_KEY, _observed_at
+    from openshard.adapters.devin_cloud import UNPLACED_KEY, patch_paths, prompt_text
+
     name = _event(data, "hook_event_name", event_override)
     if name not in EVENT_MAP:
         return None
     payload = _base(data, AGENT_DEVIN, name, data.get("cwd"))
+    if name in ("SessionStart", "UserPromptSubmit") and (seen := _observed_at(data.get(OBSERVED_AT_KEY))):
+        payload.attrs["observed_at"] = seen
+    if name == "Stop" and (unplaced := _exit_code(data.get(UNPLACED_KEY))):
+        payload.attrs["unplaced_steps"] = unplaced
     if name == "UserPromptSubmit":
-        payload.prompt = _str_or_none(data.get("prompt"))
+        payload.prompt = _str_or_none(prompt_text(data.get("prompt")))
     elif name in ("PostToolUse", "PostToolUseFailure"):
         response = _mapping(data.get("tool_response"))
-        _tool(payload, data, succeeded=name == "PostToolUse" and response.get("success") is True, exit_code=None)
+        succeeded = name == "PostToolUse" and response.get("success") is True
+        exit_code = None
+        output = response.get("output")
+        if succeeded and data.get("tool_name") == "exec" and isinstance(output, str) and _DEVIN_EXEC_HEADER.match(output):
+            # Devin appends this line after stdout/stderr when a shell exits.
+            # Backgrounded calls lack it. Ignore any summaries in the body.
+            trailer = _DEVIN_EXEC_EXIT.search(output)
+            if trailer is not None:
+                exit_code = int(trailer[1])
+        _tool(payload, data, succeeded=succeeded, exit_code=exit_code)
+        if data.get("tool_name") == "apply_patch":
+            payload.file_paths = patch_paths(_mapping(data.get("tool_input")))
+        if response.get("success") is False:
+            payload.tool_success = False
     return payload
 
 

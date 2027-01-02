@@ -3,7 +3,7 @@
 The Goose, Deep Agents Code and Pi documents below are cut down from what the
 real programs (1.64.0, 0.1.88, 1.12.0) sent in a session that wrote a file, ran
 a passing test and ran a failing command. The Devin ones follow its
-documentation: no real Devin has been tried. Factory Droid's and Muse Code's are
+documentation, not a live hook trace. Factory Droid's and Muse Code's are
 from the real 1.42.0 and 1.5.5.
 """
 
@@ -180,8 +180,11 @@ def _documents(agent: str, repo: Path) -> list[dict]:
         return _droid(repo)
     if agent == "muse_code":
         return _muse(repo)
-    return _claude_shaped(repo, sid="devin-1", shell="exec", write="write",
-                          response=lambda code: {"success": code == 0, "output": SECRET, "error": None})
+    documents = _claude_shaped(repo, sid="devin-1", shell="exec", write="write",
+                               response=lambda code: {"success": code == 0, "output": SECRET, "error": None})
+    documents[4]["hook_event_name"] = "PostToolUse"
+    documents[4]["tool_input"] = {"command": "pytest -q test_other.py"}
+    return documents
 
 
 def _drive(agent: str, repo: Path, documents: list[dict]) -> dict:
@@ -218,6 +221,23 @@ def test_a_check_is_the_agents_word_and_only_with_an_exit_code(agent, outcome, r
     verification = json.dumps(record.get("verification") or record.get("capture"))
     assert ("passed" in json.dumps(checks)) is (outcome == "passed"), checks
     assert "independent" not in verification.lower() or "agent" in verification.lower()
+
+
+@pytest.mark.parametrize("success", [False, None, 0, "false"])
+def test_devin_tool_failure_is_not_a_test_exit_code(repo, success):
+    docs = _documents("devin", repo)[:-1]  # Cloud stops at Stop, without SessionEnd.
+    docs[4]["tool_response"]["success"] = success
+    record = _drive("devin", repo, docs)
+    capture = record["capture"]
+    assert capture["session_end_observed"] is False
+    assert capture["tool_failure_count"] == (1 if success is False else 0)
+    assert capture["command_failure_count"] == 0
+    calls = [e for e in record["events"] if e["action"].startswith("exec:")]
+    assert [e["status"] for e in calls] == ["unknown", "failed" if success is False else "unknown"]
+    assert all(e["metadata"]["hook"] == "PostToolUse" for e in calls)
+    checks = record["verification"]["checks"]
+    assert [(c["status"], c["exit_code"]) for c in checks] == [("unknown", None)] * 2
+    assert SECRET not in json.dumps(record)
 
 
 def test_goose_session_that_ends_is_recorded_as_ended(repo):
@@ -351,8 +371,8 @@ def test_every_hook_reply_is_empty_and_the_folder_is_filled_in(repo, monkeypatch
     stream = io.BytesIO(json.dumps({"event": "SessionEnd", "session_id": "s"}).encode())
     assert client.run_observing_hook("goose", stream, env={}) == ("forwarded", "{}")
     stream = io.BytesIO(json.dumps({"hook_event_name": "Stop", "session_id": "s"}).encode())
-    client.run_observing_hook("devin", stream, env={"DEVIN_PROJECT_DIR": "/work/x"})
-    assert Path(seen[0]["cwd"]).resolve() == repo.resolve() and seen[1]["cwd"] == "/work/x"
+    client.run_observing_hook("devin", stream, env={"DEVIN_PROJECT_DIR": str(repo)})
+    assert [Path(document["cwd"]).resolve() for document in seen] == [repo.resolve()] * 2
 
 
 def test_grok_builds_copy_of_a_cursor_hook_is_ignored_only_when_its_own_hooks_record(repo):
@@ -448,6 +468,14 @@ def test_the_pi_extension_is_valid_javascript(tmp_path):
     path = tmp_path / "openshard.mjs"
     path.write_text(install.PI_EXTENSION, encoding="utf-8")
     subprocess.run(["node", "--check", str(path)], check=True, timeout=30)
+
+
+def test_devin_install_does_not_claim_live_capture(repo):
+    result = CliRunner().invoke(cli, ["capture", "install", "devin", "--repo-path", str(repo), "--defer-service"])
+    assert result.exit_code == 0, result.output
+    assert "now recorded" not in result.output
+    assert "new Devin CLI session" in result.output and "/hooks" in result.output
+    assert "cloud" in result.output and "openshard last" in result.output
 
 
 def test_setup_never_installs_devin_by_itself(repo, monkeypatch):
